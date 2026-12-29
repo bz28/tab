@@ -74,3 +74,20 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("J8 a screen with nothing to load never flashes the Loading skeleton first", async ({ page }) => {
+  // Record, from the first byte, whether the Loading state is ever on the page.
+  await page.addInitScript(() => {
+    const seen = () => document.querySelector('[data-slot="loading-state"]') !== null;
+    const flags = window as unknown as { loadingSeen: boolean };
+    flags.loadingSeen = false;
+    new MutationObserver(() => {
+      if (seen()) flags.loadingSeen = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  for (const screen of screens) {
+    await page.goto(screen.path);
+    await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { loadingSeen: boolean }).loadingSeen), screen.path).toBe(false);
+  }
+});
