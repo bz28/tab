@@ -1,0 +1,77 @@
+/**
+ * Plain words for what the write path refuses, and for what a change did.
+ * Every refusal reads as a sentence a person can act on ("$10.00 over").
+ */
+import type { LedgerError, Problem } from "@tab/ledger";
+
+import { formatCents } from "@/lib/money";
+
+export const money = (cents: number) => formatCents(cents);
+export const signedMoney = (cents: number) => formatCents(cents, "USD", { signed: true });
+
+/** Why a money-math step can't be saved, in words. */
+export function ledgerErrorWords(error: LedgerError): string {
+  switch (error.code) {
+    case "not-found":
+      return "That isn't here";
+    case "no-people":
+      return "Pick at least one person";
+    case "duplicate-person":
+    case "same-person-twice":
+      return "Someone is in the split twice";
+    case "not-cents":
+      return "Amounts are whole cents, more than $0";
+    case "custom-gap": {
+      // gap is row minus shares, signed like the row: same sign as the row means the shares fall short.
+      return `The shares don't add up to the row: ${money(Math.abs(error.gap))} gap`;
+    }
+    case "wrong-sign":
+      return "A share is part of its row, so it can't go the other way";
+    case "payment-over":
+      return `${money(error.over)} over: a payment can't cover more than itself`;
+    case "share-over":
+      return `${money(error.over)} more than that share has open`;
+    case "not-money-in":
+      return "Only money that came in can do that";
+    case "not-owed":
+      return "Nobody owes you that share";
+    case "refund-too-big":
+      return `The refund is ${money(error.over)} more than is left to refund`;
+    case "last-person":
+      return "Someone has to stay on the split";
+    case "posted-already-labeled":
+      return "That row has labels of its own already";
+    case "sign-changed":
+      return "That row went the other way, so it isn't the same purchase";
+    case "refund-follows-charge":
+      return "A refund is split the way its charge is: change the charge's split instead";
+    case "starting-balance-not-on-me":
+      return "A starting balance can't be on you: change or remove it instead";
+  }
+}
+
+/** A broken rule `check` found, in words. Seeing one means the change would break the math, so it's refused. */
+export function problemWords(problem: Problem): string {
+  switch (problem.code) {
+    case "shares-dont-add-up":
+      return `The shares don't add up to the row: ${money(Math.abs(problem.gap))} gap`;
+    case "not-cents":
+      return "Amounts are whole cents";
+    case "payment-over":
+      return `${money(problem.over)} over: a payment can't cover more than itself`;
+    case "share-over":
+      return `That share would be settled ${money(problem.over)} past what it owes: unlink or lower it first`;
+    case "unknown-person":
+      return "That person isn't in Tab";
+    case "wrong-sign":
+      return "A share is part of its row, so it can't go the other way";
+    case "link-from-gone-payment":
+      return "A link would point at a payment that's gone";
+    case "refund-of-gone-charge":
+      return "A refund would point at a charge that isn't spending any more";
+    case "refund-over":
+      return `Refunds would be ${money(problem.over)} more than the charge`;
+    case "link-from-non-payback":
+      return "Only a payback's money can pay shares back: unlink it first";
+  }
+}

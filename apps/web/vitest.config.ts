@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     // Unit tests only; e2e/ holds the Playwright tests (pnpm test:e2e).
     include: ["src/**/*.test.{ts,tsx}"],
+    // The write path's tests run many changes against Postgres, each in its own transaction.
+    testTimeout: 30_000,
     env: {
       // Fake values: the sweep never reaches the database (signed out, nothing is queried).
       // A real test database, when there is one, is passed on as TEST_DATABASE_URL.

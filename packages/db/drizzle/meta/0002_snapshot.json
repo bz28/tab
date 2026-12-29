@@ -1,5 +1,5 @@
 {
-  "id": "52c1f654-33b8-46a2-8e7f-b691d8c224df",
+  "id": "06505370-c5eb-4aa7-ad34-5ee7b474eb2a",
   "prevId": "528beab5-7611-4991-b21d-0a9ff2b27734",
   "version": "7",
   "dialect": "postgresql",
@@ -167,7 +167,7 @@
           "name": "category_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -265,6 +265,12 @@
           "notNull": true,
           "default": false
         },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -295,6 +301,21 @@
           "columnsFrom": [
             "user_id",
             "parent_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "categories_user_id_merged_into_id_categories_user_id_id_fk": {
+          "name": "categories_user_id_merged_into_id_categories_user_id_id_fk",
+          "tableFrom": "categories",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "user_id",
+            "merged_into_id"
           ],
           "columnsTo": [
             "user_id",
@@ -378,6 +399,33 @@
           "primaryKey": false,
           "notNull": false
         },
+        "what": {
+          "name": "what",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "before_words": {
+          "name": "before_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "after_words": {
+          "name": "after_words",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "undoes_id": {
+          "name": "undoes_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -438,6 +486,21 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "label_events_user_id_undoes_id_label_events_user_id_id_fk": {
+          "name": "label_events_user_id_undoes_id_label_events_user_id_id_fk",
+          "tableFrom": "label_events",
+          "tableTo": "label_events",
+          "columnsFrom": [
+            "user_id",
+            "undoes_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "label_events_user_id_transaction_id_transactions_user_id_id_fk": {
           "name": "label_events_user_id_transaction_id_transactions_user_id_id_fk",
           "tableFrom": "label_events",
@@ -455,7 +518,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "label_events_user_id_id": {
+          "name": "label_events_user_id_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -488,7 +560,7 @@
           "type": "row_type",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "category_id": {
           "name": "category_id",
@@ -496,12 +568,50 @@
           "primaryKey": false,
           "notNull": false
         },
+        "split_mode": {
+          "name": "split_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refund_of_transaction_id": {
+          "name": "refund_of_transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rest_is_income": {
+          "name": "rest_is_income",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "to_confirm": {
+          "name": "to_confirm",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "reviewed": {
           "name": "reviewed",
           "type": "boolean",
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "loose": {
+          "name": "loose",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -562,6 +672,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "labels_user_id_refund_of_transaction_id_transactions_user_id_id_fk": {
+          "name": "labels_user_id_refund_of_transaction_id_transactions_user_id_id_fk",
+          "tableFrom": "labels",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "user_id",
+            "refund_of_transaction_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -576,7 +701,16 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "labels_split_mode": {
+          "name": "labels_split_mode",
+          "value": "\"labels\".\"split_mode\" is null or \"labels\".\"split_mode\" in ('even', 'custom')"
+        },
+        "labels_typed_has_mode": {
+          "name": "labels_typed_has_mode",
+          "value": "(\"labels\".\"type\" is null) = (\"labels\".\"split_mode\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.links": {
@@ -606,7 +740,13 @@
           "name": "share_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "starting_balance_id": {
+          "name": "starting_balance_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "amount_cents": {
           "name": "amount_cents",
@@ -697,15 +837,45 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "links_user_id_starting_balance_id_starting_balances_user_id_id_fk": {
+          "name": "links_user_id_starting_balance_id_starting_balances_user_id_id_fk",
+          "tableFrom": "links",
+          "tableTo": "starting_balances",
+          "columnsFrom": [
+            "user_id",
+            "starting_balance_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "links_one_per_payment_and_share": {
+          "name": "links_one_per_payment_and_share",
+          "nullsNotDistinct": true,
+          "columns": [
+            "user_id",
+            "incoming_transaction_id",
+            "share_id",
+            "starting_balance_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "links_amount_positive": {
           "name": "links_amount_positive",
           "value": "\"links\".\"amount_cents\" > 0"
+        },
+        "links_one_target": {
+          "name": "links_one_target",
+          "value": "(\"links\".\"share_id\" is null) <> (\"links\".\"starting_balance_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -730,6 +900,12 @@
         "share_id": {
           "name": "share_id",
           "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
@@ -784,7 +960,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "on_me_marks_amount_positive": {
+          "name": "on_me_marks_amount_positive",
+          "value": "\"on_me_marks\".\"amount_cents\" > 0"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.people": {
@@ -913,7 +1094,7 @@
           "name": "access_token_encrypted",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "sync_cursor": {
           "name": "sync_cursor",
@@ -935,18 +1116,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
-        },
-        "last_synced_at": {
-          "name": "last_synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "disconnected_at": {
-          "name": "disconnected_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -992,12 +1161,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "plaid_items_token_until_disconnected": {
-          "name": "plaid_items_token_until_disconnected",
-          "value": "(\"plaid_items\".\"access_token_encrypted\" is null) = (\"plaid_items\".\"disconnected_at\" is not null)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.shares": {
@@ -1034,6 +1198,13 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -1200,7 +1371,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "starting_balances_user_id_id": {
+          "name": "starting_balances_user_id_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "starting_balances_currency_iso": {
@@ -1290,6 +1470,18 @@
         "counterparty": {
           "name": "counterparty",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bank_category": {
+          "name": "bank_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "authorized_at": {
+          "name": "authorized_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

@@ -1,0 +1,91 @@
+import "server-only";
+
+import { withUser, type Db } from "@tab/db";
+import {
+  effectiveLabels,
+  leftOnPayment,
+  NEW_YORK,
+  owedToYou,
+  personCard,
+  totals,
+  withMoneyLeft,
+  type Cents,
+  type Labels,
+  type LocalDate,
+  type PersonCard,
+  type Totals,
+} from "@tab/ledger";
+
+import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
+
+import { loadState } from "./load";
+
+/** One row as the screens show it: the bank's row, its labels (or "as is"), and what's on it. */
+export interface RowView {
+  row: SourceRow;
+  labels: Labels;
+  /** You never labeled it: it counts "as is" (just you, the bank's category). */
+  asIs: boolean;
+  reviewed: boolean;
+  toReview: boolean;
+  note: string | null;
+  /** Hidden as the same money as this row (a transfer pair). */
+  pairedWith: string | null;
+  /** On money in: the part not linked to any share ("$X left"). */
+  left: Cents | null;
+  /** What came loose from it and waits for you. */
+  loose: Loose[];
+}
+
+export interface TabView {
+  state: TabState;
+  rows: RowView[];
+  /** The range's totals (by purchase day in New York time). */
+  totals: Totals;
+  /** Today's balance, all time. */
+  owedToYou: { total: Cents; byPerson: Record<string, Cents> };
+  personCards: PersonCard[];
+  moneyLeft: { rowId: string; left: Cents }[];
+  toReview: string[];
+}
+
+/**
+ * To review: new rows you haven't checked. Not rows from before Tab, not rows
+ * the bank dropped, and not transfers that paired up (the hidden side, or a
+ * side that's a transfer itself).
+ */
+function needsReview(state: TabState, row: SourceRow): boolean {
+  if (state.reviewed[row.id] || row.beforeTab || row.removed) return false;
+  if (state.pairs[row.id]) return false;
+  const counted = Object.values(state.pairs).includes(row.id);
+  return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");
+}
+
+/** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
+export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
+  const state = await withUser(db, userId, (tx) => loadState(tx, userId));
+  const ledger = state.ledger;
+  const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
+  const rows = ledger.rows.map(
+    (row): RowView => ({
+      row,
+      labels: effectiveLabels(ledger, row),
+      asIs: !ledger.labels[row.id],
+      reviewed: !!state.reviewed[row.id],
+      toReview: needsReview(state, row),
+      note: state.notes[row.id] ?? null,
+      pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
+      left: row.amount > 0 ? leftOnPayment(ledger, row.id) : null,
+      loose: state.loose[row.id] ?? [],
+    }),
+  );
+  return {
+    state,
+    rows,
+    totals: totals(ledger, { ...range, tz: NEW_YORK }),
+    owedToYou: owedToYou(ledger),
+    personCards: ledger.people.map((p) => personCard(ledger, p.id)),
+    moneyLeft: withMoneyLeft(ledger),
+    toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
+  };
+}

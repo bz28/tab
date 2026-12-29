@@ -1,0 +1,276 @@
+/**
+ * What the write path knows about one user, and the "slots" it changes.
+ *
+ * Rows are kept exactly as the bank sent them. Everything you decide sits on
+ * top: labels (type, category, shares), settlements (links, paid in cash, on
+ * me), review marks, notes, transfer pairs, categories, people and starting
+ * balances. Each of those is a slot. A change is planned as a new state, the
+ * slots that differ become its patches (before and after, exactly), and undo
+ * writes the befores back.
+ *
+ * Pure: no clock, no I/O. The server (lib/server/labels) loads a state from
+ * Postgres, runs `applyChange`, and writes the patches in one transaction.
+ */
+import type {
+  Account,
+  CategoryId,
+  Cents,
+  Instant,
+  Labels,
+  Ledger,
+  LocalDate,
+  Person,
+  PersonId,
+  Row,
+  RowId,
+  Settlement,
+  ShareRef,
+  StartingBalance,
+} from "@tab/ledger";
+
+export const categoryColors = ["blue", "purple", "green", "amber", "red", "pink", "teal", "gray"] as const;
+export type CategoryColor = (typeof categoryColors)[number];
+
+/** One of your categories. Nested at most one level: a parent has no parent. */
+export interface Category {
+  id: CategoryId;
+  name: string;
+  parentId: CategoryId | null;
+  color: CategoryColor;
+  /** Stays on old rows; gone from the picker. */
+  archived: boolean;
+  /** Merged into another category: its rows moved there, and it's gone from every list. */
+  mergedInto?: CategoryId;
+}
+
+/** A row as the bank sent it, with the bank's own category words when it gave them. */
+export interface SourceRow extends Row {
+  bankCategory: string | null;
+  /** Dated before the day you connected: kept as the bank labeled it, not in To review. */
+  beforeTab: boolean;
+}
+
+/**
+ * Something that came loose from a row and waits for you, so screens can
+ * flag it: a settlement that no longer fit its share (on the payment it came
+ * from, or on the purchase for cash and on-me), or a refund whose charge
+ * changed (on the refund row).
+ */
+export type Loose =
+  | { kind: "link"; share: ShareRef; amount: Cents }
+  | { kind: "cash" | "onMe"; share: ShareRef; amount: Cents }
+  | { kind: "refund"; of: RowId };
+
+export type Who = "user" | "rule" | "sync";
+
+export interface TabState {
+  /** The day you connected. Rows before it are "before Tab". */
+  startDate: LocalDate;
+  ledger: Omit<Ledger, "rows"> & { rows: SourceRow[] };
+  accounts: Account[];
+  categories: Category[];
+  /** The bank's category words → yours (null: seen, not mapped). Untouched rows take their category from here. */
+  bankMap: Record<string, CategoryId | null>;
+  /** Rows you've checked (✓ Looks right, or any edit). */
+  reviewed: Record<RowId, true>;
+  notes: Record<RowId, string>;
+  /** The same money in two places: hidden row → the row that counts. */
+  pairs: Record<RowId, RowId>;
+  loose: Record<RowId, Loose[]>;
+  /** When each settlement was made (by `settlementKey`): it orders them, and newest come loose first. */
+  settledAt: Record<string, Instant>;
+}
+
+/** One piece of state a change touches. */
+export type Slot =
+  | { k: "labels"; rowId: RowId }
+  | { k: "reviewed"; rowId: RowId }
+  | { k: "note"; rowId: RowId }
+  | { k: "pair"; rowId: RowId }
+  | { k: "loose"; rowId: RowId }
+  | { k: "category"; id: CategoryId }
+  | { k: "bankMap"; name: string }
+  | { k: "person"; id: PersonId }
+  | { k: "startingBalance"; id: string }
+  | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; share: ShareRef };
+
+/** A settlement's value in its slot: how much, and when it was made. */
+export interface SettlementValue {
+  amount: Cents;
+  at: Instant;
+}
+
+export interface Patch {
+  slot: Slot;
+  /** `undefined` means "not set". */
+  before: unknown;
+  after: unknown;
+}
+
+// ---------------------------------------------------------------- settlements
+
+const refKey = (ref: ShareRef) => ("rowId" in ref ? `row:${ref.rowId}:${ref.person}` : `balance:${ref.startingBalanceId}`);
+
+/** A settlement's identity: at most one of each kind per share (and per payment, for links). */
+export function settlementKey(s: { kind: Settlement["kind"]; paymentRowId?: RowId | undefined; share: ShareRef }): string {
+  return `${s.kind}|${s.kind === "link" ? s.paymentRowId : ""}|${refKey(s.share)}`;
+}
+
+function settlementSlot(s: Settlement): Slot {
+  return s.kind === "link"
+    ? { k: "settlement", kind: s.kind, paymentRowId: s.paymentRowId, share: s.share }
+    : { k: "settlement", kind: s.kind, share: s.share };
+}
+
+/** Settlements in the order they were made (ties keep their order). */
+export function sortSettlements(settlements: Settlement[], settledAt: Record<string, Instant>): Settlement[] {
+  return settlements
+    .map((s, i) => ({ s, i, at: settledAt[settlementKey(s)] ?? "" }))
+    .sort((a, b) => (a.at === b.at ? a.i - b.i : a.at < b.at ? -1 : 1))
+    .map((x) => x.s);
+}
+
+// ---------------------------------------------------------------- reading and writing slots
+
+function setKey<T>(record: Record<string, T>, key: string, value: T | undefined): Record<string, T> {
+  const next = { ...record };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
+  return next;
+}
+
+function upsertById<T extends { id: string }>(list: T[], id: string, value: T | undefined): T[] {
+  if (value === undefined) return list.filter((x) => x.id !== id);
+  const index = list.findIndex((x) => x.id === id);
+  if (index === -1) return [...list, value];
+  return list.map((x, i) => (i === index ? value : x));
+}
+
+export function readSlot(state: TabState, slot: Slot): unknown {
+  switch (slot.k) {
+    case "labels":
+      return state.ledger.labels[slot.rowId];
+    case "reviewed":
+      return state.reviewed[slot.rowId];
+    case "note":
+      return state.notes[slot.rowId];
+    case "pair":
+      return state.pairs[slot.rowId];
+    case "loose":
+      return state.loose[slot.rowId];
+    case "category":
+      return state.categories.find((c) => c.id === slot.id);
+    case "bankMap":
+      return slot.name in state.bankMap ? state.bankMap[slot.name] : undefined;
+    case "person":
+      return state.ledger.people.find((p) => p.id === slot.id);
+    case "startingBalance":
+      return state.ledger.startingBalances.find((b) => b.id === slot.id);
+    case "settlement": {
+      const key = settlementKey(slot);
+      const s = state.ledger.settlements.find((x) => settlementKey(x) === key);
+      return s ? ({ amount: s.amount, at: state.settledAt[key] ?? "" } satisfies SettlementValue) : undefined;
+    }
+  }
+}
+
+export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState {
+  const ledger = state.ledger;
+  switch (slot.k) {
+    case "labels":
+      return { ...state, ledger: { ...ledger, labels: setKey(ledger.labels, slot.rowId, value as Labels | undefined) } };
+    case "reviewed":
+      return { ...state, reviewed: setKey(state.reviewed, slot.rowId, value as true | undefined) };
+    case "note":
+      return { ...state, notes: setKey(state.notes, slot.rowId, value as string | undefined) };
+    case "pair":
+      return { ...state, pairs: setKey(state.pairs, slot.rowId, value as RowId | undefined) };
+    case "loose":
+      return { ...state, loose: setKey(state.loose, slot.rowId, value as Loose[] | undefined) };
+    case "category":
+      return { ...state, categories: upsertById(state.categories, slot.id, value as Category | undefined) };
+    case "bankMap":
+      return { ...state, bankMap: setKey(state.bankMap, slot.name, value as CategoryId | null | undefined) };
+    case "person":
+      return { ...state, ledger: { ...ledger, people: upsertById(ledger.people, slot.id, value as Person | undefined) } };
+    case "startingBalance":
+      return {
+        ...state,
+        ledger: { ...ledger, startingBalances: upsertById(ledger.startingBalances, slot.id, value as StartingBalance | undefined) },
+      };
+    case "settlement": {
+      const key = settlementKey(slot);
+      const v = value as SettlementValue | undefined;
+      const others = ledger.settlements.filter((x) => settlementKey(x) !== key);
+      if (!v) return { ...state, ledger: { ...ledger, settlements: others }, settledAt: setKey(state.settledAt, key, undefined) };
+      const s: Settlement =
+        slot.kind === "link"
+          ? { kind: "link", paymentRowId: slot.paymentRowId ?? "", share: slot.share, amount: v.amount }
+          : { kind: slot.kind, share: slot.share, amount: v.amount };
+      const settledAt = setKey(state.settledAt, key, v.at);
+      return { ...state, ledger: { ...ledger, settlements: sortSettlements([...others, s], settledAt) }, settledAt };
+    }
+  }
+}
+
+export function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a).filter((k) => (a as Record<string, unknown>)[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => (b as Record<string, unknown>)[k] !== undefined);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
+}
+
+/** Every slot that holds something in `state`. */
+function slotsOf(state: TabState): Slot[] {
+  return [
+    ...Object.keys(state.ledger.labels).map((rowId): Slot => ({ k: "labels", rowId })),
+    ...Object.keys(state.reviewed).map((rowId): Slot => ({ k: "reviewed", rowId })),
+    ...Object.keys(state.notes).map((rowId): Slot => ({ k: "note", rowId })),
+    ...Object.keys(state.pairs).map((rowId): Slot => ({ k: "pair", rowId })),
+    ...Object.keys(state.loose).map((rowId): Slot => ({ k: "loose", rowId })),
+    ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
+    ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
+    ...state.ledger.people.map((p): Slot => ({ k: "person", id: p.id })),
+    ...state.ledger.startingBalances.map((b): Slot => ({ k: "startingBalance", id: b.id })),
+    ...state.ledger.settlements.map(settlementSlot),
+  ];
+}
+
+const slotId = (slot: Slot) => (slot.k === "settlement" ? `settlement:${settlementKey(slot)}` : JSON.stringify(slot));
+
+/**
+ * The patches that turn `before` into `after`: every slot whose value differs,
+ * with both values exactly. Rows are never in a patch: they're the bank's.
+ */
+export function diff(before: TabState, after: TabState): Patch[] {
+  const seen = new Set<string>();
+  const patches: Patch[] = [];
+  for (const slot of [...slotsOf(before), ...slotsOf(after)]) {
+    const id = slotId(slot);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const a = readSlot(before, slot);
+    const b = readSlot(after, slot);
+    if (!deepEqual(a, b)) patches.push({ slot, before: a, after: b });
+  }
+  return patches;
+}
+
+/** Row ids a slot is about (for a row's history). */
+export function rowsOfSlot(slot: Slot): RowId[] {
+  switch (slot.k) {
+    case "labels":
+    case "reviewed":
+    case "note":
+    case "pair":
+    case "loose":
+      return [slot.rowId];
+    case "settlement":
+      return [...(slot.paymentRowId ? [slot.paymentRowId] : []), ...("rowId" in slot.share ? [slot.share.rowId] : [])];
+    default:
+      return [];
+  }
+}

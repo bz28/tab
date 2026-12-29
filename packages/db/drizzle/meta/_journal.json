@@ -19,8 +19,15 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1798523597706,
-      "tag": "0002_plaid_sync",
+      "when": 1798523164697,
+      "tag": "0002_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798525838294,
+      "tag": "0003_plaid_sync",
       "breakpoints": true
     }
   ]

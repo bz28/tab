@@ -1,0 +1,147 @@
+import type { Db } from "@tab/db";
+import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
+import { ME } from "@tab/ledger";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+
+import type { SignedInUser } from "@/lib/server/session";
+
+import { december, type December } from "./test-helpers";
+
+/**
+ * I1 for every server action: signed in as user B, every action
+ * called with user A's ids is refused and leaves A's data as it was. The
+ * actions are the real exports; only sign-in (who's calling) and the
+ * database connection are the test's.
+ */
+
+const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
+const calls: { user: SignedInUser | null; db: Db | null } = { user: null, db: null };
+
+vi.mock("@/lib/server/session", () => ({
+  authedAction:
+    <Args extends unknown[], R>(action: (user: SignedInUser, ...args: Args) => Promise<R>) =>
+    async (...args: Args) => {
+      if (!calls.user) throw new Error("Sign in first");
+      return action(calls.user, ...args);
+    },
+}));
+vi.mock("@/lib/server/db", () => ({
+  ownerDb: () => {
+    if (!calls.db) throw new Error("no test database");
+    return calls.db;
+  },
+}));
+
+const actions = await import("./actions");
+type Action = (...args: never[]) => Promise<unknown>;
+
+describe.skipIf(!serverUrl)("I1 every label action touches only the caller's rows", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+  let a: December;
+  let b: December;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase(serverUrl ?? "");
+    calls.db = testDb.db;
+    a = await december(testDb.db, "user-a");
+    b = await december(testDb.db, "user-b");
+    // Give A something to unlink, unsettle, unpair and undo.
+    await a.ok({ kind: "splitEven", rowId: a.row("tickets"), people: [ME, a.person("alex"), a.person("sam")] });
+    await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-tickets"), picks: [{ share: a.share("tickets", "alex") }] });
+    await a.ok({ kind: "paidInCash", share: a.share("tickets", "sam") });
+    await a.ok({ kind: "pairTransfer", hiddenRowId: a.row("chase-venmo-sushi"), countedRowId: a.row("venmo-sam-sushi") });
+  });
+  afterAll(async () => {
+    calls.db = null;
+    await testDb?.drop();
+  });
+
+  /** Each action, called with A's ids. Every exported action must be here (checked below). */
+  const attempts = (): Record<string, unknown> => ({
+    setType: { rowId: a.row("whole-foods"), type: "Transfer" },
+    setCategory: { rowId: a.row("whole-foods"), categoryId: a.category("bars") },
+    setNote: { rowId: a.row("whole-foods"), note: "mine now" },
+    review: { rowId: a.row("whole-foods") },
+    splitEven: { rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
+    splitCustom: { rowId: a.row("whole-foods"), shares: [{ person: ME, amount: -8640 }] },
+    justMe: { rowId: a.row("tickets") },
+    notMine: { rowId: a.row("whole-foods"), people: [a.person("alex")] },
+    addPerson: { rowId: a.row("tickets"), person: a.person("jordan") },
+    removePerson: { rowId: a.row("tickets"), person: a.person("alex") },
+    refund: { rowId: a.row("carbone-refund"), of: a.row("carbone") },
+    link: { paymentRowId: a.row("venmo-alex-150"), picks: [{ share: a.share("tickets", "alex") }] },
+    linkToPerson: { paymentRowId: a.row("venmo-alex-150"), person: a.person("alex") },
+    unlink: { paymentRowId: a.row("venmo-alex-tickets"), share: a.share("tickets", "alex") },
+    paidInCash: { share: a.share("tickets", "alex") },
+    onMe: { share: a.share("tickets", "alex") },
+    unsettle: { settlement: "cash", share: a.share("tickets", "sam") },
+    setRestIsIncome: { paymentRowId: a.row("venmo-alex-tickets"), restIsIncome: true },
+    notPayback: { paymentRowId: a.row("venmo-alex-tickets") },
+    pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
+    unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
+    createCategory: { name: "Coffee", parentId: a.category("restaurants"), color: "amber" },
+    renameCategory: { id: a.category("restaurants"), name: "Taken over" },
+    setParent: { id: a.category("bars"), parentId: a.category("restaurants") },
+    setColor: { id: a.category("bars"), color: "red" },
+    archiveCategory: { id: a.category("bars"), archived: true },
+    mergeCategory: { from: a.category("entertainment"), into: a.category("concerts") },
+    mapBankCategory: { name: "ENTERTAINMENT", categoryId: a.category("concerts") },
+    createPerson: { name: "Riley Fox" },
+    renamePerson: { id: a.person("alex"), name: "Not Alex" },
+    setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
+    removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
+    undo: "", // filled in with A's newest history entry
+    history: a.row("tickets"),
+    readTab: {},
+  });
+
+  test("I1 every exported action has an isolation case", () => {
+    expect(Object.keys(actions).sort()).toEqual(Object.keys(attempts()).sort());
+  });
+
+  test("I1 signed out, every action refuses before it runs", async () => {
+    calls.user = null;
+    for (const [name, fn] of Object.entries(actions)) {
+      await expect((fn as Action)(...([attempts()[name]] as never[])), name).rejects.toThrow("Sign in first");
+    }
+  });
+
+  test("I1 user B calling every action with user A's ids changes nothing of A's and sees nothing of A's", async () => {
+    const aBefore = await a.state();
+    const bBefore = await b.state();
+    const entry = (await import("./write-path")).history;
+    const aEntries = await entry(testDb.db, a.userId);
+    const cases = { ...attempts(), undo: aEntries.at(-1)?.id ?? "" };
+
+    calls.user = { id: b.userId, name: "B", email: "user-b@example.com" };
+    for (const [name, input] of Object.entries(cases)) {
+      const result = await (actions[name as keyof typeof actions] as Action)(...([input] as never[]));
+      if (name === "history") {
+        expect(result, name).toEqual([]);
+      } else if (name === "readTab") {
+        // B reads only B's: none of A's ids show up.
+        const json = JSON.stringify(result);
+        for (const id of [...Object.values(a.ids.rows), ...Object.values(a.ids.people), ...Object.values(a.ids.categories)]) expect(json, name).not.toContain(id);
+      } else if (name === "createPerson") {
+        // Making someone new can't touch A: it lands in B's own data.
+        expect(result, name).toMatchObject({ ok: true });
+      } else {
+        expect(result, name).toMatchObject({ ok: false });
+      }
+    }
+    expect(await a.state(), "A's data").toEqual(aBefore);
+    expect(await entry(testDb.db, a.userId), "A's history").toEqual(aEntries);
+    // B's own data changed only by what B created for itself.
+    const bAfter = await b.state();
+    expect(bAfter.ledger.labels).toEqual(bBefore.ledger.labels);
+    expect(bAfter.ledger.settlements).toEqual(bBefore.ledger.settlements);
+    calls.user = null;
+  });
+
+  test("I1 an action can't be pointed at another user by passing a user id", async () => {
+    calls.user = { id: b.userId, name: "B", email: "user-b@example.com" };
+    const result = await (actions.review as Action)(...([{ rowId: a.row("tickets"), userId: a.userId }] as never[]));
+    expect(result).toEqual({ ok: false, error: "That change isn't one Tab knows" });
+    calls.user = null;
+  });
+});

@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "plaid:december": "tsx scripts/plaid-december.ts"
+    "plaid:december": "tsx scripts/plaid-december.ts",
+    "seed:december": "tsx --conditions=react-server scripts/seed-december.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.32",
@@ -21,6 +22,8 @@
     "@radix-ui/react-radio-group": "^1.5.8",
     "@radix-ui/react-slot": "^1.2.0",
     "@tab/db": "workspace:*",
+    "@tab/fixtures": "workspace:*",
+    "@tab/ledger": "workspace:*",
     "better-auth": "^1.7.32",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -33,11 +36,11 @@
     "react-dom": "19.3.1",
     "react-plaid-link": "^4.2.0",
     "server-only": "^0.0.1",
-    "tailwind-merge": "^3.4.0"
+    "tailwind-merge": "^3.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@tab/fixtures": "workspace:*",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

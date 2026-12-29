@@ -13,7 +13,8 @@ flowchart TB
   subgraph web["apps/web"]
     S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window)<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
-    W["The one write path<br/>(PR 4)"]:::planned
+    W["The one write path<br/>lib/server/labels"]
+    Seed["seed:december<br/>(screens and the demo)"]
     Auth["Better Auth<br/>passkeys + invite code"]
   end
   L["packages/ledger<br/>money math, pure"]
@@ -25,7 +26,7 @@ flowchart TB
 
   S --> A
   A -->|"a change"| W
-  A -->|"a read, as the user"| DB
+  A -->|"a read (readTab): rows, labels,<br/>totals from the ledger"| DB
   W -->|"apply + check()"| L
   W -->|"write + history, as the user"| DB
   S -. "sign in" .-> Auth --> DB
@@ -33,23 +34,24 @@ flowchart TB
   Plaid --> P -->|"raw rows, as that user (withUser)"| DB
   P -. "carry labels, through<br/>the write path (PR 4)" .-> W
   F -->|"built on its types;<br/>its tests run the math"| L
+  F --> Seed -->|"rows as the bank would send them;<br/>labels through the write path"| W
   F -->|"December, through<br/>Plaid's sandbox"| Plaid
 
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts reads the database; the other screens still show sample data (`apps/web/src/lib/sample-data.ts`). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`).
+Accounts reads the database; the other screens still show sample data until they swap their store for the write path's actions (PR 8 and PR 9). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
 
 ## A tap's path: splitting a charge
 
-You split Lilia's $48 dinner with Alex. Planned for PR 4 (server) and PR 9 (screen); the walls it passes through exist today.
+You split Lilia's $48 dinner with Alex. The server side exists (PR 4); the screen comes in PR 9.
 
 ```mermaid
 sequenceDiagram
   actor You
   participant Screen as Split sheet (PR 9)
   participant Action as Server action (authedAction)
-  participant Path as Write path (PR 4)
+  participant Path as Write path
   participant Ledger as packages/ledger
   participant PG as Postgres (as you, RLS)
 
@@ -58,22 +60,23 @@ sequenceDiagram
   Action->>Action: signed in? (no: refused)
   Action->>Path: change, for you
   Note over Path,PG: one transaction, as you (withUser)
-  Path->>PG: load your ledger
+  Path->>PG: lock your writes, load your state
   Path->>Ledger: splitEven, then check()
   alt check() finds a problem
     Ledger-->>Path: the problem
     Path-->>Action: the reason, nothing saved
     Action-->>Screen: the reason
   else sound
-    Path->>PG: write shares + history row
-    Path->>Ledger: totals, owed to you
-    Path-->>Action: new ledger + totals
-    Action-->>Screen: new ledger + totals
+    Path->>PG: write the patches + one history row
+    Path-->>Action: the history entry + anything that came loose
+    Action-->>Screen: the entry
+    Screen->>Action: readTab
+    Action-->>Screen: rows + totals (computed by the ledger)
     Screen-->>You: you $24, Alex owes $24
   end
 ```
 
-Undo reads the history row and writes its "before" back through the same path.
+Undo reads the history row and writes its "before" back through the same path, checked the same way ([its README](../apps/web/src/lib/server/labels/README.md)).
 
 ## How bank data gets in
 
@@ -124,6 +127,7 @@ flowchart LR
 | --- | --- |
 | [`apps/web`](../apps/web/README.md) | The app: screens, API routes, server actions |
 | [`apps/web/src/lib/server`](../apps/web/src/lib/server/README.md) | Sign-in and the wrappers every route and action goes through |
+| [`apps/web/src/lib/server/labels`](../apps/web/src/lib/server/labels/README.md) | The one write path, its actions, reading, and the December seed |
 | [`packages/ledger`](../packages/ledger/README.md) | Money math on whole cents, no I/O, clock or randomness |
 | [`packages/fixtures`](../packages/fixtures/README.md) | The made-up December every test and seed uses |
 | [`packages/db`](../packages/db/README.md) | Tables, migrations, row-level security, token encryption |
