@@ -90,6 +90,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     renamePerson: { id: a.person("alex"), name: "Not Alex" },
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
+    preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
     undo: "", // filled in with A's newest history entry
     history: a.row("tickets"),
     readTab: {},

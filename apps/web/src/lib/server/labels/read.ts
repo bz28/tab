@@ -61,6 +61,11 @@ function needsReview(state: TabState, row: SourceRow): boolean {
   return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");
 }
 
+/** Your state as it's saved (your rows only): what the Split, Link and People screens read their sheets from. */
+export async function readState(db: Db, userId: string): Promise<TabState> {
+  return withUser(db, userId, (tx) => loadState(tx, userId));
+}
+
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
   const state = await withUser(db, userId, (tx) => loadState(tx, userId));

@@ -13,7 +13,7 @@ import { ownerDb } from "@/lib/server/db";
 import { authedAction, type SignedInUser } from "@/lib/server/session";
 
 import { readTab as read } from "./read";
-import { change, history as historyOf, undo as undoOf } from "./write-path";
+import { change, history as historyOf, preview as previewOf, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -60,6 +60,9 @@ export const createPerson = authedAction(act("createPerson"));
 export const renamePerson = authedAction(act("renamePerson"));
 export const setStartingBalance = authedAction(act("setStartingBalance"));
 export const removeStartingBalance = authedAction(act("removeStartingBalance"));
+
+// What a change would do, without saving it (the sheets' live amounts)
+export const preview = authedAction((user, input: Change) => previewOf(ownerDb(), user.id, input));
 
 // History
 export const undo = authedAction((user, entryId: string) => undoOf(ownerDb(), user.id, "user", entryId));

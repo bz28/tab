@@ -8,6 +8,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { applyChange, undoEntry, type Entry } from "@/lib/labels/apply";
 import type { Change } from "@/lib/labels/changes";
 import { parseChange } from "@/lib/labels/schema";
+import { previewOf, type Preview } from "@/lib/labels/sheets";
 import { rowsOfSlot, type Loose, type Patch, type Slot, type Who } from "@/lib/labels/state";
 
 import { loadState } from "./load";
@@ -131,4 +132,28 @@ export async function history(db: Db, userId: string, rowId?: string): Promise<H
   );
   const entries = events.map(toEntry);
   return rowId ? entries.filter((e) => e.rows.includes(rowId)) : entries;
+}
+
+/** The row a change is about, for its preview. */
+function rowOf(c: Change): string | undefined {
+  if ("rowId" in c) return c.rowId;
+  if ("paymentRowId" in c) return c.paymentRowId;
+  if ("share" in c && "rowId" in c.share) return c.share.rowId;
+  return undefined;
+}
+
+/**
+ * What a change would do, without saving it: planned and checked exactly as
+ * `change` would, on the state as it is now, and read back with the ledger.
+ * Nothing is written, so the screens can show live amounts as you type.
+ */
+export async function preview(db: Db, userId: string, input: Change | unknown): Promise<Preview> {
+  const parsed = parseChange(input);
+  if (!parsed) return { ok: false, error: "That change isn't one Tab knows" };
+  return withUser(db, userId, async (tx) => {
+    const state = await loadState(tx, userId);
+    const outcome = applyChange(state, parsed, { who: "user", at: new Date().toISOString(), newId: randomUUID });
+    if (!outcome.ok) return outcome;
+    return previewOf(state, outcome.state, rowOf(parsed), outcome.entry !== null);
+  });
 }
