@@ -39,9 +39,10 @@ const isTyping = (target: EventTarget | null) =>
 
 /**
  * Every row, newest first, grouped by day. To review is one of its views,
- * with ✓ Looks right on each row; on a laptop, J and K move through the
- * list, Enter clears the row in To review (opens it elsewhere), O opens it
- * and S goes to its shares.
+ * with ✓ Looks right on each row, or a swipe (right: looks right, left:
+ * Split); on a laptop, J and K move through the list, Enter clears the row
+ * in To review (opens it elsewhere), O opens it, S opens Split and Z undoes
+ * the last Looks right. The selected row sits beside the list on a laptop.
  */
 export function ActivityScreen() {
   const tab = useTabView();
@@ -50,7 +51,12 @@ export function ActivityScreen() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const filters = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
+  const fromAddress = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
+  // With a sheet open over the list (Split from a swipe), the address is the sheet's: the list keeps the filters it had.
+  const onList = pathname === "/activity";
+  const [kept, setKept] = useState(fromAddress);
+  if (onList && kept !== fromAddress) setKept(fromAddress);
+  const filters = onList ? fromAddress : kept;
   // The address is the one source of truth for the filters, search included: every change
   // writes it at once, without a trip to the server (Next keeps useSearchParams in step).
   const search = filters.q;

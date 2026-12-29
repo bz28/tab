@@ -2,7 +2,7 @@
 
 import { House, Landmark, List, Users } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSelectedLayoutSegments } from "next/navigation";
 
 import { useTabView } from "@/lib/tab/store";
 import { toReviewCount } from "@/lib/tab/views";
@@ -99,7 +99,9 @@ export function Sidebar() {
 
 /** Home and Activity use a laptop's width (two columns); every other screen keeps a comfortable reading width. */
 export function PageWidth({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
-  const wide = pathname === "/" || pathname === "/activity";
+  // The screen's own segments, not the address: with a sheet open over Activity the address is the sheet's,
+  // but the screen underneath is still Activity and keeps its width.
+  const segments = useSelectedLayoutSegments();
+  const wide = segments.length === 0 || (segments.length === 1 && segments[0] === "activity");
   return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
 }

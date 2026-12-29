@@ -51,10 +51,15 @@ test("J9 swipe left: Split opens as a sheet over To review, and closing it comes
   await open(page, "/activity?view=review");
   const bar = row(page, december.rows["nye-bar"]);
   await bar.scrollIntoViewIfNeeded();
+  const list = page.locator('[aria-label="Rows"]');
+  const width = (await list.boundingBox())?.width;
   await swipe(page, bar, -160);
   await page.waitForURL(/\/split/);
   const sheet = page.getByTestId("sheet");
   await expect(sheet.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
+  // Underneath, the list is still To review, at the same width (the address is the sheet's, not the list's).
+  await expect(page.locator('button[aria-pressed="true"]').filter({ hasText: /^To review/ })).toHaveCount(1);
+  expect((await list.boundingBox())?.width).toBe(width);
   await expect(sheet.getByRole("heading", { name: "Who was this for?" })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.waitForURL((url) => url.pathname === "/activity" && url.searchParams.get("view") === "review");
