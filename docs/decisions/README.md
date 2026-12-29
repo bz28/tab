@@ -28,6 +28,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [How the bank sync decides](2026-12-29_plaid_sync.md) | Pending pairs with posted only when the match is unique both ways; start date is your first connection; disconnect revokes at Plaid first, then keeps or deletes |
 | [Transfer pairing](2026-12-29_transfer_pairing.md) | Exact rules; a bank row saying Venmo is the evidence when Venmo names no account, a named account must match; ties go to you; unpairing sticks |
 | [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
+| [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |
 
 ## Adding a decision
 
@@ -52,4 +53,3 @@ The reason. If none was given, say so and state the evident reason briefly.
 
 Concrete fake numbers (Alex, Sam, Jordan), or for a process decision, a short concrete scenario.
 ```
-| [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |

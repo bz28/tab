@@ -1,13 +1,14 @@
 "use client";
 
 import { NEW_YORK, totals } from "@tab/ledger";
-import { Check, ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
+import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
 import { RowItem } from "@/components/activity/row-item";
+import { CaughtUp } from "@/components/activity/caught-up";
 import { RowPanel } from "@/components/activity/row-panel";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { TieCard } from "@/components/activity/tie-card";
@@ -17,7 +18,6 @@ import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { peopleList } from "@/lib/labels/sheets";
 import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
@@ -27,7 +27,6 @@ import {
   filtersToQuery,
   formatDay,
   noFilters,
-  rowDate,
   toReviewCount,
   views,
   type Filters,
@@ -451,47 +450,6 @@ export function ActivityScreen() {
       />
     </div>
     {panelRow && <RowPanel view={panelRow} href={hrefOf(panelRow.row.id)} splitHref={splitHref(panelRow.row.id)} reviewing={reviewing} onLooksRight={() => looksRight(panelRow.row.id)} />}
-    </div>
-  );
-}
-
-/** To review at zero: what's done, who still owes you, and where to go next. */
-function CaughtUp() {
-  const tab = useTabView();
-  // The same number as Home's Owed to you (today's balance, net of anyone you owe), never a sum of its own.
-  const { total, people } = peopleList(tab.state);
-  const owing = people.filter((p) => p.owesYou > 0);
-  const last = tab.rows.reduce((day, v) => (v.row.removed || rowDate(v.row) <= day ? day : rowDate(v.row)), "");
-  const names = owing.map((p) => p.name.split(" ")[0] ?? p.name);
-  const who = names.length <= 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-  return (
-    <div data-slot="empty-state" className="flex flex-col items-center gap-3 py-16 text-center">
-      <span aria-hidden className="flex size-18 items-center justify-center rounded-full bg-positive text-white">
-        <Check className="size-8" strokeWidth={2.5} />
-      </span>
-      <p className="hero text-[2.25rem] leading-tight">All caught up</p>
-      <p className="max-w-72 text-muted-foreground">
-        {last ? `Everything through ${formatDay(last)} is labeled.` : "Everything is labeled."}{" "}
-        {who && total > 0 ? (
-          <>
-            {who} still {owing.length === 1 ? "owes" : "owe"} you{" "}
-            <span data-testid="caught-up-owed">
-              <Money cents={total} wholeDollars />
-            </span>
-            .
-          </>
-        ) : (
-          "No one owes you anything."
-        )}
-      </p>
-      <div className="mt-2 flex flex-wrap justify-center gap-2.5">
-        <Button asChild>
-          <Link href="/activity">See all rows</Link>
-        </Button>
-        <Button asChild variant="secondary">
-          <Link href="/people">People</Link>
-        </Button>
-      </div>
     </div>
   );
 }
