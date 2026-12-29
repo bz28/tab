@@ -1,0 +1,64 @@
+import { expect, expectFitsWidth, isPhone, screenshot, test } from "./fixtures";
+
+const screens = [
+  { path: "/", heading: "Home", tab: "Home", shot: "home" },
+  { path: "/activity", heading: "Activity", tab: "Activity", shot: "activity" },
+  { path: "/people", heading: "People", tab: "People", shot: "people" },
+  { path: "/accounts", heading: "Accounts", tab: "Accounts", shot: "accounts" },
+  { path: "/accounts/categories", heading: "Categories", tab: "Accounts", shot: "categories" },
+] as const;
+
+for (const screen of screens) {
+  test(`J8 ${screen.heading} fits the screen, with the right tab current`, async ({ page }, testInfo) => {
+    await page.goto(screen.path);
+    await expect(page.getByRole("heading", { level: 1, name: screen.heading })).toBeVisible();
+
+    // One navigation at a time: the bottom bar on a phone, the sidebar on a laptop.
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await expect(nav).toHaveCount(1);
+    await expect(nav.getByRole("link")).toHaveText(["Home", "Activity", "People", "Accounts"]);
+    await expect(nav.getByRole("link", { name: screen.tab })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+
+    const box = await nav.boundingBox();
+    const viewport = page.viewportSize();
+    if (!box || !viewport) throw new Error("navigation has no size");
+    if (isPhone(testInfo)) {
+      expect(box.y + box.height, "bottom bar sits on the bottom edge").toBeCloseTo(viewport.height, 0);
+    } else {
+      expect(box.x, "sidebar sits on the left").toBeLessThan(40);
+    }
+
+    await expectFitsWidth(page);
+    await screenshot(page, testInfo, screen.shot);
+  });
+}
+
+test("J8 every tab in the bar goes to its screen", async ({ page }) => {
+  await page.goto("/");
+  const nav = page.getByRole("navigation", { name: "Main" });
+  for (const name of ["Activity", "People", "Accounts", "Home"]) {
+    await nav.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+  }
+});
+
+test("J8 every tap target in the main navigation is at least 40px tall", async ({ page }) => {
+  await page.goto("/");
+  for (const link of await page.getByRole("navigation", { name: "Main" }).getByRole("link").all()) {
+    const box = await link.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(40);
+  }
+});
+
+test("J8 the design system page shows every building block", async ({ page }, testInfo) => {
+  await page.goto("/design");
+  const badges = page.locator('[data-slot="row-badge"]');
+  for (const badge of ["just me", "split 3", "not mine", "payback", "transfer", "pending", "$10 left"]) {
+    await expect(badges.getByText(badge, { exact: true }).first()).toBeVisible();
+  }
+  await expect(page.getByText("−$86.40")).toBeVisible();
+  await expect(page.getByText("+$150.00")).toBeVisible();
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "design-system");
+});

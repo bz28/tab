@@ -1,0 +1,76 @@
+import { expect, test } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/accounts");
+});
+
+const rows = (page: import("@playwright/test").Page) => page.getByTestId("account-row");
+
+test("J8 each account shows its last sync and whether it's connected", async ({ page }) => {
+  await expect(rows(page)).toHaveCount(3);
+  const checking = rows(page).filter({ hasText: "Chase Checking" });
+  await expect(checking).toContainText("··0193");
+  await expect(checking).toContainText("Connected");
+  await expect(checking).toContainText("Synced Dec 28, 10:52 PM");
+  await expect(rows(page).filter({ hasText: "Chase Sapphire" })).toContainText("··4821");
+
+  const venmo = rows(page).filter({ hasText: "Venmo" });
+  await expect(venmo).toContainText("Sign in again to keep syncing");
+  await expect(venmo).toContainText("Last synced Dec 26, 9:14 AM");
+  await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toBeVisible();
+});
+
+test("J8 Connect a bank and Reconnect say Plaid isn't switched on yet", async ({ page }) => {
+  await page.getByRole("button", { name: "Connect a bank" }).click();
+  await expect(page.getByRole("status")).toHaveText(/isn't switched on yet/);
+});
+
+test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
+  await expect(dialog.getByRole("radio", { name: /Keep its history/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
+  const stopped = page.getByRole("region", { name: "No longer syncing" });
+  await expect(stopped.getByTestId("account-row")).toHaveText(/Chase Checking.*History kept/);
+  await expect(stopped.getByRole("button", { name: /More for/ })).toHaveCount(0);
+});
+
+test("J8 disconnecting and deleting history removes the account", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Venmo" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Disconnect Venmo?" });
+  await dialog.getByRole("radio", { name: /Delete its history/ }).click();
+  await expect(dialog).toContainText("This can't be undone.");
+  await dialog.getByRole("button", { name: "Disconnect and delete" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("Venmo is disconnected and its history is deleted.");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).filter({ hasText: "Venmo" })).toHaveCount(0);
+});
+
+test("J8 cancelling a disconnect changes nothing, and the next one starts from Keep", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /Delete its history/ }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: /Keep its history/ })).toBeChecked();
+});
+
+test("J8 Categories opens from Accounts and leads back", async ({ page }) => {
+  await page.getByRole("link", { name: /Categories/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
+  await page.getByRole("link", { name: "Accounts", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+});

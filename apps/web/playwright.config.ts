@@ -1,0 +1,32 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Screens, clicked end to end, at phone and laptop size (test cases J1–J8).
+// CI runs them against the production build; locally they reuse `pnpm dev`.
+const PORT = 3100;
+const CI = Boolean(process.env.CI);
+
+export default defineConfig({
+  testDir: "./e2e",
+  outputDir: "./test-results",
+  fullyParallel: true,
+  forbidOnly: CI,
+  retries: CI ? 1 : 0,
+  reporter: CI ? [["list"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: "retain-on-failure",
+    timezoneId: "America/New_York",
+    locale: "en-US",
+  },
+  projects: [
+    // An iPhone-sized touch screen (Chromium, so one browser covers both projects).
+    { name: "phone", use: { ...devices["iPhone 13"], browserName: "chromium" } },
+    { name: "laptop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+  ],
+  webServer: {
+    command: CI ? `pnpm exec next start --port ${PORT}` : `pnpm exec next dev --port ${PORT}`,
+    url: `http://localhost:${PORT}/sign-in`,
+    reuseExistingServer: !CI,
+    timeout: 120_000,
+  },
+});
