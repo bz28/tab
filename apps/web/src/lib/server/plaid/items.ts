@@ -51,6 +51,8 @@ export async function connect(deps: SyncDeps, userId: string, publicToken: strin
       .values({ userId, plaidItemId, institutionId: institution.id, institutionName: institution.name, accessTokenEncrypted: encryptToken(accessToken, deps.tokenKey) })
       .returning({ id: s.plaidItems.id });
     if (!item) throw new Error("connect: insert returned nothing");
+    // Its accounts now, not at the first sync: if that sync fails, the duplicate check above still sees this login.
+    if (accounts.length) await tx.insert(s.accounts).values(accounts.map((a) => ({ userId, plaidItemId: item.id, ...accountFromPlaid(a) }))).onConflictDoNothing();
     return { itemId: item.id };
   });
   if ("duplicate" in result) {

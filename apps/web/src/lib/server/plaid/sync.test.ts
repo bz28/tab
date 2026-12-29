@@ -262,6 +262,32 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await withUser(db, userId, labelsLeftBehind)).toEqual([{ accountId: (await rowOf("t-flip")).accountId, merchant: "Venmo Jordan", day: "2026-12-11" }]);
   });
 
+  test("E7 labels that did move to the new version leave nothing to name", async () => {
+    bank.add(plaidTxn({ id: "t-wf", account: SAPPHIRE, amount: 86.4, name: "WHOLEFDS", date: "2026-12-08" }));
+    await sync();
+    await split((await rowOf("t-wf")).id);
+    bank.modify(plaidTxn({ id: "t-wf", account: SAPPHIRE, amount: 86.4, name: "Whole Foods", date: "2026-12-08" }));
+    expect(await sync()).toMatchObject({ carried: 1 });
+    expect(await withUser(db, userId, labelsLeftBehind)).toEqual([]);
+    // And the next sync doesn't carry again.
+    expect(await sync()).toMatchObject({ carried: 0 });
+  });
+
+  test("E3 a pending row whose labels already moved never competes again", async () => {
+    bank.add(lilia({ id: "pend-1", name: "Blue Bottle", date: "2026-12-14" }));
+    await sync();
+    await split((await rowOf("pend-1")).id);
+    bank.remove("pend-1").add(plaidTxn({ id: "post-1", account: SAPPHIRE, amount: 40, name: "Blue Bottle", date: "2026-12-15", pendingId: "pend-1" }));
+    await sync();
+    bank.add(lilia({ id: "pend-3", name: "Blue Bottle", date: "2026-12-15" }));
+    await sync();
+    await split((await rowOf("pend-3")).id);
+    bank.remove("pend-3").add(plaidTxn({ id: "post-3", account: SAPPHIRE, amount: 44, name: "Blue Bottle", date: "2026-12-16" }));
+    expect(await sync()).toMatchObject({ carried: 1 });
+    expect(await sharesOf((await rowOf("post-3")).id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2200, alex: -2200 } });
+    expect(await withUser(db, userId, (tx) => pendingToPick(tx))).toEqual([]);
+  });
+
   test("E8 first connect: 2 years of rows over many pages, every row exactly once", async () => {
     bank.pageSize = 50;
     const days = Array.from({ length: 730 }, (_, i) => new Date(Date.UTC(2025, 0, 1) + i * 86_400_000).toISOString().slice(0, 10));
@@ -300,7 +326,9 @@ describe.skipIf(!serverUrl)("sync", () => {
   const categoryOf = async (rowId: string) => {
     const { state } = await readTab(db, userId);
     const row = state.ledger.rows.find((r) => r.id === rowId)!;
-    const id = state.ledger.labels[rowId]?.categoryId ?? row.bankCategoryId;
+    // As effectiveLabels reads it: a stored label (even with no category) wins over the bank's mapping.
+    const labels = state.ledger.labels[rowId];
+    const id = labels ? labels.categoryId : row.bankCategoryId;
     return state.categories.find((c) => c.id === id)?.name ?? null;
   };
 
@@ -331,7 +359,8 @@ describe.skipIf(!serverUrl)("sync", () => {
     bank.add(plaidTxn({ id: "fee-2", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-24", category: "GENERAL_SERVICES" }));
     await sync();
     expect(await categoryOf((await rowOf("fee-2")).id)).toBe("Venmo costs");
-    expect(await categoryOf((await rowOf("fee-1")).id)).toBe("Venmo costs");
+    // A remap is for rows to come; the fee already here keeps Fees (the write path's rule).
+    expect(await categoryOf((await rowOf("fee-1")).id)).toBe("Fees");
   });
 
   test("F5 the fee rule is Venmo's only: a bank row named like it keeps Plaid's category", async () => {
@@ -445,6 +474,16 @@ describe.skipIf(!serverUrl)("sync", () => {
     await disconnect(deps, userId, itemId, "keep");
     bank.accessToken = "access-sandbox-fake-third-login";
     expect(await connect(deps, userId, "public-sandbox-fake-again")).toEqual({ duplicate: "kept", name: "Chase" });
+  });
+
+  test("F2 a login whose first sync failed is still known: connecting it again is refused", async () => {
+    await withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ disconnectedAt: new Date(), accessTokenEncrypted: null }).where(eq(s.plaidItems.id, itemId)));
+    await withUser(db, userId, (tx) => tx.delete(s.accounts));
+    bank.failNext("INTERNAL_SERVER_ERROR");
+    const first = await connect(deps, userId, "public-sandbox-fake-first");
+    expect(first).toHaveProperty("itemId");
+    bank.accessToken = "access-sandbox-fake-second-login";
+    expect(await connect(deps, userId, "public-sandbox-fake-again")).toEqual({ duplicate: "connected", name: "Chase" });
   });
 
   test("F4 nobody can disconnect, reconnect or delete another user's bank", async () => {

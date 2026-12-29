@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, describe, expect, test } from "vitest";
 
-import type { WebhookKey } from "./api";
+import { PlaidApiError, type WebhookKey } from "./api";
 import { isFromPlaid, keyCache, webhookAction } from "./webhook";
 
 /** F3: only pings signed by Plaid start anything. Plaid's signing is played by a key made here. */
@@ -83,18 +83,54 @@ describe("F3 Plaid's signing keys", () => {
     expect(fetched).toBe(2);
   });
 
-  test("F3 an unknown key id asks Plaid once a minute at most", async () => {
+  const UNKNOWN = () => new PlaidApiError("INVALID_WEBHOOK_VERIFICATION_KEY_ID");
+
+  test("F3 a key id Plaid doesn't know is asked about once a minute at most", async () => {
     let now = 0;
     const keys = keyCache(() => now);
     let asked = 0;
     const unknown = async (): Promise<WebhookKey> => {
       asked++;
-      throw new Error("INVALID_WEBHOOK_VERIFICATION_KEY_ID");
+      throw UNKNOWN();
     };
     for (let i = 0; i < 5; i++) await expect(keys("junk", unknown)).rejects.toThrow();
     expect(asked).toBe(1);
     now = 61 * 1000;
     await expect(keys("junk", unknown)).rejects.toThrow();
     expect(asked).toBe(2);
+  });
+
+  test("F3 a flood of fresh junk key ids makes at most 10 Plaid calls a minute, and never pushes out the real key", async () => {
+    let now = 0;
+    const keys = keyCache(() => now);
+    let asked = 0;
+    const lookup = async (kid: string): Promise<WebhookKey> => {
+      asked++;
+      if (kid === "kid-1") return jwk;
+      throw UNKNOWN();
+    };
+    await keys("kid-1", lookup);
+    asked = 0;
+    now = 61 * 1000; // a fresh minute's budget
+    for (let i = 0; i < 200; i++) await expect(keys(`junk-${i}`, lookup)).rejects.toThrow();
+    expect(asked).toBe(10);
+    expect(await keys("kid-1", lookup)).toEqual(jwk);
+    expect(asked).toBe(10); // still cached
+  });
+
+  test("F3 Plaid being unreachable isn't remembered as an unknown key, and a key Tab had keeps working", async () => {
+    let now = 0;
+    const keys = keyCache(() => now);
+    let down = true;
+    const flaky = async (): Promise<WebhookKey> => {
+      if (down) throw new PlaidApiError("NETWORK");
+      return jwk;
+    };
+    await expect(keys("kid-1", flaky)).rejects.toThrow();
+    down = false;
+    expect(await keys("kid-1", flaky)).toEqual(jwk); // asked again at once
+    now = 61 * 60 * 1000;
+    down = true;
+    expect(await keys("kid-1", flaky)).toEqual(jwk); // an hour on, Plaid down: the key it had still works
   });
 });

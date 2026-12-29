@@ -21,11 +21,12 @@ export async function ensureFeesMapping(tx: UserTx, userId: string): Promise<voi
   if (mapped) return;
   const fees = () =>
     tx
-      .select({ id: s.categories.id })
+      .select({ id: s.categories.id, archived: s.categories.archived })
       .from(s.categories)
-      .where(and(eq(s.categories.name, "Fees"), eq(s.categories.archived, false), isNull(s.categories.mergedIntoId)))
+      .where(and(eq(s.categories.name, "Fees"), isNull(s.categories.mergedIntoId)))
       .then((rows) => rows[0]);
   if (!(await fees())) await changeIn(tx, userId, "sync", { kind: "createCategory", name: "Fees", parentId: null, color: "gray" });
   const category = await fees();
-  if (category) await changeIn(tx, userId, "sync", { kind: "mapBankCategory", name: FEES, categoryId: category.id });
+  // You archived Fees: that's your call, so nothing is mapped to it.
+  if (category && !category.archived) await changeIn(tx, userId, "sync", { kind: "mapBankCategory", name: FEES, categoryId: category.id });
 }

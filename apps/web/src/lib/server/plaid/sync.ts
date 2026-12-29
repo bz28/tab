@@ -99,16 +99,14 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
     return new Map(found.map((r) => [r.providerTransactionId, r]));
   };
   const venmo = item.institutionId === VENMO_INSTITUTION;
-  let feeSeen = false;
+  // Map fees first, so this sync's own fee rows arrive with the mapping in place (rows already here keep theirs).
+  if (venmo && pages.some((p) => [...p.added, ...p.modified].some(isVenmoFee))) await ensureFeesMapping(tx, item.userId);
   const values = (t: PlaidTransaction, version: number) => {
     const accountId = accountIds.get(t.account_id);
     if (!accountId) throw new Error("sync: a row for an account Plaid didn't list");
     const row = rowFromPlaid(t, startDay);
     // F5: Venmo's instant transfer fee is a fee, whatever Plaid's category says (its raw JSON keeps Plaid's).
-    if (venmo && isVenmoFee(t)) {
-      row.bankCategory = FEES;
-      feeSeen = true;
-    }
+    if (venmo && isVenmoFee(t)) row.bankCategory = FEES;
     return { userId: item.userId, accountId, version, ...row };
   };
 
@@ -171,8 +169,6 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
     for (const [postedId, pendingId] of paired) await move(pendingId, postedId);
   }
 
-  if (feeSeen) await ensureFeesMapping(tx, item.userId);
-
   const cursor = pages.at(-1)?.next_cursor;
   await tx
     .update(s.plaidItems)
@@ -195,11 +191,14 @@ async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, ac
 
 /**
  * Whether anything you decided mentions row `id`: its label, shares or note,
- * links from it, a refund of it, or a transfer pair it's in. Only then is
+ * links from it, a refund of it, or a transfer pair it's in. A labels row the
+ * write path emptied (labels that moved away leave it, all nulls) doesn't count. Only then is
  * there anything to carry (the write path's carryOver would find nothing
  * else), so the sync skips a full load for every untouched row.
  */
-export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id} or l.refund_of_transaction_id = ${id})
+export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id}
+    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null))
+  or exists (select 1 from labels r where r.refund_of_transaction_id = ${id})
   or exists (select 1 from shares sh where sh.transaction_id = ${id})
   or exists (select 1 from links k where k.incoming_transaction_id = ${id})
   or exists (select 1 from transfer_pairs tp where tp.counted_transaction_id = ${id} or tp.hidden_transaction_id = ${id}))`;

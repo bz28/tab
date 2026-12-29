@@ -472,7 +472,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       return planMerge(state, change);
     case "mapBankCategory": {
       const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name);
-      if (!seen) return "Tab hasn't seen that bank category";
+      // The sync maps a bank category just before its first rows arrive (Venmo's fee lands in Fees, F5).
+      if (!seen && ctx.who !== "sync") return "Tab hasn't seen that bank category";
       if (change.categoryId && !liveCategory(state, change.categoryId)) return "That category isn't here";
       // Future rows arrive in the new category. Rows already here keep theirs: untouched ones get it written down.
       const labels = { ...ledger.labels };

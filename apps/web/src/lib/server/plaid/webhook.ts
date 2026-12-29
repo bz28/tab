@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { decodeProtectedHeader, importJWK, jwtVerify } from "jose";
 
-import type { WebhookKey } from "./api";
+import { PlaidApiError, type WebhookKey } from "./api";
 
 /** Plaid signs a webhook within seconds of sending it; anything older is refused (a replay). */
 const MAX_AGE_SECONDS = 5 * 60;
@@ -63,23 +63,46 @@ export function webhookAction(body: string): WebhookAction {
 /**
  * Plaid's signing keys by key id. A key is fetched again after an hour, so one
  * Plaid rotated out (its expired_at set) stops being accepted. A key id Plaid
- * doesn't know is remembered for a minute, so junk pings can't make Tab call
- * Plaid over and over, and the cache never holds more than 50 ids.
+ * says it doesn't know is remembered for a minute, and at most 10 such lookups
+ * run a minute in all, so junk pings can't make Tab call Plaid over and over.
+ * Any other failure (a timeout, Plaid down) isn't remembered: the next real
+ * ping tries again, and a key Tab already had keeps working meanwhile. Real
+ * keys are never pushed out by junk.
  */
 export function keyCache(clock: () => number = Date.now) {
-  const keys = new Map<string, { key: WebhookKey | null; at: number }>();
+  const known = new Map<string, { key: WebhookKey; at: number }>();
+  const unknown = new Map<string, number>();
+  const lookups: number[] = [];
   const KEEP_MS = 60 * 60 * 1000;
-  const KEEP_UNKNOWN_MS = 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const MAX_UNKNOWN_LOOKUPS = 10;
   return async (kid: string, fetchKey: (kid: string) => Promise<WebhookKey>): Promise<WebhookKey> => {
     const now = clock();
-    const cached = keys.get(kid);
-    const fresh = cached && now - cached.at < (cached.key ? KEEP_MS : KEEP_UNKNOWN_MS);
-    const entry = fresh ? cached : { key: await fetchKey(kid).catch(() => null), at: now };
-    if (!fresh) {
-      if (keys.size >= 50) keys.clear();
-      keys.set(kid, entry);
+    const cached = known.get(kid);
+    if (cached && now - cached.at < KEEP_MS) return cached.key;
+    const refusedAt = unknown.get(kid);
+    if (refusedAt !== undefined && now - refusedAt < MINUTE) throw new Error("unknown key id");
+    // A kid Tab has never had a key for counts against the minute's budget.
+    if (!cached) {
+      while (lookups.length && now - (lookups[0] ?? 0) >= MINUTE) lookups.shift();
+      if (lookups.length >= MAX_UNKNOWN_LOOKUPS) throw new Error("too many key lookups");
+      lookups.push(now);
     }
-    if (!entry.key) throw new Error("unknown key id");
-    return entry.key;
+    try {
+      const key = await fetchKey(kid);
+      known.set(kid, { key, at: now });
+      unknown.delete(kid);
+      return key;
+    } catch (error) {
+      if (error instanceof PlaidApiError && error.code === "INVALID_WEBHOOK_VERIFICATION_KEY_ID") {
+        known.delete(kid);
+        if (unknown.size >= 100) unknown.clear();
+        unknown.set(kid, now);
+        throw error;
+      }
+      // Plaid unreachable: a key Tab already had (an hour old) still checks its own pings; its expired_at check still runs.
+      if (cached) return cached.key;
+      throw error;
+    }
   };
 }
