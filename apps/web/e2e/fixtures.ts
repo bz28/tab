@@ -10,7 +10,7 @@ import { addVirtualAuthenticator } from "./virtual-authenticator";
  * the page signed in on Home. Returns the authenticator holding its passkey.
  * Sign-up is rate-limited (3 tries per 10 seconds from one address), so when
  * parallel workers hit the limit it waits it out and tries again (a test that
- * calls it on its own page expects `/status of 429/` console errors).
+ * calls it on its own page expects a `/status of 429/` console error).
  */
 export async function signUp(page: Page) {
   const authenticator = await addVirtualAuthenticator(page);
@@ -37,10 +37,10 @@ export async function signUp(page: Page) {
  * page that fails the test on any console error or uncaught exception (a
  * hydration mismatch included).
  */
-export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsoleErrors: RegExp[] }, { workerAccount: string }>({
+export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsoleError: RegExp | null }, { workerAccount: string }>({
   signedIn: [true, { option: true }],
   /** Console errors a test causes on purpose (a refused request), so they don't fail it. */
-  expectedConsoleErrors: [[], { option: true }],
+  expectedConsoleError: [null, { option: true }],
   workerAccount: [
     async ({ browser }, provide, workerInfo) => {
       const file = join(workerInfo.project.outputDir, `.signed-in-${workerInfo.workerIndex}.json`);
@@ -53,11 +53,11 @@ export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsole
     { scope: "worker", timeout: 60_000 },
   ],
   storageState: async ({ signedIn, workerAccount }, provide) => provide(signedIn ? workerAccount : undefined),
-  page: async ({ page, expectedConsoleErrors }, provide) => {
+  page: async ({ page, expectedConsoleError }, provide) => {
     const errors: string[] = [];
     page.on("console", (message) => {
       const text = message.text();
-      const expected = expectedConsoleErrors.some((pattern) => pattern.test(text));
+      const expected = expectedConsoleError?.test(text) ?? false;
       if (message.type() === "error" && !expected) errors.push(text);
     });
     page.on("pageerror", (error) => errors.push(error.message));

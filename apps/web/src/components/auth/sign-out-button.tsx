@@ -29,9 +29,11 @@ export function SignOutButton() {
         <LogOut aria-hidden />
         Sign out
       </Button>
-      <p role="status" className={notice ? "text-caption text-attention" : "sr-only"}>
-        {notice}
-      </p>
+      {notice && (
+        <p role="alert" className="text-caption text-attention">
+          {notice}
+        </p>
+      )}
     </div>
   );
 }

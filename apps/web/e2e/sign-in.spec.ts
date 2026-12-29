@@ -23,7 +23,7 @@ test("J8 sign-in shows one passkey button, and sign-up asks for an invite code",
 
 // J1 signs up on the watched page, so a rate-limited try (signUp retries) is expected.
 test.describe(() => {
-  test.use({ expectedConsoleErrors: [/status of 429/] });
+  test.use({ expectedConsoleError: /status of 429/ });
 
   test("J1 sign in with a simulated Face ID", async ({ page }) => {
     // Signed out, every app screen sends you to sign in.
@@ -52,7 +52,7 @@ test.describe(() => {
 });
 
 test.describe(() => {
-  test.use({ expectedConsoleErrors: [/status of 403/, /status of 429/] });
+  test.use({ expectedConsoleError: /status of (403|429)/ });
 
   test("J1 a wrong invite code makes no account", async ({ page }) => {
     await page.goto("/sign-in");
@@ -73,13 +73,13 @@ test.describe("signed in", () => {
   test.use({ signedIn: true });
 
   test.describe(() => {
-    test.use({ expectedConsoleErrors: [/status of 500/] });
+    test.use({ expectedConsoleError: /status of 500/ });
 
     test("J1 a sign-out that fails says so and stays signed in", async ({ page }) => {
       await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
       await page.goto("/accounts");
       await page.getByRole("button", { name: "Sign out" }).click();
-      await expect(page.getByRole("status").filter({ hasText: "Couldn't sign out" })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: "Couldn't sign out" })).toBeVisible();
       await expect(page).toHaveURL(/\/accounts$/);
     });
   });
