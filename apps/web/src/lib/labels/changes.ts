@@ -10,6 +10,7 @@ import {
   addPerson,
   effectiveLabels,
   findRow,
+  findTransfers,
   isLocalDate,
   justMe,
   linkToPerson,
@@ -19,6 +20,7 @@ import {
   notMine,
   notPayback,
   onMe,
+  possibleMatches,
   paidInCash,
   removePerson,
   retype,
@@ -34,6 +36,7 @@ import {
   type Ledger,
   type LedgerError,
   type LocalDate,
+  type PairingInput,
   type PersonId,
   type Pick,
   type Result,
@@ -44,7 +47,7 @@ import {
   type ShareRef,
 } from "@tab/ledger";
 
-import type { Category, CategoryColor, Loose, TabState, Who } from "./state";
+import { keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
@@ -74,6 +77,8 @@ export type Change =
   // The same money in two places
   | { kind: "pairTransfer"; hiddenRowId: RowId; countedRowId: RowId }
   | { kind: "unpair"; hiddenRowId: RowId }
+  /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
+  | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -165,6 +170,23 @@ function clearLoose(state: TabState, rowId: RowId): TabState {
 }
 
 const markReviewed = (state: TabState, rowId: RowId): TabState => ({ ...state, reviewed: { ...state.reviewed, [rowId]: true } });
+
+/** What the pairing rules (@tab/ledger) read from a state. */
+export const pairingInput = (state: TabState): PairingInput => ({
+  rows: state.ledger.rows,
+  accounts: state.accounts,
+  labels: state.ledger.labels,
+  settlements: state.ledger.settlements,
+  pairs: state.pairs,
+  apart: state.apart,
+});
+
+/**
+ * Ties are derived, never stored: exactly what the pairing rules find on the
+ * state. Loading a state computes them, and the write path recomputes them
+ * after every change and undo, so no change can leave one stale.
+ */
+export const withTies = (state: TabState): TabState => ({ ...state, ties: findTransfers(pairingInput(state)).ties });
 
 /** A row you're changing the labels of: there, and not dropped by the bank. */
 function editableRow(state: TabState, rowId: RowId) {
@@ -315,6 +337,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     }
     case "review": {
       if (!findRow(ledger, change.rowId)) return "That row isn't here";
+      if (state.ties[change.rowId]) return "Pick its match first";
       const next = markReviewed(clearLoose(state, change.rowId), change.rowId);
       return { next, what: "Review", before: "To review", after: "Looks right", entityId: change.rowId, rowId: change.rowId, loose: [] };
     }
@@ -444,7 +467,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const pairs = { ...state.pairs };
       delete pairs[change.hiddenRowId];
       // Both count by type again: a side the pair made a transfer goes back to what it was before Tab touched it.
-      let next: TabState = { ...state, pairs };
+      // And unpairing by hand sticks: Tab never pairs these two again on its own (D7).
+      let next: TabState = keepApart({ ...state, pairs }, change.hiddenRowId, countedId);
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
         if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
@@ -452,6 +476,27 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         }
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "pickTie": {
+      const row = editableRow(state, change.rowId);
+      if (typeof row === "string") return row;
+      const candidates = state.ties[row.id];
+      if (!candidates) return "There's nothing to pick here";
+      if (change.pick === null) {
+        // Neither: it counts on its own, and Tab won't offer these matches again.
+        const apart = candidates.reduce((s, other) => keepApart(s, row.id, other), state);
+        const next = markReviewed(apart, row.id);
+        return { next, what: "Same money", before: `${candidates.length} possible matches`, after: "neither: counts on its own", entityId: row.id, rowId: row.id, loose: [] };
+      }
+      const pick = change.pick;
+      if (!candidates.includes(pick)) return "That isn't one of the matches";
+      const match = possibleMatches(pairingInput(state)).find((m) => (m.hidden === row.id && m.counted === pick) || (m.hidden === pick && m.counted === row.id));
+      if (!match) return "Those rows can't be paired anymore";
+      const paired = plan(state, { kind: "pairTransfer", hiddenRowId: match.hidden, countedRowId: match.counted }, ctx);
+      if (typeof paired === "string") return paired;
+      const picked = findRow(ledger, pick);
+      const after = picked ? `paired with ${picked.name} ${signedMoney(picked.amount)}` : paired.after;
+      return { ...paired, next: markReviewed(paired.next, row.id), before: `${candidates.length} possible matches`, after, entityId: row.id, rowId: row.id };
     }
     case "createCategory": {
       const problem = nameProblem(change.name, activeCategories(state).map((c) => c.name));
@@ -552,7 +597,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
   return "Tab doesn't know that change";
 }
 
-/** What sits on a replaced row besides its labels (review mark, note, pair, what came loose) moves to the row that replaced it. */
+/** What sits on a replaced row besides its labels (review mark, note, pair, rows kept apart, what came loose) moves to the row that replaced it, and rows that name it (a pair, a row kept apart from it) name the new one. */
 function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
   const move = <T>(record: Record<RowId, T>): Record<RowId, T> => {
     if (!(from in record)) return record;
@@ -560,7 +605,8 @@ function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
     return { ...rest, [to]: value as T };
   };
   const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
-  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, loose: move(state.loose) };
+  const apart = Object.fromEntries(Object.entries(move(state.apart)).map(([row, others]) => [row, others.includes(from) ? others.map((id) => (id === from ? to : id)) : others]));
+  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, loose: move(state.loose) };
 }
 
 function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "renameCategory" | "setParent" | "setColor" | "archiveCategory" }>): Outcome {

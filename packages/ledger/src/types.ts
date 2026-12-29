@@ -63,6 +63,12 @@ export interface Row {
   removed?: boolean;
   /** The bank's category, already mapped to one of yours. */
   bankCategoryId: CategoryId | null;
+  /**
+   * The other account the provider names on the row, in its words, when it
+   * names one: a Venmo "paid from Chase Checking ··0193", "transfer to
+   * Chase ··0193", or "Venmo balance". Transfer pairing reads it.
+   */
+  namedAccount?: string;
 }
 
 /** The part of a row that's one person's. Same sign as the row. */

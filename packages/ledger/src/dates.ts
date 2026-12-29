@@ -98,3 +98,13 @@ export function purchaseDate(row: Row, tz: TimeZone): LocalDate {
   if (row.authorizedAt !== undefined) return localDate(row.authorizedAt, tz);
   return row.authorizedDate ?? row.postedDate;
 }
+
+/** Whole days from `a` to `b` (negative when `b` is earlier). Both must be `YYYY-MM-DD`. */
+export function daysBetween(a: LocalDate, b: LocalDate): number {
+  const day = (s: LocalDate) => {
+    const m = DATE.exec(s);
+    if (!m || !isLocalDate(s)) throw new Error(`Not a calendar day: ${s}`);
+    return daysFromCivil(int(m[1]), int(m[2]), int(m[3]));
+  };
+  return day(b) - day(a);
+}

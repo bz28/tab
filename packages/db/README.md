@@ -15,6 +15,7 @@ flowchart LR
 - `withUser(db, userId, fn)` — runs `fn` as that user; the only way the app reads or writes user data.
 - `encryptToken` / `decryptToken` — AES-256-GCM for Plaid access tokens (key `PLAID_TOKEN_KEY`).
 - `0003_plaid_sync.sql` — a Plaid item's last sync and disconnect time (its token cleared on disconnect), a row's `needs_attention` (then it has no amount), and `delete_plaid_item_history(item)`: "disconnect and delete" for the signed-in user's own item only (F4).
+- `0004_transfer_pairing.sql` — the account a Venmo row names (`transactions.named_account`, as sent) and, on labels, the rows you kept apart (ties are derived, not stored).
 - `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
 
 Tests: I1 and the schema checks (`src/rls.test.ts`), token encryption (`src/crypto.test.ts`).

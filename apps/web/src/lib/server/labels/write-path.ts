@@ -5,10 +5,12 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 
+import { findTransfers, type RowId } from "@tab/ledger";
+
 import { applyChange, undoEntry, type Entry } from "@/lib/labels/apply";
-import type { Change } from "@/lib/labels/changes";
+import { pairingInput, type Change } from "@/lib/labels/changes";
 import { parseChange } from "@/lib/labels/schema";
-import { rowsOfSlot, type Loose, type Patch, type Slot, type Who } from "@/lib/labels/state";
+import { rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
 
 import { loadState } from "./load";
 import { persist } from "./persist";
@@ -55,7 +57,13 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
     before: e.beforeWords,
     after: e.afterWords,
     patches,
-    rows: [...new Set([...(e.transactionId ? [e.transactionId] : []), ...patches.flatMap((p) => rowsOfSlot(p.slot))])],
+    // A pair is about both its rows: the hidden one (its slot) and the one that counts (its value).
+    rows: [
+      ...new Set([
+        ...(e.transactionId ? [e.transactionId] : []),
+        ...patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]),
+      ]),
+    ],
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
   };
 }
@@ -83,6 +91,17 @@ async function record(tx: UserTx, userId: string, who: Who, entity: string, entr
   return toEntry(row);
 }
 
+/** Plans one change on `state`, and if it's sound writes its patches and history row. Inside the caller's locked transaction. */
+async function commit(tx: UserTx, userId: string, who: Who, state: TabState, c: Change): Promise<ChangeResult & { state?: TabState }> {
+  const at = new Date().toISOString();
+  const outcome = applyChange(state, c, { who, at, newId: randomUUID });
+  if (!outcome.ok) return outcome;
+  if (!outcome.entry) return { ok: true, entry: null, loose: [], state };
+  await persist(tx, userId, who, outcome.entry.patches);
+  const entry = await record(tx, userId, who, c.kind, outcome.entry, at);
+  return { ok: true, entry, loose: outcome.loose, state: outcome.state };
+}
+
 /** Make a change as `userId`. `input` is checked for shape; ids that aren't the user's are refused as "isn't here". */
 export async function change(db: Db, userId: string, who: Who, input: Change | unknown): Promise<ChangeResult> {
   const parsed = parseChange(input);
@@ -97,14 +116,47 @@ export async function change(db: Db, userId: string, who: Who, input: Change | u
  */
 export async function changeIn(tx: UserTx, userId: string, who: Who, parsed: Change): Promise<ChangeResult> {
   await lockUser(tx, userId);
-  const state = await loadState(tx, userId);
-  const at = new Date().toISOString();
-  const outcome = applyChange(state, parsed, { who, at, newId: randomUUID });
-  if (!outcome.ok) return outcome;
-  if (!outcome.entry) return { ok: true, entry: null, loose: [] };
-  await persist(tx, userId, who, outcome.entry.patches);
-  const entry = await record(tx, userId, who, parsed.kind, outcome.entry, at);
-  return { ok: true, entry, loose: outcome.loose };
+  const { state: _, ...result } = await commit(tx, userId, who, await loadState(tx, userId), parsed);
+  return result;
+}
+
+export interface PairingRun {
+  /** One history entry per pair made (who: sync). */
+  paired: HistoryEntry[];
+  /** Pairs the rules found that the write path refused, and why (they stay unpaired). */
+  refused: { hidden: RowId; counted: RowId; error: string }[];
+  /** Every open tie after the run: row → its possible matches. */
+  ties: Record<RowId, RowId[]>;
+}
+
+/**
+ * Transfer pairing for one user (rule 5), run by the sync after rows arrive
+ * and callable any time: the rules in @tab/ledger find the same money in two
+ * places; each pair is made through the write path as its own change (who:
+ * sync); what's left with two or more matches is a tie for you to pick
+ * (ties are derived, so there's nothing to store). Running it twice changes
+ * nothing the second time.
+ */
+export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
+  return withUser(db, userId, (tx) => runPairingIn(tx, userId));
+}
+
+/** The same, inside a transaction already open as `userId`: the bank sync's, right after it writes the rows. */
+export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingRun> {
+  await lockUser(tx, userId);
+  let state = await loadState(tx, userId);
+  const run: PairingRun = { paired: [], refused: [], ties: {} };
+  for (const m of findTransfers(pairingInput(state)).pairs) {
+    const result = await commit(tx, userId, "sync", state, { kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted });
+    if (!result.ok) {
+      run.refused.push({ hidden: m.hidden, counted: m.counted, error: result.error });
+      continue;
+    }
+    if (result.state) state = result.state;
+    if (result.entry) run.paired.push(result.entry);
+  }
+  run.ties = state.ties;
+  return run;
 }
 
 /** Undo a history entry exactly, as a new entry of its own. */
@@ -116,7 +168,7 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
     if (!event) return { ok: false, error: "There's nothing to undo" };
     const old = toEntry(event);
     const state = await loadState(tx, userId);
-    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) });
+    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
     if (!outcome.ok || !outcome.entry) return outcome.ok ? { ok: true, entry: null, loose: [] } : outcome;
     await persist(tx, userId, who, outcome.entry.patches);
     const entry = await record(tx, userId, who, "undo", outcome.entry, new Date().toISOString(), event.id);

@@ -6,7 +6,7 @@ import type { TabState } from "@/lib/labels/state";
 
 import { loadDecember, type DecemberIds } from "./december";
 import { readTab } from "./read";
-import { change, undo, type HistoryEntry } from "./write-path";
+import { change, runPairing, undo, type HistoryEntry } from "./write-path";
 
 /** A fresh fake user with the made-up December loaded, and short ways to change and read it. Tests only. */
 export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(0, 8)}`) {
@@ -42,14 +42,16 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
     state: async (): Promise<TabState> => (await readTab(db, user.id)).state,
     open: async (ref: ShareRef) => openOn((await readTab(db, user.id)).state.ledger, ref),
     december: () => readTab(db, user.id, { from: "2026-12-01", to: "2026-12-31" }),
-    /** A new row arriving as the sync would store it (tests G6, G7). */
-    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string }) {
+    /** Transfer pairing, as the sync runs it after rows arrive. */
+    pair: () => runPairing(db, user.id),
+    /** A new row arriving as the sync would store it (tests G6, G7, D5): on the card unless `account` says. */
+    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string; account?: string; namedAccount?: string; beforeTab?: boolean }) {
       return withUser(db, user.id, async (tx) => {
         const [r] = await tx
           .insert(s.transactions)
           .values({
             userId: user.id,
-            accountId: need(ids.accounts, "sapphire"),
+            accountId: need(ids.accounts, fields.account ?? "sapphire"),
             provider: "fixture",
             providerTransactionId: `arrived-${crypto.randomUUID()}`,
             amountCents: fields.amount,
@@ -58,8 +60,9 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
             pending: false,
             merchant: fields.name,
             bankCategory: fields.bankCategory,
+            namedAccount: fields.namedAccount ?? null,
             raw: { fixture: true },
-            beforeTab: false,
+            beforeTab: fields.beforeTab ?? false,
           })
           .returning({ id: s.transactions.id });
         if (!r) throw new Error("no row");

@@ -16,5 +16,6 @@ flowchart LR
 - `applyRefund`, `carryOver`: refunds, and a pending row posting (tips).
 - `totals`, `personCard`, `owedToYou`, `purchaseDate`: the numbers, by purchase day in your time zone.
 - `check`: every rule at once; empty means sound.
+- `findTransfers`, `possibleMatches`, `namedAccount`: transfer pairing, the same money in two places ([how it works](../../docs/pairing.md)).
 
-Tests: A1–A5, B1–B5, C1–C16, G2, H2–H5, and the math of E2 and E5, named by case ID in `test/`.
+Tests: A1–A5, B1–B5, C1–C16, D1–D8, G2, H2–H5, and the math of E2 and E5, named by case ID in `test/`.

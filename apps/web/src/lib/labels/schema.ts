@@ -38,6 +38,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("notPayback"), paymentRowId: id }),
   z.strictObject({ kind: z.literal("pairTransfer"), hiddenRowId: id, countedRowId: id }),
   z.strictObject({ kind: z.literal("unpair"), hiddenRowId: id }),
+  z.strictObject({ kind: z.literal("pickTie"), rowId: id, pick: id.nullable() }),
   z.strictObject({ kind: z.literal("createCategory"), name, parentId: id.nullable(), color }),
   z.strictObject({ kind: z.literal("renameCategory"), id, name }),
   z.strictObject({ kind: z.literal("setParent"), id, parentId: id.nullable() }),
