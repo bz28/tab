@@ -1,0 +1,241 @@
+import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
+import { ME } from "@tab/ledger";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+
+import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet } from "@/lib/labels/sheets";
+
+import { december, type December } from "./test-helpers";
+import { history, preview } from "./write-path";
+
+/**
+ * What the Split, Link, share and People screens read (lib/labels/sheets.ts)
+ * and the live preview they ask for as you edit, on the made-up December
+ * in a real Postgres. Named by case ID (docs/test_cases.md).
+ */
+
+const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
+
+describe.skipIf(!serverUrl)("the sheets", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+  let d: December;
+  const fresh = async () => (d = await december(testDb.db));
+  const ask = (c: unknown) => preview(testDb.db, d.userId, c);
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase(serverUrl ?? "");
+  });
+  afterAll(async () => {
+    await testDb?.drop();
+  });
+
+  test("a preview plans and checks a change exactly as saving would, and writes nothing", async () => {
+    await fresh();
+    const before = await d.state();
+    const even = await ask({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    expect(even).toMatchObject({ ok: true, changed: true });
+    if (!even.ok) throw new Error("refused");
+    expect(even.sheet?.shares.map((s) => s.amount)).toEqual([6667, 6667, 6666]);
+    expect(await d.state(), "nothing saved").toEqual(before);
+    expect(await history(testDb.db, d.userId)).toHaveLength(1); // only the starting balance from loading December
+  });
+
+  test("B custom amounts that don't add up: the preview names the gap, so Save waits", async () => {
+    await fresh();
+    const gap = await ask({ kind: "splitCustom", rowId: d.row("tickets"), shares: [{ person: ME, amount: -10000 }, { person: d.person("alex"), amount: -7000 }] });
+    expect(gap).toEqual({ ok: false, error: "The shares don't add up to the row: $30.00 gap" });
+  });
+
+  test("C6 picking more than came in: the preview says \"$X over\"", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    const over = await ask({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex"), amount: 3000 }, { share: d.share("tickets", "sam"), amount: 2000 }] });
+    expect(over).toEqual({ ok: false, error: "$10.00 over: a payment can't cover more than itself" });
+  });
+
+  test("D money that's one side of a transfer pair can't be linked: the preview says why, and it's never offered", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-transfer-in"), countedRowId: d.row("venmo-transfer-out") });
+    const refused = await ask({ kind: "link", paymentRowId: d.row("chase-venmo-transfer-in"), picks: [{ share: d.share("tickets", "alex") }] });
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? "" : refused.error).not.toBe("");
+    expect(moneyInFor(await d.state(), d.person("alex")).map((m) => m.id)).not.toContain(d.row("chase-venmo-transfer-in"));
+    expect(rowSheet(await d.state(), d.row("chase-venmo-transfer-in"))?.row.type).toBe("Transfer");
+  });
+
+  test("C10 a link to a person previews each piece, oldest first, and the $X left", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    const result = await ask({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.pieces.map((p) => [p.what, p.amount, p.open])).toEqual([
+      ["Starting balance", 4000, 0],
+      ["Los Tacos No. 1", 4000, 0],
+    ]);
+    expect(result.sheet?.left).toBe(7000);
+  });
+
+  test("C15 picks without amounts fill in tick order; one you typed stays as typed", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    const result = await ask({ kind: "link", paymentRowId: d.row("venmo-alex-100"), picks: [{ share: d.share("tickets", "alex") }, { share: d.share("tickets", "sam") }] });
+    if (!result.ok) throw new Error(result.error);
+    expect(result.pieces.map((p) => [p.name, p.amount, p.open])).toEqual([
+      ["Alex Chen", 6667, 0],
+      ["Sam Park", 3333, 3333],
+    ]);
+  });
+
+  test("B3 J4 a payback whose share went away is flagged on the purchase and on the payment, with the payment to relink", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("alex"), d.person("jordan")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-jordan-gift"), picks: [{ share: d.share("whole-foods", "jordan") }] });
+    const coming = await ask({ kind: "removePerson", rowId: d.row("whole-foods"), person: d.person("jordan") });
+    if (!coming.ok) throw new Error(coming.error);
+    expect(coming.sheet?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("venmo-jordan-gift")}/link`]);
+    await d.ok({ kind: "removePerson", rowId: d.row("whole-foods"), person: d.person("jordan") });
+    const state = await d.state();
+    const purchase = rowSheet(state, d.row("whole-foods"));
+    expect(purchase?.loose).toEqual([
+      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift"), item: { kind: "link", share: d.share("whole-foods", "jordan"), amount: 2500 } },
+    ]);
+    expect(purchase?.shares.map((s) => s.amount)).toEqual([4320, 4320]);
+    expect(rowSheet(state, d.row("venmo-jordan-gift"))?.loose).toHaveLength(1);
+    // Relinking from the payment clears the flag in both places.
+    await d.ok({ kind: "linkToPerson", paymentRowId: d.row("venmo-jordan-gift"), person: d.person("alex") });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("whole-foods"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("venmo-jordan-gift"))?.loose).toEqual([]);
+  });
+
+  test("B3 a payback that came loose because its payment became a refund is relinked on the share, not the refund", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+    const state = await d.state();
+    const flag = rowSheet(state, d.row("tickets"))?.loose[0];
+    expect(flag?.relink).toBe(`/activity/${d.row("tickets")}/share/${d.person("alex")}`);
+    // And the refund's own sheet still carries the flag (the Link sheet shows it above "This is a refund").
+    expect(rowSheet(state, d.row("venmo-alex-40"))?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("tickets")}/share/${d.person("alex")}`]);
+    // Relinking on the share, from other money, answers the flag wherever it sits.
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex") }] });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);
+  });
+
+  test("B3 a loose payback whose share was removed: no Relink to a share that's gone, and \"It's handled\" clears the flag", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+    await d.ok({ kind: "removePerson", rowId: d.row("tickets"), person: d.person("alex") });
+    const flags = rowSheet(await d.state(), d.row("tickets"))?.loose ?? [];
+    expect(flags).toHaveLength(1);
+    expect(flags[0]?.relink, "no Relink to a share that's gone").toBeUndefined();
+    expect(flags[0]?.rowId, "the flag sits on the refund").toBe(d.row("venmo-alex-40"));
+    // "It's handled" clears it, everywhere it shows.
+    if (!flags[0]) throw new Error("no flag");
+    await d.ok({ kind: "dismissLoose", rowId: flags[0].rowId, item: flags[0].item });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);
+  });
+
+  test("B3 \"It's handled\" answers one flag, not the others on the same row, with history and undo", async () => {
+    await fresh();
+    // Alex's $150 Venmo pays his share of the tickets and of the tacos (C3); both splits change after.
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex"), amount: 5000 }, { share: d.share("dinner-tacos", "alex") }] });
+    await d.ok({ kind: "removePerson", rowId: d.row("tickets"), person: d.person("alex") });
+    await d.ok({ kind: "removePerson", rowId: d.row("dinner-tacos"), person: d.person("alex") });
+    const onPayment = rowSheet(await d.state(), d.row("venmo-alex-150"))?.loose ?? [];
+    expect(onPayment).toHaveLength(2);
+    const tickets = rowSheet(await d.state(), d.row("tickets"))?.loose[0];
+    if (!tickets) throw new Error("no flag");
+    const entry = await d.ok({ kind: "dismissLoose", rowId: tickets.rowId, item: tickets.item });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("dinner-tacos"))?.loose, "the other flag stays").toHaveLength(1);
+    expect(rowSheet(after, d.row("venmo-alex-150"))?.loose).toHaveLength(1);
+    expect(entry.what).toBe("Handled");
+    expect(await d.refused({ kind: "dismissLoose", rowId: tickets.rowId, item: tickets.item })).toBe("That's already handled");
+    await d.undo(entry.id);
+    expect(rowSheet(await d.state(), d.row("venmo-alex-150"))?.loose).toHaveLength(2);
+  });
+
+  test("B3 C12 C13 settling the share in cash or on me answers its loose-payback flag too", async () => {
+    for (const settle of ["paidInCash", "onMe"] as const) {
+      await fresh();
+      await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+      await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+      await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+      await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+      expect(rowSheet(await d.state(), d.row("tickets"))?.loose, settle).toHaveLength(1);
+      await d.ok({ kind: settle, share: d.share("tickets", "alex") });
+      expect(rowSheet(await d.state(), d.row("venmo-alex-40"))?.loose, settle).toEqual([]);
+      // Undo puts the flag back exactly (it's a slot like any other).
+      const entries = await (await import("./write-path")).history(testDb.db, d.userId);
+      await d.undo(entries.at(-1)?.id ?? "");
+      expect(rowSheet(await d.state(), d.row("venmo-alex-40"))?.loose, settle).toHaveLength(1);
+    }
+  });
+
+  test("C11 any money in can pay a share: the person's own first, then newest first; transfers and refunds never", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("card-payment-out"), countedRowId: d.row("card-payment-in") });
+    await d.ok({ kind: "refund", rowId: d.row("carbone-refund"), of: d.row("carbone") });
+    const list = moneyInFor(await d.state(), d.person("alex"));
+    const theirs = list.filter((m) => m.theirs).map((m) => m.name);
+    expect(theirs.every((n) => n.includes("Alex Chen"))).toBe(true);
+    expect(list.slice(0, theirs.length).every((m) => m.theirs)).toBe(true);
+    expect(list.some((m) => m.name === "Mobile deposit"), "a deposit counts").toBe(true);
+    expect(list.some((m) => m.name === "Payment thank you" || m.name === "Carbone refund"), "not a transfer or a refund").toBe(false);
+    const dates = list.filter((m) => m.theirs).map((m) => m.date);
+    expect(dates).toEqual([...dates].sort().reverse());
+  });
+
+  test("the Link sheet lists who owes you, each with their open shares oldest first", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    const alex = openShares(await d.state()).find((p) => p.person === d.person("alex"));
+    expect(alex?.shares.map((s) => [s.what, s.open])).toEqual([
+      ["Starting balance", 4000],
+      ["Los Tacos No. 1", 4000],
+    ]);
+    expect(alex?.owes).toBe(8000);
+  });
+
+  test("C12 C13 a share's sheet shows how it was settled: paid in cash, on me", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "paidInCash", share: d.share("tickets", "sam") });
+    await d.ok({ kind: "onMe", share: d.share("tickets", "alex"), amount: 2000 });
+    const state = await d.state();
+    expect(shareSheet(state, d.row("tickets"), d.person("sam"))?.share).toMatchObject({ owed: 6666, open: 0, settled: [{ kind: "cash", amount: 6666 }] });
+    expect(shareSheet(state, d.row("tickets"), d.person("alex"))?.share).toMatchObject({ open: 4667, settled: [{ kind: "onMe", amount: 2000 }] });
+    expect(shareSheet(state, d.row("tickets"), ME), "your own share has no sheet").toBeNull();
+  });
+
+  test("H3 a person's card adds up all time, on me apart, with every share and payback newest first", async () => {
+    await fresh();
+    await d.ok({ kind: "splitCustom", rowId: d.row("tickets"), shares: [{ person: ME, amount: -6000 }, { person: d.person("alex"), amount: -7000 }, { person: d.person("sam"), amount: -7000 }] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-tickets"), picks: [{ share: d.share("tickets", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "onMe", share: d.share("dinner-tacos", "alex"), amount: 2000 });
+    const state = await d.state();
+    const alex = personSheet(state, d.person("alex"));
+    // Paid for Alex: $40 before Tab + $70 tickets + $40 tacos − $20 on me = $130; paid back $70; owes $60.
+    expect(alex?.card).toEqual({ person: d.person("alex"), paidFor: 13000, paidBack: 7000, onMe: 2000, owesYou: 6000 });
+    expect(alex?.items.map((i) => i.kind)).toEqual(["onMe", "share", "link", "share", "startingBalance"]);
+    expect(peopleList(state).people.find((p) => p.person === d.person("alex"))?.owesYou).toBe(6000);
+    // The total is Home's "Owed to you · today": everyone's balance added up by the ledger.
+    expect(peopleList(state).total).toBe((await d.view()).owedToYou.total);
+    expect(personSheet(state, ME), "you have no person card").toBeNull();
+  });
+});

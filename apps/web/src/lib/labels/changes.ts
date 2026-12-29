@@ -47,7 +47,7 @@ import {
   type ShareRef,
 } from "@tab/ledger";
 
-import { keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
+import { deepEqual, keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
@@ -79,6 +79,8 @@ export type Change =
   | { kind: "unpair"; hiddenRowId: RowId }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
+  /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
+  | { kind: "dismissLoose"; rowId: RowId; item: Loose }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -264,6 +266,22 @@ function splitChange(
   return { next, what, before, after: splitWords(next, rowId), entityId: rowId, rowId, loose: flagged.loose };
 }
 
+/**
+ * A share you settle again (linked, paid in cash, on me) answers any flag that
+ * a payback for it came loose, on whichever row that flag sits (a refund or
+ * transfer's own flags couldn't otherwise be cleared from the share).
+ */
+function clearLooseFor(state: TabState, shares: ShareRef[]): TabState {
+  let changed = false;
+  const loose: TabState["loose"] = {};
+  for (const [rowId, items] of Object.entries(state.loose)) {
+    const kept = items.filter((x) => !(x.kind === "link" && shares.some((s) => sameRef(s, x.share))));
+    if (kept.length !== items.length) changed = true;
+    if (kept.length) loose[rowId] = kept;
+  }
+  return changed ? { ...state, loose } : state;
+}
+
 /** A change to how one share ended (cash, on me), through the ledger. */
 function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string): Outcome {
   if (!result.ok) return fail(result.error);
@@ -401,7 +419,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
           : linkToPerson(ledger, row.id, change.person, NEW_YORK, change.amount);
       if (!result.ok) return fail(result.error);
       if (result.value.links.length === 0) return "Nothing to link: pick a share that's still owed";
-      const next = markReviewed(withLedger(clearLoose(state, row.id), result.value.ledger), row.id);
+      const settled = clearLooseFor(clearLoose(state, row.id), result.value.links.map((l) => l.share));
+      const next = markReviewed(withLedger(settled, result.value.ledger), row.id);
       const pieces = result.value.links.map((l) => `${refWords(state, l.share)} ${money(l.amount)}`).join(", ");
       return { next, what: "Linked", before: `${signedMoney(row.amount)} from ${row.name}`, after: pieces, entityId: row.id, rowId: row.id, loose: [] };
     }
@@ -416,8 +435,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const problem = knownShare(state, change.share);
       if (problem) return problem;
       return change.kind === "paidInCash"
-        ? settleChange(state, change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
-        : settleChange(state, change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
+        ? settleChange(clearLooseFor(state, [change.share]), change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
+        : settleChange(clearLooseFor(state, [change.share]), change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
     }
     case "unsettle": {
       const exists = ledger.settlements.some((s) => s.kind === change.settlement && sameRef(s.share, change.share));
@@ -476,6 +495,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         }
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "dismissLoose": {
+      const items = state.loose[change.rowId] ?? [];
+      const at = items.findIndex((x) => deepEqual(x, change.item));
+      if (at === -1) return "That's already handled";
+      const rest = items.filter((_, i) => i !== at);
+      const loose = { ...state.loose };
+      if (rest.length) loose[change.rowId] = rest;
+      else delete loose[change.rowId];
+      const what = change.item.kind === "refund" ? "a refund whose charge changed" : `${refWords(state, change.item.share)} ${money(change.item.amount)}`;
+      return { next: { ...state, loose }, what: "Handled", before: `came loose: ${what}`, after: "handled", entityId: change.rowId, rowId: change.rowId, loose: [] };
     }
     case "pickTie": {
       const row = editableRow(state, change.rowId);

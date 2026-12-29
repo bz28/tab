@@ -65,7 +65,8 @@ describe.skipIf(!serverUrl)("sync", () => {
     const all = logs.join("\n");
     expect(all).not.toContain(bank.accessToken);
     expect(all).not.toMatch(/access-(sandbox|production)-/);
-    expect(all).not.toMatch(/4821|0193/);
+    // Tab's own ids are random UUIDs and can contain "4821" by chance: look for a mask outside them.
+    expect(all.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>")).not.toMatch(/4821|0193/);
     expect(all).not.toContain("acct-");
     expect(all).not.toMatch(/"(t|p|pend|post|fee|row)-[\w-]+"/);
     vi.restoreAllMocks();

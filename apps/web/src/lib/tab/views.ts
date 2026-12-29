@@ -241,3 +241,14 @@ export const canUndo = (state: TabState, entry: HistoryEntry) =>
 export function isUndone(entries: HistoryEntry[], entryId: string): boolean {
   return entries.some((e) => e.undoes === entryId && !isUndone(entries, e.id));
 }
+
+/**
+ * What a row's links section offers for money in: the Link sheet when it can
+ * still pay shares back; for the part not linked yet ("$X left"), the same,
+ * or why not (the bank removed it, or it can't take links now).
+ */
+export function linkOffer(view: Pick<RowView, "row" | "labels" | "pairedWith">): { linkable: boolean; left: "link" | "removed" | "waiting" } {
+  const { row, labels } = view;
+  const linkable = row.amount > 0 && !row.removed && (labels.type === "Payback" || labels.type === "Income") && !view.pairedWith;
+  return { linkable, left: row.removed ? "removed" : linkable ? "link" : "waiting" };
+}

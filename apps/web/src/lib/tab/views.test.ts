@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
-import { bankWords, filtersFrom, filtersToQuery, isUndone, noFilters, typesFor } from "./views";
+import { bankWords, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -43,4 +43,26 @@ test("a row offers only the types that fit its direction (as the write path allo
 test("the bank's category words read like a person wrote them", () => {
   expect(bankWords("FOOD_AND_DRINK")).toBe("Food and drink");
   expect(bankWords("ENTERTAINMENT")).toBe("Entertainment");
+});
+
+describe("what a row's links section offers for money in", () => {
+  const view = (fields: { removed?: boolean; type?: "Payback" | "Income" | "Refund" | "Transfer"; amount?: number; pairedWith?: string | null }) =>
+    ({
+      row: { id: "r", amount: fields.amount ?? 2500, removed: fields.removed ?? false },
+      labels: { type: fields.type ?? "Payback" },
+      pairedWith: fields.pairedWith ?? null,
+    }) as unknown as Parameters<typeof linkOffer>[0];
+
+  test("a payback or income can be linked", () => {
+    expect(linkOffer(view({}))).toEqual({ linkable: true, left: "link" });
+    expect(linkOffer(view({ type: "Income" }))).toEqual({ linkable: true, left: "link" });
+  });
+  test("a payment the bank removed says so, and offers no link", () => {
+    expect(linkOffer(view({ removed: true }))).toEqual({ linkable: false, left: "removed" });
+  });
+  test("a refund, a transfer, money out or a paired row can't take links", () => {
+    for (const v of [view({ type: "Refund" }), view({ type: "Transfer" }), view({ amount: -2500 }), view({ pairedWith: "x" })]) {
+      expect(linkOffer(v)).toEqual({ linkable: false, left: "waiting" });
+    }
+  });
 });

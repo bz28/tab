@@ -1,0 +1,388 @@
+/**
+ * What the Split, Link, share and People screens show, read off a state with
+ * @tab/ledger's money math. Pure: no clock, no I/O. The server builds these
+ * (for a page, or for a preview of a change you haven't saved), so the
+ * screens never do money math of their own.
+ */
+import {
+  effectiveLabels,
+  findRow,
+  leftOnPayment,
+  localDate,
+  ME,
+  NEW_YORK,
+  openOn,
+  openSharesOf,
+  owedOn,
+  owedToYou,
+  personCard,
+  purchaseDate,
+  sameRef,
+  type Cents,
+  type LocalDate,
+  type PersonCard,
+  type PersonId,
+  type RowId,
+  type RowType,
+  type Settlement,
+  type ShareRef,
+  type SplitMode,
+} from "@tab/ledger";
+
+import { personName } from "./changes";
+import { settlementKey, type Loose, type SourceRow, type TabState } from "./state";
+import { money } from "./words";
+
+/** A row in one line: enough to name it on any screen. */
+export interface RowLine {
+  id: RowId;
+  name: string;
+  /** Signed like the bank's row: money out is negative. */
+  amount: Cents;
+  date: LocalDate;
+  account: string;
+  pending: boolean;
+  type: RowType;
+}
+
+/** How a share was settled, one piece at a time. */
+export type SettlementLine =
+  | { kind: "link"; amount: Cents; payment: RowLine }
+  | { kind: "cash" | "onMe"; amount: Cents };
+
+/** One person's share of a row, with what's settled on it. Amounts are positive cents. */
+export interface ShareLine {
+  person: PersonId;
+  name: string;
+  /** Their part of the row. */
+  amount: Cents;
+  /** What they owe you for it (0 for you, and for rows that aren't spending). */
+  owed: Cents;
+  /** What's still open of that. */
+  open: Cents;
+  settled: SettlementLine[];
+}
+
+/** Something that came loose, in words a screen can show, with where to fix it. */
+export interface LooseLine {
+  kind: Loose["kind"];
+  /** "Jordan Lee's $21.60 payback is no longer linked". */
+  words: string;
+  /**
+   * Where to relink it (a link that came loose): the payment's Link sheet while
+   * it can still pay shares back, or else the share's own sheet, to link other money.
+   */
+  relink?: string | undefined;
+  /** The row the flag sits on, and the flag itself: "It's handled" answers just this one (`dismissLoose`). */
+  rowId: RowId;
+  item: Loose;
+}
+
+export interface RowSheet {
+  row: RowLine;
+  mode: SplitMode;
+  /** A refund is split the way its charge is; it can't be split on its own. */
+  refundOf: RowId | null;
+  shares: ShareLine[];
+  /** Your share, positive cents. */
+  yourShare: Cents;
+  /** What the others still owe you on this row. */
+  owedOnRow: Cents;
+  /** Money in: what isn't linked yet ("$X left"); null on money out. */
+  left: Cents | null;
+  restIsIncome: boolean;
+  /** Money in: the shares it's linked to. */
+  linkedTo: { share: ShareRef; name: string; what: string; amount: Cents }[];
+  /** What came loose from this row (or from a share on it) and waits for you. */
+  loose: LooseLine[];
+}
+
+export function rowLine(state: TabState, row: SourceRow): RowLine {
+  return {
+    id: row.id,
+    name: row.name,
+    amount: row.amount,
+    date: purchaseDate(row, NEW_YORK),
+    account: state.accounts.find((a) => a.id === row.accountId)?.name ?? "",
+    pending: row.pending,
+    type: effectiveLabels(state.ledger, row).type,
+  };
+}
+
+function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
+  return state.ledger.settlements
+    .filter((s) => sameRef(s.share, share))
+    .flatMap((s): SettlementLine[] => {
+      if (s.kind !== "link") return [{ kind: s.kind, amount: s.amount }];
+      const payment = findRow(state.ledger, s.paymentRowId);
+      return payment ? [{ kind: "link", amount: s.amount, payment: rowLine(state, payment as SourceRow) }] : [];
+    });
+}
+
+/** What a share is, in a few words: "Alex Chen's share of Ticketmaster", or a starting balance. */
+export function shareWhat(state: TabState, share: ShareRef): string {
+  if ("startingBalanceId" in share) {
+    const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
+    return b ? "Starting balance" : "A starting balance";
+  }
+  return findRow(state.ledger, share.rowId)?.name ?? "A row";
+}
+
+function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item"> {
+  if (item.kind === "refund") {
+    const of = findRow(state.ledger, item.of);
+    return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
+  }
+  const who = "rowId" in item.share ? personName(state, item.share.person) : "Someone";
+  const what = shareWhat(state, item.share);
+  if (item.kind === "link") {
+    return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the share it paid (${what}) changed` };
+  }
+  const how = item.kind === "cash" ? "paid in cash" : "on you";
+  return { kind: item.kind, rowId, words: `${who}'s ${money(item.amount)} ${how} came off: their share of ${what} changed` };
+}
+
+/** Everything the Split and Link sheets show about one row. Null if it isn't yours (or isn't there). */
+export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
+  const ledger = state.ledger;
+  const row = findRow(ledger, rowId) as SourceRow | undefined;
+  if (!row) return null;
+  const labels = effectiveLabels(ledger, row);
+  const shares = labels.shares.map((s): ShareLine => {
+    const ref: ShareRef = { rowId, person: s.person };
+    return {
+      person: s.person,
+      name: s.person === ME ? "You" : personName(state, s.person),
+      amount: Math.abs(s.amount),
+      owed: Math.max(0, owedOn(ledger, ref)),
+      open: Math.max(0, openOn(ledger, ref)),
+      settled: settlementLines(state, ref),
+    };
+  });
+  const isLinkFrom = (s: Settlement): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && s.paymentRowId === rowId;
+  // Loose links are kept on the payment they came from; the purchase they left shows them too.
+  const loose = [
+    ...(state.loose[rowId] ?? []),
+    ...Object.entries(state.loose).flatMap(([id, items]) =>
+      id === rowId ? [] : items.filter((x) => x.kind === "link" && "rowId" in x.share && x.share.rowId === rowId),
+    ),
+  ];
+  return {
+    row: rowLine(state, row),
+    mode: labels.mode,
+    refundOf: labels.refundOf ?? null,
+    shares,
+    yourShare: Math.abs(labels.shares.find((s) => s.person === ME)?.amount ?? 0),
+    owedOnRow: shares.reduce((total, s) => total + s.open, 0),
+    left: row.amount > 0 ? leftOnPayment(ledger, rowId) : null,
+    restIsIncome: !!labels.restIsIncome,
+    linkedTo: ledger.settlements.filter(isLinkFrom).map((s) => ({
+      share: s.share,
+      name: personName(state, startingPerson(state, s.share) ?? ""),
+      what: shareWhat(state, s.share),
+      amount: s.amount,
+    })),
+    loose: loose.map((item) => {
+      const on = paymentOfLoose(state, item) ?? rowId;
+      return { ...looseWords(state, item, on), item, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
+    }),
+  };
+}
+
+function startingPerson(state: TabState, ref: ShareRef): PersonId | undefined {
+  return "startingBalanceId" in ref ? state.ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.person : ref.person;
+}
+
+/** Where a loose link is relinked: from its payment, if that can still pay shares back; or on the share it left. */
+function relinkPath(state: TabState, paymentRowId: RowId, share: ShareRef): string | undefined {
+  const payment = findRow(state.ledger, paymentRowId);
+  const type = payment ? effectiveLabels(state.ledger, payment).type : null;
+  if (payment && !payment.removed && (type === "Payback" || type === "Income") && !state.pairs[paymentRowId]) return `/activity/${paymentRowId}/link`;
+  // Only to a share that's still there and still owed: otherwise there's nothing to relink, and "It's handled" clears the flag.
+  return "rowId" in share && owedOn(state.ledger, share) > 0 ? `/activity/${share.rowId}/share/${share.person}` : undefined;
+}
+
+/** The payment a loose link is flagged on. */
+function paymentOfLoose(state: TabState, item: Loose): RowId | undefined {
+  return Object.entries(state.loose).find(([, items]) => items.includes(item))?.[0];
+}
+
+/** One open share, as the Link sheet lists it. */
+export interface OpenShare {
+  share: ShareRef;
+  person: PersonId;
+  name: string;
+  what: string;
+  date: LocalDate;
+  /** Still open, positive cents. */
+  open: Cents;
+}
+
+/** Everyone who owes you something, each with their open shares oldest first: what money in can be linked to. */
+export function openShares(state: TabState): { person: PersonId; name: string; owes: Cents; shares: OpenShare[] }[] {
+  const ledger = state.ledger;
+  return ledger.people
+    .filter((p) => p.id !== ME)
+    .map((p) => {
+      const shares = openSharesOf(ledger, p.id, NEW_YORK).map(
+        (share): OpenShare => ({
+          share,
+          person: p.id,
+          name: p.name,
+          what: shareWhat(state, share),
+          date: refDate(state, share),
+          open: openOn(ledger, share),
+        }),
+      );
+      return { person: p.id, name: p.name, owes: personCard(ledger, p.id).owesYou, shares };
+    })
+    .filter((p) => p.shares.length > 0);
+}
+
+function refDate(state: TabState, share: ShareRef): LocalDate {
+  if ("startingBalanceId" in share) return state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.date ?? "";
+  const row = findRow(state.ledger, share.rowId);
+  return row ? purchaseDate(row, NEW_YORK) : "";
+}
+
+/** A payment the share sheet can link from, with what's left on it. */
+export interface MoneyIn extends RowLine {
+  left: Cents;
+  /** Sent by (or already linked to) this person: listed first. */
+  theirs: boolean;
+}
+
+/**
+ * Money in from any account that could pay a share back: not a transfer or a
+ * refund, not dropped by the bank, and with something left. Newest first,
+ * with the person's own first (named on the row, or already linked to them).
+ */
+export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
+  const ledger = state.ledger;
+  const p = ledger.people.find((x) => x.id === person);
+  const names = p ? [p.name.toLowerCase(), ...p.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2)] : [];
+  const hidden = new Set(Object.keys(state.pairs));
+  return ledger.rows
+    .filter((row) => row.amount > 0 && !row.removed && !hidden.has(row.id))
+    .filter((row) => {
+      const type = effectiveLabels(ledger, row).type;
+      return type === "Payback" || type === "Income";
+    })
+    .map((row): MoneyIn => {
+      const named = names.some((n) => row.name.toLowerCase().includes(n));
+      const linked = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === row.id && startingPerson(state, s.share) === person);
+      return { ...rowLine(state, row), left: leftOnPayment(ledger, row.id), theirs: named || linked };
+    })
+    .filter((m) => m.left > 0)
+    .sort((a, b) => (a.theirs !== b.theirs ? (a.theirs ? -1 : 1) : a.date === b.date ? 0 : a.date < b.date ? 1 : -1));
+}
+
+/** One share's own sheet: what it is, what's settled, and what's open. */
+export interface ShareSheet {
+  row: RowLine;
+  share: ShareLine;
+  /** Payments it could be linked from. */
+  moneyIn: MoneyIn[];
+}
+
+export function shareSheet(state: TabState, rowId: RowId, person: PersonId): ShareSheet | null {
+  const sheet = rowSheet(state, rowId);
+  const share = sheet?.shares.find((s) => s.person === person);
+  if (!sheet || !share || person === ME) return null;
+  return { row: sheet.row, share, moneyIn: moneyInFor(state, person) };
+}
+
+/** One line of a person's history: a share of yours they owe, or how it was settled. */
+export type PersonItem =
+  | { kind: "share"; key: string; date: LocalDate; row: RowLine; amount: Cents; open: Cents }
+  | { kind: "startingBalance"; key: string; date: LocalDate; amount: Cents; open: Cents }
+  | { kind: "link"; key: string; date: LocalDate; payment: RowLine; what: string; amount: Cents }
+  | { kind: "cash" | "onMe"; key: string; date: LocalDate; what: string; rowId: RowId | null; amount: Cents };
+
+export interface PersonSheet {
+  person: PersonId;
+  name: string;
+  card: PersonCard;
+  /** Newest first. */
+  items: PersonItem[];
+}
+
+/** A person's card (paid for them, paid back, on me, owes you today) and every share and payback with them, newest first. */
+export function personSheet(state: TabState, person: PersonId): PersonSheet | null {
+  const ledger = state.ledger;
+  const p = ledger.people.find((x) => x.id === person);
+  if (!p || person === ME) return null;
+  const items: PersonItem[] = [];
+  for (const row of ledger.rows) {
+    if (row.removed) continue;
+    const share = effectiveLabels(ledger, row).shares.find((s) => s.person === person);
+    if (!share) continue;
+    const ref: ShareRef = { rowId: row.id, person };
+    const owed = owedOn(ledger, ref);
+    if (owed === 0) continue;
+    items.push({ kind: "share", key: `share:${row.id}`, date: purchaseDate(row, NEW_YORK), row: rowLine(state, row as SourceRow), amount: owed, open: openOn(ledger, ref) });
+  }
+  for (const b of ledger.startingBalances.filter((x) => x.person === person)) {
+    items.push({ kind: "startingBalance", key: `balance:${b.id}`, date: b.date, amount: b.amount, open: openOn(ledger, { startingBalanceId: b.id }) });
+  }
+  ledger.settlements.forEach((s, i) => {
+    if (startingPerson(state, s.share) !== person) return;
+    const what = shareWhat(state, s.share);
+    if (s.kind === "link") {
+      const payment = findRow(ledger, s.paymentRowId) as SourceRow | undefined;
+      if (payment) items.push({ kind: "link", key: `link:${i}`, date: purchaseDate(payment, NEW_YORK), payment: rowLine(state, payment), what, amount: s.amount });
+      return;
+    }
+    const rowId = "rowId" in s.share ? s.share.rowId : null;
+    const at = state.settledAt[settlementKey(s)];
+    items.push({ kind: s.kind, key: `${s.kind}:${i}`, date: at ? localDate(at, NEW_YORK) : refDate(state, s.share), what, rowId, amount: s.amount });
+  });
+  // Newest first; on one day, what was paid back before what it paid.
+  const rank = (item: PersonItem) => (item.kind === "share" || item.kind === "startingBalance" ? 1 : 0);
+  items.sort((a, b) => (a.date === b.date ? rank(a) - rank(b) : a.date < b.date ? 1 : -1));
+  return { person, name: p.name, card: personCard(ledger, person), items };
+}
+
+/** The People list: one net number per person, owed to you as of today, and the total (Home's "Owed to you · today"). */
+export function peopleList(state: TabState): { total: Cents; people: { person: PersonId; name: string; owesYou: Cents }[] } {
+  const owed = owedToYou(state.ledger);
+  const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ person: p.id, name: p.name, owesYou: owed.byPerson[p.id] ?? 0 }));
+  return { total: owed.total, people };
+}
+
+/** One piece a link would make: which share, and how much of the payment goes to it. */
+export interface LinkPiece {
+  share: ShareRef;
+  name: string;
+  what: string;
+  amount: Cents;
+  /** What stays open on the share after it. */
+  open: Cents;
+}
+
+/** What a change would do, before you save it: the row as it would be, and the links it would add. */
+export type Preview = { ok: true; changed: boolean; sheet: RowSheet | null; pieces: LinkPiece[] } | { ok: false; error: string };
+
+/**
+ * The preview of a planned change: the row it's about, read off the state it
+ * would leave, and (for a link) each piece it adds to the payment.
+ */
+export function previewOf(before: TabState, after: TabState, rowId: RowId | undefined, changed: boolean): Preview {
+  const sheet = rowId ? rowSheet(after, rowId) : null;
+  const linked = (state: TabState, s: Settlement) =>
+    state.ledger.settlements.find((x) => x.kind === "link" && s.kind === "link" && x.paymentRowId === s.paymentRowId && sameRef(x.share, s.share))?.amount ?? 0;
+  const pieces = after.ledger.settlements
+    .filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && s.paymentRowId === rowId)
+    .map((s) => ({ s, added: s.amount - linked(before, s) }))
+    .filter((x) => x.added !== 0)
+    .map(
+      ({ s, added }): LinkPiece => ({
+        share: s.share,
+        name: personName(after, startingPerson(after, s.share) ?? ""),
+        what: shareWhat(after, s.share),
+        amount: added,
+        open: openOn(after.ledger, s.share),
+      }),
+    );
+  return { ok: true, changed, sheet, pieces };
+}

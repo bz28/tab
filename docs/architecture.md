@@ -11,7 +11,7 @@ Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their 
 ```mermaid
 flowchart TB
   subgraph web["apps/web"]
-    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Activity, a row, Categories, Home on your saved data<br/>(Split, Link and People PR 9)"]
+    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Activity, a row, Categories, Home, Split, Link,<br/>a share, People on your saved data"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>lib/server/labels"]
     TP["Transfer pairing: runPairing<br/>(the sync calls it; findPairs on demand)"]
@@ -44,16 +44,16 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8); Split and Link follow in PR 9. Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
+Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same actions, then re-read the page and the layout (which starts the store afresh) (PR 9). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
 
 ## A tap's path: splitting a charge
 
-You split Lilia's $48 dinner with Alex. The server side exists (PR 4); the screen comes in PR 9.
+You split Lilia's $48 dinner with Alex on the Split sheet (PR 9). As you choose, the sheet asks `preview` for the shares (the same planning and checks, nothing written); Save sends the change below.
 
 ```mermaid
 sequenceDiagram
   actor You
-  participant Screen as Split sheet (PR 9)
+  participant Screen as Split sheet
   participant Action as Server action (authedAction)
   participant Path as Write path
   participant Ledger as packages/ledger

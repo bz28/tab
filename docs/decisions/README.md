@@ -27,6 +27,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [The one write path](2026-12-29_one_write_path.md) | Changes saved as exact patches with history; undo writes them back; what no longer fits comes loose and is flagged |
 | [How the bank sync decides](2026-12-29_plaid_sync.md) | Pending pairs with posted only when the match is unique both ways; start date is your first connection; disconnect revokes at Plaid first, then keeps or deletes |
 | [Transfer pairing](2026-12-29_transfer_pairing.md) | Exact rules; a bank row saying Venmo is the evidence when Venmo names no account, a named account must match; ties go to you; unpairing sticks |
+| [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
 
 ## Adding a decision
 
