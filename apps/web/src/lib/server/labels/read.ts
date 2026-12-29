@@ -29,8 +29,10 @@ export interface RowView {
   reviewed: boolean;
   toReview: boolean;
   note: string | null;
-  /** Hidden as the same money as this row (a transfer pair). */
+  /** The other row of its transfer pair (the same money in two places). */
   pairedWith: string | null;
+  /** Two or more rows could be the same money as this one: pick one (`pickTie`), or neither. */
+  tie: string[] | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** What came loose from it and waits for you. */
@@ -75,6 +77,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       toReview: needsReview(state, row),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
+      tie: state.ties[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id) : null,
       loose: state.loose[row.id] ?? [],
     }),

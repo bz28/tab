@@ -42,6 +42,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         pending: s.transactions.pending,
         removed: s.transactions.removed,
         bankCategory: s.transactions.bankCategory,
+        namedAccount: s.transactions.namedAccount,
         beforeTab: s.transactions.beforeTab,
         createdAt: s.transactions.createdAt,
       })
@@ -75,6 +76,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     ...(t.removed ? { removed: true } : {}),
     bankCategoryId: t.bankCategory ? (bankMap[t.bankCategory] ?? null) : null,
     bankCategory: t.bankCategory,
+    ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
     beforeTab: t.beforeTab,
   }));
   const rowIds = new Set(rows.map((r) => r.id));
@@ -92,6 +94,9 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const reviewed: TabState["reviewed"] = {};
   const notes: TabState["notes"] = {};
   const loose: TabState["loose"] = {};
+  const apart: TabState["apart"] = {};
+  const ties: TabState["ties"] = {};
+  const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   for (const l of labels) {
     if (!rowIds.has(l.transactionId)) continue;
     if (l.type) {
@@ -108,6 +113,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     if (l.reviewed) reviewed[l.transactionId] = true;
     if (l.note) notes[l.transactionId] = l.note;
     if (Array.isArray(l.loose) && l.loose.length > 0) loose[l.transactionId] = l.loose as Loose[];
+    if (ids(l.apart).length > 0) apart[l.transactionId] = ids(l.apart);
+    if (ids(l.tie).length > 0) ties[l.transactionId] = ids(l.tie);
   }
 
   const settlements: Settlement[] = [];
@@ -154,6 +161,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     reviewed,
     notes,
     pairs: Object.fromEntries(pairs.map((p) => [p.hiddenTransactionId, p.countedTransactionId])),
+    apart,
+    ties,
     loose,
     settledAt,
   };

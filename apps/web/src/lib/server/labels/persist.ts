@@ -168,10 +168,16 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "loose":
       await ensureLabelsRow(ctx, slot.rowId);
       return tx.update(s.labels).set({ loose: (p.after as Loose[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    case "apart":
+    case "tie": {
+      await ensureLabelsRow(ctx, slot.rowId);
+      const value = (p.after as string[] | undefined) ?? null;
+      return tx.update(s.labels).set({ [slot.k]: value, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    }
     case "pair":
       await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.hiddenTransactionId, slot.rowId)));
       if (typeof p.after === "string") {
-        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy: ctx.who === "rule" ? "rule" : "user" });
+        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy: ctx.who === "user" ? "user" : "rule" });
       }
       return;
     case "bankMap":

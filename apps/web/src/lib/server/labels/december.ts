@@ -98,6 +98,7 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
           pending: r.pending,
           merchant: r.name,
           bankCategory: r.bankCategoryId ? bankWords(r.bankCategoryId) : null,
+          namedAccount: r.namedAccount ?? null,
           raw: { fixture: true, name: r.name },
           beforeTab: purchaseDate(r, NEW_YORK) < december.START_DATE,
         })

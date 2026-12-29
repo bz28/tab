@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SignedInUser } from "@/lib/server/session";
 
 import { december, type December } from "./test-helpers";
+import { runPairing } from "./write-path";
 
 /**
  * I1 for every server action: signed in as user B, every action
@@ -50,6 +51,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-tickets"), picks: [{ share: a.share("tickets", "alex") }] });
     await a.ok({ kind: "paidInCash", share: a.share("tickets", "sam") });
     await a.ok({ kind: "pairTransfer", hiddenRowId: a.row("chase-venmo-sushi"), countedRowId: a.row("venmo-sam-sushi") });
+    // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
+    await runPairing(testDb.db, a.userId);
+    await runPairing(testDb.db, b.userId);
   });
   afterAll(async () => {
     calls.db = null;
@@ -79,6 +83,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     notPayback: { paymentRowId: a.row("venmo-alex-tickets") },
     pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
+    pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
+    findPairs: undefined,
     createCategory: { name: "Coffee", parentId: a.category("restaurants"), color: "amber" },
     renameCategory: { id: a.category("restaurants"), name: "Taken over" },
     setParent: { id: a.category("bars"), parentId: a.category("restaurants") },
@@ -118,6 +124,10 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
       const result = await (actions[name as keyof typeof actions] as Action)(...([input] as never[]));
       if (name === "history") {
         expect(result, name).toEqual([]);
+      } else if (name === "findPairs") {
+        // B's run sees only B's rows: nothing of A's in what it returns.
+        const json = JSON.stringify(result);
+        for (const id of Object.values(a.ids.rows)) expect(json, name).not.toContain(id);
       } else if (name === "readTab") {
         // B reads only B's: none of A's ids show up.
         const json = JSON.stringify(result);

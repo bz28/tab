@@ -120,6 +120,8 @@ export const transactions = pgTable(
     counterparty: text("counterparty"),
     /** The provider's own category words for the row (Plaid's), as sent. Mapped to yours through bank_category_mappings. */
     bankCategory: text("bank_category"),
+    /** The other account the provider names on the row, in its words (a Venmo "paid from Chase ··0193", "Venmo balance"), as sent. Transfer pairing reads it. */
+    namedAccount: text("named_account"),
     /** When the purchase was made, when the provider gives a time (it dates the row in your time zone). */
     authorizedAt: timestamp("authorized_at", { withTimezone: true, mode: "string" }),
     /** The provider's JSON, untouched. Never sent to the browser. */
@@ -208,6 +210,10 @@ export const labels = pgTable(
     note: text("note"),
     /** What came loose from this row (a link, a refund) and waits for you, so screens can flag it. */
     loose: jsonb("loose"),
+    /** Rows you said aren't the same money as this one (you unpaired them, or picked "neither"): Tab never pairs them on its own. */
+    apart: jsonb("apart"),
+    /** Two or more rows could be the same money as this one: Tab won't guess, you pick (their ids). */
+    tie: jsonb("tie"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
