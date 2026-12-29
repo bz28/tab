@@ -12,7 +12,10 @@ async function open(page: Page, path: string) {
 
 /** "$2,340", "−$12.50" → integer cents, so Home's whole dollars and Activity's cents compare exactly. */
 async function cents(locator: Locator): Promise<number> {
-  const text = (await locator.innerText()).trim();
+  return parseCents((await locator.innerText()).trim());
+}
+
+function parseCents(text: string): number {
   const match = /^([−-])?\$([\d,]+)(?:\.(\d{2}))?$/.exec(text);
   if (!match) throw new Error(`not an amount: ${text}`);
   const value = Number(match[2]!.replace(/,/g, "")) * 100 + Number(match[3] ?? 0);
@@ -84,15 +87,20 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   await expect(activityRows(page)).toHaveCount(toReview);
   await to.back();
 
-  // "$X left": the count is the "$X left" list's length.
+  // "$X left": the amount is the "$X left" list's badges added up, on as many payments as the list has.
   const left = page.getByTestId("money-left");
-  if ((await left.count()) > 0) {
-    const n = Number((await left.innerText()).replace(/\D/g, ""));
-    to = await tapThrough(page, left, DECEMBER);
-    expect(to.url.searchParams.get("view")).toBe("left");
-    await expect(activityRows(page)).toHaveCount(n);
-    await to.back();
+  await expect(left, "the made-up December has money left to link").toBeVisible();
+  const leftCents = await cents(left.locator('[data-slot="money"]'));
+  const n = Number((await page.getByTestId("money-left-payments").innerText()).replace(/\D/g, ""));
+  to = await tapThrough(page, left, DECEMBER);
+  expect(to.url.searchParams.get("view")).toBe("left");
+  await expect(activityRows(page)).toHaveCount(n);
+  let badges = 0;
+  for (const row of await activityRows(page).all()) {
+    badges += parseCents((await row.locator('[data-slot="row-badge"]', { hasText: / left$/ }).innerText()).replace(/ left$/, ""));
   }
+  expect(badges, "Home's amount is the list's $X left added up").toBe(leftCents);
+  await to.back();
 
   // Recent rows open their own screen; See all opens December's rows.
   const first = page.getByRole("list", { name: "Recent rows" }).getByTestId("activity-row").first();

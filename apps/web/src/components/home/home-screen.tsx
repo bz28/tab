@@ -146,7 +146,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         )}
       </section>
 
-      <div className={cn("grid gap-3", home.moneyLeft > 0 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
+      <div className={cn("grid gap-3", home.moneyLeft.payments > 0 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
         <Tile href="/activity?view=review" testId="to-review" label={<Term name="toReview" />}>
           <span className={cn("tabular-nums", home.toReview > 0 && "text-attention")}>{home.toReview}</span>
         </Tile>
@@ -162,11 +162,16 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         >
           <Money cents={home.owedToYou} wholeDollars />
         </Tile>
-        {home.moneyLeft > 0 && (
-          <Tile href="/activity?view=left" testId="money-left" label={<Term name="xLeft" />} className="col-span-2 sm:col-span-1">
-            <span className="tabular-nums">{home.moneyLeft}</span>
-            <span className="text-body font-normal text-muted-foreground">
-              {home.moneyLeft === 1 ? " payment" : " payments"}
+        {home.moneyLeft.payments > 0 && (
+          <Tile
+            href="/activity?view=left"
+            testId="money-left"
+            label={<Term name="xLeft" label="Left to link" />}
+            className="col-span-2 sm:col-span-1"
+          >
+            <Money cents={home.moneyLeft.cents} wholeDollars />
+            <span className="block text-caption font-normal text-muted-foreground" data-testid="money-left-payments">
+              on {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}
             </span>
           </Tile>
         )}
