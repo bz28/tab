@@ -1,0 +1,18 @@
+# @tab/db
+
+Tab's Postgres tables, migrations and client (Drizzle). Every user-owned row carries `user_id`, and Postgres itself (row-level security) shows each user only their own rows, so one forgotten check in app code can't leak data.
+
+```mermaid
+flowchart LR
+  R["Request, signed in as Ben"] --> W["withUser(db, ben, fn)"]
+  W -->|"SET LOCAL ROLE tab_app<br/>app.user_id = ben"| P[("Postgres<br/>RLS: user_id = ben")]
+  O["Owner: migrations, Better Auth,<br/>sync job (PR 5)"] --> P
+```
+
+- `src/schema/` — every table: sign-in (`users`, `sessions`, `passkeys`…) and data (`transactions` = rows, `labels`, `shares`, `links`, `people`, `label_events` = history…).
+- `drizzle/` — committed migrations; `0001_rls.sql` holds the app role, the policies, and the trigger that keeps rows unedited (a modification is a new version; the old one is marked superseded).
+- `withUser(db, userId, fn)` — runs `fn` as that user; the only way the app reads or writes user data.
+- `encryptToken` / `decryptToken` — AES-256-GCM for Plaid access tokens (key `PLAID_TOKEN_KEY`).
+- `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users.
+
+Tests: I1 and the schema checks (`src/rls.test.ts`), token encryption (`src/crypto.test.ts`).

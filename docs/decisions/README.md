@@ -21,6 +21,8 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Refunds](2026-12-28_refunds.md) | A refund of a charge shrinks its shares in proportion and follows its split |
 | [On me, and starting balances](2026-12-28_on_me_and_starting_balances.md) | On me only on a purchase's share; starting balances count on the person, in no month |
 | [Money math details](2026-12-28_money_math_details.md) | Leftover cents, adding to a custom split, unlinking, untouched money in, positive totals, purchase dates |
+| [Sign-in and the walls between users](2026-12-28_sign_in_and_walls.md) | Passkeys via Better Auth, sign-up by invite code; Postgres row-level security; tokens encrypted |
+| [Modified rows](2026-12-28_modified_rows.md) | A Plaid modification is a new version of the row; the old one is marked superseded, never edited |
 
 ## Adding a decision
 

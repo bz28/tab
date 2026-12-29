@@ -201,6 +201,13 @@ jobs:
       # Screens, clicked end to end at phone and laptop size, against the build above.
       - name: Install the browser for end-to-end tests
         run: pnpm --filter @tab/web exec playwright install --with-deps chromium
+      # Screens sit behind sign-in, so the e2e run gets the tables and throwaway
+      # sign-in values made fresh for this run (never real secrets).
+      - name: Database and sign-in for end-to-end tests
+        run: |
+          pnpm --filter @tab/db db:migrate
+          echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "SIGNUP_CODE=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: End-to-end tests
         run: pnpm --filter @tab/web test:e2e
       - name: Keep the e2e report and screenshots

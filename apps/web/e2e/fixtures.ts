@@ -1,15 +1,64 @@
 import { test as base, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { addVirtualAuthenticator } from "./virtual-authenticator";
 
 /**
- * Every e2e test gets a page that fails the test on any console error or
- * uncaught exception (a hydration mismatch included).
+ * Makes a fresh fake account with a simulated Face ID (the J1 flow) and leaves
+ * the page signed in on Home. Returns the authenticator holding its passkey.
+ * Sign-up is rate-limited (3 tries per 10 seconds from one address), so when
+ * parallel workers hit the limit it waits it out and tries again (a test that
+ * calls it on its own page expects a `/status of 429/` console error).
  */
-export const test = base.extend<{ page: Page }>({
-  page: async ({ page }, provide) => {
+export async function signUp(page: Page) {
+  const authenticator = await addVirtualAuthenticator(page);
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "New here? Create an account" }).click();
+  await page.getByLabel("Name").fill("Demo");
+  await page.getByLabel("Email").fill(`demo-${randomUUID()}@example.com`);
+  await page.getByLabel("Invite code").fill(process.env.SIGNUP_CODE ?? "");
+  const create = page.getByRole("button", { name: "Create account with Face ID / Touch ID" });
+  const limited = page.getByRole("status").filter({ hasText: "Too many requests" });
+  for (let attempt = 0; ; attempt++) {
+    await create.click();
+    const home = page.waitForURL((url) => url.pathname === "/").then(() => "home" as const);
+    if ((await Promise.race([home, limited.waitFor().then(() => "limited" as const)])) === "home") break;
+    if (attempt === 3) throw new Error("sign-up stayed rate-limited");
+    await page.waitForTimeout(10_500);
+  }
+  return authenticator;
+}
+
+/**
+ * Every e2e test gets a page signed in as a fake user (one account per worker,
+ * made once with signUp; opt out with `test.use({ signedIn: false })`), and a
+ * page that fails the test on any console error or uncaught exception (a
+ * hydration mismatch included).
+ */
+export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsoleError: RegExp | null }, { workerAccount: string }>({
+  signedIn: [true, { option: true }],
+  /** Console errors a test causes on purpose (a refused request), so they don't fail it. */
+  expectedConsoleError: [null, { option: true }],
+  workerAccount: [
+    async ({ browser }, provide, workerInfo) => {
+      const file = join(workerInfo.project.outputDir, `.signed-in-${workerInfo.workerIndex}.json`);
+      const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL ?? "" });
+      await signUp(await context.newPage());
+      await context.storageState({ path: file });
+      await context.close();
+      await provide(file);
+    },
+    { scope: "worker", timeout: 60_000 },
+  ],
+  storageState: async ({ signedIn, workerAccount }, provide) => provide(signedIn ? workerAccount : undefined),
+  page: async ({ page, expectedConsoleError }, provide) => {
     const errors: string[] = [];
     page.on("console", (message) => {
-      if (message.type() === "error") errors.push(message.text());
+      const text = message.text();
+      const expected = expectedConsoleError?.test(text) ?? false;
+      if (message.type() === "error" && !expected) errors.push(text);
     });
     page.on("pageerror", (error) => errors.push(error.message));
     await provide(page);

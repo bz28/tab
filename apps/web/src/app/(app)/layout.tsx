@@ -1,7 +1,12 @@
 import { BottomBar, Sidebar } from "@/components/app-shell/nav";
+import { requireUser } from "@/lib/server/session";
 
-/** The app around every signed-in screen: a bottom bar on a phone, a sidebar on a laptop. */
-export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+/**
+ * The app around every signed-in screen: a bottom bar on a phone, a sidebar on
+ * a laptop. Signed out, every screen in here sends you to /sign-in.
+ */
+export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  await requireUser();
   return (
     <div className="flex min-h-dvh">
       <Sidebar />

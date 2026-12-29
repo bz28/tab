@@ -11,7 +11,7 @@ This repo is public. Everything in it uses fake data.
 
 ## Status
 
-Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), the sign-in screen (not wired yet) and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The money-math package is empty and the database has no tables yet. `/design` shows every building block.
+Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), sign-in with a passkey, and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The database has every phase 1 table, each row tied to a user and walled off per user by Postgres itself. The money math is in `packages/ledger` and the made-up December in `packages/fixtures`. `/design` shows every building block.
 
 ## Run it
 
@@ -22,6 +22,15 @@ pnpm install
 cp .env.example apps/web/.env.local   # fill in values when a feature needs them
 pnpm dev                              # http://localhost:3000
 ```
+
+Sign-in needs a database and these in `apps/web/.env.local`: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL=http://localhost:3000`, and an invite code of your choosing (16+ characters) in `SIGNUP_CODE`. Then:
+
+```bash
+DATABASE_URL=... pnpm --filter @tab/db db:migrate   # create the tables
+DATABASE_URL=... pnpm --filter @tab/db db:seed      # optional: two fake users with people and categories
+```
+
+Open http://localhost:3000, choose "Create account", enter the invite code, and make a passkey.
 
 ## Run the tests
 
@@ -54,7 +63,7 @@ DATABASE_URL=postgres://tab:tab@localhost:5432/tab_test pnpm test
 | `apps/web` | The app: Next.js, Tailwind, shadcn/ui |
 | `packages/ledger` | Money math. Plain functions on whole cents, no clock, no network, no randomness |
 | `packages/fixtures` | The made-up December: fake people (Alex, Sam, Jordan), accounts and rows that tests and seeds use |
-| `packages/db` | The Postgres schema and client (Drizzle) |
+| `packages/db` | The Postgres schema, migrations, row-level security and client (Drizzle) |
 | `docs` | How it works, test cases, decisions |
 
 ## CI
