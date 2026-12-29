@@ -18,11 +18,9 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ME, openOn, owedOn, type RowType } from "@tab/ledger";
 import { useTabState, useTabStore } from "@/lib/tab/store";
-import { categoryName, historyOf, type TabState } from "@/lib/tab/state";
+import { categoryName, historyOf, typesFor, type TabState } from "@/lib/tab/state";
 import { accountLabel, badgesOf, formatDay, rowById, rowView, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
-
-const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
 
 function typeEffect(type: RowType, category: string | null): string {
   switch (type) {
@@ -110,8 +108,8 @@ export function RowDetail({ rowId }: { rowId: string }) {
       )}
 
       <Section title="Type">
-        <div role="radiogroup" aria-label="Type" className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-          {types.map((type) => (
+        <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {typesFor(row).map((type) => (
             <button
               key={type}
               type="button"

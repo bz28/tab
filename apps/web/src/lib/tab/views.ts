@@ -52,8 +52,12 @@ export function rowView(state: TabState, row: SourceRow): RowView {
     asBankLabeled: beforeTab && !reviewed,
     beforeTab,
     // Paired transfers skip To review, and so do rows from before Tab.
+    // An open tie stays in To review until you pick, whatever else you changed.
     toReview:
-      !row.removed && !beforeTab && !reviewed && !hidden && !(pairedFrom && labels.type === "Transfer"),
+      !row.removed &&
+      !beforeTab &&
+      !hidden &&
+      (Boolean(state.ties[row.id]) || (!reviewed && !(pairedFrom && labels.type === "Transfer"))),
     hidden,
     pairedWith,
     tie: state.ties[row.id],

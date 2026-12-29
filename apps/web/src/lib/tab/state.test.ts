@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import { effectiveLabels, findRow, NEW_YORK, totals } from "@tab/ledger";
+import { check, effectiveLabels, findRow, NEW_YORK, totals } from "@tab/ledger";
 import { sampleState } from "./sample";
-import { applyChange, canUndo, historyOf, receiveRows, undo, type Change, type TabState } from "./state";
+import { applyChange, canUndo, historyOf, receiveRows, typesFor, undo, type Change, type TabState } from "./state";
 import { filterRows, noFilters, rowView, toReviewCount } from "./views";
 
 let n = 0;
@@ -144,7 +144,8 @@ describe("G11 edit a pre-Tab row", () => {
 
 describe("G13 any change", () => {
   const changes: Change[] = [
-    { kind: "setType", rowId: "whole-foods", type: "Refund" },
+    { kind: "setType", rowId: "whole-foods", type: "Transfer" },
+    { kind: "setType", rowId: "venmo-jordan-gift", type: "Income" },
     { kind: "setCategory", rowId: "whole-foods", categoryId: "bars" },
     { kind: "setNote", rowId: "whole-foods", note: "  for the party " },
     { kind: "review", rowId: "deposit" },
@@ -167,6 +168,8 @@ describe("G13 any change", () => {
       expect(entry.before).not.toBe("");
       expect(entry.after).not.toBe("");
       expect(entry.patches.length).toBeGreaterThan(0);
+      // The money math's own rules still hold after the change.
+      expect(check(outcome.state.ledger)).toEqual([]);
       expect(canUndo(outcome.state, entry.id)).toBe(true);
       const undone = undo(outcome.state, entry.id, meta());
       if (!undone.ok) throw new Error(undone.error);
@@ -252,5 +255,38 @@ describe("a change can't break the money math", () => {
   });
   test("an unlinked payment can change freely", () => {
     expect(applyChange(sampleState(), { kind: "setType", rowId: "venmo-jordan-gift", type: "Income" }, meta()).ok).toBe(true);
+  });
+});
+
+describe("a type has to fit the row's direction", () => {
+  test("money out can't be a Payback or Income, so it never drops out of your spend", () => {
+    const before = sampleState();
+    for (const type of ["Payback", "Income", "Refund"] as const) {
+      expect(applyChange(before, { kind: "setType", rowId: "whole-foods", type }, meta())).toMatchObject({ ok: false });
+    }
+    expect(typesFor(findRow(before.ledger, "whole-foods")!)).toEqual(["Spending", "Transfer"]);
+  });
+  test("money in can't be Spending", () => {
+    expect(applyChange(sampleState(), { kind: "setType", rowId: "venmo-jordan-gift", type: "Spending" }, meta())).toMatchObject({ ok: false });
+  });
+});
+
+describe("archiving a parent", () => {
+  test("waits until nothing live sits under it, so no category goes missing from the lists", () => {
+    expect(applyChange(sampleState(), { kind: "archiveCategory", id: "food", archived: true }, meta())).toEqual({
+      ok: false,
+      error: "Move or archive the categories under Food & drink first",
+    });
+  });
+});
+
+describe("G9 an open tie", () => {
+  test("stays in To review after other edits, until you pick", () => {
+    const before = sampleState();
+    const after = apply(before, { kind: "setCategory", rowId: "chase-venmo-32", categoryId: "fees" });
+    expect(view(after, "chase-venmo-32").toReview).toBe(true);
+    expect(toReviewCount(after)).toBe(toReviewCount(before));
+    const picked = apply(after, { kind: "pickTie", rowId: "chase-venmo-32", pick: "venmo-alex-32" });
+    expect(view(picked, "chase-venmo-32").toReview).toBe(false);
   });
 });

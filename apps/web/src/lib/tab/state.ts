@@ -247,6 +247,11 @@ function nameProblem(state: TabState, name: string, except?: CategoryId): string
 type Plan = { what: string; before: string; after: string; writes: { slot: Slot; value: unknown }[] };
 
 const typeWords = (type: RowType) => type;
+
+/** The types that fit a row's direction: money out is Spending or a Transfer; money in can be any of the rest. */
+export function typesFor(row: Row): RowType[] {
+  return row.amount < 0 ? ["Spending", "Transfer"] : ["Income", "Payback", "Refund", "Transfer"];
+}
 const money = (cents: number) => formatCents(cents, "USD", { signed: true });
 
 function plan(state: TabState, change: Change): Plan | string {
@@ -260,6 +265,9 @@ function plan(state: TabState, change: Change): Plan | string {
     case "setType": {
       const row = rowOf(change.rowId);
       if (!row) return "That row isn't here";
+      if (!typesFor(row).includes(change.type)) {
+        return row.amount < 0 ? `Money out can't be ${change.type}` : `Money in can't be ${change.type}`;
+      }
       const labels = effectiveLabels(state.ledger, row);
       return {
         what: "Type",
@@ -391,6 +399,9 @@ function plan(state: TabState, change: Change): Plan | string {
     case "archiveCategory": {
       const category = categoryOf(change.id);
       if (!category) return "That category isn't here";
+      if (change.archived && activeCategories(state).some((c) => c.parentId === category.id && !c.archived)) {
+        return `Move or archive the categories under ${category.name} first`;
+      }
       return {
         what: change.archived ? "Archived" : "Brought back",
         before: category.name,
