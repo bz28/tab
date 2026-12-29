@@ -23,14 +23,14 @@ cp .env.example apps/web/.env.local   # fill in values when a feature needs them
 pnpm dev                              # http://localhost:3000
 ```
 
-Sign-in needs a database and these in `apps/web/.env.local`: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL=http://localhost:3000`, and your email in `SIGNUP_EMAILS`. Then:
+Sign-in needs a database and these in `apps/web/.env.local`: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL=http://localhost:3000`, and an invite code of your choosing (16+ characters) in `SIGNUP_CODE`. Then:
 
 ```bash
 DATABASE_URL=... pnpm --filter @tab/db db:migrate   # create the tables
 DATABASE_URL=... pnpm --filter @tab/db db:seed      # optional: two fake users with people and categories
 ```
 
-Open http://localhost:3000, choose "Create account", and make a passkey.
+Open http://localhost:3000, choose "Create account", enter the invite code, and make a passkey.
 
 ## Run the tests
 

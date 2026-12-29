@@ -17,7 +17,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Merging](2026-12-28_merging.md) | The orchestrator merges once the review loop is clean and full CI is green |
 | [Linear](2026-12-28_linear.md) | Not used; decisions live here and in PR descriptions |
 | [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
-| [Sign-in and the walls between users](2026-12-28_sign_in_and_walls.md) | Passkeys via Better Auth, sign-up by allowlist; Postgres row-level security; tokens encrypted |
+| [Sign-in and the walls between users](2026-12-28_sign_in_and_walls.md) | Passkeys via Better Auth, sign-up by invite code; Postgres row-level security; tokens encrypted |
 
 ## Adding a decision
 
