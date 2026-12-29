@@ -212,8 +212,6 @@ export const labels = pgTable(
     loose: jsonb("loose"),
     /** Rows you said aren't the same money as this one (you unpaired them, or picked "neither"): Tab never pairs them on its own. */
     apart: jsonb("apart"),
-    /** Two or more rows could be the same money as this one: Tab won't guess, you pick (their ids). */
-    tie: jsonb("tie"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

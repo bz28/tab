@@ -7,8 +7,8 @@
  */
 import { check, effectiveLabels, findRow, type Instant } from "@tab/ledger";
 
-import { plan, withFreshTies, type Change, type PlanContext, type Planned } from "./changes";
-import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
+import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
@@ -146,25 +146,12 @@ export interface ApplyContext extends PlanContext {
   at: Instant;
 }
 
-/**
- * Ties follow every change: anything a change touches on a row (its labels,
- * a link from it, its pair, rows kept apart) can make or end a tie, so the ties
- * of every row it touched (and rows tied to them) are brought up to date with
- * the change, never left stale for the pick card.
- */
-function withTiesAround(before: TabState, next: TabState): TabState {
-  const rows = diff(before, next).flatMap((p) => [
-    ...rowsOfSlot(p.slot),
-    ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : []),
-  ]);
-  return rows.length > 0 ? withFreshTies(next, rows) : next;
-}
-
 /** The one write path. Every change goes through here; one that changes nothing writes no history. */
 export function applyChange(state: TabState, change: Change, ctx: ApplyContext): Outcome {
   const planned: Planned | string = plan(state, change, ctx);
   if (typeof planned === "string") return { ok: false, error: planned };
-  const next = stamp(withTiesAround(state, planned.next), ctx.at);
+  // Ties are derived (never a patch): recomputed from scratch on the result, so no change can leave one stale.
+  const next = stamp(withTies(planned.next), ctx.at);
   const patches = diff(state, next);
   if (patches.length === 0) return { ok: true, state, entry: null, loose: [] };
   const problem = refusal(state, next);
@@ -194,7 +181,7 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
     }
   }
-  next = withTiesAround(state, next);
+  next = withTies(next);
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;

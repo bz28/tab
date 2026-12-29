@@ -108,9 +108,8 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect((await d.view()).ties).toEqual(run.ties);
       expect((await viewOf("chase-venmo-32"))?.tie).toEqual(tie);
       expect((await viewOf("chase-venmo-32"))?.pairedWith).toBeNull();
-      // The tie is written by sync, with its own history line.
-      const entries = await history(testDb.db, d.userId, d.row("chase-venmo-32"));
-      expect(entries.map((e) => [e.who, e.what, e.after])).toEqual([["sync", "Same money", "1 row needs you to pick its match"]]);
+      // A tie is derived from the rows, not a change: nothing in history until you pick.
+      expect(await history(testDb.db, d.userId, d.row("chase-venmo-32"))).toEqual([]);
       // ✓ Looks right waits for the pick.
       expect(await d.refused({ kind: "review", rowId: d.row("chase-venmo-32") })).toBe("Pick its match first");
     });

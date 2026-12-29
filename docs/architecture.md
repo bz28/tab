@@ -36,7 +36,7 @@ flowchart TB
   P -->|"carry labels"| L
   P -. "after rows arrive" .-> TP
   TP -->|"findTransfers (pure rules)"| L
-  TP -->|"pairs and ties, who: sync"| W
+  TP -->|"pairs, who: sync"| W
   F -->|"built on its types;<br/>its tests run the math"| L
   F --> Seed -->|"rows as the bank would send them;<br/>labels through the write path"| W
   F -. "December, through<br/>Plaid's sandbox (PR 5)" .-> Plaid
@@ -94,7 +94,7 @@ flowchart TB
   E --> J
   J --> R["Raw rows, written as that user:<br/>stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
-  C --> T["Pair transfers: runPairing<br/>pairs and ties through the write path, who: sync"]
+  C --> T["Pair transfers: runPairing<br/>pairs through the write path, who: sync<br/>(ties are derived on every read)"]
   T --> V["To review<br/>(paired transfers skip it; a tie waits for your pick)"]
 ```
 

@@ -12,8 +12,8 @@ Tab pairs two rows as the same money only by these exact rules, and only when ea
 - **Card payments.** Money in on a credit card whose name says payment, and money out of checking for the same amount within 3 days whose name says payment or card and doesn't name another of your cards.
 - **What pairing never overrides.** A row you decided about, on a side pairing would make a transfer: a type other than its own (Spending for money out, Payback for money in) or Transfer, a split with someone, a refund, a link from it, or "the rest is income". A category alone (or a mapping of the bank's category) isn't a decision about whether it's the same money, so it doesn't stop a pair. Also left alone: pending rows (they pair once posted); rows the bank dropped; rows already paired; and two rows you kept apart.
 - **Kept apart.** Unpairing, picking "neither", and undoing a pair Tab made all keep those two rows apart: Tab never pairs them again on its own. You still can, by hand. "Neither" is stored as the tied row kept apart from every candidate it had.
-- **Ties follow every change.** Any change that touches a row (its labels, a link from it, its pair, rows kept apart) brings the ties around that row up to date (splitting the tied row yourself ends its tie; undoing that brings it back). A tied row stays in To review until you pick, whatever else you edit on it.
-- **Who.** The sync's run writes pairs and ties as `sync`, one history entry per pair; the pair is stored as made by Tab's rule. Rows from before Tab are paired too.
+- **Ties are derived, never stored.** A tie is exactly what the rules find on your rows, labels, links, pairs and kept-apart rows right now: computed every time your data is loaded and after every change and undo. No change can leave one stale (splitting the tied row yourself ends its tie; undoing that brings it back), and a tie has no history line of its own; your pick does. A tied row stays in To review until you pick, whatever else you edit on it. (Reviews of an earlier version, which stored ties and refreshed them around each change, kept finding kinds of change that left a tie stale; deriving them ends that class of bug.)
+- **Who.** The sync's run writes pairs as `sync`, one history entry per pair; the pair is stored as made by Tab's rule. Rows from before Tab are paired too.
 
 ## Why
 
@@ -21,4 +21,4 @@ Venmo paid from the bank is the most common case, and Plaid may not say which ac
 
 ## Worked example
 
-Dec 19 you Venmo Jordan $32 and Dec 20 Alex $32, neither saying which account paid. Dec 21 Chase shows VENMO PAYMENT −$32. Both Venmos could be that row, so Tab stores a tie on the Chase row and asks; you pick Alex's. The Chase row becomes a Transfer and leaves your totals; Jordan's $32 counts on its own. Had you picked "neither", the Chase row would count on its own and Tab wouldn't ask again.
+Dec 19 you Venmo Jordan $32 and Dec 20 Alex $32, neither saying which account paid. Dec 21 Chase shows VENMO PAYMENT −$32. Both Venmos could be that row, so the Chase row has a tie and Tab asks; you pick Alex's. The Chase row becomes a Transfer and leaves your totals; Jordan's $32 counts on its own. Had you picked "neither", the Chase row would count on its own and Tab wouldn't ask again.

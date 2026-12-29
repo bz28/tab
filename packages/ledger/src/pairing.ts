@@ -91,12 +91,26 @@ export function possibleMatches(input: PairingInput): Match[] {
     return l.type !== (r.amount < 0 ? "Spending" : "Payback") || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined || l.restIsIncome === true;
   };
   const keptApart = (a: RowId, b: RowId) => (input.apart[a] ?? []).includes(b) || (input.apart[b] ?? []).includes(a);
-  const near = (a: Row, b: Row) => Math.abs(daysBetween(a.postedDate, b.postedDate)) <= PAIR_WINDOW_DAYS;
-
   const rows = input.rows.filter(free);
-  const bySize = new Map<number, Row[]>();
-  for (const r of rows) bySize.set(Math.abs(r.amount), [...(bySize.get(Math.abs(r.amount)) ?? []), r]);
-  const sameSize = (r: Row) => (bySize.get(Math.abs(r.amount)) ?? []).filter((o) => o.id !== r.id);
+  // Rows by size and day, so each row looks only at rows of its size within the window (the rules run on every change, over every row).
+  const first = rows[0]?.postedDate;
+  const day = new Map(rows.map((r) => [r.id, first ? daysBetween(first, r.postedDate) : 0]));
+  const key = (cents: number, d: number) => `${Math.abs(cents)}@${d}`;
+  const bucket = new Map<string, Row[]>();
+  for (const r of rows) {
+    const k = key(r.amount, day.get(r.id) ?? 0);
+    const group = bucket.get(k);
+    if (group) group.push(r);
+    else bucket.set(k, [r]);
+  }
+  const sameSize = (r: Row) => {
+    const d = day.get(r.id) ?? 0;
+    const near: Row[] = [];
+    for (let offset = -PAIR_WINDOW_DAYS; offset <= PAIR_WINDOW_DAYS; offset++) {
+      for (const o of bucket.get(key(r.amount, d + offset)) ?? []) if (o.id !== r.id) near.push(o);
+    }
+    return near;
+  };
 
   const matches: Match[] = [];
   const add = (hidden: Row, counted: Row, rule: PairRule) => {
@@ -114,7 +128,7 @@ export function possibleMatches(input: PairingInput): Match[] {
       if (named.kind === "balance" || named.kind === "unknown") continue;
       for (const bank of sameSize(r)) {
         const bankKind = kind.get(bank.accountId);
-        if (!bankKind || bankKind === "venmo" || !namesVenmo(bank) || !near(r, bank)) continue;
+        if (!bankKind || bankKind === "venmo" || !namesVenmo(bank)) continue;
         if (named.kind === "account" && bank.accountId !== named.id) continue;
         if (r.amount > 0 && bank.amount > 0) continue; // money in on both sides isn't one movement
         // Opposite ways is money between your accounts, so the Venmo row must say it's a transfer (a cash out, money added);
@@ -126,7 +140,7 @@ export function possibleMatches(input: PairingInput): Match[] {
     if (kind.get(r.accountId) === "credit" && r.amount > 0 && /payment|autopay/i.test(r.name)) {
       const mask = input.accounts.find((a) => a.id === r.accountId)?.mask ?? null;
       for (const out of sameSize(r)) {
-        if (kind.get(out.accountId) !== "checking" || out.amount !== -r.amount || namesVenmo(out) || !near(r, out)) continue;
+        if (kind.get(out.accountId) !== "checking" || out.amount !== -r.amount || namesVenmo(out)) continue;
         if (!/payment|autopay|card|credit/i.test(out.name)) continue;
         const fours: string[] = out.name.match(/\d{4}/g) ?? [];
         if (fours.some((f) => f !== mask && cardMasks.includes(f))) continue; // it pays another of your cards

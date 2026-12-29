@@ -76,8 +76,6 @@ export type Change =
   | { kind: "unpair"; hiddenRowId: RowId }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
-  /** The sync, after rows arrive: store the ties the pairing rules find now. Not in the browser's schema. */
-  | { kind: "refreshTies" }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -181,25 +179,11 @@ export const pairingInput = (state: TabState): PairingInput => ({
 });
 
 /**
- * Ties as the pairing rules find them now. With `around`, only the ties of
- * those rows and of rows tied to them are brought up to date (a change to one
- * pair never touches an unrelated tie, so each stays undoable on its own);
- * without, every tie (the sync's run).
+ * Ties are derived, never stored: exactly what the pairing rules find on the
+ * state. Loading a state computes them, and the write path recomputes them
+ * after every change and undo, so no change can leave one stale.
  */
-export function withFreshTies(state: TabState, around?: RowId[]): TabState {
-  const fresh = findTransfers(pairingInput(state)).ties;
-  if (!around) return { ...state, ties: fresh };
-  const near = new Set(around);
-  const touches = (tie: RowId[] | undefined) => (tie ?? []).some((id) => near.has(id));
-  const affected = [...new Set([...Object.keys(state.ties), ...Object.keys(fresh)])].filter((id) => near.has(id) || touches(state.ties[id]) || touches(fresh[id]));
-  const ties = { ...state.ties };
-  for (const id of affected) {
-    const tie = fresh[id];
-    if (tie) ties[id] = tie;
-    else delete ties[id];
-  }
-  return { ...state, ties };
-}
+export const withTies = (state: TabState): TabState => ({ ...state, ties: findTransfers(pairingInput(state)).ties });
 
 /** A row you're changing the labels of: there, and not dropped by the bank. */
 function editableRow(state: TabState, rowId: RowId) {
@@ -510,14 +494,6 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const picked = findRow(ledger, pick);
       const after = picked ? `paired with ${picked.name} ${signedMoney(picked.amount)}` : paired.after;
       return { ...paired, next: markReviewed(paired.next, row.id), before: `${candidates.length} possible matches`, after, entityId: row.id, rowId: row.id };
-    }
-    case "refreshTies": {
-      const next = withFreshTies(state);
-      const changed = [...new Set([...Object.keys(state.ties), ...Object.keys(next.ties)])].filter((id) => JSON.stringify(state.ties[id]) !== JSON.stringify(next.ties[id]));
-      const first = changed[0];
-      if (!first) return { next: state, what: "Same money", before: "", after: "", entityId: "", loose: [] };
-      const open = Object.keys(next.ties).length;
-      return { next, what: "Same money", before: "", after: open === 1 ? "1 row needs you to pick its match" : `${open} rows need you to pick their match`, entityId: first, rowId: first, loose: [] };
     }
     case "createCategory": {
       const problem = nameProblem(change.name, activeCategories(state).map((c) => c.name));

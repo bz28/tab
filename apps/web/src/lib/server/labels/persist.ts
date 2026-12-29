@@ -169,11 +169,8 @@ async function writeOne(ctx: Ctx, p: Patch) {
       await ensureLabelsRow(ctx, slot.rowId);
       return tx.update(s.labels).set({ loose: (p.after as Loose[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "apart":
-    case "tie": {
       await ensureLabelsRow(ctx, slot.rowId);
-      const value = (p.after as string[] | undefined) ?? null;
-      return tx.update(s.labels).set({ [slot.k]: value, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
-    }
+      return tx.update(s.labels).set({ apart: (p.after as string[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "pair":
       await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.hiddenTransactionId, slot.rowId)));
       if (typeof p.after === "string") {

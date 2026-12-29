@@ -1,5 +1,5 @@
 {
-  "id": "d24c7f2f-dc35-4214-8119-2d5630001b12",
+  "id": "9d57ac61-31e2-45ea-972e-a3bf2ca76467",
   "prevId": "06505370-c5eb-4aa7-ad34-5ee7b474eb2a",
   "version": "7",
   "dialect": "postgresql",
@@ -615,12 +615,6 @@
         },
         "apart": {
           "name": "apart",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "tie": {
-          "name": "tie",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

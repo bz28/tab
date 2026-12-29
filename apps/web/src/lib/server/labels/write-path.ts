@@ -126,7 +126,8 @@ export interface PairingRun {
  * Transfer pairing for one user (rule 5), run by the sync after rows arrive
  * and callable any time: the rules in @tab/ledger find the same money in two
  * places; each pair is made through the write path as its own change (who:
- * sync), then the ties are stored for you to pick. Running it twice changes
+ * sync); what's left with two or more matches is a tie for you to pick
+ * (ties are derived, so there's nothing to store). Running it twice changes
  * nothing the second time.
  */
 export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
@@ -143,8 +144,7 @@ export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
       if (result.state) state = result.state;
       if (result.entry) run.paired.push(result.entry);
     }
-    const tied = await commit(tx, userId, "sync", state, { kind: "refreshTies" });
-    run.ties = (tied.ok && tied.state ? tied.state : state).ties;
+    run.ties = state.ties;
     return run;
   });
 }
