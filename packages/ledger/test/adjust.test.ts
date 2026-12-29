@@ -97,3 +97,27 @@ describe("Tips (pending → posted with a higher amount)", () => {
     expect(check({ ...ledger, rows: ledger.rows.map((r) => (r.id === "pending" ? { ...r, removed: true } : r)) })).toEqual([]);
   });
 });
+
+describe("Money in is one thing at a time", () => {
+  test("marking a linked payment as a refund loosens its links, so the money isn't counted twice", () => {
+    const l0 = must(
+      splitEven(ledgerOf([row({ id: "dinner", amount: -10000 }), row({ id: "back", amount: 4000 })]), "dinner", [ME, "sam"]),
+    ).ledger;
+    const linked = must(linkToShares(l0, "back", [{ share: { rowId: "dinner", person: "sam" } }])).ledger;
+    const { ledger, loose } = must(applyRefund(linked, "back", "dinner"));
+    expect(loose).toEqual([{ kind: "link", paymentRowId: "back", share: { rowId: "dinner", person: "sam" }, amount: 4000 }]);
+    expect(personCard(ledger, "sam").owesYou).toBe(3000);
+  });
+
+  test("linking from a refund makes it a payback and its charge whole again", () => {
+    const l0 = must(
+      splitEven(ledgerOf([row({ id: "dinner", amount: -10000 }), row({ id: "back", amount: 4000 })]), "dinner", [ME, "sam"]),
+    ).ledger;
+    const refunded = must(applyRefund(l0, "back", "dinner")).ledger;
+    const l = must(linkToShares(refunded, "back", [{ share: { rowId: "dinner", person: "sam" } }])).ledger;
+    expect(labelsOf(l, "back")).toMatchObject({ type: "Payback" });
+    expect(labelsOf(l, "back").refundOf).toBeUndefined();
+    expect(owedOn(l, { rowId: "dinner", person: "sam" })).toBe(5000);
+    expect(check(l)).toEqual([]);
+  });
+});

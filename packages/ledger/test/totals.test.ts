@@ -106,6 +106,8 @@ describe("H. Totals and dates", () => {
     expect(localDate("2026-07-01T04:00:00Z", NEW_YORK)).toBe("2026-07-01");
     expect(localDate("2026-12-31T23:30:00-05:00", NEW_YORK)).toBe("2026-12-31");
     expect(localDate("2024-02-29T12:00:00.123+0000", UTC)).toBe("2024-02-29");
-    expect(() => utcSeconds("Dec 31")).toThrow();
+    for (const bad of ["Dec 31", "2026-13-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-12-31T24:00:00Z", "2026-12-31T23:60:00Z", "2026-12-31T23:00:00+25:00"]) {
+      expect(() => utcSeconds(bad)).toThrow();
+    }
   });
 });

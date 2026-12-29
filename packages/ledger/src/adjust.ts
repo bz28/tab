@@ -1,4 +1,4 @@
-import { effectiveLabels, findRow, reapplyRefunds, trimSettlements } from "./ledger";
+import { effectiveLabels, findRow, reapplyRefunds, retype, trimSettlements } from "./ledger";
 import { evenParts, proportionalParts, sum } from "./money";
 import type { Changed } from "./split";
 import { fail, ok, type Ledger, type Result, type RowId, type Settlement, type ShareRef } from "./types";
@@ -7,7 +7,8 @@ import { fail, ok, type Ledger, type Result, type RowId, type Settlement, type S
  * Mark money in as a Refund of a Spending row. Its shares are the refund
  * spread across what's left of the row's shares, in proportion, so each
  * share shrinks: +$40 back on a $100 dinner split 50/50 leaves $30 each.
- * A settlement that no longer fits its smaller share comes loose.
+ * A settlement that no longer fits its smaller share comes loose, and so
+ * do any links the refund row itself had as a payback.
  */
 export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: RowId): Result<Changed> {
   const refund = findRow(ledger, refundRowId);
@@ -23,16 +24,18 @@ export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: R
   const refundable = -original.amount - sum(otherRefunds.map((r) => r.amount));
   if (refund.amount > refundable) return fail({ code: "refund-too-big", over: refund.amount - refundable });
   const labels = {
-    ...effectiveLabels(ledger, refund),
-    type: "Refund" as const,
+    ...retype(effectiveLabels(ledger, refund), "Refund"),
     categoryId: originalLabels.categoryId,
     mode: "custom" as const,
     refundOf: originalRowId,
   };
-  delete labels.restIsIncome;
+  // Money in is a refund or a payback, never both: links it had come loose.
+  const isLink = (s: Settlement) => s.kind === "link" && s.paymentRowId === refundRowId;
+  const unlinked = { ...ledger, settlements: ledger.settlements.filter((s) => !isLink(s)) };
   // reapplyRefunds fills in the shares, so every refund of the row is spread the same way.
-  const next = reapplyRefunds({ ...ledger, labels: { ...ledger.labels, [refundRowId]: labels } }, originalRowId);
-  return ok(trimSettlements(next, [originalRowId]));
+  const next = reapplyRefunds({ ...unlinked, labels: { ...ledger.labels, [refundRowId]: labels } }, originalRowId);
+  const trimmed = trimSettlements(next, [originalRowId]);
+  return ok({ ledger: trimmed.ledger, loose: [...ledger.settlements.filter(isLink), ...trimmed.loose] });
 }
 
 const moveRef = (ref: ShareRef, from: RowId, to: RowId): ShareRef =>

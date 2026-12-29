@@ -1,5 +1,5 @@
 import { proportionalParts, sum } from "./money";
-import { ME, type Cents, type Labels, type Ledger, type Row, type RowId, type Settlement, type Share, type ShareRef } from "./types";
+import { ME, type Cents, type Labels, type Ledger, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
 
 /**
  * Shared lookups. A share is identified by its row and person (one share per
@@ -23,6 +23,17 @@ export function effectiveLabels(ledger: Ledger, row: Row): Labels {
       shares: [{ person: ME, amount: row.amount }],
     }
   );
+}
+
+/**
+ * `labels` with a new type. A row is a refund of a charge only while it's a
+ * Refund, and its rest counts as income only while it's a Payback.
+ */
+export function retype(labels: Labels, type: RowType): Labels {
+  const next = { ...labels, type };
+  if (type !== "Refund") delete next.refundOf;
+  if (type !== "Payback") delete next.restIsIncome;
+  return next;
 }
 
 export function sameRef(a: ShareRef, b: ShareRef): boolean {

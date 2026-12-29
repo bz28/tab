@@ -1,5 +1,5 @@
 import { purchaseDate, type TimeZone } from "./dates";
-import { allRefs, effectiveLabels, findRow, openOn, owedOn, refPerson, sameRef } from "./ledger";
+import { allRefs, effectiveLabels, findRow, openOn, owedOn, refPerson, retype, sameRef } from "./ledger";
 import { isCents, sum } from "./money";
 import type { Changed } from "./split";
 import {
@@ -73,7 +73,7 @@ export function linkToShares(ledger: Ledger, paymentRowId: RowId, picks: readonl
   if (left < 0) return fail({ code: "payment-over", over: -left });
   const labels = effectiveLabels(next, payment);
   if (links.length > 0 && labels.type !== "Payback") {
-    next = { ...next, labels: { ...next.labels, [paymentRowId]: { ...labels, type: "Payback" } } };
+    next = { ...next, labels: { ...next.labels, [paymentRowId]: retype(labels, "Payback") } };
   }
   return ok({ ledger: next, links });
 }
@@ -168,7 +168,7 @@ export function setRestIsIncome(ledger: Ledger, paymentRowId: RowId, restIsIncom
   const row = findRow(ledger, paymentRowId);
   if (!row) return fail({ code: "not-found", what: `row ${paymentRowId}` });
   if (row.amount <= 0) return fail({ code: "not-money-in", rowId: paymentRowId });
-  const labels = { ...effectiveLabels(ledger, row), type: "Payback" as const, restIsIncome };
+  const labels = { ...retype(effectiveLabels(ledger, row), "Payback"), restIsIncome };
   return ok({ ...ledger, labels: { ...ledger.labels, [paymentRowId]: labels } });
 }
 
@@ -181,8 +181,7 @@ export function notPayback(ledger: Ledger, paymentRowId: RowId): Result<Changed>
   if (!row) return fail({ code: "not-found", what: `row ${paymentRowId}` });
   if (row.amount <= 0) return fail({ code: "not-money-in", rowId: paymentRowId });
   const isLink = (s: Settlement) => s.kind === "link" && s.paymentRowId === paymentRowId;
-  const labels = { ...effectiveLabels(ledger, row), type: "Income" as const };
-  delete labels.restIsIncome;
+  const labels = retype(effectiveLabels(ledger, row), "Income");
   return ok({
     ledger: {
       ...ledger,

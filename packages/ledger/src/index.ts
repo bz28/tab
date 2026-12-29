@@ -6,7 +6,7 @@
 export * from "./types";
 export * from "./money";
 export * from "./dates";
-export { effectiveLabels, findRow, openOn, owedOn, settledOn, sameRef } from "./ledger";
+export { effectiveLabels, findRow, openOn, owedOn, retype, sameRef, settledOn, trimSettlements } from "./ledger";
 export * from "./split";
 export * from "./links";
 export * from "./adjust";

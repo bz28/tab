@@ -65,7 +65,8 @@ const int = (s: string | undefined): number => (s === undefined ? 0 : parseInt(s
 /** Seconds since 1970-01-01 UTC. Throws on a malformed instant: bad data must never date a row silently. */
 export function utcSeconds(instant: Instant): number {
   const m = INSTANT.exec(instant);
-  if (!m) throw new Error(`Not an ISO instant: ${instant}`);
+  const inRange = m && isLocalDate(`${m[1]}-${m[2]}-${m[3]}`) && int(m[4]) < 24 && int(m[5]) < 60 && int(m[6]) < 60 && int(m[9]) < 24 && int(m[10]) < 60;
+  if (!m || !inRange) throw new Error(`Not an ISO instant: ${instant}`);
   const offset = m[7] === "Z" ? 0 : (m[8] === "-" ? -1 : 1) * (int(m[9]) * 60 + int(m[10]));
   const local = daysFromCivil(int(m[1]), int(m[2]), int(m[3])) * DAY + int(m[4]) * 3600 + int(m[5]) * 60 + int(m[6]);
   return local - offset * 60;
