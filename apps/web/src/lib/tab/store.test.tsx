@@ -53,3 +53,14 @@ test("signed out (the session reads null): says to sign in again", async () => {
   expect(await createServerStore(view).change({ kind: "review", rowId: "r" })).toEqual({ ok: false, error: "Sign in again to save that" });
   vi.unstubAllGlobals();
 });
+
+test("the reload notice goes once a later change reads everything back", async () => {
+  actions.review.mockResolvedValue(saved);
+  actions.readTab.mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(new Error("network")).mockResolvedValue(view);
+  const store = createServerStore(view);
+  await store.change({ kind: "review", rowId: "r" });
+  expect(store.getStale()).toBe(true);
+  await store.change({ kind: "review", rowId: "r2" });
+  expect(store.getStale()).toBe(false);
+  expect(renderToStaticMarkup(<StaleNotice stale={store.getStale()} />)).toBe("");
+});

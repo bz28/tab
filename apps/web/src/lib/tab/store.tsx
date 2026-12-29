@@ -65,6 +65,8 @@ export function createServerStore(initial: TabView): TabStore {
   const listeners = new Set<() => void>();
   const refresh = async () => {
     view = await actions.readTab();
+    // A full read: the screens show what was saved, so any "reload" notice is done.
+    stale = false;
     version += 1;
     for (const listener of listeners) listener();
   };
