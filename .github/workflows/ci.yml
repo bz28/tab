@@ -24,8 +24,11 @@ permissions:
 # Adding a label other than `full-ci` still starts a run (GitHub can't filter
 # labels by name). That run checks nothing, so:
 #   - it gets a concurrency group of its own, so it can't cancel a real run;
-#   - its jobs take the name "ignored label event", so their skipped checks
-#     never replace a real "draft checks" or "full suite" result on the PR.
+#   - its jobs never take the names "draft checks" or "full suite", so their
+#     skipped checks can't replace a real result on the PR. (GitHub doesn't
+#     evaluate a skipped job's name, so a skipped job shows the raw name
+#     expression as its check name. That's expected: only a job that runs is
+#     called "draft checks" or "full suite".)
 concurrency:
   group: ci-${{ github.ref }}${{ (github.event_name == 'push' || (github.event.action == 'labeled' && github.event.label.name != 'full-ci')) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
