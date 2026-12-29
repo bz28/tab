@@ -13,12 +13,12 @@ import { addVirtualAuthenticator } from "./virtual-authenticator";
  * parallel workers hit the limit it waits it out and tries again (a test that
  * calls it on its own page expects a `/status of 429/` console error).
  */
-export async function signUp(page: Page) {
+export async function signUp(page: Page, email = `demo-${randomUUID()}@example.com`) {
   const authenticator = await addVirtualAuthenticator(page);
   await page.goto("/sign-in");
   await page.getByRole("button", { name: "New here? Create an account" }).click();
   await page.getByLabel("Name").fill("Demo");
-  await page.getByLabel("Email").fill(`demo-${randomUUID()}@example.com`);
+  await page.getByLabel("Email").fill(email);
   await page.getByLabel("Invite code").fill(process.env.SIGNUP_CODE ?? "");
   const create = page.getByRole("button", { name: "Create account with Face ID / Touch ID" });
   const limited = page.getByRole("status").filter({ hasText: "Too many requests" });
@@ -39,16 +39,18 @@ export async function signUp(page: Page) {
  * page that fails the test on any console error or uncaught exception (a
  * hydration mismatch included).
  */
-export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsoleError: RegExp | null }, { workerAccount: string }>({
+export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsoleError: RegExp | null }, { workerEmail: string; workerAccount: string }>({
   signedIn: [true, { option: true }],
   /** Console errors a test causes on purpose (a refused request), so they don't fail it. */
   expectedConsoleError: [null, { option: true }],
+  /** The worker's fake account's email (screens that need data load the made-up December into it). */
+  workerEmail: [async ({}, provide) => provide(`demo-${randomUUID()}@example.com`), { scope: "worker" }],
   workerAccount: [
-    async ({ browser }, provide, workerInfo) => {
+    async ({ browser, workerEmail }, provide, workerInfo) => {
       const file = join(workerInfo.project.outputDir, `.signed-in-${workerInfo.workerIndex}.json`);
       const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL ?? "" });
       const page = await context.newPage();
-      await signUp(page);
+      await signUp(page, workerEmail);
       await seedAccounts(page);
       await context.storageState({ path: file });
       await context.close();
