@@ -10,9 +10,10 @@ flowchart LR
 ```
 
 - `src/schema/` — every table: sign-in (`users`, `sessions`, `passkeys`…) and data (`transactions` = rows, `labels`, `shares`, `links`, `people`, `label_events` = history…).
-- `drizzle/` — committed migrations; `0001_rls.sql` holds the app role, the policies, and the trigger that keeps rows unedited (a modification is a new version; the old one is marked superseded).
+- `drizzle/` — committed migrations; `0001_rls.sql` holds the app role, the policies, and the trigger that keeps rows unedited (a modification is a new version; the old one is marked superseded); `0002_labels.sql` adds what the write path stores (split mode, refunds, notes, what came loose, share order, links to starting balances).
+- `label_events` — one row per change: `before` and `after` hold every slot it touched, exactly, so undo can put them back. Only the write path (`apps/web/src/lib/server/labels`) writes labels, shares, links and history.
 - `withUser(db, userId, fn)` — runs `fn` as that user; the only way the app reads or writes user data.
 - `encryptToken` / `decryptToken` — AES-256-GCM for Plaid access tokens (key `PLAID_TOKEN_KEY`).
-- `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users.
+- `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
 
 Tests: I1 and the schema checks (`src/rls.test.ts`), token encryption (`src/crypto.test.ts`).

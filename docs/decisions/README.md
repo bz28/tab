@@ -23,6 +23,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Money math details](2026-12-28_money_math_details.md) | Leftover cents, adding to a custom split, unlinking, untouched money in, positive totals, purchase dates |
 | [Sign-in and the walls between users](2026-12-28_sign_in_and_walls.md) | Passkeys via Better Auth, sign-up by invite code; Postgres row-level security; tokens encrypted |
 | [Modified rows](2026-12-28_modified_rows.md) | A Plaid modification is a new version of the row; the old one is marked superseded, never edited |
+| [The one write path](2026-12-29_one_write_path.md) | Changes saved as exact patches with history; undo writes them back; what no longer fits comes loose and is flagged |
 
 ## Adding a decision
 

@@ -14,7 +14,9 @@ flowchart LR
 
 - `src/app/(app)/` — the signed-in screens (Home, Activity, People, Accounts); the layout sends signed-out visitors to `/sign-in`.
 - `src/app/sign-in/` — sign in with a passkey, or create an account with the invite code.
-- `src/lib/server/` — sign-in and the request wrappers ([its README](src/lib/server/README.md)).
+- `src/lib/server/` — sign-in and the request wrappers ([its README](src/lib/server/README.md)); `labels/` is the one write path.
+- `src/lib/labels/` — the write path's pure core: every change, planned with the ledger and turned into exact patches.
+- `scripts/seed-december.ts` — `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user.
 - `e2e/fixtures.ts` — every screen test starts signed in as a fresh fake user; `test.use({ signedIn: false })` opts out.
 
-Tests: I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
+Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
