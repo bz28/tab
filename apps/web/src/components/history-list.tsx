@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { useTabState, useTabStore } from "@/lib/tab/store";
-import { canUndo, type HistoryEntry, type Who } from "@/lib/tab/state";
+import { canUndo, isUndone, type HistoryEntry, type Who } from "@/lib/tab/state";
 
 const whoWords: Record<Who, string> = { user: "You", rule: "Tab", sync: "Bank" };
 
@@ -23,8 +23,6 @@ export function HistoryList({ entries, empty = "No changes yet." }: { entries: H
   const store = useTabStore();
   const [error, setError] = useState("");
   if (entries.length === 0) return <p className="text-caption text-muted-foreground">{empty}</p>;
-  // Undone while the undo that put it back still stands (an undo of the undo brings it back).
-  const undone = new Set(state.history.filter((e) => e.undoes && canUndo(state, e.id)).map((e) => e.undoes));
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col" aria-label="History">
@@ -33,7 +31,7 @@ export function HistoryList({ entries, empty = "No changes yet." }: { entries: H
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="text-caption text-muted-foreground">
                 <span className="font-medium text-foreground">{whoWords[entry.who]}</span> · {formatWhen(entry.at)}
-                {undone.has(entry.id) && " · undone"}
+                {isUndone(state, entry.id) && " · undone"}
               </p>
               <p className="text-body">
                 <span className="font-medium">{entry.what}:</span>{" "}

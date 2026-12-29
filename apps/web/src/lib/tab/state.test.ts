@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { check, effectiveLabels, findRow, NEW_YORK, totals } from "@tab/ledger";
 import { sampleState } from "./sample";
-import { applyChange, canUndo, historyOf, receiveRows, typesFor, undo, type Change, type TabState } from "./state";
+import { applyChange, canUndo, historyOf, isUndone, receiveRows, typesFor, undo, type Change, type TabState } from "./state";
 import { filterRows, noFilters, rowView, toReviewCount } from "./views";
 
 let n = 0;
@@ -288,5 +288,39 @@ describe("G9 an open tie", () => {
     expect(toReviewCount(after)).toBe(toReviewCount(before));
     const picked = apply(after, { kind: "pickTie", rowId: "chase-venmo-32", pick: "venmo-alex-32" });
     expect(view(picked, "chase-venmo-32").toReview).toBe(false);
+  });
+});
+
+describe("a live category never sits under an archived one", () => {
+  test("bringing back, or undoing the archive of, a child under an archived parent is refused", () => {
+    let state = sampleState();
+    for (const id of ["bars", "restaurants", "groceries", "food"]) state = apply(state, { kind: "archiveCategory", id, archived: true });
+    const groceriesArchived = state.history.find((e) => e.what === "Archived" && e.before === "Groceries")!.id;
+    expect(applyChange(state, { kind: "archiveCategory", id: "groceries", archived: false }, meta())).toEqual({
+      ok: false,
+      error: "Food & drink is archived. Bring it back first",
+    });
+    expect(undo(state, groceriesArchived, meta())).toMatchObject({ ok: false });
+    // Bring the parent back first, and then the child can come back.
+    state = apply(state, { kind: "archiveCategory", id: "food", archived: false });
+    expect(applyChange(state, { kind: "archiveCategory", id: "groceries", archived: false }, meta()).ok).toBe(true);
+  });
+});
+
+describe("G13 undone", () => {
+  test("stays undone through later edits to the row, and stops being undone when the undo is undone", () => {
+    let state = apply(sampleState(), { kind: "setType", rowId: "whole-foods", type: "Transfer" });
+    const change = state.history.at(-1)!.id;
+    const outcome = undo(state, change, meta());
+    if (!outcome.ok) throw new Error(outcome.error);
+    state = outcome.state;
+    const theUndo = state.history.at(-1)!.id;
+    expect(isUndone(state, change)).toBe(true);
+    const edited = apply(state, { kind: "setCategory", rowId: "whole-foods", categoryId: "bars" });
+    expect(isUndone(edited, change)).toBe(true);
+    const redo = undo(state, theUndo, meta());
+    if (!redo.ok) throw new Error(redo.error);
+    expect(isUndone(redo.state, change)).toBe(false);
+    expect(isUndone(redo.state, theUndo)).toBe(true);
   });
 });

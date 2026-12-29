@@ -224,6 +224,8 @@ function invalid(state: TabState): string | null {
       const parent = findCategory(state, c.parentId);
       if (!parent || parent.mergedInto) return `${c.name}'s parent is gone`;
       if (parent.parentId) return "Categories nest one level deep";
+      // A live category sits under a live parent, or it would be in neither list.
+      if (!c.archived && !c.mergedInto && parent.archived) return `${parent.name} is archived. Bring it back first`;
     }
   }
   for (const row of state.ledger.rows) {
@@ -471,6 +473,11 @@ export function applyChange(state: TabState, change: Change, meta: Meta): Outcom
   const p = plan(state, change);
   if (typeof p === "string") return { ok: false, error: p };
   return commit(state, { id: meta.id, at: meta.at, who: meta.who, what: p.what, before: p.before, after: p.after }, p.writes);
+}
+
+/** Whether an entry's change was undone (and not redone): an undo of it stands that wasn't itself undone. */
+export function isUndone(state: TabState, entryId: string): boolean {
+  return state.history.some((e) => e.undoes === entryId && !isUndone(state, e.id));
 }
 
 /** Whether an entry can still be undone: everything it touched is still as it left it. */
