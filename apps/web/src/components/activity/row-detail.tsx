@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { CategoryPicker } from "@/components/activity/category-picker";
+import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { CategoryDot } from "@/components/category-dot";
 import { HistoryList } from "@/components/history-list";
@@ -93,8 +94,9 @@ export function RowDetail({ rowId }: { rowId: string }) {
       )}
 
       {view.tie && <TieCard rowId={row.id} />}
+      {view.pendingPick && <PendingPickCard rowId={row.id} />}
 
-      {view.toReview && !view.tie && (
+      {view.toReview && !view.tie && !view.pendingPick && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4">
           <p className="text-caption">
             <span className="font-medium">In <Term name="toReview" />.</span> It already counts as yours, in the bank&apos;s

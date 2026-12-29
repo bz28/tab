@@ -1,5 +1,6 @@
 import { schema as s, withUser, type Db } from "@tab/db";
 import { ME, openOn, type ShareRef } from "@tab/ledger";
+import { inArray } from "drizzle-orm";
 
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
@@ -43,6 +44,19 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
     state: async (): Promise<TabState> => (await readTab(db, user.id)).state,
     open: async (ref: ShareRef) => openOn((await readTab(db, user.id)).state.ledger, ref),
     december: () => readTab(db, user.id, { from: "2026-12-01", to: "2026-12-31" }),
+    /**
+     * E4 as the made-up December tells it: both pending bar tabs split with Sam while the bank still showed them,
+     * then dropped, so the $36 row asks which one it replaced.
+     */
+    async splitBarTabsThenDrop() {
+      const tabs = [row("bar-tab-a"), row("bar-tab-b")];
+      await withUser(db, user.id, (tx) => tx.update(s.transactions).set({ removed: false }).where(inArray(s.transactions.id, tabs)));
+      for (const rowId of tabs) {
+        const result = await change(db, user.id, "user", { kind: "splitEven", rowId, people: [ME, person("sam")] });
+        if (!result.ok) throw new Error(`refused: ${result.error}`);
+      }
+      await bankDrops(db, user.id, ids);
+    },
     /** Transfer pairing, as the sync runs it after rows arrive. */
     pair: () => runPairing(db, user.id),
     /** A new row arriving as the sync would store it (tests G6, G7, D5): on the card unless `account` says. */

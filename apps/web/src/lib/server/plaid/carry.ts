@@ -10,16 +10,16 @@ import { log } from "./log";
  * E5), or an old version to the bank's new version (E7). Runs inside the
  * sync's transaction, as the user.
  */
-export type CarryLabels = (tx: UserTx, move: { userId: string; fromRowId: string; toRowId: string; who?: "sync" | "user" }) => Promise<boolean>;
+export type CarryLabels = (tx: UserTx, move: { userId: string; fromRowId: string; toRowId: string }) => Promise<boolean>;
 
 /**
- * Through the one write path, as "sync" (or "user" when you picked the row,
- * E4), with the ledger's carryOver: checked, and written to history so it can
+ * Through the one write path, as "sync" (a row you pick, E4, goes through
+ * `pickPending` as you), with the ledger's carryOver: checked, and written to history so it can
  * be undone. A refusal (say the posted row already has labels of its own) moves
  * nothing and leaves both rows for you.
  */
-export const carryLabels: CarryLabels = async (tx, { userId, fromRowId, toRowId, who = "sync" }) => {
-  const result = await changeIn(tx, userId, who, { kind: "carryOver", fromRowId, toRowId });
+export const carryLabels: CarryLabels = async (tx, { userId, fromRowId, toRowId }) => {
+  const result = await changeIn(tx, userId, "sync", { kind: "carryOver", fromRowId, toRowId });
   if (!result.ok) log("sync.carry_refused", { from: fromRowId, to: toRowId });
   return result.ok;
 };

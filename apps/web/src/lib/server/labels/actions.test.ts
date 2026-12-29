@@ -55,6 +55,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "splitEven", rowId: a.row("dinner-tacos"), people: [ME, a.person("alex")] });
     await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-160"), picks: [{ share: a.share("dinner-tacos", "alex") }] });
     await a.ok({ kind: "removePerson", rowId: a.row("dinner-tacos"), person: a.person("alex") });
+    // A's $36 bar tab asks which dropped pending tab it replaced (E4).
+    await a.splitBarTabsThenDrop();
     // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
     await runPairing(testDb.db, a.userId);
     await runPairing(testDb.db, b.userId);
@@ -89,6 +91,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
     pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
     dismissLoose: { rowId: a.row("venmo-alex-160"), item: { kind: "link", share: a.share("dinner-tacos", "alex"), amount: 4000 } },
+    pickPending: { postedRowId: a.row("bar-tab-posted"), pendingRowId: a.row("bar-tab-a") },
     findPairs: undefined,
     createCategory: { name: "Coffee", parentId: a.category("restaurants"), color: "amber" },
     renameCategory: { id: a.category("restaurants"), name: "Taken over" },

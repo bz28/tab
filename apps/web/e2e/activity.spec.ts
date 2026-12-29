@@ -40,8 +40,17 @@ test("J3 clear To review", async ({ page, december }, testInfo) => {
   await tie.getByRole("button", { name: "Pair them" }).click();
   await expect(tie).toHaveCount(0);
   await expect(tieRow).toHaveCount(0);
+  // So is the pending charge a posted row replaced (E4): its ✓ waits too. The pick brings that charge's labels,
+  // already reviewed, so the row leaves To review with it.
+  const postedRow = row(page, december.rows["bar-tab-posted"]);
+  await expect(postedRow.getByRole("button", { name: /looks right/ })).toBeDisabled();
+  const pick = page.getByTestId("pending-pick-card");
+  await pick.getByRole("radio").first().click();
+  await pick.getByRole("button", { name: "Move its labels" }).click();
+  await expect(pick).toHaveCount(0);
+  await expect(postedRow).toHaveCount(0);
   const left = await rows(page).count();
-  expect(left).toBe(count - 1);
+  expect(left).toBe(count - 2);
 
   if (isPhone(testInfo)) {
     for (let n = left; n > 0; n--) {
@@ -76,7 +85,7 @@ test("G8 ✓ Looks right can be undone from the list", async ({ page, december }
 test("J6 pick between two possible transfer matches", async ({ page, december }, testInfo) => {
   await open(page, "/activity");
   // In the full list, a short card points to the pick.
-  await page.getByRole("button", { name: /needs you to pick its match/ }).click();
+  await page.getByRole("button", { name: /you to pick its match/ }).click();
   const tie = page.getByTestId("tie-card");
   await expect(tie).toContainText("VENMO PAYMENT");
   await expect(tie.getByRole("radio")).toHaveCount(2);
@@ -109,6 +118,44 @@ test("J6 Neither: both rows count on their own, and the question doesn't come ba
   await open(page, "/activity?view=review");
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
   await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
+});
+
+test("E4 two pending charges could have become this row: you pick, and that one's split moves over", async ({ page, december }, testInfo) => {
+  await open(page, "/activity?view=review");
+  const pick = page.getByTestId("pending-pick-card");
+  await expect(pick).toContainText("Death & Co");
+  await expect(pick.getByRole("radio")).toHaveCount(2);
+  await expect(pick.getByRole("button", { name: "Move its labels" })).toBeDisabled();
+  await pick.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, "pending-pick", { fullPage: false });
+
+  await pick.getByRole("radio", { name: /34\.00/ }).click();
+  await pick.getByRole("button", { name: "Move its labels" }).click();
+  await expect(page.getByRole("status")).toContainText("your labels moved");
+  await expect(pick).toHaveCount(0);
+  // The labels came reviewed, so the row leaves To review.
+  await expect(row(page, december.rows["bar-tab-posted"])).toHaveCount(0);
+
+  // The $36 row now carries the $34 tab's even split with Sam, re-split to the cent, and its history says so.
+  await open(page, `/activity/${december.rows["bar-tab-posted"]}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Death & Co" })).toBeVisible();
+  await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
+  const shares = page.locator("#shares");
+  await expect(shares).toContainText("Sam");
+  await expect(shares).toContainText("$18.00");
+  await expect(history(page).first()).toContainText("Carried over");
+  // Saved: a reload asks nothing more.
+  await open(page, "/activity?view=review");
+  await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
+});
+
+test("E4 Neither: the posted row keeps its own labels, and the question doesn't come back", async ({ page, december }) => {
+  await open(page, "/activity?view=review");
+  await page.getByTestId("pending-pick-card").getByRole("button", { name: "Neither" }).click();
+  await expect(page.getByRole("status")).toContainText("keeps its own labels");
+  await expect(row(page, december.rows["bar-tab-posted"])).toHaveCount(0);
+  await open(page, "/activity?view=review");
+  await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
 test("G9 paired transfers stay out of the main list and show under Transfers", async ({ page, december }) => {

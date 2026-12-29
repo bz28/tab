@@ -18,6 +18,8 @@ import {
 
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
+import { pendingToPick } from "@/lib/server/plaid/questions";
+
 import { loadState } from "./load";
 
 /** One row as the screens show it: the bank's row, its labels (or "as is"), and what's on it. */
@@ -33,6 +35,8 @@ export interface RowView {
   pairedWith: string | null;
   /** Two or more rows could be the same money as this one: pick one (`pickTie`), or neither. */
   tie: string[] | null;
+  /** A posted row that two or more pending rows the bank dropped could have become (E4): pick which (`pickPending`). */
+  pendingPick: string[] | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** What came loose from it and waits for you. */
@@ -51,6 +55,8 @@ export interface TabView {
   toReview: string[];
   /** A row with more than one possible match for the same money: row → its matches. You pick (`pickTie`), never guessed. */
   ties: Record<string, string[]>;
+  /** A posted row → the dropped pending rows it could have replaced, each holding your labels (E4). You pick which, never guessed. */
+  pendingPicks: Record<string, string[]>;
 }
 
 /**
@@ -58,10 +64,10 @@ export interface TabView {
  * the bank dropped, and not transfers that paired up (the hidden side, or a
  * side that's a transfer itself).
  */
-function needsReview(state: TabState, row: SourceRow): boolean {
+function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
   if (row.beforeTab || row.removed) return false;
-  // A tie waits for your pick, whatever marked the row reviewed.
-  if (state.ties[row.id]) return true;
+  // A tie, or a pending row to pick, waits for you, whatever marked the row reviewed.
+  if (state.ties[row.id] || pendingPicks[row.id]) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   const counted = Object.values(state.pairs).includes(row.id);
@@ -75,7 +81,8 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
-  const loaded = await withUser(db, userId, (tx) => loadState(tx, userId));
+  const [loaded, picks] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx)] as const);
+  const pendingPicks = Object.fromEntries(picks.map((q) => [q.postedRowId, q.pendingRowIds]));
   // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
@@ -86,10 +93,11 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       labels: effectiveLabels(ledger, row),
       asIs: !ledger.labels[row.id],
       reviewed: !!state.reviewed[row.id],
-      toReview: needsReview(state, row),
+      toReview: needsReview(state, pendingPicks, row),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
+      pendingPick: pendingPicks[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id) : null,
       loose: state.loose[row.id] ?? [],
     }),
@@ -103,5 +111,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     moneyLeft: withMoneyLeft(ledger),
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: state.ties,
+    pendingPicks,
   };
 }

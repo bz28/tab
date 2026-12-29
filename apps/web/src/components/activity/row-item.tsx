@@ -85,9 +85,9 @@ export function RowItem({
         <button
           type="button"
           onClick={onLooksRight}
-          disabled={Boolean(view.tie)}
+          disabled={Boolean(view.tie || view.pendingPick)}
           aria-label={`${row.name} looks right`}
-          title={view.tie ? "Pick its match first" : "Looks right"}
+          title={view.tie ? "Pick its match first" : view.pendingPick ? "Pick its pending charge first" : "Looks right"}
           className="flex size-10 shrink-0 items-center justify-center rounded-full border text-muted-foreground transition-colors hover:border-positive hover:bg-positive-soft hover:text-positive focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-40"
         >
           <Check className="size-[18px]" aria-hidden />

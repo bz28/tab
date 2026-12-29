@@ -2,7 +2,8 @@ import "server-only";
 import { schema as s, type UserTx } from "@tab/db";
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
-import { type CarryLabels, carryLabels } from "./carry";
+import { changeIn, type ChangeResult } from "@/lib/server/labels/write-path";
+
 import { matchPending } from "./pending-match";
 import { labeled, matchRows, strandedPending } from "./sync";
 
@@ -43,12 +44,15 @@ export async function flaggedLinks(tx: UserTx): Promise<{ linkId: string }[]> {
   return rows.map((r) => ({ linkId: r.link_id }));
 }
 
-/** You picked which pending row a posted row replaced (E4): its labels move there, through the write path. False: not one of the choices, or refused. */
-export async function pickPending(tx: UserTx, userId: string, choice: { postedRowId: string; pendingRowId: string }, carry: CarryLabels = carryLabels) {
+/**
+ * You picked which pending row a posted row replaced (E4): its labels move there, through the write path, as you
+ * (history, Undo). Refused unless it's one of the rows the question offers.
+ */
+export async function pickPending(tx: UserTx, userId: string, choice: { postedRowId: string; pendingRowId: string }): Promise<ChangeResult> {
   const open = await pendingToPick(tx);
   const question = open.find((q) => q.postedRowId === choice.postedRowId);
-  if (!question?.pendingRowIds.includes(choice.pendingRowId)) return false;
-  return carry(tx, { userId, fromRowId: choice.pendingRowId, toRowId: choice.postedRowId, who: "user" });
+  if (!question?.pendingRowIds.includes(choice.pendingRowId)) return { ok: false, error: "That isn't one of the rows to pick from" };
+  return changeIn(tx, userId, "user", { kind: "carryOver", fromRowId: choice.pendingRowId, toRowId: choice.postedRowId });
 }
 
 /**
