@@ -21,16 +21,17 @@ permissions:
 # A newer push supersedes the older run on the same PR branch. On main every
 # push gets a group of its own, so each merge's full suite runs to the end
 # (one shared group would still drop all but the newest waiting run).
+# A label event never cancels the push run before it (it gets a group of its
+# own): a cancelled job would show as a failed check on the PR.
 # Adding a label other than `full-ci` still starts a run (GitHub can't filter
 # labels by name). That run checks nothing, so:
-#   - it gets a concurrency group of its own, so it can't cancel a real run;
 #   - its jobs never take the names "draft checks" or "full suite", so their
 #     skipped checks can't replace a real result on the PR. (GitHub doesn't
 #     evaluate a skipped job's name, so a skipped job shows the raw name
 #     expression as its check name. That's expected: only a job that runs is
 #     called "draft checks" or "full suite".)
 concurrency:
-  group: ci-${{ github.ref }}${{ (github.event_name == 'push' || (github.event.action == 'labeled' && github.event.label.name != 'full-ci')) && format('-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}${{ (github.event_name == 'push' || github.event.action == 'labeled') && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
