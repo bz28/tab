@@ -240,6 +240,10 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     expect(await errorOf(supersede(old.id, null))).toMatch(/stays superseded/);
     expect(await errorOf(supersede(old.id, v3.id))).toMatch(/stays superseded/);
     expect(one(await supersede(v2.id, v3.id)).supersededById).toBe(v3.id);
+    // A row arrives current: it can't be stored already superseded, by the app or the owner.
+    const born = { ...data, version: 4, supersededById: venmo?.id ?? null };
+    expect(await errorOf(withUser(db, userA, (tx) => tx.insert(s.transactions).values(born)))).toMatch(/a new row is current/);
+    expect(await errorOf(db.insert(s.transactions).values(born))).toMatch(/a new row is current/);
     // The same provider id and version can't be stored twice.
     expect(await errorOf(withUser(db, userA, (tx) => tx.insert(s.transactions).values({ ...data, version: 2 })))).toMatch(/duplicate key/);
   });

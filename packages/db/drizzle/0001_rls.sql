@@ -86,7 +86,7 @@ GRANT SELECT (id, user_id, plaid_item_id, institution_id, institution_name, sync
 --> statement-breakpoint
 
 -- Rows are versioned and append-only. A provider's modification is a new row
--- (same provider id, version + 1); the old row may only be marked superseded,
+-- (same provider id, version + 1), which arrives current; the old row may only be marked superseded,
 -- once, pointing at exactly that next version. Besides that, only "removed"
 -- may change.
 CREATE OR REPLACE FUNCTION transactions_refuse_edits() RETURNS trigger
@@ -95,6 +95,13 @@ CREATE OR REPLACE FUNCTION transactions_refuse_edits() RETURNS trigger
 DECLARE
   next_version transactions%ROWTYPE;
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF NEW.superseded_by_id IS NOT NULL THEN
+      RAISE EXCEPTION 'a new row is current: mark it superseded only when its next version arrives'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+  END IF;
   IF (to_jsonb(NEW) - 'removed' - 'superseded_by_id') IS DISTINCT FROM (to_jsonb(OLD) - 'removed' - 'superseded_by_id') THEN
     RAISE EXCEPTION 'transactions are stored as they came in: only "removed" and "superseded_by_id" may change'
       USING ERRCODE = 'check_violation';
@@ -117,5 +124,5 @@ BEGIN
 END
 $$;
 --> statement-breakpoint
-CREATE TRIGGER transactions_refuse_edits BEFORE UPDATE ON transactions
+CREATE TRIGGER transactions_refuse_edits BEFORE INSERT OR UPDATE ON transactions
   FOR EACH ROW EXECUTE FUNCTION transactions_refuse_edits();
