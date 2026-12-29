@@ -46,6 +46,20 @@ export function ActivityScreen() {
   // The address is the one source of truth for the filters, search included: every change
   // writes it at once, without a trip to the server (Next keeps useSearchParams in step).
   const search = filters.q;
+  // The search box itself is uncontrolled: Next updates the address in a transition, and a text
+  // box tied to a transition loses its caret and fast keystrokes. It's set by hand when the
+  // address changes from outside (the Activity tab, Back) or by Clear filters.
+  const searchBox = useRef<HTMLInputElement | null>(null);
+  const written = useRef<string[]>([filters.q]);
+  useEffect(() => {
+    const last = written.current.at(-1);
+    if (filters.q === last) {
+      written.current = [filters.q];
+    } else if (!written.current.includes(filters.q)) {
+      if (searchBox.current) searchBox.current.value = filters.q;
+      written.current = [filters.q];
+    }
+  }, [filters.q]);
   const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(state, shown), [state, shown]);
@@ -63,12 +77,14 @@ export function ActivityScreen() {
   const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
-  const go = (next: Filters) => {
+  const go = (next: Filters, { typed = false } = {}) => {
     setSelected(-1);
+    if (!typed && searchBox.current && searchBox.current.value !== next.q) searchBox.current.value = next.q;
+    written.current.push(next.q);
     window.history.replaceState(null, "", `${pathname}${filtersToQuery(next)}`);
   };
 
-  const onSearch = (q: string) => go({ ...filters, q });
+  const onSearch = (q: string) => go({ ...filters, q }, { typed: true });
 
   const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
 
@@ -134,7 +150,8 @@ export function ActivityScreen() {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input
             type="search"
-            value={search}
+            ref={searchBox}
+            defaultValue={search}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search"
             className={cn(inputClass, "pl-9")}
@@ -294,7 +311,7 @@ export function ActivityScreen() {
         onApply={(next) => {
           setSheetOpen(false);
           // What's typed in search counts, even if it hasn't reached the address yet.
-          go({ ...next, q: search });
+          go({ ...next, q: searchBox.current?.value ?? search });
         }}
       />
     </div>

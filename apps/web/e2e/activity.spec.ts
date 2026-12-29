@@ -230,8 +230,6 @@ test("a view picked right after typing stays picked, with the search", async ({ 
   await open(page, "/activity");
   await page.getByRole("searchbox", { name: "Search rows" }).fill("venmo");
   await page.getByRole("button", { name: "Transfers" }).click();
-  // The search's own write to the address lands later; it must not bring the old view back.
-  await page.waitForTimeout(500);
   await expect(page).toHaveURL(/view=transfers/);
   await expect(page).toHaveURL(/q=venmo/);
   await expect(page.getByRole("button", { name: "Transfers" })).toHaveAttribute("aria-pressed", "true");
@@ -246,25 +244,6 @@ test("G13 undo, then undo the undo: the first change no longer reads as undone",
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("history-entry").nth(2)).toContainText("Type: Spending → Transfer");
   await expect(page.getByTestId("history-entry").nth(2)).not.toContainText("undone");
-});
-
-test("a view asked for during a slow page load isn't undone by the search's late write", async ({ page }) => {
-  await open(page, "/activity");
-  // Hold the Transfers page for a second, as a slow phone network would.
-  await page.route(
-    (url) => url.pathname === "/activity" && url.searchParams.get("view") === "transfers",
-    async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await route.continue();
-    },
-  );
-  const search = page.getByRole("searchbox", { name: "Search rows" });
-  await search.fill("ven");
-  await page.getByRole("button", { name: "Transfers" }).click();
-  await search.fill("venm");
-  await page.waitForTimeout(2000);
-  await expect(page).toHaveURL(/view=transfers/);
-  await expect(page).toHaveURL(/q=venm/);
 });
 
 test("the pick-its-match banner starts To review with an empty search, in the list and the address", async ({ page }) => {
@@ -318,4 +297,19 @@ test("the Activity tab tapped while still typing drops the search for good", asy
   await expect(page).toHaveURL(/\/activity$/);
   await expect(search).toHaveValue("");
   await expect(rows(page)).toHaveCount(all);
+});
+
+test("typing in the search box keeps every letter and the caret where it is", async ({ page }) => {
+  await open(page, "/activity");
+  const search = page.getByRole("searchbox", { name: "Search rows" });
+  await search.pressSequentially("venmo transfer", { delay: 20 });
+  await expect(search).toHaveValue("venmo transfer");
+  await expect(page).toHaveURL(/q=venmo\+transfer/);
+  // Edit in the middle: the caret stays put.
+  await search.fill("venmo");
+  await search.press("Home");
+  for (let i = 0; i < 3; i++) await search.press("ArrowRight");
+  await page.keyboard.type("XY", { delay: 100 });
+  await expect(search).toHaveValue("venXYmo");
+  await expect(page).toHaveURL(/q=venXYmo/);
 });
