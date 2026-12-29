@@ -38,7 +38,7 @@ const keyOf = (share: ShareRef) => JSON.stringify(share);
  * "$X left" and "$X over" come from the server's preview; Save waits while
  * more is picked than came in.
  */
-export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owing[]; focus: string | null }) {
+export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owing: Owing[]; focus: string | null; year: string }) {
   const people = [...owing].sort((a, b) => (a.person === focus ? -1 : b.person === focus ? 1 : 0));
   const [mode, setMode] = useState<Mode>("person");
   const [person, setPerson] = useState<string | null>(people[0]?.person ?? null);
@@ -59,15 +59,17 @@ export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owi
     setRestIsIncome(sheet.restIsIncome);
   }
 
+  // The person picked, while they still owe something (a save can settle them): otherwise the first who does.
+  const chosen = people.some((p) => p.person === person) ? person : (people[0]?.person ?? null);
   const nameOf = (share: ShareRef) => owing.flatMap((o) => o.shares).find((s) => keyOf(s.share) === keyOf(share));
 
   let asked: Change | string | null = null;
   if (mode === "notPayback") asked = { kind: "notPayback", paymentRowId };
   else if (mode === "person") {
     const amount = partText === null ? undefined : parseCents(partText);
-    if (!person) asked = null;
+    if (!chosen) asked = null;
     else if (amount === null) asked = "Type how much of it to link";
-    else asked = { kind: "linkToPerson", paymentRowId, person, ...(amount === undefined ? {} : { amount }) };
+    else asked = { kind: "linkToPerson", paymentRowId, person: chosen, ...(amount === undefined ? {} : { amount }) };
   } else if (picks.length) {
     const out = [];
     for (const p of picks) {
@@ -121,6 +123,22 @@ export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owi
     );
   }
 
+  if (sheet.refundOf || sheet.row.type === "Refund") {
+    // A refund lowers its charge (and everyone's share of it); it isn't someone paying you back.
+    return (
+      <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+        This is a refund: it lowers its charge, and everyone&apos;s share of it, so it can&apos;t pay anyone back.
+        {sheet.refundOf && (
+          <>
+            {" "}
+            <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-primary">
+              See the charge
+            </Link>
+          </>
+        )}
+      </p>
+    );
+  }
   if (sheet.row.type === "Transfer") {
     // A transfer (often one side of the same money seen twice) can't pay anyone back: the write path refuses its links.
     return (
@@ -208,11 +226,11 @@ export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owi
                     <button
                       key={p.person}
                       type="button"
-                      aria-pressed={person === p.person}
+                      aria-pressed={chosen === p.person}
                       onClick={() => setPerson(p.person)}
                       className={cn(
                         "flex h-12 flex-col items-start justify-center rounded-xl border px-3 text-left",
-                        person === p.person ? "border-primary bg-primary-soft text-primary-soft-foreground" : "bg-card",
+                        chosen === p.person ? "border-primary bg-primary-soft text-primary-soft-foreground" : "bg-card",
                       )}
                     >
                       <span className="font-medium">{p.name}</span>
@@ -266,7 +284,7 @@ export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owi
                             <span className="flex min-w-0 flex-col">
                               <span className="truncate font-medium">{s.what}</span>
                               <span className="text-caption text-muted-foreground">
-                                {formatDay(s.date)} · owes {formatCents(s.open)}
+                                {formatDay(s.date, year)} · owes {formatCents(s.open)}
                               </span>
                             </span>
                           </label>

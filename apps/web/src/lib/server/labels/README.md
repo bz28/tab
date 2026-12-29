@@ -28,4 +28,4 @@ flowchart LR
 | `actions.ts` | One server action per change, plus `preview`, `undo`, `history`, `readTab` |
 | `december.ts` | Loads the made-up December into a fake user (`pnpm --filter @tab/web seed:december`, `SEED_EMAIL` to pick the account) |
 
-Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; D1–D8 and G9 in `pairing.test.ts`; the sheets and `preview` (B3, C6, C10–C15, H3) in `sheets.test.ts`; I1 for every action in `actions.test.ts`.
+Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; D1–D8 and G9 in `pairing.test.ts`; the sheets and `preview` (B3, C6, C10–C13, C15, H3, and links refused on a paired transfer) in `sheets.test.ts`; I1 for every action in `actions.test.ts`.

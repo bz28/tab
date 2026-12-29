@@ -20,4 +20,4 @@ flowchart LR
 - `scripts/seed-december.ts` — `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user.
 - `e2e/fixtures.ts` — every screen test starts signed in as a fresh fake user; `test.use({ signedIn: false })` opts out.
 
-Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J4, J5 and the screen parts of B1–B5, C6–C16, H3 (`e2e/split-link.spec.ts`, each test on a fresh made-up December from `e2e/december.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
+Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J4, J5 and the screen parts of B1, B2, B4, B5, C6, C9, C10, C12–C16, H3 (`e2e/split-link.spec.ts`, each test on a fresh made-up December from `e2e/december.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).

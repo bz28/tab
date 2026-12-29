@@ -8,13 +8,13 @@ import type { LooseLine, RowLine } from "@/lib/labels/sheets";
 import { cn } from "@/lib/utils";
 
 /** The row a sheet is about: who, how much, when and where. */
-export function RowSummary({ row }: { row: RowLine }) {
+export function RowSummary({ row, year }: { row: RowLine; year: string }) {
   return (
     <div className="flex items-start justify-between gap-4 rounded-xl border bg-card p-4">
       <div className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate font-medium">{row.name}</span>
         <span className="text-caption text-muted-foreground">
-          {formatDay(row.date)}
+          {formatDay(row.date, year)}
           {row.account && ` · ${row.account}`}
         </span>
       </div>
@@ -139,9 +139,4 @@ export function SaveBar({ children, action }: { children: React.ReactNode; actio
       {action}
     </div>
   );
-}
-
-/** Where Back goes: a path in Tab (from `?back=`), or the default. Never another site. */
-export function backHref(back: string | string[] | undefined, fallback: string): string {
-  return typeof back === "string" && back.startsWith("/") && !back.startsWith("//") && !back.includes("\\") ? back : fallback;
 }

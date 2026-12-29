@@ -176,6 +176,13 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
       </p>
     );
   }
+  if (sheet.row.type === "Transfer") {
+    return (
+      <p data-testid="split-transfer" className="rounded-xl border bg-card p-4 text-muted-foreground">
+        This is a transfer, money between your accounts, so there&apos;s nothing to split. Change its type on the row first.
+      </p>
+    );
+  }
   if (sheet.row.amount > 0) {
     return (
       <p className="rounded-xl border bg-card p-4 text-muted-foreground">

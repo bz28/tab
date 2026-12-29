@@ -14,6 +14,10 @@ import { eq } from "drizzle-orm";
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
 
 const email = process.argv[2] ?? "";
+// Only the accounts the screen tests make (e2e/fixtures.ts): this wipes everything an account has.
+if (!/^demo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\.com$/.test(email)) {
+  throw new Error("e2e-december: only the screen tests' own demo-<uuid>@example.com accounts");
+}
 const { db, close } = createDb(process.env.DATABASE_URL ?? "");
 try {
   const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, email));

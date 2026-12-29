@@ -18,8 +18,15 @@ export function formatSyncTime(iso: string): string {
 const dayNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "Dec 2" for a calendar day (`YYYY-MM-DD`), with the year when it isn't `thisYear`. No clock, no time zone. */
-export function formatDay(day: string, thisYear = "2026"): string {
+export function formatDay(day: string, thisYear: string): string {
   const [year, month, date] = day.split("-");
   const name = `${dayNames[Number(month) - 1] ?? ""} ${Number(date)}`;
   return year === thisYear ? name : `${name}, ${year}`;
+}
+
+const yearFormat = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, year: "numeric" });
+
+/** The year it is in New York at `now` ("2026"): screens read the clock once, on the server, and pass it down. */
+export function yearIn(now: Date): string {
+  return yearFormat.format(now);
 }

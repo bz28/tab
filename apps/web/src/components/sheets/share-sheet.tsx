@@ -23,7 +23,7 @@ type Way = "link" | "cash" | "onMe" | "open";
  * from any account, theirs first, newest first), paid in cash, on me (it
  * becomes your spend), or leave it open. Each settlement can be taken off.
  */
-export function ShareSheet({ sheet }: { sheet: Sheet }) {
+export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   const { share, row } = sheet;
   const [way, setWay] = useState<Way>("link");
   const [payment, setPayment] = useState<string | null>(null);
@@ -80,7 +80,7 @@ export function ShareSheet({ sheet }: { sheet: Sheet }) {
                         {s.payment.name} · {s.payment.account}
                       </Link>
                       <span className="text-caption text-muted-foreground">
-                        <Term name="link" label="linked" /> · {formatDay(s.payment.date)}
+                        <Term name="link" label="linked" /> · {formatDay(s.payment.date, year)}
                       </span>
                     </>
                   ) : s.kind === "cash" ? (
@@ -159,7 +159,7 @@ export function ShareSheet({ sheet }: { sheet: Sheet }) {
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate font-medium">{m.name}</span>
                       <span className="text-caption text-muted-foreground">
-                        {m.account} · {formatDay(m.date)}
+                        {m.account} · {formatDay(m.date, year)}
                       </span>
                     </span>
                     <span className="flex flex-col items-end">

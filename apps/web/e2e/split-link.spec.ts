@@ -80,6 +80,10 @@ test("J4 split, remove Jordan, relink his payment", async ({ page, december }, t
   await bar(page).click();
   await saved(page, "Linked");
   await expect(page.getByTestId("loose"), "relinking clears the flag").toHaveCount(0);
+  // Jordan owes nothing now: the sheet moves on to who still does (its preview settles), with no refusal showing.
+  await expect(page.getByTestId("link-left")).toBeVisible();
+  await expect(page.getByTestId("link-problem")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Jordan Lee/ })).toHaveCount(0);
   await expect(page.getByTestId("linked")).toContainText("$20.00");
 
   await open(page, "/people");
@@ -217,4 +221,13 @@ test("C14 C16 not a payback becomes Income; the $X left can be counted as income
   await page.getByLabel("Count the $80.00 left as income").check();
   await saved(page, "The $80.00 left counts as income");
   await expect(page.getByLabel("Count the $80.00 left as income")).toBeChecked();
+});
+
+test("a refund and a transfer say why there's nothing to link or split", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["carbone-refund"]}/link`);
+  await expect(page.getByText(/This is a refund: it lowers its charge/)).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
+  await open(page, `/activity/${december.rows["card-payment-out"]}/split`);
+  await expect(page.getByTestId("split-transfer")).toBeVisible();
+  await expect(bar(page)).toHaveCount(0);
 });

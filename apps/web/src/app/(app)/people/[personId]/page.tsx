@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
-import { formatDay } from "@/lib/dates";
+import { formatDay, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { personScreen } from "@/lib/server/labels/sheets";
@@ -24,6 +24,8 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   const { card, name } = sheet;
   const first = name.split(" ")[0] ?? name;
   const here = `/people/${personId}`;
+  // The clock, read once here: days in this year show without it.
+  const year = yearIn(new Date());
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={name} back={{ href: "/people", label: "People" }} />
@@ -51,7 +53,7 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {sheet.items.map((item) => (
               <li key={item.key} data-testid="person-item">
-                <Item item={item} personId={personId} back={here} />
+                <Item item={item} personId={personId} back={here} year={year} />
               </li>
             ))}
           </ul>
@@ -73,7 +75,7 @@ function Figure({ label, cents, hint, strong }: { label: React.ReactNode; cents:
   );
 }
 
-function Item({ item, personId, back }: { item: PersonItem; personId: string; back: string }) {
+function Item({ item, personId, back, year }: { item: PersonItem; personId: string; back: string; year: string }) {
   const q = `?back=${encodeURIComponent(back)}`;
   const line = (href: string | null, title: string, sub: string, amount: React.ReactNode) => {
     const body = (
@@ -99,7 +101,7 @@ function Item({ item, personId, back }: { item: PersonItem; personId: string; ba
       return line(
         `/activity/${item.row.id}/share/${personId}${q}`,
         item.row.name,
-        `${formatDay(item.date)} · their share${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
+        `${formatDay(item.date, year)} · their share${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
         <span className="flex flex-col items-end">
           <Money cents={item.amount} className="font-medium" />
           <span className="text-caption text-muted-foreground">paid for them</span>
@@ -109,14 +111,14 @@ function Item({ item, personId, back }: { item: PersonItem; personId: string; ba
       return line(
         null,
         "Starting balance",
-        `${formatDay(item.date)} · from before Tab${item.open === 0 ? " · settled" : ""}`,
+        `${formatDay(item.date, year)} · from before Tab${item.open === 0 ? " · settled" : ""}`,
         <Money cents={item.amount} className="font-medium" />,
       );
     case "link":
       return line(
         `/activity/${item.payment.id}/link${q}`,
         `${item.payment.name} · ${item.payment.account}`,
-        `${formatDay(item.date)} · for ${item.what}`,
+        `${formatDay(item.date, year)} · for ${item.what}`,
         <span className="flex flex-col items-end">
           <Money cents={item.amount} className="font-medium text-positive" />
           <span className="text-caption text-muted-foreground">paid back</span>
@@ -127,7 +129,7 @@ function Item({ item, personId, back }: { item: PersonItem; personId: string; ba
       return line(
         item.rowId ? `/activity/${item.rowId}/share/${personId}${q}` : null,
         item.kind === "cash" ? "Paid in cash" : "On me",
-        `${formatDay(item.date)} · for ${item.what}`,
+        `${formatDay(item.date, year)} · for ${item.what}`,
         <span className="flex flex-col items-end">
           <Money cents={item.amount} className="font-medium" />
           <span className="text-caption text-muted-foreground">{item.kind === "cash" ? "paid back" : "now your spend"}</span>
