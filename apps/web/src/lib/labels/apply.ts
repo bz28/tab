@@ -51,6 +51,10 @@ export function invalid(state: TabState): Invalid[] {
       const parent = state.categories.find((p) => p.id === c.parentId);
       if (!parent || parent.mergedInto) problems.push({ key: `parent-gone:${c.id}`, words: `${c.name}'s parent is gone` });
       else if (parent.parentId) problems.push({ key: `nested-twice:${c.id}`, words: "Categories nest one level deep" });
+      // A live category under an archived one would be in neither list (the picker, Categories) to find.
+      else if (!c.archived && parent.archived) {
+        problems.push({ key: `live-under-archived:${c.id}`, words: `${c.name} sits under ${parent.name}: archive both, or bring both back` });
+      }
     }
   }
   for (const row of state.ledger.rows) {
