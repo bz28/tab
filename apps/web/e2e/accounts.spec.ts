@@ -1,4 +1,4 @@
-import { expect, test, textContrast } from "./fixtures";
+import { expect, screenshot, test, textContrast } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/accounts");
@@ -21,8 +21,14 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
 });
 
 test("J8 Connect a bank and Reconnect say Plaid isn't switched on yet", async ({ page }) => {
+  const status = page.getByRole("status");
   await page.getByRole("button", { name: "Connect a bank" }).click();
-  await expect(page.getByRole("status")).toHaveText(/isn't switched on yet/);
+  await expect(status).toHaveText(/isn't switched on yet/);
+
+  await page.reload();
+  await expect(status).toHaveText("");
+  await page.getByRole("button", { name: "Reconnect Venmo" }).click();
+  await expect(status).toHaveText(/isn't switched on yet/);
 });
 
 test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
@@ -87,3 +93,16 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(await textContrast(destroy)).toBeGreaterThanOrEqual(4.5);
   });
 }
+
+test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots", async ({ page }, testInfo) => {
+  await page.getByRole("button", { name: "More for Venmo" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
+  await expect(page.getByRole("button", { name: "Disconnect and delete" })).toBeVisible();
+  await screenshot(page, testInfo, "disconnect", { fullPage: false });
+
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await screenshot(page, testInfo, "accounts-dark");
+});
