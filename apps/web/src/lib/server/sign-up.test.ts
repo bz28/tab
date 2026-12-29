@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
  * browser authenticator; the e2e helper covers that.)
  */
 
-const serverUrl = testDatabaseUrl();
+// vitest.config.ts always sets a fake DATABASE_URL for the sweep; the real one, if any, is here.
+const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL || undefined);
 const ORIGIN = "http://localhost:3000";
 const CODE = "fake-invite-code-0123456789"; // vitest.config.ts sets SIGNUP_CODE to this fake code
 const EMAIL = "demo-signup@example.com";
@@ -37,7 +38,7 @@ describe.skipIf(!serverUrl)("I5 sign-up keeps the invite code secret", () => {
       }),
     );
 
-  test("I5 starting sign-up puts neither the code nor the email in a URL, a cookie or the database", async () => {
+  test("I5 the invite code is in no URL, cookie or database row; the email is in no URL or cookie", async () => {
     const started = await send("sign-up/start", { method: "POST", body: { name: "Demo", email: EMAIL, code: CODE } });
     expect(started.status).toBe(200);
     const setCookie = started.headers.get("set-cookie") ?? "";

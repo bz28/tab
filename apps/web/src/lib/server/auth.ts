@@ -55,7 +55,8 @@ function createAuth() {
           async afterVerification({ ctx, user }) {
             // A signed-in user adding a passkey: it's theirs, no new account.
             if (ctx.context.session) return;
-            const account = await consumeSignupTicket(ctx);
+            // user.name is the email resolveUser gave this passkey.
+            const account = await consumeSignupTicket(ctx, user.name);
             const created = await ctx.context.internalAdapter.createUser(
               { id: user.id, name: account.name, email: account.email, emailVerified: false },
               { method: "passkey" },

@@ -44,9 +44,16 @@ export async function readSignupTicket(ctx: Ctx): Promise<NewAccount> {
   return live(await ctx.context.internalAdapter.findVerificationValue(ticketKey(await ticketFrom(ctx))));
 }
 
-/** The account the started sign-up is for, using the ticket up so it works once. */
-export async function consumeSignupTicket(ctx: Ctx): Promise<NewAccount> {
-  return live(await ctx.context.internalAdapter.consumeVerificationValue(ticketKey(await ticketFrom(ctx))));
+/**
+ * The account to create for a just-verified passkey, using the ticket up so it
+ * works once. `passkeyEmail` is the email resolveUser gave the passkey: if the
+ * ticket changed mid-ceremony (sign-up started again in another tab), the
+ * passkey and the account would disagree, so it's refused.
+ */
+export async function consumeSignupTicket(ctx: Ctx, passkeyEmail: string): Promise<NewAccount> {
+  const account = live(await ctx.context.internalAdapter.consumeVerificationValue(ticketKey(await ticketFrom(ctx))));
+  if (account.email !== passkeyEmail) throw noTicket();
+  return account;
 }
 
 export function signupPlugin(code: string | null) {

@@ -13,6 +13,8 @@ export default defineConfig({
     exclude: ["e2e/**", "node_modules/**", ".next/**"],
     env: {
       // Fake values: the sweep never reaches the database (signed out, nothing is queried).
+      // A real test database, when there is one, is passed on as TEST_DATABASE_URL.
+      TEST_DATABASE_URL: process.env.DATABASE_URL ?? "",
       AUTH_SECRET: "test-secret-not-real-0123456789abcdef",
       AUTH_URL: "http://localhost:3000",
       SIGNUP_CODE: "fake-invite-code-0123456789",
