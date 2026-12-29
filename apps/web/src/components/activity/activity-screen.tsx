@@ -458,8 +458,9 @@ export function ActivityScreen() {
 /** To review at zero: what's done, who still owes you, and where to go next. */
 function CaughtUp() {
   const tab = useTabView();
-  const owing = peopleList(tab.state).people.filter((p) => p.owesYou > 0);
-  const total = owing.reduce((sum, p) => sum + p.owesYou, 0);
+  // The same number as Home's Owed to you (today's balance, net of anyone you owe), never a sum of its own.
+  const { total, people } = peopleList(tab.state);
+  const owing = people.filter((p) => p.owesYou > 0);
   const last = tab.rows.reduce((day, v) => (v.row.removed || rowDate(v.row) <= day ? day : rowDate(v.row)), "");
   const names = owing.map((p) => p.name.split(" ")[0] ?? p.name);
   const who = names.length <= 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -471,9 +472,13 @@ function CaughtUp() {
       <p className="hero text-[2.25rem] leading-tight">All caught up</p>
       <p className="max-w-72 text-muted-foreground">
         {last ? `Everything through ${formatDay(last)} is labeled.` : "Everything is labeled."}{" "}
-        {who ? (
+        {who && total > 0 ? (
           <>
-            {who} still {owing.length === 1 ? "owes" : "owe"} you <Money cents={total} wholeDollars />.
+            {who} still {owing.length === 1 ? "owes" : "owe"} you{" "}
+            <span data-testid="caught-up-owed">
+              <Money cents={total} wholeDollars />
+            </span>
+            .
           </>
         ) : (
           "No one owes you anything."
