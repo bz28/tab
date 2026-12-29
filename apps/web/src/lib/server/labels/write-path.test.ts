@@ -1,5 +1,7 @@
+import { schema } from "@tab/db";
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { december, type December } from "./test-helpers";
@@ -395,6 +397,57 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(redo.ok && redo.entry?.what).toBe("Category");
       expect((await d.view()).rows.find((r) => r.row.id === d.row("whole-foods"))?.labels.categoryId).toBe(d.category("bars"));
     });
+  });
+
+  describe("pairs stay paired (rule 5)", () => {
+    test("G9 a paired row can't be retyped back into counting while it stays paired", async () => {
+      await fresh();
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-sushi"), countedRowId: d.row("venmo-sam-sushi") });
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-transfer-in"), countedRowId: d.row("venmo-transfer-out") });
+      const before = await d.december();
+      expect(await d.refused({ kind: "setType", rowId: d.row("chase-venmo-sushi"), type: "Spending" })).toMatch(/unpair it first/);
+      expect(await d.refused({ kind: "notPayback", paymentRowId: d.row("chase-venmo-transfer-in") })).toMatch(/unpair it first/);
+      expect(await d.refused({ kind: "setType", rowId: d.row("venmo-transfer-out"), type: "Spending" })).toMatch(/unpair it first/);
+      expect((await d.december()).totals).toEqual(before.totals);
+      // Unpair first, and then it counts by type again.
+      await d.ok({ kind: "unpair", hiddenRowId: d.row("chase-venmo-sushi") });
+      expect((await d.december()).totals.totalPaid - before.totals.totalPaid).toBe(3200);
+    });
+  });
+
+  describe("categories", () => {
+    test("G4 a category whose child was merged away can still be merged and moved", async () => {
+      await fresh();
+      const shows = await d.ok({ kind: "createCategory", name: "Shows", parentId: null, color: "pink" });
+      const showsId = shows.patches[0]?.slot.k === "category" ? shows.patches[0].slot.id : "";
+      const indie = await d.ok({ kind: "createCategory", name: "Indie", parentId: showsId, color: "pink" });
+      const indieId = indie.patches[0]?.slot.k === "category" ? indie.patches[0].slot.id : "";
+      await d.ok({ kind: "mergeCategory", from: indieId, into: d.category("concerts") });
+      await d.ok({ kind: "setParent", id: showsId, parentId: d.category("entertainment") });
+      await d.ok({ kind: "setParent", id: showsId, parentId: null });
+      await d.ok({ kind: "mergeCategory", from: showsId, into: d.category("bars") });
+    });
+  });
+
+  test("G13 undo with an id that isn't a history entry's says so", async () => {
+    await fresh();
+    for (const id of ["-".repeat(36), "a".repeat(36), "not-an-id"]) expect(await d.undo(id)).toEqual({ ok: false, error: "There's nothing to undo" });
+  });
+
+  test("E6 a problem already in the data (the bank dropped a linked payment) doesn't block other changes", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+    await testDb.db.update(schema.transactions).set({ removed: true }).where(eq(schema.transactions.id, d.row("venmo-alex-40")));
+    await d.ok({ kind: "review", rowId: d.row("whole-foods") });
+    await d.ok({ kind: "setCategory", rowId: d.row("tickets"), categoryId: d.category("concerts") });
+    // A pair stored by something else without retyping its hidden row: also already there, also not blocking.
+    await testDb.db
+      .insert(schema.transferPairs)
+      .values({ userId: d.userId, hiddenTransactionId: d.row("chase-venmo-32"), countedTransactionId: d.row("venmo-alex-32"), pairedBy: "rule" });
+    await d.ok({ kind: "review", rowId: d.row("venmo-fee") });
+    // A change that adds a problem of its own is still refused.
+    expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/gap/);
   });
 
   describe("what the write path refuses", () => {

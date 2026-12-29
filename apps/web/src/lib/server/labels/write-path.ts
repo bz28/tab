@@ -102,7 +102,7 @@ export async function change(db: Db, userId: string, who: Who, input: Change | u
 
 /** Undo a history entry exactly, as a new entry of its own. */
 export async function undo(db: Db, userId: string, who: Who, entryId: unknown): Promise<ChangeResult> {
-  if (typeof entryId !== "string" || !/^[0-9a-f-]{36}$/i.test(entryId)) return { ok: false, error: "There's nothing to undo" };
+  if (typeof entryId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entryId)) return { ok: false, error: "There's nothing to undo" };
   return withUser(db, userId, async (tx) => {
     await lockUser(tx, userId);
     const [event] = await tx.select().from(s.labelEvents).where(and(eq(s.labelEvents.userId, userId), eq(s.labelEvents.id, entryId)));

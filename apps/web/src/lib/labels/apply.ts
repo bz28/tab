@@ -25,28 +25,47 @@ export type Outcome =
   | { ok: true; state: TabState; entry: Entry | null; loose: Loose[] }
   | { ok: false; error: string };
 
-/** What must hold besides the money math: everything a label points at is still there. */
-export function invalid(state: TabState): string | null {
+/**
+ * What must hold besides the money math: everything a label points at is
+ * still there, and a pair still hides its money (rule 5: the hidden row is a
+ * Transfer, and so is the counted one when the money went between your
+ * accounts). Returns every problem, in words.
+ */
+export function invalid(state: TabState): string[] {
+  const problems: string[] = [];
   const ids = new Set(state.categories.map((c) => c.id));
   for (const c of state.categories) {
-    if (c.mergedInto && !ids.has(c.mergedInto)) return `${c.name} is merged into a category that's gone`;
+    if (c.mergedInto) {
+      // A merged category is out of every list, so where it sat doesn't matter.
+      if (!ids.has(c.mergedInto)) problems.push(`${c.name} is merged into a category that's gone`);
+      continue;
+    }
     if (c.parentId) {
       const parent = state.categories.find((p) => p.id === c.parentId);
-      if (!parent || parent.mergedInto) return `${c.name}'s parent is gone`;
-      if (parent.parentId) return "Categories nest one level deep";
+      if (!parent || parent.mergedInto) problems.push(`${c.name}'s parent is gone`);
+      else if (parent.parentId) problems.push("Categories nest one level deep");
     }
   }
   for (const row of state.ledger.rows) {
     const id = effectiveLabels(state.ledger, row).categoryId;
-    if (id && !ids.has(id)) return `${row.name} uses a category that's gone`;
+    if (id && !ids.has(id)) problems.push(`${row.name} uses a category that's gone`);
   }
-  for (const id of Object.values(state.bankMap)) if (id && !ids.has(id)) return "A bank category points at a category that's gone";
+  for (const id of Object.values(state.bankMap)) if (id && !ids.has(id)) problems.push("A bank category points at a category that's gone");
   const people = new Set(state.ledger.people.map((p) => p.id));
-  for (const b of state.ledger.startingBalances) if (!people.has(b.person)) return "A starting balance belongs to someone who's gone";
-  for (const [hidden, counted] of Object.entries(state.pairs)) {
-    if (!findRow(state.ledger, hidden) || !findRow(state.ledger, counted)) return "A pair points at a row that's gone";
+  for (const b of state.ledger.startingBalances) if (!people.has(b.person)) problems.push("A starting balance belongs to someone who's gone");
+  for (const [hiddenId, countedId] of Object.entries(state.pairs)) {
+    const hidden = findRow(state.ledger, hiddenId);
+    const counted = findRow(state.ledger, countedId);
+    if (!hidden || !counted) {
+      problems.push("A pair points at a row that's gone");
+      continue;
+    }
+    const isTransfer = (row: typeof hidden) => effectiveLabels(state.ledger, row).type === "Transfer";
+    if (!isTransfer(hidden) || (hidden.amount * counted.amount < 0 && !isTransfer(counted))) {
+      problems.push(`${hidden.name} is paired as the same money as ${counted.name}: unpair it first`);
+    }
   }
-  return null;
+  return problems;
 }
 
 /**
@@ -75,10 +94,17 @@ function stamp(state: TabState, at: Instant): TabState {
 }
 
 /** The checks every change and undo must pass before anything is written. */
-function refusal(next: TabState): string | null {
-  const problem = invalid(next);
-  if (problem) return problem;
-  const [broken] = check(next.ledger);
+/**
+ * The checks every change and undo must pass before anything is written: it
+ * may not add a problem. One already there (the bank dropped a payment that
+ * had links) is flagged elsewhere and doesn't block every other change.
+ */
+function refusal(before: TabState, next: TabState): string | null {
+  const had = new Set(invalid(before));
+  const added = invalid(next).find((p) => !had.has(p));
+  if (added) return added;
+  const old = new Set(check(before.ledger).map((p) => JSON.stringify(p)));
+  const broken = check(next.ledger).find((p) => !old.has(JSON.stringify(p)));
   return broken ? problemWords(broken) : null;
 }
 
@@ -93,7 +119,7 @@ export function applyChange(state: TabState, change: Change, ctx: ApplyContext):
   const next = stamp(planned.next, ctx.at);
   const patches = diff(state, next);
   if (patches.length === 0) return { ok: true, state, entry: null, loose: [] };
-  const problem = refusal(next);
+  const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   const { what, before, after, entityId, rowId } = planned;
   return { ok: true, state: next, entry: { what, before, after, entityId, ...(rowId ? { rowId } : {}), patches }, loose: planned.loose };
@@ -110,7 +136,7 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   if (!canUndo(state, entry.patches)) return { ok: false, error: "This changed again since: undo the newer change first" };
   let next = state;
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
-  const problem = refusal(next);
+  const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
   return {

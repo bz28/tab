@@ -2,7 +2,7 @@ import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
 import { ME, type Labels, type Person, type StartingBalance } from "@tab/ledger";
-import { and, eq, isNull, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 
 import type { Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
 
@@ -27,33 +27,62 @@ async function ensureLabelsRow({ tx, userId }: Ctx, rowId: string) {
 
 const labelsRow = ({ userId }: Ctx, rowId: string) => and(eq(s.labels.userId, userId), eq(s.labels.transactionId, rowId));
 
-async function writeLabels(ctx: Ctx, rowId: string, value: Labels | undefined) {
+/**
+ * Every labels patch of a change at once (a merge can touch hundreds of rows):
+ * one upsert of the labels rows, one read of their shares, then only the
+ * shares that actually changed. Shares keep their ids (links point at them):
+ * updated in place, new ones added, the rest dropped.
+ */
+async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | undefined }[]) {
   const { tx, userId } = ctx;
-  await ensureLabelsRow(ctx, rowId);
+  if (patches.length === 0) return;
+  const now = new Date();
   await tx
-    .update(s.labels)
-    .set({
-      type: value ? fromRowType(value.type) : null,
-      categoryId: value?.categoryId ?? null,
-      splitMode: value?.mode ?? null,
-      refundOfTransactionId: value?.refundOf ?? null,
-      restIsIncome: value?.restIsIncome ?? false,
-      toConfirm: value?.toConfirm ?? false,
-      updatedAt: new Date(),
-    })
-    .where(labelsRow(ctx, rowId));
-  // Shares keep their ids (links point at them): update in place, add new ones, drop the rest.
-  const existing = await tx.select().from(s.shares).where(and(eq(s.shares.userId, userId), eq(s.shares.transactionId, rowId)));
-  const wanted = value?.shares ?? [];
-  for (const [position, share] of wanted.entries()) {
-    const personId = personCol(share.person);
-    const found = existing.find((e) => e.personId === personId);
-    if (found) await tx.update(s.shares).set({ amountCents: share.amount, position }).where(eq(s.shares.id, found.id));
-    else await tx.insert(s.shares).values({ userId, transactionId: rowId, personId, amountCents: share.amount, position });
+    .insert(s.labels)
+    .values(
+      patches.map(({ rowId, value }) => ({
+        userId,
+        transactionId: rowId,
+        type: value ? fromRowType(value.type) : null,
+        categoryId: value?.categoryId ?? null,
+        splitMode: value?.mode ?? null,
+        refundOfTransactionId: value?.refundOf ?? null,
+        restIsIncome: value?.restIsIncome ?? false,
+        toConfirm: value?.toConfirm ?? false,
+        updatedAt: now,
+      })),
+    )
+    .onConflictDoUpdate({
+      target: [s.labels.userId, s.labels.transactionId],
+      set: {
+        type: sql`excluded.type`,
+        categoryId: sql`excluded.category_id`,
+        splitMode: sql`excluded.split_mode`,
+        refundOfTransactionId: sql`excluded.refund_of_transaction_id`,
+        restIsIncome: sql`excluded.rest_is_income`,
+        toConfirm: sql`excluded.to_confirm`,
+        updatedAt: sql`excluded.updated_at`,
+      },
+    });
+  const rowIds = patches.map((p) => p.rowId);
+  const existing = await tx.select().from(s.shares).where(and(eq(s.shares.userId, userId), inArray(s.shares.transactionId, rowIds)));
+  const inserts: (typeof s.shares.$inferInsert)[] = [];
+  const drops: string[] = [];
+  for (const { rowId, value } of patches) {
+    const mine = existing.filter((e) => e.transactionId === rowId);
+    const wanted = value?.shares ?? [];
+    for (const [position, share] of wanted.entries()) {
+      const personId = personCol(share.person);
+      const found = mine.find((e) => e.personId === personId);
+      if (!found) inserts.push({ userId, transactionId: rowId, personId, amountCents: share.amount, position });
+      else if (found.amountCents !== share.amount || found.position !== position) {
+        await tx.update(s.shares).set({ amountCents: share.amount, position }).where(eq(s.shares.id, found.id));
+      }
+    }
+    for (const e of mine) if (!wanted.some((w) => personCol(w.person) === e.personId)) drops.push(e.id);
   }
-  for (const e of existing) {
-    if (!wanted.some((w) => personCol(w.person) === e.personId)) await tx.delete(s.shares).where(eq(s.shares.id, e.id));
-  }
+  if (drops.length > 0) await tx.delete(s.shares).where(and(eq(s.shares.userId, userId), inArray(s.shares.id, drops)));
+  if (inserts.length > 0) await tx.insert(s.shares).values(inserts);
 }
 
 async function shareIdOf({ tx, userId }: Ctx, ref: { rowId: string; person: string }): Promise<string> {
@@ -129,7 +158,7 @@ async function writeOne(ctx: Ctx, p: Patch) {
   const slot = p.slot;
   switch (slot.k) {
     case "labels":
-      return writeLabels(ctx, slot.rowId, p.after as Labels | undefined);
+      return writeLabels(ctx, [{ rowId: slot.rowId, value: p.after as Labels | undefined }]);
     case "reviewed":
       await ensureLabelsRow(ctx, slot.rowId);
       return tx.update(s.labels).set({ reviewed: p.after === true, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
@@ -175,7 +204,11 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
   const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));
   for (const p of settlements) if (p.before !== undefined) await takeOffSettlement(ctx, p.slot as SettlementSlot);
   for (const p of things) if (!removesThing(p)) await writeOne(ctx, p);
-  for (const p of rest) await writeOne(ctx, p);
+  await writeLabels(
+    ctx,
+    rest.flatMap((p) => (p.slot.k === "labels" ? [{ rowId: p.slot.rowId, value: p.after as Labels | undefined }] : [])),
+  );
+  for (const p of rest) if (p.slot.k !== "labels") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
   for (const p of things) if (removesThing(p)) await writeOne(ctx, p);
 }
