@@ -1,0 +1,368 @@
+"use client";
+
+import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
+import { RowItem } from "@/components/activity/row-item";
+import { TieCard } from "@/components/activity/tie-card";
+import { Term } from "@/components/info-tip";
+import { PageHeader } from "@/components/page-header";
+import { inputClass } from "@/components/sheet";
+import { EmptyState } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import {
+  activeFilterCount,
+  byDay,
+  filterRows,
+  filtersFrom,
+  filtersToQuery,
+  formatDay,
+  noFilters,
+  toReviewCount,
+  views,
+  type Filters,
+} from "@/lib/tab/views";
+import { cn } from "@/lib/utils";
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+/**
+ * Every row, newest first, grouped by day. To review is one of its views,
+ * with ✓ Looks right on each row; on a laptop, J and K move through the
+ * list, Enter clears the row in To review (opens it elsewhere), O opens it
+ * and S goes to its shares.
+ */
+export function ActivityScreen() {
+  const tab = useTabView();
+  const store = useTabStore();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const filters = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
+  // The address is the one source of truth for the filters, search included: every change
+  // writes it at once, without a trip to the server (Next keeps useSearchParams in step).
+  const search = filters.q;
+  // The search box itself is uncontrolled: Next updates the address in a transition, and a text
+  // box tied to a transition loses its caret and fast keystrokes. It's set by hand when the
+  // address changes from outside (the Activity tab, Back) or by Clear filters.
+  const searchBox = useRef<HTMLInputElement | null>(null);
+  /**
+   * The filters this screen last asked for, newest first in `asked`. React (and Next's own copy
+   * of the address) can lag them by a keystroke, so they, not the render, are what the next
+   * change builds on. A committed address that's none of them came from outside (the Activity
+   * tab, Back), and then the box and `latest` follow it.
+   */
+  const latest = useRef(filters);
+  const asked = useRef<string[]>([filtersToQuery(filters)]);
+  // A navigation from outside adds a history entry (the Activity tab) or moves through them (Back).
+  const historyLength = useRef(0);
+  const movedThroughHistory = useRef(false);
+  useEffect(() => {
+    historyLength.current = window.history.length;
+    const onPop = () => (movedThroughHistory.current = true);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    const here = filtersToQuery(filters);
+    const outside =
+      movedThroughHistory.current || window.history.length !== historyLength.current || !asked.current.includes(here);
+    movedThroughHistory.current = false;
+    historyLength.current = window.history.length;
+    if (outside) {
+      latest.current = filters;
+      asked.current = [here];
+      if (searchBox.current && searchBox.current.value !== filters.q) searchBox.current.value = filters.q;
+    } else if (here === asked.current.at(-1)) {
+      asked.current = [here];
+    }
+  }, [filters]);
+  const shown = filters;
+  const query = filtersToQuery(shown);
+  const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
+  const groups = byDay(rows);
+  const reviewCount = toReviewCount(tab);
+  const reviewing = filters.view === "review";
+  const ties = filters.view === "all" || reviewing ? Object.keys(tab.ties) : [];
+
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [picked, setSelected] = useState(-1);
+  // The selection stays on the list as it shrinks (rows leave To review).
+  const selected = Math.min(picked, rows.length - 1);
+  const position = new Map(rows.map((v, i) => [v.row.id, i]));
+  const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
+  const listRef = useRef<HTMLUListElement | null>(null);
+
+  /** Changes some filters, over the newest ones asked for and what's in the box. Writes the address at once. */
+  const go = (patch: Partial<Filters>) => {
+    setSelected(-1);
+    const box = searchBox.current;
+    const next: Filters = { ...latest.current, q: box?.value ?? latest.current.q, ...patch };
+    if (box && box.value !== next.q) box.value = next.q;
+    latest.current = next;
+    const query = filtersToQuery(next);
+    asked.current.push(query);
+    window.history.replaceState(null, "", `${pathname}${query}`);
+  };
+
+  const onSearch = (q: string) => go({ q });
+
+  const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
+
+  const looksRight = async (rowId: string) => {
+    const row = rows.find((v) => v.row.id === rowId);
+    const outcome = await store.change({ kind: "review", rowId });
+    if (!outcome.ok) return setNotice({ text: outcome.error });
+    setNotice({ text: `${row?.row.name ?? "Row"} looks right.`, undo: outcome.entry?.id });
+  };
+
+  // J/K/Enter/O/S on a laptop keyboard.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
+      if (document.querySelector("[role=dialog]")) return;
+      const list = rows;
+      const at = selected;
+      const key = event.key.toLowerCase();
+      if (key === "j" || key === "k") {
+        event.preventDefault();
+        const next = Math.max(0, Math.min(list.length - 1, at + (key === "j" ? 1 : -1)));
+        setSelected(next);
+        return;
+      }
+      const current = list[at];
+      if (!current) return;
+      // Enter on a button or link of its own (Filters, a ✓) does that thing, not ours.
+      const onRow = event.target === document.body || (event.target instanceof HTMLElement && event.target.hasAttribute("data-row-link"));
+      if (event.key === "Enter" && !onRow) return;
+      if (event.key === "Enter" && reviewing) {
+        event.preventDefault();
+        if (!current.tie) looksRight(current.row.id);
+      } else if (event.key === "Enter" || key === "o") {
+        event.preventDefault();
+        router.push(hrefOf(current.row.id));
+      } else if (key === "s") {
+        event.preventDefault();
+        router.push(hrefOf(current.row.id, "#shares"));
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
+  // Keep the selected row focused and in view.
+  useEffect(() => {
+    if (selected < 0) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-selected] [data-row-link]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "nearest" });
+  }, [selected, rows]);
+
+  const filterCount = activeFilterCount(filters);
+  const anyFilter = filterCount > 0 || search.trim() !== "";
+
+  return (
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Activity" />
+
+      <div className="flex gap-2">
+        <label className="relative flex-1">
+          <span className="sr-only">Search rows</span>
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            ref={searchBox}
+            defaultValue={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder="Search"
+            className={cn(inputClass, "pl-9")}
+          />
+        </label>
+        <Button variant="outline" onClick={() => setSheetOpen(true)} aria-label={`Filters${filterCount ? `, ${filterCount} on` : ""}`}>
+          <SlidersHorizontal aria-hidden />
+          <span className="hidden sm:inline">Filters</span>
+          {filterCount > 0 && (
+            <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[0.6875rem] text-primary-foreground tabular-nums">
+              {filterCount}
+            </span>
+          )}
+        </Button>
+      </div>
+
+      <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
+        {views.map((v) => (
+          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
+            {v.value === "review" ? (
+              <>
+                To review
+                <span
+                  className={cn(
+                    "tabular-nums",
+                    reviewCount > 0 && filters.view !== "review" && "text-attention",
+                  )}
+                >
+                  {reviewCount}
+                </span>
+              </>
+            ) : (
+              v.label
+            )}
+          </Chip>
+        ))}
+      </div>
+
+      {anyFilter ? (
+        <div className="-mt-2 flex items-center justify-between text-caption text-muted-foreground">
+          <span>{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+          <button
+            type="button"
+            className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-primary"
+            onClick={() => {
+              go({ ...noFilters, view: latest.current.view });
+            }}
+          >
+            <X className="size-3.5" aria-hidden />
+            Clear filters
+          </button>
+        </div>
+      ) : null}
+
+      <p role="status" className={cn("flex items-center justify-between gap-3 text-caption text-muted-foreground", !notice && "sr-only")}>
+        <span>{notice?.text}</span>
+        {notice?.undo && (
+          <button
+            type="button"
+            className="h-8 rounded-md px-2 font-medium text-primary"
+            onClick={async () => {
+              const outcome = await store.undo(notice.undo!);
+              setNotice({ text: outcome.ok ? "Undone." : outcome.error });
+            }}
+          >
+            Undo
+          </button>
+        )}
+      </p>
+
+      {reviewing
+        ? ties.map((id) => <TieCard key={id} rowId={id} onDone={(text) => setNotice({ text })} />)
+        : ties.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                  go({ ...noFilters, view: "review" });
+              }}
+              className="flex items-center gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4 text-left transition-colors hover:bg-attention-soft"
+            >
+              <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
+              <span className="flex-1">
+                <span className="font-medium">
+                  {ties.length === 1 ? "1 row needs" : `${ties.length} rows need`} you to pick its match
+                </span>
+                <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which payment is the same money.</span>
+              </span>
+              <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+            </button>
+          )}
+
+      {reviewing && reviewCount > 0 && (
+        <p className="text-caption text-muted-foreground">
+          Each row already counts as just yours, in the bank&apos;s category (marked ?). Tap ✓ when that looks right, or open it to change it.
+        </p>
+      )}
+
+      {tab.rows.length === 0 ? (
+        <EmptyState
+          title="No rows yet"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/accounts">Go to Accounts</Link>
+            </Button>
+          }
+        >
+          <p>
+            Every <Term name="row" label="row" /> from your banks and Venmo lands here once an account is connected.
+          </p>
+        </EmptyState>
+      ) : rows.length === 0 ? (
+        reviewing && !anyFilter ? (
+          <EmptyState title="All caught up">
+            <p>
+              Nothing in <Term name="toReview" />. New rows land here after each sync.
+            </p>
+          </EmptyState>
+        ) : (
+          <EmptyState title="No rows match">
+            <p>Try another search, or clear the filters.</p>
+          </EmptyState>
+        )
+      ) : (
+        <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-5">
+          {groups.map((group, g) => {
+            const firstBefore = group.rows[0]?.row.beforeTab && !groups[g - 1]?.rows[0]?.row.beforeTab;
+            return (
+              <li key={group.date} className="flex flex-col gap-2">
+                {firstBefore && (
+                  <p data-testid="before-tab-note" className="rounded-lg bg-secondary px-3 py-2 text-caption text-muted-foreground">
+                    Before you connected on {formatDay(tab.state.startDate)}: shown as the bank labeled them. You can still
+                    open and change any of them.
+                  </p>
+                )}
+                <h2 className="px-1 text-caption font-medium text-muted-foreground">{formatDay(group.date)}</h2>
+                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                  {group.rows.map((view) => {
+                    const i = position.get(view.row.id) ?? -1;
+                    return (
+                      <RowItem
+                        key={view.row.id}
+                        view={view}
+                        href={hrefOf(view.row.id)}
+                        reviewing={reviewing}
+                        selected={i === selected}
+                        onLooksRight={() => {
+                          setSelected(i);
+                          looksRight(view.row.id);
+                        }}
+                      />
+                    );
+                  })}
+                </ul>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <p className="hidden text-center text-caption text-muted-foreground md:block">
+        <Kbd>J</Kbd> <Kbd>K</Kbd> move · <Kbd>Enter</Kbd> {reviewing ? "looks right" : "open"} · <Kbd>O</Kbd> open ·{" "}
+        <Kbd>S</Kbd> shares
+      </p>
+
+      <FiltersSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        filters={shown}
+        tab={tab}
+        onApply={(next) => {
+          setSheetOpen(false);
+          // The sheet sets every filter but the view and the search, which stay as they are now.
+          const { view: _view, q: _q, ...rest } = next;
+          go(rest);
+        }}
+      />
+    </div>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border bg-card px-1 font-sans text-[0.6875rem] font-medium">
+      {children}
+    </kbd>
+  );
+}

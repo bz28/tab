@@ -4,11 +4,13 @@ import { randomBytes } from "node:crypto";
 
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
 import * as december from "@tab/fixtures";
-import { purchaseDate, NEW_YORK } from "@tab/ledger";
+import { ME, purchaseDate, NEW_YORK } from "@tab/ledger";
+
+import type { Change } from "@/lib/labels/changes";
 
 import type { CategoryColor } from "@/lib/labels/state";
 
-import { change } from "./write-path";
+import { change, runPairing } from "./write-path";
 
 /**
  * Loads the made-up December (packages/fixtures) into one fake user's
@@ -114,4 +116,30 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
     ids.startingBalances[b.id] = result.entry.patches[0]?.slot.k === "startingBalance" ? result.entry.patches[0].slot.id : "";
   }
   return ids;
+}
+
+/**
+ * A few rows already split, linked, refunded and paired, through the write
+ * path (so each has history): what the demo and the screen tests start from.
+ */
+export async function labelDecember(db: Db, userId: string, ids: DecemberIds): Promise<void> {
+  const row = (id: string) => ids.rows[id] ?? "";
+  const person = (id: string) => ids.people[id] ?? "";
+  const share = (rowId: string, p: string) => ({ rowId: row(rowId), person: person(p) });
+  const changes: Change[] = [
+    { kind: "splitCustom", rowId: row("tickets"), shares: [{ person: ME, amount: -6000 }, { person: person("alex"), amount: -7000 }, { person: person("sam"), amount: -7000 }] },
+    { kind: "link", paymentRowId: row("venmo-alex-tickets"), picks: [{ share: share("tickets", "alex") }] },
+    { kind: "splitEven", rowId: row("dinner-tacos"), people: [ME, person("alex")] },
+    { kind: "splitEven", rowId: row("carbone"), people: [ME, person("sam")] },
+    { kind: "refund", rowId: row("carbone-refund"), of: row("carbone") },
+    { kind: "splitEven", rowId: row("lilia-pending"), people: [ME, person("jordan")] },
+    { kind: "notPayback", paymentRowId: row("venmo-jordan-gift") },
+    { kind: "review", rowId: row("whole-foods") },
+  ];
+  // Transfer pairing, as the sync runs it: the sushi Venmo, the card payment and the Venmo transfer pair; the two $32 Venmos are a tie to pick.
+  await runPairing(db, userId);
+  for (const c of changes) {
+    const result = await change(db, userId, "user", c);
+    if (!result.ok) throw new Error(`labelDecember: ${c.kind} refused: ${result.error}`);
+  }
 }

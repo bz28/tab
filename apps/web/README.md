@@ -18,5 +18,7 @@ flowchart LR
 - `src/lib/labels/` — the write path's pure core: every change, planned with the ledger and turned into exact patches.
 - `scripts/seed-december.ts` — `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user.
 - `e2e/fixtures.ts` — every screen test starts signed in as a fresh fake user; `test.use({ signedIn: false })` opts out.
+- `e2e/december.ts` — for screens that show money: each test gets a fresh made-up December in its account (`scripts/e2e-december.ts` wipes and reloads it), and finds rows by fixture name.
+- `src/lib/tab/` — the screens' store: the latest `readTab`, and every change sent through the write path's actions ([its README](src/lib/tab/README.md)).
 
 Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
