@@ -33,21 +33,6 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   archiveCategory: actions.archiveCategory,
   mergeCategory: actions.mergeCategory,
   mapBankCategory: actions.mapBankCategory,
-  // The Split, Link and share sheets (PR 9)
-  splitEven: actions.splitEven,
-  splitCustom: actions.splitCustom,
-  justMe: actions.justMe,
-  notMine: actions.notMine,
-  removePerson: actions.removePerson,
-  createPerson: actions.createPerson,
-  link: actions.link,
-  linkToPerson: actions.linkToPerson,
-  unlink: actions.unlink,
-  paidInCash: actions.paidInCash,
-  onMe: actions.onMe,
-  unsettle: actions.unsettle,
-  setRestIsIncome: actions.setRestIsIncome,
-  notPayback: actions.notPayback,
 };
 
 export interface TabStore {

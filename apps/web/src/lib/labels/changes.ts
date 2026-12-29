@@ -265,6 +265,22 @@ function splitChange(
 }
 
 /** A change to how one share ended (cash, on me), through the ledger. */
+/**
+ * A share you settle again (linked, paid in cash, on me) answers any flag that
+ * a payback for it came loose, on whichever row that flag sits (a refund or
+ * transfer's own flags couldn't otherwise be cleared from the share).
+ */
+function clearLooseFor(state: TabState, shares: ShareRef[]): TabState {
+  let changed = false;
+  const loose: TabState["loose"] = {};
+  for (const [rowId, items] of Object.entries(state.loose)) {
+    const kept = items.filter((x) => !(x.kind === "link" && shares.some((s) => sameRef(s, x.share))));
+    if (kept.length !== items.length) changed = true;
+    if (kept.length) loose[rowId] = kept;
+  }
+  return changed ? { ...state, loose } : state;
+}
+
 function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string): Outcome {
   if (!result.ok) return fail(result.error);
   const rowId = "rowId" in share ? share.rowId : undefined;
@@ -401,7 +417,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
           : linkToPerson(ledger, row.id, change.person, NEW_YORK, change.amount);
       if (!result.ok) return fail(result.error);
       if (result.value.links.length === 0) return "Nothing to link: pick a share that's still owed";
-      const next = markReviewed(withLedger(clearLoose(state, row.id), result.value.ledger), row.id);
+      const settled = clearLooseFor(clearLoose(state, row.id), result.value.links.map((l) => l.share));
+      const next = markReviewed(withLedger(settled, result.value.ledger), row.id);
       const pieces = result.value.links.map((l) => `${refWords(state, l.share)} ${money(l.amount)}`).join(", ");
       return { next, what: "Linked", before: `${signedMoney(row.amount)} from ${row.name}`, after: pieces, entityId: row.id, rowId: row.id, loose: [] };
     }
@@ -416,8 +433,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const problem = knownShare(state, change.share);
       if (problem) return problem;
       return change.kind === "paidInCash"
-        ? settleChange(state, change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
-        : settleChange(state, change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
+        ? settleChange(clearLooseFor(state, [change.share]), change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
+        : settleChange(clearLooseFor(state, [change.share]), change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
     }
     case "unsettle": {
       const exists = ledger.settlements.some((s) => s.kind === change.settlement && sameRef(s.share, change.share));

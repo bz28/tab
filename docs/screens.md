@@ -42,7 +42,7 @@ flowchart LR
   H -->|a category| C["Activity for that category and period"]
   H -->|To review| R["Activity · To review"]
   H -->|"$X left"| L["Activity · $X left"]
-  H -->|Owed to you · today| P["People (PR 9)"]
+  H -->|Owed to you · today| P["People"]
   H -->|a recent row| Row["The row"]
   H -->|no bank yet: Connect a bank| Acc["Accounts"]
 ```
@@ -56,7 +56,7 @@ flowchart LR
 
 The period lives in the address (`/?p=quarter&from=2026-10-01`, `/?p=custom&from=2026-11-15&to=2026-12-10`; plain `/` is this month), so Back and a shared link land on the same numbers.
 
-Tests: J7, H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
+Tests: J7 (People half included: the tile is People's total, and each card adds up from its history), H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |

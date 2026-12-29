@@ -155,7 +155,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
   const left = sheet.left ?? 0;
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
+    <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
       {flags}
 
       {sheet.linkedTo.length > 0 && (

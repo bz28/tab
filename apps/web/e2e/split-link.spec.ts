@@ -46,7 +46,8 @@ test("J4 split, remove Jordan, relink his payment", async ({ page, december }, t
 
   // Jordan pays his share: link his $25 Venmo from the share.
   await line(page, "Jordan Lee").getByRole("link", { name: "Jordan Lee" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Jordan Lee's share" })).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL(/\/share\//);
+  await expect(page.getByRole("heading", { level: 1, name: "Jordan Lee's share" })).toBeVisible();
   const payment = page.getByTestId("money-in").first();
   await expect(payment, "his own money in comes first").toContainText("Jordan Lee");
   await payment.click();
@@ -72,8 +73,8 @@ test("J4 split, remove Jordan, relink his payment", async ({ page, december }, t
 
   // Relink it: to what Jordan still owes (his half of Lilia).
   await flag.getByRole("link", { name: "Relink it" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible({ timeout: 20_000 });
-  await expect(page).toHaveURL(new RegExp(`/activity/${gift}/link`));
+  await page.waitForURL(new RegExp(`/activity/${gift}/link`));
+  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
   await page.getByRole("button", { name: /Jordan Lee/ }).click();
   await expect(page.getByTestId("piece")).toHaveText([/Lilia.*\$20\.00/]);
   await expect(page.getByTestId("link-left")).toContainText("$5.00 left");
@@ -116,7 +117,8 @@ test("J5 link $150 to Alex as a person, then change one piece by hand", async ({
   await expect(page.getByTestId("person").filter({ hasText: "Alex Chen" })).toContainText("$10.00");
   await screenshot(page, testInfo, "people-owed");
   await page.getByTestId("person").filter({ hasText: "Alex Chen" }).click();
-  await expect(page.getByTestId("card-sum")).toContainText("$150.00 − $140.00 = $10.00 owed.", { timeout: 20_000 });
+  await page.waitForURL(/\/people\/[^/]+$/);
+  await expect(page.getByTestId("card-sum")).toContainText("$150.00 − $140.00 = $10.00 owed.");
   await expect(page.getByTestId("person-item").first()).toBeVisible();
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "person");
@@ -204,7 +206,8 @@ test("C12 C13 a share paid in cash, another on me (now your spend)", async ({ pa
   // C9: taking it off puts it back.
   await page.getByTestId("settled").getByRole("button", { name: "Undo" }).click();
   await saved(page, "No longer on you");
-  await expect(page.getByText("Still owes")).toBeVisible();
+  await expect(page.getByText("Still owes", { exact: true })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /On me/ })).toBeVisible();
 });
 
 test("C14 C16 not a payback becomes Income; the $X left can be counted as income", async ({ page, december }) => {
@@ -237,7 +240,8 @@ test("G11 a row from before Tab, split from its own screen: counts as reviewed, 
   await expect(page.getByRole("heading", { level: 1, name: "Via Carota" })).toBeVisible();
   await expect(page.getByTestId("before-tab-note")).toBeVisible();
   await page.getByRole("link", { name: "Split" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL(/\/split/);
+  await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
   await page.getByRole("radio", { name: "Even" }).click();
   await addSomeone(page, "Alex Chen");
   await expect(line(page, "Alex Chen")).toContainText("$60.00");
@@ -246,24 +250,28 @@ test("G11 a row from before Tab, split from its own screen: counts as reviewed, 
 
   // Back on the row: edited, so no longer "as the bank labeled it", and its shares are the split.
   await page.getByRole("main").getByRole("link", { name: "Back" }).click();
+  await page.waitForURL(/\/activity\/[^/?]+$/);
   await expect(page.getByRole("heading", { level: 1, name: "Via Carota" })).toBeVisible();
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
   await expect(page.locator("#shares")).toContainText("Alex Chen");
   await expect(page.locator("#shares")).toContainText("$60.00");
   // Each share opens its own sheet.
   await page.locator("#shares").getByRole("link", { name: "Alex Chen" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Alex Chen's share" })).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL(/\/share\//);
+  await expect(page.getByRole("heading", { level: 1, name: "Alex Chen's share" })).toBeVisible();
 });
 
 test("money in opens the Link sheet from its row, and comes back to it linked", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
   await page.getByRole("main").getByRole("link", { name: "Link", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible({ timeout: 20_000 });
+  await page.waitForURL(/\/link/);
+  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
   await page.getByRole("button", { name: /Alex Chen/ }).click();
   await expect(page.getByTestId("link-left")).toContainText("$70.00 left");
   await bar(page).click();
   await saved(page, "Linked");
   await page.getByRole("main").getByRole("link", { name: "Back" }).click();
+  await page.waitForURL(/\/activity\/[^/?]+$/);
   await expect(page.getByRole("heading", { level: 1, name: "Alex Chen" })).toBeVisible();
   // The row's own screen, read through the app's store, shows the new links.
   await expect(page.getByRole("link", { name: "Los Tacos No. 1" })).toBeVisible();

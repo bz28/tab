@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "People · Tab" };
 
 /** Who owes you: one number per person, as of today (all time). Tap one for where it comes from. */
 export default async function PeoplePage() {
-  const people = await peopleScreen();
+  const { total, people } = await peopleScreen();
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="People" />
@@ -26,9 +26,14 @@ export default async function PeoplePage() {
         </EmptyState>
       ) : (
         <section aria-labelledby="owed" className="flex flex-col gap-2">
-          <h2 id="owed" className="px-1 text-caption font-medium text-muted-foreground">
-            <Term name="owedToYou" /> · as of today
-          </h2>
+          <div className="flex items-baseline justify-between gap-3 px-1">
+            <h2 id="owed" className="text-caption font-medium text-muted-foreground">
+              <Term name="owedToYou" /> · today
+            </h2>
+            <span data-testid="people-total" className="text-title font-semibold">
+              <Money cents={total} />
+            </span>
+          </div>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {people.map((p) => (
               <li key={p.person}>

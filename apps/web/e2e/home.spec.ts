@@ -103,11 +103,39 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   to = await tapThrough(page, page.getByRole("link", { name: "See all" }), DECEMBER);
   expect(await cents(listYourSpend(page))).toBe(spend);
 
-  // Owed to you opens People (its per-person cards arrive with PR 9).
+  // Owed to you opens People: its total is the same, and each person's card adds up from their history.
   await open(page, DECEMBER);
+  const owed = await cents(page.getByTestId("owed-to-you"));
   await page.getByTestId("owed-to-you").click();
   await page.waitForURL((url) => url.pathname === "/people");
   await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  expect(await cents(page.getByTestId("people-total")), "People's total is Home's owed to you").toBe(owed);
+  const people = page.getByTestId("person");
+  expect(await people.count()).toBeGreaterThan(0);
+  let byPerson = 0;
+  for (let i = 0; i < (await people.count()); i++) {
+    const person = people.nth(i);
+    const listed = (await person.locator('[data-slot="money"]').count()) ? await cents(person.locator('[data-slot="money"]')) : 0;
+    byPerson += listed;
+    await person.click();
+    await expect(page.getByTestId("person-card")).toBeVisible();
+    const card = async (id: string) => cents(page.getByTestId(id).locator('[data-slot="money"]'));
+    const [paidFor, paidBack, onMe, owesYou] = [await card("card-paid-for"), await card("card-paid-back"), await card("card-on-me"), await card("card-owes-you")];
+    expect(owesYou, "the card's owes you is its People line").toBe(listed);
+    expect(paidFor - paidBack, "paid for − paid back = owes you").toBe(owesYou);
+    // Their history adds up to the card: shares and starting balances, less on me, are paid for them; links and cash are paid back.
+    const sum = async (kinds: string[]) => {
+      let total = 0;
+      for (const kind of kinds) for (const item of await page.locator(`[data-testid="person-item"][data-kind="${kind}"]`).all()) total += await cents(item.locator('[data-slot="money"]').first());
+      return total;
+    };
+    expect((await sum(["share", "startingBalance"])) - (await sum(["onMe"])), "paid for, from the history").toBe(paidFor);
+    expect(await sum(["link", "cash"]), "paid back, from the history").toBe(paidBack);
+    expect(await sum(["onMe"]), "on me, from the history").toBe(onMe);
+    await page.goBack();
+    await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+  }
+  expect(byPerson, "everyone's balance adds up to the total").toBe(owed);
 });
 
 test("H2 owed to you shows today's balance whatever the period", async ({ page }) => {

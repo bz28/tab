@@ -32,10 +32,10 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
 
       <section data-testid="person-card" className="flex flex-col gap-4 rounded-xl border bg-card p-4">
         <dl className="grid grid-cols-2 gap-4">
-          <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" />
-          <Figure label={<Term name="paidBack" />} cents={card.paidBack} />
-          <Figure label={<Term name="onMe" />} cents={card.onMe} hint="now your spend" />
-          <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong />
+          <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" testId="card-paid-for" />
+          <Figure label={<Term name="paidBack" />} cents={card.paidBack} testId="card-paid-back" />
+          <Figure label={<Term name="onMe" />} cents={card.onMe} hint="now your spend" testId="card-on-me" />
+          <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
         </dl>
         <p data-testid="card-sum" className="text-caption text-muted-foreground tabular-nums">
           {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
@@ -52,7 +52,7 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
         ) : (
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {sheet.items.map((item) => (
-              <li key={item.key} data-testid="person-item">
+              <li key={item.key} data-testid="person-item" data-kind={item.kind}>
                 <Item item={item} personId={personId} back={here} year={year} />
               </li>
             ))}
@@ -63,9 +63,9 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   );
 }
 
-function Figure({ label, cents, hint, strong }: { label: React.ReactNode; cents: number; hint?: string; strong?: boolean }) {
+function Figure({ label, cents, hint, strong, testId }: { label: React.ReactNode; cents: number; hint?: string; strong?: boolean; testId: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
+    <div data-testid={testId} className="flex flex-col gap-0.5">
       <dt className="text-caption text-muted-foreground">{label}</dt>
       <dd className="flex flex-col">
         <Money cents={cents} className={strong && cents > 0 ? "text-title font-semibold text-attention" : "text-title font-semibold"} />

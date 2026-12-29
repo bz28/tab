@@ -14,6 +14,7 @@ import {
   openOn,
   openSharesOf,
   owedOn,
+  owedToYou,
   personCard,
   purchaseDate,
   sameRef,
@@ -338,11 +339,11 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   return { person, name: p.name, card: personCard(ledger, person), items };
 }
 
-/** The People list: one net number per person, owed to you as of today. */
-export function peopleList(state: TabState): { person: PersonId; name: string; owesYou: Cents }[] {
-  return state.ledger.people
-    .filter((p) => p.id !== ME)
-    .map((p) => ({ person: p.id, name: p.name, owesYou: personCard(state.ledger, p.id).owesYou }));
+/** The People list: one net number per person, owed to you as of today, and the total (Home's "Owed to you · today"). */
+export function peopleList(state: TabState): { total: Cents; people: { person: PersonId; name: string; owesYou: Cents }[] } {
+  const owed = owedToYou(state.ledger);
+  const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ person: p.id, name: p.name, owesYou: owed.byPerson[p.id] ?? 0 }));
+  return { total: owed.total, people };
 }
 
 /** One piece a link would make: which share, and how much of the payment goes to it. */

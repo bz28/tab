@@ -4,11 +4,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { Change } from "@/lib/labels/changes";
+import type { Change, ChangeKind } from "@/lib/labels/changes";
 import type { Preview } from "@/lib/labels/sheets";
 import * as actions from "@/lib/server/labels/actions";
 import type { ChangeResult } from "@/lib/server/labels/write-path";
-import { useTabStore } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,10 +45,29 @@ export interface Notice {
   undo?: string;
 }
 
+/** The server action (the one write path) for each change the sheets make. */
+const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>, "kind">) => Promise<ChangeResult> } = {
+  splitEven: actions.splitEven,
+  splitCustom: actions.splitCustom,
+  justMe: actions.justMe,
+  notMine: actions.notMine,
+  removePerson: actions.removePerson,
+  createPerson: actions.createPerson,
+  link: actions.link,
+  linkToPerson: actions.linkToPerson,
+  unlink: actions.unlink,
+  paidInCash: actions.paidInCash,
+  onMe: actions.onMe,
+  unsettle: actions.unsettle,
+  setRestIsIncome: actions.setRestIsIncome,
+  notPayback: actions.notPayback,
+};
+
 /**
- * Saves a change through the app's store (its server action, the one write
- * path; the store reads everything again after), then reads this page again
- * from the server. Every save says what it did, with Undo.
+ * Saves a change through its server action, then reads the page again from
+ * the server (router.refresh): this sheet, and the layout's `readTab`, which
+ * starts the app's store afresh on it, so a row's screen shows the change when
+ * you go back. One read of everything per save. Every save says what it did, with Undo.
  */
 export function useSave() {
   const router = useRouter();
@@ -59,7 +77,6 @@ export function useSave() {
   const [reading, startReading] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const store = useTabStore();
   const send = async (run: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
     setSaving(true);
     try {
@@ -78,10 +95,15 @@ export function useSave() {
     }
   };
 
-  const save = (change: Change, words: string) => send(() => store.change(change), words);
-  const undo = (entryId: string) => send(() => store.undo(entryId), "Undone");
+  const save = (change: Change, words: string) => {
+    const { kind, ...input } = change;
+    const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
+    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words);
+  };
+  const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 
-  return { busy: saving || reading, notice, save, undo };
+  // What a save did shows once the saved sheet is on screen, so it never describes a page still catching up.
+  return { busy: saving || reading, notice: saving || reading ? null : notice, save, undo };
 }
 
 /** What a save did, with Undo. Errors read as what to do next. */

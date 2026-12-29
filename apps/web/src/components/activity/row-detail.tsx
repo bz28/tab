@@ -308,9 +308,13 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           <li className="flex items-center justify-between gap-3 px-4 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
-              <Link href={linkHref} className="text-caption text-primary">
-                Link it to what someone owes
-              </Link>
+              {linkable ? (
+                <Link href={linkHref} className="text-caption text-primary">
+                  Link it to what someone owes
+                </Link>
+              ) : (
+                <span className="text-caption text-muted-foreground">Waiting to be linked</span>
+              )}
             </span>
             <RowBadge badge={{ kind: "left", cents: left, currency: row.currency }} />
           </li>

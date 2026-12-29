@@ -119,6 +119,28 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(flag?.relink).toBe(`/activity/${d.row("tickets")}/share/${d.person("alex")}`);
     // And the refund's own sheet still carries the flag (the Link sheet shows it above "This is a refund").
     expect(rowSheet(state, d.row("venmo-alex-40"))?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("tickets")}/share/${d.person("alex")}`]);
+    // Relinking on the share, from other money, answers the flag wherever it sits.
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex") }] });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);
+  });
+
+  test("B3 C12 C13 settling the share in cash or on me answers its loose-payback flag too", async () => {
+    for (const settle of ["paidInCash", "onMe"] as const) {
+      await fresh();
+      await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+      await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+      await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+      await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+      expect(rowSheet(await d.state(), d.row("tickets"))?.loose, settle).toHaveLength(1);
+      await d.ok({ kind: settle, share: d.share("tickets", "alex") });
+      expect(rowSheet(await d.state(), d.row("venmo-alex-40"))?.loose, settle).toEqual([]);
+      // Undo puts the flag back exactly (it's a slot like any other).
+      const entries = await (await import("./write-path")).history(testDb.db, d.userId);
+      await d.undo(entries.at(-1)?.id ?? "");
+      expect(rowSheet(await d.state(), d.row("venmo-alex-40"))?.loose, settle).toHaveLength(1);
+    }
   });
 
   test("C11 any money in can pay a share: the person's own first, then newest first; transfers and refunds never", async () => {
@@ -169,7 +191,9 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     // Paid for Alex: $40 before Tab + $70 tickets + $40 tacos − $20 on me = $130; paid back $70; owes $60.
     expect(alex?.card).toEqual({ person: d.person("alex"), paidFor: 13000, paidBack: 7000, onMe: 2000, owesYou: 6000 });
     expect(alex?.items.map((i) => i.kind)).toEqual(["onMe", "share", "link", "share", "startingBalance"]);
-    expect(peopleList(state).find((p) => p.person === d.person("alex"))?.owesYou).toBe(6000);
+    expect(peopleList(state).people.find((p) => p.person === d.person("alex"))?.owesYou).toBe(6000);
+    // The total is Home's "Owed to you · today": everyone's balance added up by the ledger.
+    expect(peopleList(state).total).toBe((await d.view()).owedToYou.total);
     expect(personSheet(state, ME), "you have no person card").toBeNull();
   });
 });

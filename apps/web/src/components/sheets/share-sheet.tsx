@@ -51,7 +51,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
 
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
-    <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
+    <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">
           <span className="text-caption text-muted-foreground">

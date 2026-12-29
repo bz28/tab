@@ -9,8 +9,8 @@ flowchart LR
   A -->|saved| St -->|useTabView| V["views.ts<br/>rowView · filterRows"] --> S
 ```
 
-- `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`. The Split, Link and share sheets (`components/sheets/`) save through it too, so a row's screen shows their changes when you go back.
+- `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`. The Split, Link and share sheets (`components/sheets/`) save through the same actions and then `router.refresh()`, which starts the store afresh on the layout's new `readTab`, so a row's screen shows their changes when you go back.
 - `home.ts`, `period.ts`: what Home shows for a period (`homeView`: the ledger's totals, the category bar, To review, owed to you today, "$X left", recent rows) and the period in the address (`?p=quarter&from=2026-10-01`), its arrows and its name.
 - `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters kept in the address (`filterRows`), To review's count, and history's `canUndo` / `isUndone`.
 
-Tests: `views.test.ts`, `period.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J6, J8, the reviewed half of G11) and `apps/web/e2e/home.spec.ts` (J7, the screen parts of H1, H2, H4, H5, G10) and `split-link.spec.ts` (the sheets, through this store).
+Tests: `views.test.ts`, `period.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J6, J8, the reviewed half of G11) and `apps/web/e2e/home.spec.ts` (J7, the screen parts of H1, H2, H4, H5, G10) and `split-link.spec.ts` (a row's screen after a sheet saves).
