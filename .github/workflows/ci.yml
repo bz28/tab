@@ -1,0 +1,185 @@
+name: CI
+
+# Two kinds of run (CLAUDE.md, "How we work"):
+#   draft checks: a push to a draft PR checks only the packages it changed
+#                 (lint, typecheck, tests; no build). Cheap and fast.
+#   full suite:   everything plus the build. Runs on main, on a PR marked
+#                 ready, and on a draft PR carrying the `full-ci` label.
+# Nothing merges without a green full suite.
+
+on:
+  push:
+    branches: [main]
+  # Every PR, whatever its base: stacked PRs are based on the PR below them.
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+
+permissions:
+  contents: read
+  pull-requests: read # dorny/paths-filter lists a PR's files through the API
+
+# A newer push supersedes the older run on the same branch. Adding a label
+# other than `full-ci` starts a run that does nothing: it gets a group of its
+# own so it can't cancel a real run.
+concurrency:
+  group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-{0}', github.run_id) || '' }}
+  cancel-in-progress: true
+
+env:
+  # Used only by tests that need a database (the postgres service below).
+  DATABASE_URL: postgres://tab:tab@localhost:5432/tab_test
+  # Such tests fail, rather than skip, if the database is missing.
+  REQUIRE_DATABASE: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  # Which packages a draft PR touches. Only used by `draft`.
+  changes:
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.draft
+      && github.event.action != 'labeled'
+      && !contains(github.event.pull_request.labels.*.name, 'full-ci')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      root: ${{ steps.filter.outputs.root }}
+      web: ${{ steps.filter.outputs.web }}
+      ledger: ${{ steps.filter.outputs.ledger }}
+      db: ${{ steps.filter.outputs.db }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            # Shared setup: a change here can break any package, so check them all.
+            root:
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - tsconfig.base.json
+              - eslint.config.mjs
+              - .npmrc
+              - .nvmrc
+              - .github/workflows/ci.yml
+            web:
+              - apps/web/**
+            ledger:
+              - packages/ledger/**
+            db:
+              - packages/db/**
+
+  draft:
+    name: draft checks
+    needs: changes
+    # Fail open: if the filter job broke, check everything rather than nothing.
+    if: ${{ !cancelled() && needs.changes.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tab
+          POSTGRES_PASSWORD: tab
+          POSTGRES_DB: tab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Pick packages to check
+        id: pick
+        env:
+          FILTER_OK: ${{ needs.changes.result == 'success' }}
+          ROOT: ${{ needs.changes.outputs.root }}
+          WEB: ${{ needs.changes.outputs.web }}
+          LEDGER: ${{ needs.changes.outputs.ledger }}
+          DB: ${{ needs.changes.outputs.db }}
+        run: |
+          # "...pkg" selects the package and everything that depends on it.
+          if [ "$FILTER_OK" != "true" ] || [ "$ROOT" = "true" ]; then
+            echo "filter=" >> "$GITHUB_OUTPUT"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Checking every package (shared setup changed, or the filter failed)."
+            exit 0
+          fi
+          f=""
+          [ "$WEB" = "true" ] && f="$f --filter ...@tab/web"
+          [ "$LEDGER" = "true" ] && f="$f --filter ...@tab/ledger"
+          [ "$DB" = "true" ] && f="$f --filter ...@tab/db"
+          echo "filter=$f" >> "$GITHUB_OUTPUT"
+          if [ -z "$f" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No package changed (docs or config only): nothing to check."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            echo "Checking:$f"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pick.outputs.run == 'true'
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.pick.outputs.run == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.pick.outputs.run == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.pick.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm -r ${{ steps.pick.outputs.filter }} --if-present lint
+      - name: Typecheck
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm -r ${{ steps.pick.outputs.filter }} --if-present typecheck
+      - name: Test
+        if: steps.pick.outputs.run == 'true'
+        run: pnpm -r ${{ steps.pick.outputs.filter }} --if-present test
+
+  full:
+    name: full suite
+    if: >-
+      github.event_name == 'push'
+      || (!(github.event.action == 'labeled' && github.event.label.name != 'full-ci')
+          && (!github.event.pull_request.draft
+              || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tab
+          POSTGRES_PASSWORD: tab
+          POSTGRES_DB: tab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
+      - name: Build
+        run: pnpm build
