@@ -157,6 +157,9 @@ log(`Auditing ${shards.length} shards (${shards.filter(s => s.kind === 'thematic
 // A shard whose reviewer returned nothing was NOT audited: record it, so the
 // result never reads as clean for code nobody read.
 const failedShards = []
+// A finding whose skeptics didn't all answer (an agent failed) was NOT verified:
+// record it rather than drop it as if it were refuted.
+const unverified = []
 const perShard = await pipeline(
   shards,
   // A reviewer that throws counts the same as one that returned nothing.
@@ -170,7 +173,12 @@ const perShard = await pipeline(
       )).then(votes => {
         const answered = votes.filter(Boolean)
         // Strict: survives only if EVERY skeptic answered and NONE refuted it.
-        const survives = answered.length === SKEPTICS && answered.every(v => v.refuted === false)
+        if (answered.length < SKEPTICS) {
+          unverified.push({ ...f, shard: s.key, unanswered: SKEPTICS - answered.length })
+          log(`Shard ${s.key}: ${SKEPTICS - answered.length} skeptic(s) failed on "${f.title}", so it is unverified.`)
+          return null
+        }
+        const survives = answered.every(v => v.refuted === false)
         return survives ? { ...f, shard: s.key } : null
       })
     ))
@@ -180,13 +188,20 @@ const perShard = await pipeline(
 const confirmed = perShard.flat().filter(Boolean)
 log(`${confirmed.length} findings survived adversarial verification.`)
 
+// Names what this run did not finish, so it never reads as clean when it wasn't.
+function incomplete() {
+  const parts = []
+  if (failedShards.length) parts.push(`${failedShards.length} shard(s) were NOT audited (${failedShards.join(', ')})`)
+  if (unverified.length) parts.push(`${unverified.length} finding(s) were NOT verified because a skeptic failed (listed in unverified)`)
+  return parts.length ? `INCOMPLETE: ${parts.join('; ')}. Re-run them.` : ''
+}
+
 if (!confirmed.length) {
   return {
     tiers: { P0: [], P1: [], P2: [], P3: [] },
-    summary: failedShards.length
-      ? `No findings survived verification, but ${failedShards.length} shard(s) were NOT audited: ${failedShards.join(', ')}. Re-run them.`
-      : 'No findings survived adversarial verification.',
+    summary: incomplete() || 'No findings survived adversarial verification.',
     failedShards,
+    unverified,
     stats: { shards: shards.length, confirmed: 0 },
   }
 }
@@ -201,6 +216,6 @@ if (!synth) {
   log('The synthesizer returned no result; returning the confirmed findings un-deduped.')
   const tiers = { P0: [], P1: [], P2: [], P3: [] }
   for (const f of confirmed) (tiers[f.severity] || tiers.P3).push(f)
-  return { tiers, summary: 'Synthesis failed: these are the confirmed findings, not deduped, tiered by their own severity.', failedShards, stats }
+  return { tiers, summary: `${incomplete()} Synthesis failed: these are the confirmed findings, not deduped, tiered by their own severity.`.trim(), failedShards, unverified, stats }
 }
-return { ...synth, failedShards, stats }
+return { ...synth, summary: `${incomplete()} ${synth.summary || ''}`.trim(), failedShards, unverified, stats }
