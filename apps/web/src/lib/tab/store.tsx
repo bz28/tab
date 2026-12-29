@@ -16,6 +16,9 @@ import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path"
 
 export type { ChangeResult, HistoryEntry };
 
+/** A saved change; `note` says when the screen couldn't show it yet. */
+export type SavedResult = ChangeResult & { note?: string };
+
 /** The server action for each kind of change the screens make. */
 const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>, "kind">) => Promise<ChangeResult> } = {
   setType: actions.setType,
@@ -37,15 +40,21 @@ export interface TabStore {
   /** Bumps after every saved change, so lists that read history read it again. */
   getVersion(): number;
   subscribe(listener: () => void): () => void;
-  change(change: Change): Promise<ChangeResult>;
-  undo(entryId: string): Promise<ChangeResult>;
+  change(change: Change): Promise<SavedResult>;
+  undo(entryId: string): Promise<SavedResult>;
   history(rowId?: string): Promise<HistoryEntry[]>;
 }
 
-const failed = (error: unknown): ChangeResult => ({
-  ok: false,
-  error: error instanceof Error && error.message === "Sign in first" ? "Sign in again to save that" : "That couldn't be saved. Try again",
-});
+/**
+ * Why an action failed, in words. A production build hides a server error's
+ * message, so a signed-out session is told apart by asking for the session.
+ */
+async function failed(): Promise<ChangeResult> {
+  const session: unknown = await fetch("/api/auth/get-session", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : undefined))
+    .catch(() => undefined);
+  return { ok: false, error: session === null ? "Sign in again to save that" : "That couldn't be saved. Try again" };
+}
 
 export function createServerStore(initial: TabView): TabStore {
   let view = initial;
@@ -56,14 +65,24 @@ export function createServerStore(initial: TabView): TabStore {
     version += 1;
     for (const listener of listeners) listener();
   };
-  const settle = async (send: () => Promise<ChangeResult>): Promise<ChangeResult> => {
+  const settle = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
+    let result: ChangeResult;
     try {
-      const result = await send();
-      if (result.ok && result.entry) await refresh();
-      return result;
-    } catch (error) {
-      return failed(error);
+      result = await send();
+    } catch {
+      return failed();
     }
+    if (!result.ok || !result.entry) return result;
+    // Saved. Reading it back is separate: if that fails, the change still stands.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await refresh();
+        return result;
+      } catch {
+        // try once more
+      }
+    }
+    return { ...result, note: "Saved. Reload to see it." };
   };
   return {
     getView: () => view,

@@ -18,7 +18,7 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ME, openOn, owedOn, type RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/server/labels/read";
-import { useTabStore, useTabView, type ChangeResult } from "@/lib/tab/store";
+import { useTabStore, useTabView, type SavedResult } from "@/lib/tab/store";
 import { accountLabel, badgesOf, categoryName, formatDay, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
@@ -59,9 +59,9 @@ export function RowDetail({ rowId }: { rowId: string }) {
   }
 
   const { labels, row } = view;
-  const change = async (outcome: Promise<ChangeResult>) => {
+  const change = async (outcome: Promise<SavedResult>) => {
     const result = await outcome;
-    setMessage(result.ok ? "" : result.error);
+    setMessage(result.ok ? (result.note ?? "") : result.error);
   };
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
 

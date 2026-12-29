@@ -96,7 +96,7 @@ export function ActivityScreen() {
     const row = rows.find((v) => v.row.id === rowId);
     const outcome = await store.change({ kind: "review", rowId });
     if (!outcome.ok) return setNotice({ text: outcome.error });
-    setNotice({ text: `${row?.row.name ?? "Row"} looks right.`, undo: outcome.entry?.id });
+    setNotice({ text: outcome.note ?? `${row?.row.name ?? "Row"} looks right.`, undo: outcome.entry?.id });
   };
 
   // J/K/Enter/O/S on a laptop keyboard.

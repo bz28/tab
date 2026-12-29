@@ -319,3 +319,15 @@ test("on a slow phone, a view tapped mid-typing keeps every letter typed", async
   await expect(page).toHaveURL(/view=transfers/);
   await expect(page).toHaveURL(/q=venmo(&|$)/);
 });
+
+test.describe("signed out mid-session", () => {
+  // The refused action logs a server error in the browser; that's expected here.
+  test.use({ expectedConsoleError: /Server Components render|Sign in first|digest|500/ });
+
+  test("a change says to sign in again, not to try again", async ({ page, december }) => {
+    await open(page, "/activity?view=review");
+    await page.context().clearCookies();
+    await row(page, december.rows["venmo-fee"]).getByRole("button", { name: /looks right/ }).click();
+    await expect(page.getByRole("status")).toContainText("Sign in again to save that");
+  });
+});
