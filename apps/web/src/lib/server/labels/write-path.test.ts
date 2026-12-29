@@ -466,6 +466,21 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect((await d.view()).owedToYou).toEqual(before);
     });
 
+    test("D7 undo can't put a row in two pairs", async () => {
+      await fresh();
+      const sushi = d.row("venmo-sam-sushi");
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-sushi"), countedRowId: sushi });
+      const unpaired = await d.ok({ kind: "unpair", hiddenRowId: d.row("chase-venmo-sushi") });
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("venmo-jordan-32"), countedRowId: sushi });
+      const before = (await d.december()).totals;
+      expect(await d.undo(unpaired.id)).toEqual({ ok: false, error: "One of those rows is paired already: unpair it first" });
+      // Nor hidden in one pair and counted in another.
+      await d.ok({ kind: "unpair", hiddenRowId: d.row("venmo-jordan-32") });
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("venmo-alex-32"), countedRowId: d.row("chase-venmo-sushi") });
+      expect(await d.undo(unpaired.id)).toEqual({ ok: false, error: "One of those rows is paired already: unpair it first" });
+      expect((await d.december()).totals.yourSpend).toBe(before.yourSpend);
+    });
+
     test("D7 undo can't re-pair with a row the bank dropped", async () => {
       await fresh();
       await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-sushi"), countedRowId: d.row("venmo-sam-sushi") });

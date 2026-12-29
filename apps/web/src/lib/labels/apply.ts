@@ -35,7 +35,8 @@ export interface Invalid {
  * What must hold besides the money math: everything a label points at is
  * still there, and a pair still hides its money exactly once (rule 5: both
  * rows still there and not dropped by the bank, the hidden row a Transfer,
- * and so is the counted one when the money went between your accounts).
+ * and so is the counted one when the money went between your accounts; and
+ * each row in one pair at most).
  */
 export function invalid(state: TabState): Invalid[] {
   const problems: Invalid[] = [];
@@ -62,6 +63,11 @@ export function invalid(state: TabState): Invalid[] {
   const people = new Set(state.ledger.people.map((p) => p.id));
   for (const b of state.ledger.startingBalances) {
     if (!people.has(b.person)) problems.push({ key: `balance-person-gone:${b.id}`, words: "A starting balance belongs to someone who's gone" });
+  }
+  // A row is in one pair at most: hidden once, or counted once, never both.
+  const uses = counts([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
+  for (const [rowId, n] of uses) {
+    if (n > 1) problems.push({ key: `pair-row-twice:${rowId}`, words: "One of those rows is paired already: unpair it first" });
   }
   for (const [hiddenId, countedId] of Object.entries(state.pairs)) {
     const hidden = findRow(state.ledger, hiddenId);
