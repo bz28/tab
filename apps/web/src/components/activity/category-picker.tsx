@@ -74,7 +74,7 @@ export function CategoryPicker({
     >
       <CategoryDot color={c.color} />
       <span className="flex-1 truncate">{c.name}</span>
-      {c.id === value && <Check className="size-4 text-primary" aria-hidden />}
+      {c.id === value && <Check className="size-4 text-link" aria-hidden />}
     </button>
   );
 
@@ -151,7 +151,7 @@ export function CategoryPicker({
             <button
               type="button"
               onClick={() => bringBack(archivedMatch)}
-              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-link hover:bg-accent"
             >
               <CategoryDot color={archivedMatch.color} />
               Bring back “{archivedMatch.name}”
@@ -161,7 +161,7 @@ export function CategoryPicker({
             <button
               type="button"
               onClick={create}
-              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-link hover:bg-accent"
             >
               <Plus className="size-4" aria-hidden />
               New “{q.trim()}”

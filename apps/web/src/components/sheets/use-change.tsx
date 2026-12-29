@@ -124,7 +124,7 @@ export function SaveNotice({ notice, onUndo }: { notice: Notice | null; onUndo: 
     >
       <span>{notice?.text}</span>
       {notice?.undo && (
-        <Button variant="ghost" size="sm" onClick={() => onUndo(notice.undo ?? "")} className="text-primary">
+        <Button variant="ghost" size="sm" onClick={() => onUndo(notice.undo ?? "")} className="text-link">
           Undo
         </Button>
       )}

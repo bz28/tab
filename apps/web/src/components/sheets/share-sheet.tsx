@@ -67,7 +67,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
 
       {share.settled.length > 0 && (
         <Section title="Settled by">
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y border-y">
             {share.settled.map((s) => (
               <li key={s.kind === "link" ? `link:${s.payment.id}` : s.kind} data-testid="settled" className="flex min-h-14 items-center gap-3 px-4 py-2">
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -147,7 +147,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
           {sheet.moneyIn.length === 0 ? (
             <p className="rounded-xl border bg-card p-4 text-muted-foreground">No money in is waiting to be linked.</p>
           ) : (
-            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+            <ul className="divide-y border-y">
               {sheet.moneyIn.map((m) => (
                 <li key={m.id}>
                   <label data-testid="money-in" className="flex min-h-14 cursor-pointer items-center gap-3 px-4 py-2">
