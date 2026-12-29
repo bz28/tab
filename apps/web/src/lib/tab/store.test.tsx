@@ -131,6 +131,20 @@ describe("✓ Looks right shows at once (optimistic)", () => {
     expect(store.getSaving()).toBe(0);
   });
 
+  test("saved but not loaded back: the row stays out until a later load, then the server's view wins (an Undo brings it back)", async () => {
+    actions.review.mockResolvedValue(saved);
+    actions.undo.mockResolvedValue(saved);
+    actions.readTab.mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(new Error("network")).mockResolvedValue(waiting);
+    const store = createServerStore(waiting);
+    await store.change({ kind: "review", rowId: "r" });
+    expect(store.getStale()).toBe(true);
+    expect(store.getView().toReview, "kept as saved").toEqual([]);
+    await store.undo("e1");
+    expect(store.getStale()).toBe(false);
+    expect(store.getView().toReview).toEqual(["r"]);
+    expect(store.getView().rows[0]?.toReview).toBe(true);
+  });
+
   test("an error brings the row back (rollback)", async () => {
     actions.review.mockResolvedValue({ ok: false, error: "Sign in again to save that" });
     const store = createServerStore(waiting);

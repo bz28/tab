@@ -73,6 +73,9 @@ export function createServerStore(initial: TabView): TabStore {
   let saved = initial;
   // Changes on their way to the server, shown on top of the saved view until they settle.
   const overlays = new Map<number, (view: TabView) => TabView>();
+  // Overlays whose change saved but wasn't loaded back yet, with the save's number: the next load that
+  // reflects that save drops them, so they never hide what the server says later (an Undo, say).
+  const savedOverlays = new Map<number, number>();
   let nextOverlay = 0;
   let view = initial;
   const recompute = () => {
@@ -90,6 +93,11 @@ export function createServerStore(initial: TabView): TabStore {
   const load = async () => {
     const reflects = savedSeq;
     saved = await actions.readTab();
+    for (const [id, seq] of savedOverlays) {
+      if (seq > reflects) continue;
+      savedOverlays.delete(id);
+      overlays.delete(id);
+    }
     recompute();
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
@@ -151,11 +159,13 @@ export function createServerStore(initial: TabView): TabStore {
       notify();
       return settle(() => action(input)).then((result) => {
         // Not saved: the overlay goes, and the row is back (rollback). Saved and loaded back: the
-        // saved view has it now. Saved but not loaded back: it stays, as saved, until a reload.
+        // saved view has it now. Saved but not loaded back: it stays, as saved, until the next load reflects it.
         if (!result.ok || !lastLoadFailed) {
           overlays.delete(id);
           recompute();
           notify();
+        } else {
+          savedOverlays.set(id, savedSeq);
         }
         return result;
       });
