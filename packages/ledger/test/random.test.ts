@@ -1,0 +1,179 @@
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+import {
+  addPerson,
+  applyRefund,
+  carryOver,
+  check,
+  linkToPerson,
+  linkToShares,
+  ME,
+  notPayback,
+  onMe,
+  owedToYou,
+  paidInCash,
+  removePerson,
+  setRestIsIncome,
+  splitCustom,
+  splitEven,
+  sum,
+  totals,
+  unlink,
+  unsettle,
+  UTC,
+  type Ledger,
+  type Result,
+  type ShareRef,
+} from "../src";
+import { ledgerOf, row } from "./helpers";
+
+const PEOPLE = [ME, "alex", "sam", "jordan"];
+const CHARGES = ["c0", "c1", "c2", "pending"];
+const PAYMENTS = ["p0", "p1", "p2"];
+const ALL_ROWS = [...CHARGES, "posted", ...PAYMENTS];
+
+const cents = (max: number) => fc.integer({ min: 1, max });
+const day = fc.integer({ min: 1, max: 28 }).map((d) => `2026-12-${String(d).padStart(2, "0")}`);
+const pick = <T>(xs: readonly T[]) => fc.constantFrom(...xs);
+const people = fc.subarray(PEOPLE, { minLength: 1 });
+const ref: fc.Arbitrary<ShareRef> = fc.oneof(
+  fc.record({ rowId: pick([...CHARGES, "posted"]), person: pick(PEOPLE) }),
+  fc.constant({ startingBalanceId: "start" }),
+);
+
+// Half the time leave the amount out, so the ledger fills it in.
+const maybeAmount = fc.oneof(fc.constant(undefined), fc.nat(30000));
+
+const op = fc.oneof(
+  fc.record({ k: fc.constant("even"), row: pick(ALL_ROWS), people }),
+  fc.record({ k: fc.constant("custom"), row: pick(ALL_ROWS), people, weights: fc.array(fc.nat(1000), { minLength: 4, maxLength: 4 }) }),
+  fc.record({ k: fc.constant("add"), row: pick(ALL_ROWS), person: pick(PEOPLE) }),
+  fc.record({ k: fc.constant("remove"), row: pick(ALL_ROWS), person: pick(PEOPLE) }),
+  fc.record({ k: fc.constant("link"), pay: pick(ALL_ROWS), picks: fc.array(fc.record({ share: ref, amount: maybeAmount }), { maxLength: 4 }) }),
+  fc.record({ k: fc.constant("linkPerson"), pay: pick(PAYMENTS), person: pick(PEOPLE), amount: maybeAmount }),
+  fc.record({ k: fc.constant("cash"), share: ref, amount: maybeAmount }),
+  fc.record({ k: fc.constant("onMe"), share: ref, amount: maybeAmount }),
+  fc.record({ k: fc.constant("unlink"), pay: pick(PAYMENTS), share: ref }),
+  fc.record({ k: fc.constant("unsettle"), kind: pick(["cash", "onMe"] as const), share: ref }),
+  fc.record({ k: fc.constant("refund"), refund: pick(PAYMENTS), of: pick(CHARGES) }),
+  fc.record({ k: fc.constant("post") }),
+  fc.record({ k: fc.constant("rest"), pay: pick(PAYMENTS), on: fc.boolean() }),
+  fc.record({ k: fc.constant("notPayback"), pay: pick(PAYMENTS) }),
+);
+type Op = typeof op extends fc.Arbitrary<infer T> ? T : never;
+
+const start = fc
+  .record({
+    charges: fc.array(fc.tuple(cents(100000), day), { minLength: 4, maxLength: 4 }),
+    posted: cents(100000),
+    payments: fc.array(fc.tuple(cents(60000), day), { minLength: 3, maxLength: 3 }),
+    startingBalance: cents(20000),
+    splits: fc.array(people, { minLength: 4, maxLength: 4 }),
+  })
+  .map(({ charges, posted, payments, startingBalance, splits }): Ledger => {
+    const l0: Ledger = {
+    ...ledgerOf([
+      ...CHARGES.map((id, i) => row({ id, amount: -(charges[i]?.[0] ?? 1), postedDate: charges[i]?.[1] ?? "2026-12-01", pending: id === "pending" })),
+      row({ id: "posted", amount: -posted, postedDate: "2026-12-29" }),
+      ...PAYMENTS.map((id, i) => row({ id, amount: payments[i]?.[0] ?? 1, postedDate: payments[i]?.[1] ?? "2026-12-01" })),
+    ]),
+    startingBalances: [{ id: "start", person: "alex", amount: startingBalance, date: "2026-11-30" }],
+    };
+    // Start with every charge split, so links and settlements have shares to land on.
+    return CHARGES.reduce((l, id, i) => value(splitEven(l, id, splits[i] ?? [ME]), l), l0);
+  });
+
+const value = (r: Result<Ledger | { ledger: Ledger }>, before: Ledger): Ledger =>
+  !r.ok ? before : "rows" in r.value ? (r.value as Ledger) : r.value.ledger;
+
+function apply(l: Ledger, o: Op): Ledger {
+  const rowAmount = (id: string) => l.rows.find((r) => r.id === id)?.amount ?? 0;
+  switch (o.k) {
+    case "even":
+      return value(splitEven(l, o.row, o.people), l);
+    case "custom": {
+      const parts = o.people.map((p, i) => ({ person: p, w: o.weights[i] ?? 0 }));
+      const total = rowAmount(o.row);
+      const weightSum = sum(parts.map((p) => p.w)) || 1;
+      const shares = parts.map((p) => ({ person: p.person, amount: Math.trunc((total * p.w) / weightSum) }));
+      const [first] = shares;
+      if (first) first.amount += total - sum(shares.map((s) => s.amount));
+      return value(splitCustom(l, o.row, shares), l);
+    }
+    case "add":
+      return value(addPerson(l, o.row, o.person), l);
+    case "remove":
+      return value(removePerson(l, o.row, o.person), l);
+    case "link":
+      return value(linkToShares(l, o.pay, o.picks), l);
+    case "linkPerson":
+      return value(linkToPerson(l, o.pay, o.person, UTC, o.amount), l);
+    case "cash":
+      return value(paidInCash(l, o.share, o.amount), l);
+    case "onMe":
+      return value(onMe(l, o.share, o.amount), l);
+    case "unlink":
+      return unlink(l, o.pay, o.share);
+    case "unsettle":
+      return unsettle(l, o.kind, o.share);
+    case "refund":
+      return value(applyRefund(l, o.refund, o.of), l);
+    case "post": {
+      if (l.rows.find((r) => r.id === "pending")?.removed) return l;
+      const next = value(carryOver(l, "pending", "posted"), l);
+      // The sync marks the replaced pending row removed.
+      return { ...next, rows: next.rows.map((r) => (r.id === "pending" ? { ...r, removed: true } : r)) };
+    }
+    case "rest":
+      return value(setRestIsIncome(l, o.pay, o.on), l);
+    case "notPayback":
+      return value(notPayback(l, o.pay), l);
+  }
+}
+
+function invariants(l: Ledger): void {
+  // 1 and 2: shares always add up to their row; links never exceed a payment (and no share is over-settled).
+  expect(check(l)).toEqual([]);
+  // 3: your spend + paid for others = total paid, for all time and for a slice of it.
+  for (const range of [{ tz: UTC }, { from: "2026-12-10", to: "2026-12-20", tz: UTC }]) {
+    const t = totals(l, range);
+    expect(t.yourSpend + t.paidForOthers).toBe(t.totalPaid);
+  }
+  // 4: owed to you = paid for others − paid back (linked or cash), all time, with starting balances.
+  const all = totals(l, { tz: UTC });
+  const paidBack = sum(l.settlements.filter((s) => s.kind !== "onMe").map((s) => s.amount));
+  const starting = sum(l.startingBalances.map((b) => b.amount));
+  expect(owedToYou(l).total).toBe(all.paidForOthers + starting - paidBack);
+}
+
+describe("A. Money math", () => {
+  test("A5 10,000 random splits, links and removals keep the four invariants", () => {
+    fc.assert(
+      fc.property(start, fc.array(op, { maxLength: 20 }), (l0, ops) => {
+        let l = l0;
+        invariants(l);
+        for (const o of ops) {
+          l = apply(l, o);
+          invariants(l);
+        }
+      }),
+      { numRuns: 10_000 },
+    );
+  }, 120_000);
+
+  test("A5 unlinking right after linking restores the ledger exactly", () => {
+    fc.assert(
+      fc.property(start, fc.array(op, { maxLength: 10 }), pick(PAYMENTS), ref, (l0, ops, pay, share) => {
+        const l = ops.reduce(apply, l0);
+        const linked = linkToShares(l, pay, [{ share }]);
+        if (!linked.ok || linked.value.links.length === 0) return;
+        if (l.settlements.some((s) => s.kind === "link" && s.paymentRowId === pay)) {
+          // Linking adds onto an existing link; unlink removes the whole link, so compare balances only from scratch.
+          return;
+        }
+        expect(unlink(linked.value.ledger, pay, share).settlements).toEqual(l.settlements);
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+});
