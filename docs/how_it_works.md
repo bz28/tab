@@ -266,7 +266,7 @@ Tab moves your labels to the new row:
 
 - The bank usually says which pending row it replaced.
 - If not, a fixed rule finds the one match.
-- If two rows could match, you pick.
+- If two pending rows could have become it, To review shows a card with both and you pick; that row's labels move over (with history, so Undo works), or tap Neither and the posted row keeps its own.
 
 Even splits re-split. Custom splits get the tip spread in proportion, for you to confirm.
 
