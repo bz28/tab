@@ -15,4 +15,4 @@ flowchart LR
 - `store.tsx`: the `TabStore` interface the screens use, kept in memory for now (PR 4 replaces it).
 - `sample.ts`: the fake December from `@tab/fixtures`, with a few rows already split, linked and paired.
 
-Tests: G1, G3–G11, G13 and J6 in `state.test.ts`; the screens in `apps/web/e2e/activity.spec.ts`.
+Tests: G1, G3–G10, G13, J6, and the "counts as reviewed" half of G11 (its split half comes with Split in PR 9) in `state.test.ts`; the screens in `apps/web/e2e/activity.spec.ts`.

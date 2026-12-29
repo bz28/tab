@@ -20,7 +20,7 @@ flowchart LR
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split arrives in PR 9.
 - **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
 
-Tests: G1, G3–G11, G13 (screen parts), J3, J6, J8 in `apps/web/e2e/activity.spec.ts`; the rules behind them in `apps/web/src/lib/tab/state.test.ts`.
+Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half comes with Split in PR 9), J3, J6, J8 in `apps/web/e2e/activity.spec.ts`; the rules behind them in `apps/web/src/lib/tab/state.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |
