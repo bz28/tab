@@ -25,7 +25,7 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   setCategory: actions.setCategory,
   setNote: actions.setNote,
   review: actions.review,
-  pairTransfer: actions.pairTransfer,
+  pickTie: actions.pickTie,
   createCategory: actions.createCategory,
   renameCategory: actions.renameCategory,
   setParent: actions.setParent,

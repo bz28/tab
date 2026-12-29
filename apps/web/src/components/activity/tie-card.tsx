@@ -12,9 +12,10 @@ import { cn } from "@/lib/utils";
 
 /**
  * Two rows could be the same money as one bank row, so Tab won't guess: you
- * pick which one it paid for (or neither). Picking pairs them through the
- * write path, hiding the bank row as a transfer; the other row counts on its
- * own. The candidates come from the server (transfer pairing, PR 6).
+ * pick which one it paid for (or neither). The pick goes through the write
+ * path (`pickTie`): a pick hides the bank row as a transfer; neither leaves
+ * both counting. The candidates come from transfer pairing, worked out on
+ * every load.
  */
 export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: string) => void }) {
   const tab = useTabView();
@@ -29,9 +30,7 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
 
   const save = async (choice: string | null) => {
     setSaving(true);
-    const outcome = await store.change(
-      choice ? { kind: "pairTransfer", hiddenRowId: rowId, countedRowId: choice } : { kind: "review", rowId },
-    );
+    const outcome = await store.change({ kind: "pickTie", rowId, pick: choice });
     setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
     const picked = choice ? rowById(tab, choice) : undefined;

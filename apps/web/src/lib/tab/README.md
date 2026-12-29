@@ -12,4 +12,4 @@ flowchart LR
 - `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`.
 - `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters kept in the address (`filterRows`), To review's count, and history's `canUndo` / `isUndone`.
 
-Tests: `views.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J8, the reviewed half of G11; J6 waits for PR 6's ties).
+Tests: `views.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J6, J8, the reviewed half of G11).

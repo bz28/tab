@@ -21,8 +21,6 @@ export interface RowView extends SavedRow {
   asBankLabeled: boolean;
   /** A bank row that's the same money as `pairedWith`: kept, but out of your totals and the main list. */
   hidden: boolean;
-  /** More than one row could be its match; you pick. */
-  tie: string[] | undefined;
 }
 
 // ---------------------------------------------------------------- categories
@@ -59,7 +57,6 @@ export function rowView(view: TabView, saved: SavedRow): RowView {
     bankGuess: row.bankCategory ? bankWords(row.bankCategory) : null,
     asBankLabeled: row.beforeTab && !saved.reviewed,
     hidden: row.id in state.pairs,
-    tie: view.ties[row.id],
   };
 }
 
@@ -188,7 +185,7 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
     .map((r) => rowView(tab, r))
     .filter((v) => {
       if (filters.view === "all" && v.hidden) return false;
-      if (filters.view === "review" && !v.toReview && !v.tie) return false;
+      if (filters.view === "review" && !v.toReview) return false;
       if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
@@ -219,8 +216,8 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
   return groups;
 }
 
-/** To review's count: what the server says, plus any open tie (it waits for your pick). */
-export const toReviewCount = (tab: TabView) => new Set([...tab.toReview, ...Object.keys(tab.ties)]).size;
+/** To review's count, as the server works it out (an open tie counts until you pick). */
+export const toReviewCount = (tab: TabView) => tab.toReview.length;
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** "Mon, Dec 28" for a `YYYY-MM-DD` day. */

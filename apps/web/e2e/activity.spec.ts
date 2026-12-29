@@ -32,18 +32,29 @@ test("J3 clear To review", async ({ page, december }, testInfo) => {
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "activity-review");
 
+  // The tie is yours to pick: its ✓ waits until then.
+  const tieRow = row(page, december.rows["chase-venmo-32"]);
+  await expect(tieRow.getByRole("button", { name: /looks right/ })).toBeDisabled();
+  const tie = page.getByTestId("tie-card");
+  await tie.getByRole("radio", { name: /Alex/ }).click();
+  await tie.getByRole("button", { name: "Pair them" }).click();
+  await expect(tie).toHaveCount(0);
+  await expect(tieRow).toHaveCount(0);
+  const left = await rows(page).count();
+  expect(left).toBe(count - 1);
+
   if (isPhone(testInfo)) {
-    for (let left = count; left > 0; left--) {
+    for (let n = left; n > 0; n--) {
       await rows(page).first().getByRole("button", { name: /looks right/ }).click();
-      await expect(rows(page)).toHaveCount(left - 1);
+      await expect(rows(page)).toHaveCount(n - 1);
     }
   } else {
     // J to pick the first row, then Enter clears each in turn.
     await page.keyboard.press("j");
     await expect(rows(page).first()).toHaveAttribute("data-selected", "true");
-    for (let left = count; left > 0; left--) {
+    for (let n = left; n > 0; n--) {
       await page.keyboard.press("Enter");
-      await expect(rows(page)).toHaveCount(left - 1);
+      await expect(rows(page)).toHaveCount(n - 1);
     }
   }
   await expect(page.getByText("All caught up")).toBeVisible();
@@ -62,8 +73,42 @@ test("G8 ✓ Looks right can be undone from the list", async ({ page, december }
   await expect(fee).toHaveCount(1);
 });
 
-test.fixme("J6 pick between two possible transfer matches", async () => {
-  // The pick card is built and wired to pairTransfer; the ties it shows come from transfer pairing (PR 6).
+test("J6 pick between two possible transfer matches", async ({ page, december }, testInfo) => {
+  await open(page, "/activity");
+  // In the full list, a short card points to the pick.
+  await page.getByRole("button", { name: /needs you to pick its match/ }).click();
+  const tie = page.getByTestId("tie-card");
+  await expect(tie).toContainText("VENMO PAYMENT");
+  await expect(tie.getByRole("radio")).toHaveCount(2);
+  await expect(tie.getByRole("button", { name: "Pair them" })).toBeDisabled();
+  await screenshot(page, testInfo, "transfer-tie", { fullPage: false });
+
+  await tie.getByRole("radio", { name: /Jordan/ }).click();
+  await tie.getByRole("button", { name: "Pair them" }).click();
+  await expect(page.getByRole("status")).toContainText("Paired with Jordan");
+
+  // The bank row leaves the main list; it's under Transfers, paired, with the pick in its history.
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
+  await page.getByRole("button", { name: "Transfers" }).click();
+  await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
+  await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
+  // Saved: a reload shows the same.
+  await open(page, `/activity/${december.rows["chase-venmo-32"]}`);
+  await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
+  await expect(page.getByTestId("tie-card")).toHaveCount(0);
+});
+
+test("J6 Neither: both rows count on their own, and the question doesn't come back", async ({ page, december }) => {
+  await open(page, "/activity?view=review");
+  const tie = page.getByTestId("tie-card");
+  await tie.getByRole("button", { name: "Neither" }).click();
+  await expect(page.getByRole("status")).toContainText("counts on its own");
+  await expect(tie).toHaveCount(0);
+  await open(page, "/activity?view=review");
+  await expect(page.getByTestId("tie-card")).toHaveCount(0);
+  await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
 });
 
 test("G9 paired transfers stay out of the main list and show under Transfers", async ({ page, december }) => {

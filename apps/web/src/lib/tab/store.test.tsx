@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { TabView } from "@/lib/server/labels/read";
 
 const actions = vi.hoisted(() => {
-  const names = ["setType", "setCategory", "setNote", "review", "pairTransfer", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"];
+  const names = ["setType", "setCategory", "setNote", "review", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"];
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>> & {
     review: ReturnType<typeof vi.fn>;
     undo: ReturnType<typeof vi.fn>;

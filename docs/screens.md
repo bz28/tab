@@ -10,7 +10,7 @@ Activity is every row, newest first, with To review as one of its views. A row's
 flowchart LR
   A["Activity<br/>All · To review · Transfers · $X left"] -->|tap a row| R["Row<br/>type · category · note · history"]
   A -->|✓ Looks right| A
-  A -->|pick the match (PR 6 finds them)| T["Same money: which one?"]
+  A -->|pick the match| T["Same money: which one?"]
   R -->|+ New| C["Categories"]
   Acc["Accounts"] --> C
   R & C & A -->|every change| W["one write path → history → Undo"]
@@ -20,11 +20,12 @@ flowchart LR
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split arrives in PR 9.
 - **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
 
-Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half comes with Split in PR 9), J3, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December); J6 is ready and waits for PR 6's ties.
+Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half comes with Split in PR 9), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
 
 | | Phone | Laptop |
 | --- | --- | --- |
 | To review | ![](design/activity-review-phone.png) | ![](design/activity-review-laptop.png) |
+| Pick the match | ![](design/transfer-tie-phone.png) | ![](design/transfer-tie-laptop.png) |
 | A row | ![](design/row-split-phone.png) | ![](design/row-split-laptop.png) |
 | A row, after a change | ![](design/row-detail-phone.png) | ![](design/row-detail-laptop.png) |
 | Categories | ![](design/categories-mapping-phone.png) | ![](design/categories-mapping-laptop.png) |
