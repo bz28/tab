@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 /**
  * Two or more rows could be the same money as this one, so Tab won't guess:
  * you pick which (or neither). The pick goes through the write
- * path (`pickTie`): a pick makes one of the two a transfer, so the money counts once; neither leaves
+ * path (`pickTie`): a pick pairs the two, so the same money counts once; neither leaves
  * both counting. The candidates come from transfer pairing, worked out on
  * every load.
  */
@@ -51,8 +51,8 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
         <p className="text-caption text-muted-foreground">
           {accountLabel(bank.account)} shows <span className="font-medium text-foreground">{row.name}</span>{" "}
           <Money cents={row.amount} signed className="font-medium text-foreground" /> on {formatDay(bank.date)}.{" "}
-          {candidates.length} rows could be the same money, so Tab won&apos;t guess. Pick one and the pair counts once:
-          one side becomes a <Term name="transfer" label="transfer" />.
+          {candidates.length} rows could be the same money, so Tab won&apos;t guess. Pick one and the same money counts
+          once (as a <Term name="transfer" label="transfer" /> where it only moved between your accounts).
         </p>
       </div>
       <div role="radiogroup" aria-label="Possible matches" className="flex flex-col gap-2">

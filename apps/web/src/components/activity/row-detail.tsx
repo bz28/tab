@@ -326,8 +326,10 @@ function PairSection({ view, tab, query }: { view: RowView; tab: TabView; query:
       </Link>
       <p className="text-caption text-muted-foreground">
         {view.hidden
-          ? "This bank row is the same money, so it's a transfer: kept, but out of your totals."
-          : "The bank's row for the same money is a transfer, so this one is counted only once."}
+          ? "This row is the same money as that one, so it's a transfer: kept, but out of your totals."
+          : view.labels.type === "Transfer"
+            ? "Money moved between your accounts: both rows are transfers, out of your totals."
+            : "The other row for the same money is a transfer, so this one is counted only once."}
       </p>
     </Section>
   );

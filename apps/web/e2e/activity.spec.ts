@@ -118,7 +118,15 @@ test("G9 paired transfers stay out of the main list and show under Transfers", a
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("transfer");
   await openRow(page, december.rows["chase-venmo-sushi"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("This bank row is the same money")).toBeVisible();
+  await expect(page.getByText("This row is the same money as that one")).toBeVisible();
+  // The counted side of money moved between your accounts is a transfer too, and says so.
+  await open(page, `/activity/${december.rows["card-payment-in"]}`);
+  await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Money moved between your accounts: both rows are transfers")).toBeVisible();
+  await expect(page.getByText("counted only once")).toHaveCount(0);
+  // A Venmo payment funded by the bank still counts, once.
+  await open(page, `/activity/${december.rows["venmo-sam-sushi"]}`);
+  await expect(page.getByText("so this one is counted only once")).toBeVisible();
 });
 
 test("G1 a row changed to Transfer shows under Transfers, out of the totals", async ({ page, december }) => {
