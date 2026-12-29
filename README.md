@@ -11,7 +11,7 @@ This repo is public. Everything in it uses fake data.
 
 ## Status
 
-Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), sign-in with a passkey, and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The database has every phase 1 table, each row tied to a user and walled off per user by Postgres itself. The money-math package is empty. `/design` shows every building block.
+Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), sign-in with a passkey, and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The database has every phase 1 table, each row tied to a user and walled off per user by Postgres itself. The money math is in `packages/ledger` and the made-up December in `packages/fixtures`. `/design` shows every building block.
 
 ## Run it
 
@@ -62,6 +62,7 @@ DATABASE_URL=postgres://tab:tab@localhost:5432/tab_test pnpm test
 | --- | --- |
 | `apps/web` | The app: Next.js, Tailwind, shadcn/ui |
 | `packages/ledger` | Money math. Plain functions on whole cents, no clock, no network, no randomness |
+| `packages/fixtures` | The made-up December: fake people (Alex, Sam, Jordan), accounts and rows that tests and seeds use |
 | `packages/db` | The Postgres schema, migrations, row-level security and client (Drizzle) |
 | `docs` | How it works, test cases, decisions |
 

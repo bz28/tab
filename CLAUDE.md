@@ -38,6 +38,7 @@ TypeScript end to end, pnpm workspace, Node 22+. Next.js (App Router) + Tailwind
 ```
 apps/web/          the Next.js app (screens and API routes)
 packages/ledger/   money math: pure functions on integer cents, no I/O, clock or randomness
+packages/fixtures/ the made-up December: fake people, accounts and rows for tests and seeds
 packages/db/       Postgres schema, migrations and client (Drizzle)
 docs/              how_it_works.md, test_cases.md, decisions/, agents/brief.md
 .claude/           /review and /audit, and the workflows they run (.claude/README.md)
