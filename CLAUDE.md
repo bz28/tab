@@ -4,7 +4,7 @@
 
 A personal web app (works on a phone too) that pulls Ben's bank, card and Venmo transactions through Plaid, lets him label each one's type and category, split charges with friends, link money that came in to what friends owe, and shows what things really cost him. Built for Ben first; every row belongs to a user so others can be added later without a rebuild.
 
-How it works, flow by flow: [`docs/how_it_works.md`](docs/how_it_works.md). Every test case: [`docs/test_cases.md`](docs/test_cases.md). Why things are the way they are: [`docs/decisions/`](docs/decisions/). The brief every builder agent reads: [`docs/agents/brief.md`](docs/agents/brief.md). If they disagree with this file, this file wins; fix the other.
+How the parts connect: [`docs/architecture.md`](docs/architecture.md). How it works, flow by flow: [`docs/how_it_works.md`](docs/how_it_works.md). Every test case: [`docs/test_cases.md`](docs/test_cases.md). Why things are the way they are: [`docs/decisions/`](docs/decisions/). The brief every builder agent reads: [`docs/agents/brief.md`](docs/agents/brief.md). If they disagree with this file, this file wins; fix the other.
 
 ## The five rules (never break these)
 
@@ -60,6 +60,7 @@ Root scripts: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnp
 - **Who merges:** the orchestrator (the main session), in stack order, once the review loop is clean and the full suite is green. **No merge while a confirmed finding is open.** Builder agents report and exit; they don't merge.
 - **Decisions** go in `docs/decisions/` (one short note: Decision / Why / Worked example, who and when) and in PR descriptions. Not in Linear.
 - Ground claims in the code: read the file before saying how it works.
+- A PR that changes how the parts connect (a new part, route, job or wall) updates [`docs/architecture.md`](docs/architecture.md) in the same PR.
 - After a PR merges: remove its worktree and local branch.
 
 ## Code quality
