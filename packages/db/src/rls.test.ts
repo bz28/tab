@@ -183,7 +183,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
   });
 
   test("I1 a second fake user's rows never collide with the first user's, so a conflict can't reveal them", async () => {
-    // Unique checks skip RLS too; every unique key starts with user_id.
+    // Unique checks skip RLS too; every unique key (besides the random primary key) starts with user_id.
     await withUser(db, userB, (tx) =>
       tx.insert(s.plaidItems).values({ userId: userB, plaidItemId: `item-${a.itemId}`, accessTokenEncrypted: encryptToken("access-sandbox-fake-2", KEY) }),
     );
@@ -237,7 +237,19 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     await expect(withUser(db, "1' or '1'='1", async () => 1)).rejects.toThrow(/not a uuid/);
   });
 
-  test("every table with user data has user_id, forced row-level security and a policy", async () => {
+  test("the tests run as a non-superuser owner, so row-level security isn't skipped", async () => {
+    const [me] = await db.execute<{ super: boolean; bypass: boolean }>(sql`select rolsuper as super, rolbypassrls as bypass from pg_roles where rolname = current_user`);
+    expect(me).toEqual({ super: false, bypass: false });
+  });
+
+  test("the owner (the sync job) reads every user's Plaid items and tokens; the app never can", async () => {
+    // Blake has a Plaid item too, from the collision test above.
+    const rows = await db.select({ userId: s.plaidItems.userId, token: s.plaidItems.accessTokenEncrypted }).from(s.plaidItems);
+    expect(new Set(rows.map((r) => r.userId))).toEqual(new Set([userA, userB]));
+    expect(rows.every((r) => r.token.startsWith("v1."))).toBe(true);
+  });
+
+  test("every table with user data has user_id, row-level security and a policy", async () => {
     const tables = await db.execute<{ name: string; rls: boolean; forced: boolean; policies: number; has_user_id: boolean }>(sql`
       select c.relname as name, c.relrowsecurity as rls, c.relforcerowsecurity as forced,
         (select count(*)::int from pg_policy p where p.polrelid = c.oid) as policies,
@@ -248,7 +260,8 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     const data = tables.filter((t) => !notData.has(t.name));
     expect(data.map((t) => t.name).sort()).toEqual(dataTables.map(getTableName).sort());
     for (const t of data) {
-      expect(t, t.name).toMatchObject({ rls: true, forced: true, policies: 1, has_user_id: true });
+      // Not FORCEd: the owner (migrations, Better Auth, the sync job) works across users.
+      expect(t, t.name).toMatchObject({ rls: true, forced: false, policies: 1, has_user_id: true });
     }
     expect(tables.find((t) => t.name === "users")).toMatchObject({ rls: true, policies: 1 });
     // Every Drizzle data table declares user_id too, so app code can't forget it.

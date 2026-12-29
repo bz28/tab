@@ -23,8 +23,10 @@ import { users } from "./auth";
  * signed-in user. Each table also has a unique (user_id, id), and child rows
  * point at their parents with (user_id, parent_id), so a row can never
  * reference another user's row even though foreign-key checks skip RLS.
- * Every unique key starts with user_id too, so one user's rows can never
- * collide with (and so reveal) another user's.
+ * Every unique key besides the primary key starts with user_id too, so one
+ * user's provider ids can never collide with (and so reveal) another user's.
+ * Primary keys are random uuids made by the database: write paths never take
+ * an id from the browser.
  *
  * Money is integer cents (bigint), money out is negative, with a currency
  * column. Totals and balances are computed in packages/ledger, never stored.

@@ -8,9 +8,10 @@ import * as schema from "./schema";
  * the URL (from env on the server), so nothing here reads secrets itself and
  * nothing logs the URL.
  *
- * The connection is the table owner. Only Better Auth, migrations, the seed and
- * (from PR 5) the sync job's token read use it directly; everything the app does
- * for a user goes through withUser, where row-level security applies.
+ * The connection is the table owner, which row-level security doesn't limit.
+ * Only Better Auth, migrations, the seed's user rows and (from PR 5) the sync
+ * job's cross-user work use it directly; everything done for a user goes
+ * through withUser, where row-level security applies.
  */
 export function createDb(databaseUrl: string) {
   if (!databaseUrl) {

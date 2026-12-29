@@ -1,11 +1,16 @@
 -- Row-level security: a signed-in user can only read and write their own rows,
 -- enforced by Postgres, not only by app code.
 --
--- How it works: the web app never queries as the table owner. Each request runs
--- in a transaction that does `SET LOCAL ROLE tab_app` and sets `app.user_id` to
--- the signed-in user (packages/db/src/client.ts, withUser). tab_app is not a
--- superuser and doesn't own the tables, so every policy below applies to it.
--- With no user set, app_current_user_id() is null and every policy matches nothing.
+-- How it works: everything done for a user runs in a transaction that does
+-- `SET LOCAL ROLE tab_app` and sets `app.user_id` to that user
+-- (packages/db/src/client.ts, withUser). tab_app is not a superuser and doesn't
+-- own the tables, so every policy below applies to it. With no user set,
+-- app_current_user_id() is null and every policy matches nothing.
+--
+-- The table owner is not limited by these policies (RLS is not FORCEd): it runs
+-- migrations, Better Auth, and the sync job's cross-user work (listing Plaid
+-- items, reading a token). That is why the web app uses the owner connection
+-- only inside Better Auth, and nowhere else.
 
 CREATE OR REPLACE FUNCTION app_current_user_id() RETURNS uuid
   LANGUAGE sql STABLE
@@ -30,7 +35,7 @@ GRANT EXECUTE ON FUNCTION app_current_user_id() TO tab_app;
 --> statement-breakpoint
 
 -- users: the app sees only its own row, and never writes it (Better Auth does,
--- as the owner). Not FORCEd, so Better Auth, running as the owner, still works.
+-- as the owner).
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 CREATE POLICY users_self ON users FOR SELECT TO tab_app USING (id = app_current_user_id());
@@ -39,8 +44,7 @@ GRANT SELECT (id, name, email, image, created_at) ON users TO tab_app;
 --> statement-breakpoint
 -- sessions, auth_accounts, verifications, passkeys: no grants to tab_app at all.
 
--- Every user-owned data table: RLS on and FORCEd (so even the owner obeys it
--- unless it's a superuser), one policy tying every row to app.user_id.
+-- Every user-owned data table: RLS on, one policy tying every row to app.user_id.
 DO $$
 DECLARE
   t text;
@@ -51,7 +55,6 @@ BEGIN
     'transfer_pairs', 'label_events'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format(
       'CREATE POLICY %I ON %I FOR ALL TO tab_app USING (user_id = app_current_user_id()) WITH CHECK (user_id = app_current_user_id())',
       t || '_owner', t
@@ -75,7 +78,7 @@ GRANT SELECT, INSERT, UPDATE ON transactions TO tab_app;
 GRANT SELECT, INSERT ON label_events TO tab_app;
 --> statement-breakpoint
 -- Plaid items: the app can store a new (encrypted) access token, but can't read
--- one back. Only the sync job, as the owner, reads it.
+-- one back. Only the sync job (PR 5), as the owner, reads it.
 GRANT INSERT, UPDATE, DELETE ON plaid_items TO tab_app;
 --> statement-breakpoint
 GRANT SELECT (id, user_id, plaid_item_id, institution_id, institution_name, sync_cursor, status, connected_at, created_at)
