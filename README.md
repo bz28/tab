@@ -27,7 +27,7 @@ pnpm dev                              # http://localhost:3000
 
 ```bash
 pnpm test        # all unit tests
-pnpm check       # lint + typecheck + tests (what CI's draft checks run)
+pnpm check       # lint + typecheck + tests (CI's draft checks run these for the packages a PR changed)
 pnpm build       # production build of the app
 pnpm --filter @tab/ledger test   # one package only
 ```

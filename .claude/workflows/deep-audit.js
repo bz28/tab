@@ -18,13 +18,12 @@ if (typeof cfg === 'string') {
 }
 cfg = cfg || {}
 
-const shards = cfg.shards || []
+const shards = cfg.shards
 const SKEPTICS = cfg.verifySkeptics || 2
 const EMPHASIS = cfg.emphasis || 'code quality and cleanliness'
 
-if (!shards.length) {
-  log('No shards provided in args — nothing to audit.')
-  return { tiers: { P0: [], P1: [], P2: [], P3: [] }, summary: 'No shards provided.', stats: { shards: 0, confirmed: 0 } }
+if (!Array.isArray(shards) || !shards.length) {
+  throw new Error('deep-audit: args.shards must be a non-empty array (compute it from the live tree: .claude/commands/audit.md)')
 }
 
 const FINDING_ITEM = {
@@ -155,11 +154,15 @@ Return the deduped, tiered findings plus a one-paragraph summary of the codebase
 
 log(`Auditing ${shards.length} shards (${shards.filter(s => s.kind === 'thematic').length} thematic); ${SKEPTICS} skeptics/finding, strict.`)
 
+// A shard whose reviewer returned nothing was NOT audited: record it, so the
+// result never reads as clean for code nobody read.
+const failedShards = []
 const perShard = await pipeline(
   shards,
   s => agent(reviewPrompt(s), { label: `review:${s.key}`, phase: 'Review', schema: FINDINGS_SCHEMA }),
-  (review, s) =>
-    parallel(((review && review.findings) || []).map(f => () =>
+  (review, s) => {
+    if (!review) { failedShards.push(s.key); log(`Shard ${s.key}: the reviewer returned no result, so it was not audited.`); return [] }
+    return parallel((review.findings || []).map(f => () =>
       parallel(Array.from({ length: SKEPTICS }, (_, i) => () =>
         agent(verifyPrompt(f, i), { label: `verify:${s.key}`, phase: 'Verify', schema: VERDICT_SCHEMA })
       )).then(votes => {
@@ -169,6 +172,7 @@ const perShard = await pipeline(
         return survives ? { ...f, shard: s.key } : null
       })
     ))
+  }
 )
 
 const confirmed = perShard.flat().filter(Boolean)
@@ -177,11 +181,23 @@ log(`${confirmed.length} findings survived adversarial verification.`)
 if (!confirmed.length) {
   return {
     tiers: { P0: [], P1: [], P2: [], P3: [] },
-    summary: 'No findings survived adversarial verification.',
+    summary: failedShards.length
+      ? `No findings survived verification, but ${failedShards.length} shard(s) were NOT audited: ${failedShards.join(', ')}. Re-run them.`
+      : 'No findings survived adversarial verification.',
+    failedShards,
     stats: { shards: shards.length, confirmed: 0 },
   }
 }
 
 phase('Synthesize')
 const synth = await agent(synthPrompt(confirmed), { label: 'synthesize', phase: 'Synthesize', schema: SYNTH_SCHEMA })
-return { ...synth, stats: { shards: shards.length, confirmed: confirmed.length } }
+const stats = { shards: shards.length, confirmed: confirmed.length }
+if (!synth) {
+  // Never lose confirmed findings because the synthesizer failed: return them
+  // un-deduped, tiered by their own severity.
+  log('The synthesizer returned no result; returning the confirmed findings un-deduped.')
+  const tiers = { P0: [], P1: [], P2: [], P3: [] }
+  for (const f of confirmed) (tiers[f.severity] || tiers.P3).push(f)
+  return { tiers, summary: 'Synthesis failed: these are the confirmed findings, not deduped, tiered by their own severity.', failedShards, stats }
+}
+return { ...synth, failedShards, stats }

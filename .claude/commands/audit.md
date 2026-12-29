@@ -38,7 +38,7 @@ Invoke the `deep-audit` workflow by **scriptPath** (named-workflow lookup does n
 Workflow({ scriptPath: ".claude/workflows/deep-audit.js", args: { shards: <the array>, verifySkeptics: 2, emphasis: "code quality and cleanliness" } })
 ```
 
-It runs Review (one agent per shard) → Verify (2 independent skeptics per finding, strict — survives only if all skeptics answer and none refute; a skeptic that fails to answer drops the finding) → Synthesize (dedupe across shards, tier P0–P3). It returns `{ tiers: {P0,P1,P2,P3}, summary, stats }`. Everything it returns is already **confirmed** (survived adversarial verification) — there is no `suspected` bucket to relay.
+It runs Review (one agent per shard) → Verify (2 independent skeptics per finding, strict — survives only if all skeptics answer and none refute; a skeptic that fails to answer drops the finding) → Synthesize (dedupe across shards, tier P0–P3). It returns `{ tiers: {P0,P1,P2,P3}, summary, failedShards, stats }`. A shard in `failedShards` was **not audited**: re-run it before calling the audit done. Everything it returns is already **confirmed** (survived adversarial verification) — there is no `suspected` bucket to relay.
 
 ## 3. Present and drive fixes
 
@@ -50,6 +50,6 @@ It runs Review (one agent per shard) → Verify (2 independent skeptics per find
 
 ## 4. Verify and summarize
 
-After approved fixes, run `pnpm --filter <touched packages> lint typecheck test` (the full suite runs on CI) and confirm nothing broke. Then summarize: what was found, what was fixed, what was deferred, and how it was verified.
+After approved fixes, run `pnpm --filter <pkg> lint && pnpm --filter <pkg> typecheck && pnpm --filter <pkg> test` for each touched package (the full suite runs on CI) and confirm nothing broke. Then summarize: what was found, what was fixed, what was deferred, and how it was verified.
 
 **Isolation:** audits and their fixes touch many files. Run them in a git worktree of their own, on a branch, as a PR like any other.

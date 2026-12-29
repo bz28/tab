@@ -47,7 +47,7 @@
 
 ## Test Plan
 
-- [ ] `pnpm --filter <touched packages> lint typecheck test` locally (the full suite runs on GitHub CI)
+- [ ] `pnpm --filter <pkg> lint && pnpm --filter <pkg> typecheck && pnpm --filter <pkg> test` for each touched package locally (the full suite runs on GitHub CI)
 - [ ] `pnpm build` (if apps/web changed)
 - [ ] Draft checks green
 - [ ] Review rounds until one comes back clean

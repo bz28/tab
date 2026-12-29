@@ -62,7 +62,9 @@ These are not product words. They describe how Tab gets built.
 | **CI** | Tests that run on GitHub automatically on every push. A **draft** PR runs only the affected ones |
 | **Skeptic** | A fresh reviewer agent whose job is to prove a reported bug isn't real. Only bugs that survive get fixed |
 
-## The five rules
+## Tab in five ideas
+
+These are the product in plain words. The engineering rules that keep them true (integer cents, one write path with history, shares always add up) are the five rules in [CLAUDE.md](../CLAUDE.md).
 
 1. Bank and Venmo rows are stored exactly as they came in. They are never edited.
 2. You add labels on top: a type (Spending, Income, Transfer, Payback, Refund), a category (Groceries and so on), and who it was for.
