@@ -1,0 +1,21 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      "@/": fileURLToPath(new URL("./src/", import.meta.url)),
+      // "server-only" throws outside Next's server bundle; tests run on the server anyway.
+      "server-only": fileURLToPath(new URL("./src/test/server-only.ts", import.meta.url)),
+    },
+  },
+  test: {
+    exclude: ["e2e/**", "node_modules/**", ".next/**"],
+    env: {
+      // Fake values: the sweep never reaches the database (signed out, nothing is queried).
+      AUTH_SECRET: "test-secret-not-real-0123456789abcdef",
+      AUTH_URL: "http://localhost:3000",
+      DATABASE_URL: process.env.DATABASE_URL ?? "postgres://nobody@127.0.0.1:1/none",
+    },
+  },
+});
