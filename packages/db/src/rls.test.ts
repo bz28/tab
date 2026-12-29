@@ -301,7 +301,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     // Blake has a Plaid item too, from the collision test above.
     const rows = await db.select({ userId: s.plaidItems.userId, token: s.plaidItems.accessTokenEncrypted }).from(s.plaidItems);
     expect(new Set(rows.map((r) => r.userId))).toEqual(new Set([userA, userB]));
-    expect(rows.every((r) => r.token.startsWith("v1."))).toBe(true);
+    expect(rows.every((r) => r.token?.startsWith("v1."))).toBe(true);
   });
 
   test("every table with user data has user_id, row-level security and a policy", async () => {

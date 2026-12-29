@@ -48,7 +48,11 @@ export const actor = pgEnum("actor", ["user", "rule", "sync"]);
 export const plaidItemStatus = pgEnum("plaid_item_status", ["ok", "login_required"]);
 export const pairedBy = pgEnum("paired_by", ["rule", "user"]);
 
-/** One Plaid connection (a bank login). The access token is AES-GCM encrypted (src/crypto.ts) and the app role can't select it. */
+/**
+ * One Plaid connection (a bank login). The access token is AES-GCM encrypted
+ * (src/crypto.ts) and the app role can't select it. Disconnecting revokes it at
+ * Plaid and clears it here; the item stays (with its history) until you delete it.
+ */
 export const plaidItems = pgTable(
   "plaid_items",
   {
@@ -57,14 +61,22 @@ export const plaidItems = pgTable(
     plaidItemId: text("plaid_item_id").notNull(),
     institutionId: text("institution_id"),
     institutionName: text("institution_name"),
-    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    /** None once disconnected. */
+    accessTokenEncrypted: text("access_token_encrypted"),
     syncCursor: text("sync_cursor"),
     status: plaidItemStatus("status").notNull().default("ok"),
-    /** The day you connected: rows before it are "before Tab". */
+    /** The day you connected: rows before your first connection's day are "before Tab". */
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** Set when you disconnect: Plaid's access is revoked and the token is gone. */
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [unique("plaid_items_user_id_id").on(t.userId, t.id), unique("plaid_items_user_plaid_item").on(t.userId, t.plaidItemId)],
+  (t) => [
+    unique("plaid_items_user_id_id").on(t.userId, t.id),
+    unique("plaid_items_user_plaid_item").on(t.userId, t.plaidItemId),
+    check("plaid_items_token_until_disconnected", sql`(${t.accessTokenEncrypted} is null) = (${t.disconnectedAt} is not null)`),
+  ],
 );
 
 export const accounts = pgTable(
