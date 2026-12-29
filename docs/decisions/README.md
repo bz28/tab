@@ -1,0 +1,43 @@
+# Decisions
+
+One short note per decision. Newest decisions go at the bottom of this list.
+
+| Note | Decision |
+| --- | --- |
+| [Name](2026-12-28_name.md) | The app is called Tab |
+| [Sources](2026-12-28_sources.md) | Bank accounts and Venmo, both through Plaid; Venmo statement upload later |
+| [Remove someone from a split](2026-12-28_remove_someone_from_a_split.md) | Their share spreads across everyone left, in proportion |
+| [Pending charges](2026-12-28_pending_charges.md) | Count toward your spend, marked "pending" |
+| [History before Tab](2026-12-28_history_before_tab.md) | Start date is the day you connect; older rows kept as is, still editable |
+| [Expected rows](2026-12-28_expected_rows.md) | Later phase |
+| [You owing someone](2026-12-28_you_owing_someone.md) | Later phase; for now label your Venmo to them as spending |
+| [Linking](2026-12-28_linking.md) | Any money in, any account; to a person or exact purchases; every amount editable; plus Paid in cash and On me |
+| [$X left on a payment](2026-12-28_x_left_on_a_payment.md) | Stays on the row as "$X left"; never counted on its own; link it or set it to income |
+| [Repo](2026-12-28_repo.md) | Public, `bz28/tab` |
+| [Merging](2026-12-28_merging.md) | The orchestrator merges once the review loop is clean and full CI is green |
+| [Linear](2026-12-28_linear.md) | Not used; decisions live here and in PR descriptions |
+| [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
+
+## Adding a decision
+
+New decisions go here, as a note, and in the description of the PR that makes them. Not in Linear.
+
+Name the file `YYYY-MM-DD_<snake_case_topic>.md` and add a line to the table above. Keep it short (under about 40 lines) and use fake data only.
+
+```markdown
+# Title (YYYY-MM-DD)
+
+**Decided by:** <who>, YYYY-MM-DD
+
+## Decision
+
+What was decided, in one or two sentences.
+
+## Why
+
+The reason. If none was given, say so and state the evident reason briefly.
+
+## Worked example
+
+Concrete fake numbers (Alex, Sam, Jordan), or for a process decision, a short concrete scenario.
+```

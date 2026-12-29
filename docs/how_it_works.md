@@ -1,0 +1,340 @@
+# How Tab works
+
+Tab pulls in your bank, card and Venmo rows. You label each one, split charges with friends, and link the money they send back. Tab then shows what things really cost you.
+
+This page explains the words, the rules, the math, and every flow. All names and numbers here are made up. The friends are Alex, Sam and Jordan.
+
+## Tab in one minute
+
+The Home screen for one month looks like this:
+
+| | |
+| --- | --- |
+| Month | December |
+| Your spend | $2,340 |
+| Total paid | $3,910 |
+| Paid for others | $1,570 |
+| To review | 3 |
+| Owed to you (today) | $215 |
+
+Below that is a bar of your spend by category (Restaurants, Travel, Groceries, Concerts, Other) and your latest rows:
+
+| Row | Label | Amount |
+| --- | --- | --- |
+| Ticketmaster | split 3 | -$200 |
+| Alex, Venmo | payback | +$150 |
+| Whole Foods | just me | -$86.40 |
+
+The app has four tabs at the bottom: Home, Activity, People, Accounts.
+
+## Words
+
+| Word | Means |
+| --- | --- |
+| **Row** (a transaction) | One transaction, exactly as your bank or Venmo sent it |
+| **Share** | The part of a row that's one person's. Unsplit rows have one share: yours |
+| **Your spend** | Your shares only. What things really cost you |
+| **Total paid** | Everything that left your bank, card or Venmo for purchases: your spend + paid for others. Matches your statements; paybacks never change it |
+| **Paid for others** | Other people's shares that you paid for |
+| **Owed to you** | Paid for others minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month |
+| **Paid back** | Money a friend returned: linked to their share, or marked "paid in cash" |
+| **On me** | You decide a friend doesn't owe their share; it becomes your spend |
+| **Link** | Attaching money that came in to the share(s) it pays back |
+| **Payback** | Money in that's linked to shares |
+| **Transfer** ("between my accounts") | Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted |
+| **Pending** | A charge your bank shows but hasn't finished. Counted, and marked |
+| **To review** | New rows waiting for you to check them |
+| **"$X left"** | The part of a payment that isn't linked to any share yet |
+| **Plaid** | The service that connects to your bank, read-only. Your bank password never reaches Tab |
+| **Passkey** | Signing in with Face ID or Touch ID instead of a password |
+
+Every row has one of five types: Spending, Income, Transfer, Payback, Refund.
+
+In the app, each of these words has a small ⓘ next to it. Hover over it, or tap it on a phone, to see the one-line meaning from this table.
+
+### Words for building Tab
+
+These are not product words. They describe how Tab gets built.
+
+| Word | Means |
+| --- | --- |
+| **PR** | One reviewable chunk of code. A **stack** is PRs built on top of each other |
+| **CI** | Tests that run on GitHub automatically on every push. A **draft** PR runs only the affected ones |
+| **Skeptic** | A fresh reviewer agent whose job is to prove a reported bug isn't real. Only bugs that survive get fixed |
+
+## The five rules
+
+1. Bank and Venmo rows are stored exactly as they came in. They are never edited.
+2. You add labels on top: a type (Spending, Income, Transfer, Payback, Refund), a category (Groceries and so on), and who it was for.
+3. Money that comes in can be linked to what people owe you.
+4. Your spend is your shares. Paid for others is their shares that you paid. Total paid is the two together. Owed to you is paid for others minus what's been paid back.
+5. The same money in two places counts once.
+
+## The formulas
+
+```
+Total paid = Your spend + Paid for others
+
+Owed to you (today) = Paid for others - Paid back    (both all time)
+```
+
+### Worked example
+
+| Row | Your spend | Total paid |
+| --- | --- | --- |
+| Whole Foods $86.40, just me | $86.40 | $86.40 |
+| Tickets $200, your share $60 | $60 | $200 |
+| $50 bought entirely for Alex | $0 | $50 |
+| Card payment (between my accounts) | not counted | not counted |
+| $40 refund on a $100 dinner split 50/50 | $50 becomes $30 | $100 becomes $60 |
+| "On me" for Sam's $70 | goes up $70 | unchanged |
+| Alex pays you back $70 | unchanged | unchanged |
+
+A few things to notice:
+
+- A split changes your spend, not total paid. Total paid always matches your statements.
+- A payback changes neither. It only lowers what's owed to you.
+- "On me" moves a friend's share into your spend. Total paid stays the same, because the money already left your account.
+
+## Flow by flow
+
+### Review
+
+Every new row lands in To review. It is already labeled "just me" with the bank's category. So it counts correctly even if you never touch it.
+
+For each row you can:
+
+- **Looks right**: accept it as is.
+- **Split**: share it with people.
+- **Edit**: change the type or category.
+- **Link**: if it's money in, link it to what someone owes.
+
+```mermaid
+flowchart LR
+  A["Whole Foods -$86.40<br/>just me, Groceries?"] --> B["Looks right"]
+  A --> C["Split with people"]
+  A --> D["Edit type / category"]
+  A --> E["Link money in"]
+  B --> F["To review: 0"]
+  C --> F
+  D --> F
+  E --> F
+```
+
+Transfers that pair up on their own skip To review.
+
+### Split, and remove someone
+
+You split a $200 Ticketmaster charge four ways: you, Alex, Sam and Jordan. Each share is $50.
+
+Then you remove Jordan. His $50 is spread across everyone left, you included, in proportion to their shares. An even split stays even:
+
+| Person | Before | After removing Jordan |
+| --- | --- | --- |
+| You | $50 | $66.67 |
+| Alex | $50 | $66.67 |
+| Sam | $50 | $66.66 |
+| Jordan | $50 | removed |
+| **Total** | **$200** | **$200** |
+
+Shares always add up to the row, to the cent. The odd cent goes to one person.
+
+If Jordan had already paid you back, his payment comes loose. It waits for you to link it again. No total changes on its own.
+
+Split modes:
+
+- **Even**: split to the cent.
+- **Custom amounts**: you type each share. They must add up to the row.
+- **Just me**: the whole row is yours.
+- **Not mine**: bought entirely for someone else. Your share is $0.
+
+### Link money in
+
+You can start from either side. Both make the same link.
+
+- **From what they owe.** Alex owes $66.67. Tap "Link a payment" and pick money in from any account: a Venmo from Alex for +$150, a Chase Zelle for +$40, a Chase deposit for +$500. If you pick the $150 Venmo, $83.33 is left for his other shares.
+- **From the money in.** Open the Venmo from Alex for +$150 and tap "Link?". Choose one:
+  - Alex, oldest first (fills his oldest open shares first)
+  - pick purchases (you choose the exact shares)
+  - not a payback (it becomes Income)
+
+Any money in counts: Venmo, Zelle, a deposit.
+
+```mermaid
+flowchart LR
+  subgraph owe ["From what they owe"]
+    A["Alex owes $66.67"] --> B["Pick money in<br/>from any account"]
+  end
+  subgraph moneyin ["From the money in"]
+    C["Venmo, Alex, +$150"] --> D["Alex, oldest first<br/>or pick purchases<br/>or not a payback"]
+  end
+  B --> L["Same link"]
+  D --> L
+```
+
+#### When the amounts don't match
+
+| Case | Example | What happens |
+| --- | --- | --- |
+| Payment is bigger | +$160 in, $150 owed | The row gets a "$10 left" badge, and a filter finds it. Link the $10 later, or set it to Income. It is never counted as spend or income on its own. |
+| Payment is smaller | +$40 in, $70 owed | A partial payback. They still owe $30. |
+| Linking more than came in | $160 picked, +$150 in | Save waits until you lower an amount ("$10 over"). A payment can't cover more than itself. |
+
+#### Alex pays for Sam
+
+Alex Venmos you $133.33 with the note "me + sam". You link it to two shares: Alex's $66.67 and Sam's $66.66.
+
+Each link clears the share it's attached to, whoever sent the money. So both Alex and Sam show settled. What Sam owes Alex is between them. Tab only tracks what people owe you.
+
+```mermaid
+flowchart LR
+  A["Alex, Venmo<br/>+$133.33<br/>'me + sam'"] --> B["Alex's share $66.67"]
+  A --> C["Sam's share $66.66"]
+  B --> D["Alex settled"]
+  C --> E["Sam settled"]
+```
+
+#### Every amount is editable
+
+Say Alex only sends $100 for both. Tab fills the shares in the order you tick them:
+
+| Share | Owed | Filled |
+| --- | --- | --- |
+| Alex | $66.67 | $66.67 |
+| Sam | $66.66 | $33.33 |
+
+You can change any amount. Whatever isn't covered stays owed. Here, Sam still owes $33.33.
+
+#### Other ways a share ends
+
+- **Paid in cash**: the share is settled. There's nothing to link.
+- **On me**: their share becomes yours, so your spend goes up.
+- **Leave it open**: it stays in what's owed to you.
+
+### Paying someone back (phase 1 version)
+
+You Venmo Jordan $30 with the note "groceries". Just label it: type Spending, category Groceries, "just me". Home shows Groceries up $30.
+
+```mermaid
+flowchart LR
+  A["Venmo to Jordan<br/>-$30 'groceries'"] --> B["Spending, Groceries<br/>just me"]
+  B --> C["Home: Groceries +$30"]
+```
+
+Tracking "I owe Jordan" before you pay comes in a later phase.
+
+### Same money, counted once
+
+You Venmo Sam $32 for sushi, paid from Chase. Two rows arrive:
+
+| Row | Amount | What Tab does |
+| --- | --- | --- |
+| Venmo to Sam, "from Chase" | -$32 | Counts |
+| Chase, VENMO PAYMENT | -$32 | Transfer, hidden |
+
+The $32 is counted once. The same applies to card payments and to Venmo transfers to your bank.
+
+Tab pairs two rows only when exactly one candidate fits:
+
+- the same amount,
+- the account Venmo names,
+- within 3 days.
+
+If two bank rows could match, Tab doesn't guess. It shows "2 candidates" and you pick one.
+
+```mermaid
+flowchart LR
+  A["Venmo to Sam -$32"] --> C{"Exactly one<br/>bank row fits?"}
+  B["Chase VENMO PAYMENT -$32"] --> C
+  C -- yes --> D["Paired: Venmo counts,<br/>Chase row hidden as transfer"]
+  C -- "no, two fit" --> E["You pick one"]
+```
+
+### Pending and tips
+
+You split a $40 dinner at Lilia with one friend. The bank shows it as pending. One to three days later, the bank swaps it for a posted row of $48, with the tip.
+
+| Step | Row | Labels |
+| --- | --- | --- |
+| Charge | Lilia -$40, pending | split 2 |
+| 1 to 3 days later | Lilia -$48, with tip | (new row from the bank) |
+| Tab carries labels over | Lilia -$48 | split 2, $24 each |
+
+Tab moves your labels to the new row:
+
+- The bank usually says which pending row it replaced.
+- If not, a fixed rule finds the one match.
+- If two rows could match, you pick.
+
+Even splits re-split. Custom splits get the tip spread in proportion, for you to confirm.
+
+Pending charges count toward your spend, marked "pending".
+
+### Before Tab
+
+Your start date is the day you connect. Rows from before that are kept as the bank labeled them.
+
+| Before you connected | After |
+| --- | --- |
+| As the bank labeled it | Reviewed in Tab |
+
+Older rows:
+
+- are not in To review,
+- are shown grey, with a note on each screen that shows them,
+- can still be opened and edited.
+
+Transfers are still paired, so old months don't count anything twice. Debts from before Tab go in as a starting balance on that person.
+
+### Where each action shows up
+
+| Action | Activity | People | Home |
+| --- | --- | --- | --- |
+| Looks right | leaves To review | no change | no change |
+| Category | badge | no change | category moves |
+| Split | "split 3" | owes you goes up | your share only |
+| Remove person | re-split | share spreads | your share up |
+| Link | "payback" | owes you goes down | owed to you down |
+| Paid in cash | no change | owes you goes down | owed to you down |
+| On me | no change | owes you goes down | owed down, your spend up |
+| Transfer | hidden | no change | not counted |
+
+### Each person
+
+Each person has a card. Here is Alex's:
+
+| | |
+| --- | --- |
+| Paid for Alex (all time) | $1,145 |
+| Paid back | $1,080 |
+| On me | $95 (now your spend) |
+| Owes you today | $65 |
+
+The math: $1,145 - $1,080 = $65 owed.
+
+The $95 on me is shown for interest. It's already in your spend, not in paid for Alex.
+
+Below the card is every share and payback with Alex, newest first. Each one can be tapped.
+
+### Screens
+
+```mermaid
+flowchart TD
+  Home --> Activity
+  Home --> People
+  Home --> Accounts
+  Activity --> Transaction
+  People --> Person
+  Accounts --> Categories
+  Transaction --> Split
+  Transaction --> Link
+  Person --> Link
+```
+
+You can link from a transaction or from a person. Categories have their own screen under Accounts. You can also pick or create a category right on any transaction.
+
+### Smaller flows
+
+- **Categories:** rename, merge and archive them on the Categories screen.
+- **Unlink:** remove a link on the transaction, and the balances go back.
+- **Login expired:** a Reconnect button shows on Accounts, and nothing is lost.
