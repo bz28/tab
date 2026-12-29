@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronRight, Plus, X } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
 import { InfoTip, Term } from "@/components/info-tip";
@@ -12,6 +11,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { SheetLink } from "./sheet-link";
 
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
 import { SaveNotice, usePreview, useSave } from "./use-change";
@@ -163,9 +164,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const why = sheet.refundOf ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
       A refund is split the way its charge is.{" "}
-      <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-link">
+      <SheetLink href={`/activity/${sheet.refundOf}/split`} className="font-medium text-link">
         Split the charge instead
-      </Link>
+      </SheetLink>
     </p>
   ) : sheet.row.type === "Transfer" ? (
     <p data-testid="split-transfer" className="rounded-xl border bg-card p-4 text-muted-foreground">
@@ -174,9 +175,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   ) : sheet.row.amount > 0 ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
       This is money in, so there&apos;s nothing to split.{" "}
-      <Link href={`/activity/${sheet.row.id}/link`} className="font-medium text-link">
+      <SheetLink href={`/activity/${sheet.row.id}/link`} className="font-medium text-link">
         Link it to what people owe
-      </Link>
+      </SheetLink>
     </p>
   ) : null;
   if (why) {
@@ -243,10 +244,10 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
                 <Avatar name={names[person] ?? ""} me={person === ME} size="sm" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   {saved && person !== ME ? (
-                    <Link href={`/activity/${sheet.row.id}/share/${person}`} className="hit flex min-w-0 items-center gap-1 font-medium">
+                    <SheetLink href={`/activity/${sheet.row.id}/share/${person}`} className="hit flex min-w-0 items-center gap-1 font-medium">
                       <span className="truncate">{names[person]}</span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                    </Link>
+                    </SheetLink>
                   ) : (
                     <span className="truncate font-medium">{names[person]}</span>
                   )}

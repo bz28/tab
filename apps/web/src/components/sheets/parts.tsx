@@ -1,5 +1,4 @@
 import { AlertTriangle } from "lucide-react";
-import Link from "next/link";
 
 import { MerchantTile } from "@/components/avatar";
 import { Money } from "@/components/money";
@@ -7,6 +6,8 @@ import { RowBadge } from "@/components/row-badge";
 import { formatDay } from "@/lib/dates";
 import type { LooseLine, RowLine } from "@/lib/labels/sheets";
 import { cn } from "@/lib/utils";
+
+import { SheetLink } from "./sheet-link";
 
 /** The row a sheet is about: who, how much, when and where. */
 export function RowSummary({ row, year }: { row: RowLine; year: string }) {
@@ -58,12 +59,12 @@ export function LooseCard({
       </p>
       <div className="flex flex-wrap gap-2">
         {item.relink && (
-          <Link
+          <SheetLink
             href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
             className="tap press inline-flex h-10 w-fit items-center rounded-full bg-primary px-4 font-semibold text-primary-foreground"
           >
             Relink it
-          </Link>
+          </SheetLink>
         )}
         <button
           type="button"

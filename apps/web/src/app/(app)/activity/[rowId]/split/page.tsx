@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
+import { SheetPageFrame } from "@/components/sheets/sheet-link";
 import { splitRoute } from "@/components/sheets/routes";
 
 export const metadata: Metadata = { title: "Split · Tab" };
@@ -14,7 +15,7 @@ export default async function SplitPage({ params, searchParams }: { params: Prom
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={route.title} back={{ href: route.back, label: "Back" }} />
-      {route.body}
+      <SheetPageFrame>{route.body}</SheetPageFrame>
     </div>
   );
 }

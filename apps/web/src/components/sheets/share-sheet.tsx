@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
 import { Term } from "@/components/info-tip";
@@ -11,6 +10,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { ShareSheet as Sheet } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { SheetLink } from "./sheet-link";
 
 import { SaveBar, Section } from "./parts";
 import { SaveNotice, usePreview, useSave } from "./use-change";
@@ -73,11 +74,11 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                 <div className="flex min-w-0 flex-1 flex-col">
                   {s.kind === "link" ? (
                     <>
-                      <Link href={`/activity/${s.payment.id}/link`} className="hit font-medium">
+                      <SheetLink href={`/activity/${s.payment.id}/link`} className="hit font-medium">
                         <span className="block truncate">
                           {s.payment.name} · {s.payment.account}
                         </span>
-                      </Link>
+                      </SheetLink>
                       <span className="text-caption text-muted-foreground">
                         <Term name="link" label="linked" /> · {formatDay(s.payment.date, year)}
                       </span>

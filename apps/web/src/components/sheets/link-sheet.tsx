@@ -1,7 +1,6 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
 import { Term } from "@/components/info-tip";
@@ -13,6 +12,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { OpenShare, RowSheet } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { SheetLink } from "./sheet-link";
 
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
 import { SaveNotice, usePreview, useSave } from "./use-change";
@@ -113,9 +114,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
     return (
       <p className="rounded-xl border bg-card p-4 text-muted-foreground">
         Only money that came in can be linked.{" "}
-        <Link href={`/activity/${paymentRowId}/split`} className="hit font-medium text-link">
+        <SheetLink href={`/activity/${paymentRowId}/split`} className="hit font-medium text-link">
           Split this instead
-        </Link>
+        </SheetLink>
       </p>
     );
   }
@@ -132,9 +133,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
         {sheet.refundOf && (
           <>
             {" "}
-            <Link href={`/activity/${sheet.refundOf}/split`} className="hit font-medium text-link">
+            <SheetLink href={`/activity/${sheet.refundOf}/split`} className="hit font-medium text-link">
               See the charge
-            </Link>
+            </SheetLink>
           </>
         )}
         </p>
