@@ -148,11 +148,14 @@ CREATE TABLE "transactions" (
 	"merchant" text,
 	"counterparty" text,
 	"raw" jsonb NOT NULL,
+	"version" integer DEFAULT 1 NOT NULL,
+	"superseded_by_id" uuid,
 	"removed" boolean DEFAULT false NOT NULL,
 	"before_tab" boolean NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "transactions_user_id_id" UNIQUE("user_id","id"),
-	CONSTRAINT "transactions_user_provider_id" UNIQUE("user_id","provider","provider_transaction_id"),
+	CONSTRAINT "transactions_user_provider_id_version" UNIQUE("user_id","provider","provider_transaction_id","version"),
+	CONSTRAINT "transactions_version_positive" CHECK ("transactions"."version" >= 1),
 	CONSTRAINT "transactions_currency_iso" CHECK ("transactions"."currency" ~ '^[A-Z]{3}$')
 );
 --> statement-breakpoint
@@ -256,6 +259,7 @@ ALTER TABLE "starting_balances" ADD CONSTRAINT "starting_balances_user_id_users_
 ALTER TABLE "starting_balances" ADD CONSTRAINT "starting_balances_user_id_person_id_people_user_id_id_fk" FOREIGN KEY ("user_id","person_id") REFERENCES "public"."people"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transactions" ADD CONSTRAINT "transactions_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transactions" ADD CONSTRAINT "transactions_user_id_account_id_accounts_user_id_id_fk" FOREIGN KEY ("user_id","account_id") REFERENCES "public"."accounts"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_user_id_superseded_by_id_transactions_user_id_id_fk" FOREIGN KEY ("user_id","superseded_by_id") REFERENCES "public"."transactions"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transfer_pairs" ADD CONSTRAINT "transfer_pairs_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transfer_pairs" ADD CONSTRAINT "transfer_pairs_user_id_counted_transaction_id_transactions_user_id_id_fk" FOREIGN KEY ("user_id","counted_transaction_id") REFERENCES "public"."transactions"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "transfer_pairs" ADD CONSTRAINT "transfer_pairs_user_id_hidden_transaction_id_transactions_user_id_id_fk" FOREIGN KEY ("user_id","hidden_transaction_id") REFERENCES "public"."transactions"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

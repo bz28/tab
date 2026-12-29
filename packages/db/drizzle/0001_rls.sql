@@ -85,13 +85,33 @@ GRANT SELECT (id, user_id, plaid_item_id, institution_id, institution_name, sync
   ON plaid_items TO tab_app;
 --> statement-breakpoint
 
+-- Rows are versioned and append-only. A provider's modification is a new row
+-- (same provider id, version + 1); the old row may only be marked superseded,
+-- once, pointing at exactly that next version. Besides that, only "removed"
+-- may change.
 CREATE OR REPLACE FUNCTION transactions_refuse_edits() RETURNS trigger
   LANGUAGE plpgsql
   AS $$
+DECLARE
+  next_version transactions%ROWTYPE;
 BEGIN
-  IF (to_jsonb(NEW) - 'removed') IS DISTINCT FROM (to_jsonb(OLD) - 'removed') THEN
-    RAISE EXCEPTION 'transactions are stored as they came in: only "removed" may change'
+  IF (to_jsonb(NEW) - 'removed' - 'superseded_by_id') IS DISTINCT FROM (to_jsonb(OLD) - 'removed' - 'superseded_by_id') THEN
+    RAISE EXCEPTION 'transactions are stored as they came in: only "removed" and "superseded_by_id" may change'
       USING ERRCODE = 'check_violation';
+  END IF;
+  IF NEW.superseded_by_id IS DISTINCT FROM OLD.superseded_by_id THEN
+    IF OLD.superseded_by_id IS NOT NULL THEN
+      RAISE EXCEPTION 'a superseded row stays superseded by the same version' USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT * INTO next_version FROM transactions WHERE id = NEW.superseded_by_id;
+    IF NOT FOUND
+      OR next_version.user_id <> OLD.user_id
+      OR next_version.provider <> OLD.provider
+      OR next_version.provider_transaction_id <> OLD.provider_transaction_id
+      OR next_version.version <> OLD.version + 1 THEN
+      RAISE EXCEPTION 'a row can only be superseded by its next version (same provider id, version + 1)'
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   RETURN NEW;
 END

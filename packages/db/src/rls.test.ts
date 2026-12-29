@@ -221,6 +221,57 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     expect(removed).toEqual({ removed: true });
   });
 
+  test("a modified row is a new version: the old one can only be marked superseded by exactly that version", async () => {
+    const [old] = await db.select().from(s.transactions).where(eq(s.transactions.id, a.ticketsId));
+    if (!old) throw new Error("fixture row missing");
+    const { id: _id, createdAt: _c, supersededById: _s, removed: _r, ...data } = old;
+    const v2 = one(await withUser(db, userA, (tx) => tx.insert(s.transactions).values({ ...data, version: 2, amountCents: -21000 }).returning()));
+    const v3 = one(await withUser(db, userA, (tx) => tx.insert(s.transactions).values({ ...data, version: 3, amountCents: -22000 }).returning()));
+    const supersede = (rowId: string, by: string | null) =>
+      withUser(db, userA, (tx) => tx.update(s.transactions).set({ supersededById: by }).where(eq(s.transactions.id, rowId)).returning());
+
+    // Skipping a version, or pointing at another row or itself, is refused.
+    expect(await errorOf(supersede(old.id, v3.id))).toMatch(/next version/);
+    const [venmo] = await withUser(db, userA, (tx) => tx.select({ id: s.transactions.id }).from(s.transactions).where(eq(s.transactions.merchant, "Venmo Alex")));
+    expect(await errorOf(supersede(old.id, venmo?.id ?? ""))).toMatch(/next version/);
+    expect(await errorOf(supersede(old.id, old.id))).toMatch(/next version/);
+    // The next version is accepted, once; it can't be undone or moved.
+    expect(one(await supersede(old.id, v2.id)).supersededById).toBe(v2.id);
+    expect(await errorOf(supersede(old.id, null))).toMatch(/stays superseded/);
+    expect(await errorOf(supersede(old.id, v3.id))).toMatch(/stays superseded/);
+    expect(one(await supersede(v2.id, v3.id)).supersededById).toBe(v3.id);
+    // The same provider id and version can't be stored twice.
+    expect(await errorOf(withUser(db, userA, (tx) => tx.insert(s.transactions).values({ ...data, version: 2 })))).toMatch(/duplicate key/);
+  });
+
+  test("every column of a stored row except removed and superseded_by_id refuses changes, even by the owner", async () => {
+    const changes: Record<string, string> = {
+      id: "gen_random_uuid()",
+      user_id: `'${userB}'`,
+      account_id: "gen_random_uuid()",
+      provider: "'other'",
+      provider_transaction_id: "'other'",
+      amount_cents: "amount_cents + 1",
+      currency: "'EUR'",
+      authorized_date: "authorized_date + 1",
+      posted_date: "posted_date + 1",
+      pending: "not pending",
+      pending_transaction_id: "'other'",
+      merchant: "'other'",
+      counterparty: "'other'",
+      raw: `'{"other": 1}'::jsonb`,
+      before_tab: "not before_tab",
+      created_at: "created_at - interval '1 day'",
+      version: "version + 10",
+    };
+    const columns = Object.values(getTableColumns(s.transactions)).map((c) => c.name);
+    expect(Object.keys(changes).sort()).toEqual(columns.filter((c) => c !== "removed" && c !== "superseded_by_id").sort());
+    for (const [column, value] of Object.entries(changes)) {
+      const msg = await errorOf(db.execute(sql.raw(`update transactions set ${column} = ${value} where id = '${a.ticketsId}'`)));
+      expect(msg, column).toMatch(/stored as they came in/);
+    }
+  });
+
   test("history is append-only for the app", async () => {
     expect(await errorOf(withUser(db, userA, (tx) => tx.update(s.labelEvents).set({ entity: "x" })))).toMatch(/permission denied/);
     expect(await errorOf(withUser(db, userA, (tx) => tx.delete(s.labelEvents)))).toMatch(/permission denied/);

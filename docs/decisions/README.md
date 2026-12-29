@@ -19,6 +19,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
 | [Screen tests](2026-12-28_screen_tests.md) | Playwright checks layout at phone and laptop size, not pixels; light and dark follow the device |
 | [Sign-in and the walls between users](2026-12-28_sign_in_and_walls.md) | Passkeys via Better Auth, sign-up by invite code; Postgres row-level security; tokens encrypted |
+| [Modified rows](2026-12-28_modified_rows.md) | A Plaid modification is a new version of the row; the old one is marked superseded, never edited |
 
 ## Adding a decision
 

@@ -7,6 +7,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -92,9 +93,12 @@ export const accounts = pgTable(
 );
 
 /**
- * A Row, exactly as the bank or Venmo sent it (rule 1). A trigger refuses any
- * update except setting `removed` (when the provider withdraws a row), and the
- * app role can't delete rows.
+ * A Row, exactly as the bank or Venmo sent it (rule 1). Rows are versioned and
+ * append-only: when the provider modifies a row, the new data is a new row
+ * (same provider id, the next version) and the old one is marked superseded,
+ * pointing at it. A trigger refuses every other update; the only changes
+ * allowed are setting `removed` and, once, `superseded_by_id`. The app role
+ * can't delete rows.
  */
 export const transactions = pgTable(
   "transactions",
@@ -116,6 +120,10 @@ export const transactions = pgTable(
     counterparty: text("counterparty"),
     /** The provider's JSON, untouched. Never sent to the browser. */
     raw: jsonb("raw").notNull(),
+    /** 1 for the row as first sent; each provider modification adds the next version. */
+    version: integer("version").notNull().default(1),
+    /** Set once, when a newer version of this row arrives. Current rows have none. */
+    supersededById: uuid("superseded_by_id"),
     removed: boolean("removed").notNull().default(false),
     /** Dated before the day you connected: kept as the bank labeled it. */
     beforeTab: boolean("before_tab").notNull(),
@@ -123,8 +131,10 @@ export const transactions = pgTable(
   },
   (t) => [
     unique("transactions_user_id_id").on(t.userId, t.id),
-    unique("transactions_user_provider_id").on(t.userId, t.provider, t.providerTransactionId),
+    unique("transactions_user_provider_id_version").on(t.userId, t.provider, t.providerTransactionId, t.version),
     foreignKey({ columns: [t.userId, t.accountId], foreignColumns: [accounts.userId, accounts.id] }),
+    foreignKey({ columns: [t.userId, t.supersededById], foreignColumns: [t.userId, t.id] }),
+    check("transactions_version_positive", sql`${t.version} >= 1`),
     index("transactions_user_authorized_idx").on(t.userId, t.authorizedDate),
     currencyCheck("transactions", t.currency),
   ],

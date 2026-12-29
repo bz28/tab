@@ -1,5 +1,5 @@
 {
-  "id": "56095fd1-ea2c-44f5-9a2e-b6dd961e1a8a",
+  "id": "314d431a-0d08-44d1-8e4e-9c28c258a7d9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1282,6 +1282,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "superseded_by_id": {
+          "name": "superseded_by_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "removed": {
           "name": "removed",
           "type": "boolean",
@@ -1354,6 +1367,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "transactions_user_id_superseded_by_id_transactions_user_id_id_fk": {
+          "name": "transactions_user_id_superseded_by_id_transactions_user_id_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "user_id",
+            "superseded_by_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1366,18 +1394,23 @@
             "id"
           ]
         },
-        "transactions_user_provider_id": {
-          "name": "transactions_user_provider_id",
+        "transactions_user_provider_id_version": {
+          "name": "transactions_user_provider_id_version",
           "nullsNotDistinct": false,
           "columns": [
             "user_id",
             "provider",
-            "provider_transaction_id"
+            "provider_transaction_id",
+            "version"
           ]
         }
       },
       "policies": {},
       "checkConstraints": {
+        "transactions_version_positive": {
+          "name": "transactions_version_positive",
+          "value": "\"transactions\".\"version\" >= 1"
+        },
         "transactions_currency_iso": {
           "name": "transactions_currency_iso",
           "value": "\"transactions\".\"currency\" ~ '^[A-Z]{3}$'"
