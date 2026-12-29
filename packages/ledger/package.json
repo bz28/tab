@@ -1,0 +1,18 @@
+{
+  "name": "@tab/ledger",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tab's money math: pure functions on integer cents. No I/O, no clock, no randomness.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
