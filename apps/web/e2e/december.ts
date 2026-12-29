@@ -22,15 +22,20 @@ const app = fileURLToPath(new URL("..", import.meta.url));
  * `december.rows["tickets"]`.
  */
 export const test = base.extend<{ december: DecemberIds }>({
-  december: async ({ workerEmail, workerAccount }, provide) => {
-    void workerAccount; // the account must exist before it gets data
-    const { stdout } = await promisify(execFile)(
-      "node_modules/.bin/tsx",
-      ["--conditions=react-server", "scripts/e2e-december.ts", workerEmail],
-      { cwd: app, env: process.env },
-    );
-    await provide(JSON.parse(stdout) as DecemberIds);
-  },
+  // Automatic: every test in a file that uses this starts on a fresh December, whether it names it or not,
+  // so no test sees an empty account or what the last one left, in any order.
+  december: [
+    async ({ workerEmail, workerAccount }, provide) => {
+      void workerAccount; // the account must exist before it gets data
+      const { stdout } = await promisify(execFile)(
+        "node_modules/.bin/tsx",
+        ["--conditions=react-server", "scripts/e2e-december.ts", workerEmail],
+        { cwd: app, env: process.env },
+      );
+      await provide(JSON.parse(stdout) as DecemberIds);
+    },
+    { auto: true },
+  ],
 });
 
 export { expect, expectFitsWidth, isPhone, screenshot } from "./fixtures";
