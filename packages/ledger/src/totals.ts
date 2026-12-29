@@ -2,7 +2,7 @@ import { purchaseDate, type TimeZone } from "./dates";
 import { allRefs, effectiveLabels, owedOn, refPerson, sameRef } from "./ledger";
 import { leftOnPayment } from "./links";
 import { sum } from "./money";
-import { ME, type CategoryId, type Cents, type Ledger, type LocalDate, type PersonId, type Row } from "./types";
+import { ME, type CategoryId, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId } from "./types";
 
 /**
  * A date range in the user's time zone, both ends included. Leave out
@@ -13,6 +13,8 @@ export interface Range {
   from?: LocalDate;
   to?: LocalDate;
   tz: TimeZone;
+  /** Only these rows (a filtered list's), when given. */
+  rows?: ReadonlySet<RowId>;
 }
 
 /**
@@ -37,6 +39,7 @@ export interface Totals {
 export const UNCATEGORIZED = "uncategorized";
 
 function inRange(row: Row, range: Range): boolean {
+  if (range.rows && !range.rows.has(row.id)) return false;
   const day = purchaseDate(row, range.tz);
   return (range.from === undefined || day >= range.from) && (range.to === undefined || day <= range.to);
 }
@@ -116,4 +119,35 @@ export function owedToYou(ledger: Ledger): { total: Cents; byPerson: Record<Pers
   const byPerson: Record<PersonId, Cents> = {};
   for (const p of ledger.people) if (p.id !== ME) byPerson[p.id] = personCard(ledger, p.id).owesYou;
   return { total: sum(Object.values(byPerson)), byPerson };
+}
+
+/** One slice of the category bar: a category (subcategories rolled into it), or every row with none. */
+export interface SpendGroup {
+  categoryId: CategoryId;
+  yourSpend: Cents;
+}
+
+/**
+ * Your spend by category for the bar: each subcategory rolled into its
+ * parent (`parentOf`), the biggest `top` groups by your spend, and the rest
+ * added up as `other`. Groups at $0 or less (a refund bigger than the
+ * month's spend) go to `other`, so the bar only shows money spent. The
+ * groups and `other` always add up to the range's your spend.
+ */
+export function spendGroups(
+  byCategory: Record<CategoryId, Cents>,
+  parentOf: Record<CategoryId, CategoryId>,
+  top: number,
+): { groups: SpendGroup[]; other: Cents } {
+  const rolled = new Map<CategoryId, Cents>();
+  for (const [id, amount] of Object.entries(byCategory)) {
+    const group = parentOf[id] ?? id;
+    rolled.set(group, (rolled.get(group) ?? 0) + amount);
+  }
+  const sorted = [...rolled]
+    .map(([categoryId, yourSpend]) => ({ categoryId, yourSpend }))
+    .sort((a, b) => b.yourSpend - a.yourSpend || (a.categoryId < b.categoryId ? -1 : 1));
+  const groups = sorted.filter((g) => g.yourSpend > 0).slice(0, top);
+  const other = sum(sorted.filter((g) => !groups.includes(g)).map((g) => g.yourSpend));
+  return { groups, other };
 }
