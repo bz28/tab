@@ -155,11 +155,26 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect(await d.refused({ kind: "pickTie", rowId: d.row("whole-foods"), pick: null })).toBe("There's nothing to pick here");
     });
 
-    test("D4 a candidate you labeled since can't be picked into a pair it no longer fits", async () => {
+    test("D4 splitting the tied row yourself ends the tie at once: it's yours now, not a transfer", async () => {
       await fresh();
       await d.pair();
-      await d.ok({ kind: "setType", rowId: d.row("chase-venmo-32"), type: "Spending" });
-      expect(await d.refused({ kind: "pickTie", rowId: d.row("chase-venmo-32"), pick: d.row("venmo-alex-32") })).toBe("Those rows can't be paired anymore");
+      await d.ok({ kind: "splitEven", rowId: d.row("chase-venmo-32"), people: [d.person("me"), d.person("sam")] });
+      expect((await viewOf("chase-venmo-32"))?.tie).toBeNull();
+      expect((await d.view()).ties).toEqual({});
+      expect(await d.refused({ kind: "pickTie", rowId: d.row("chase-venmo-32"), pick: d.row("venmo-alex-32") })).toBe("There's nothing to pick here");
+      // Undo the split, and the tie comes back with it.
+      const [split] = (await history(testDb.db, d.userId, d.row("chase-venmo-32"))).slice(-1);
+      expect((await d.undo(split?.id ?? "")).ok).toBe(true);
+      expect((await viewOf("chase-venmo-32"))?.tie).toEqual([d.row("venmo-jordan-32"), d.row("venmo-alex-32")]);
+    });
+
+    test("D4 a tied row stays in To review until you pick, even after you give it a category", async () => {
+      await fresh();
+      await d.pair();
+      await d.ok({ kind: "setCategory", rowId: d.row("chase-venmo-32"), categoryId: d.category("restaurants") });
+      expect((await viewOf("chase-venmo-32"))?.toReview).toBe(true);
+      await d.ok({ kind: "pickTie", rowId: d.row("chase-venmo-32"), pick: null });
+      expect((await viewOf("chase-venmo-32"))?.toReview).toBe(false);
     });
   });
 
@@ -231,12 +246,34 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect((await d.state()).pairs[c]).toBe(v);
     });
 
-    test("a bank row you labeled yourself is left as you said", async () => {
+    test("a bank row you split yourself is left as you said", async () => {
       await fresh();
-      await d.ok({ kind: "setType", rowId: d.row("chase-venmo-sushi"), type: "Spending" });
+      await d.ok({ kind: "splitEven", rowId: d.row("chase-venmo-sushi"), people: [d.person("me"), d.person("sam")] });
       await d.pair();
       expect((await pairsOf())[d.row("chase-venmo-sushi")]).toBeUndefined();
       expect(await typeOf("chase-venmo-sushi")).toBe("Spending");
+    });
+
+    test("D5 a category, or a mapping of the bank's category, on the bank row doesn't stop it pairing when the Venmo arrives", async () => {
+      await fresh();
+      const c = await chase(-4100, "2026-12-27");
+      const other = await chase(-5200, "2026-12-27");
+      await d.ok({ kind: "setCategory", rowId: c, categoryId: d.category("restaurants") });
+      await d.ok({ kind: "mapBankCategory", name: "TRANSFER", categoryId: d.category("transfer") });
+      const v = await venmo(-4100, "2026-12-28");
+      const w = await venmo(-5200, "2026-12-28");
+      await d.pair();
+      expect([(await d.state()).pairs[c], (await d.state()).pairs[other]]).toEqual([v, w]);
+    });
+
+    test("D1 a friend paying you on Venmo is never paired with a bank Venmo debit", async () => {
+      await fresh();
+      const samPays = await venmo(4100, "2026-12-27");
+      const c = await chase(-4100, "2026-12-27");
+      await d.pair();
+      const state = await d.state();
+      expect([state.pairs[c], state.ties[c]]).toEqual([undefined, undefined]);
+      expect((await d.view()).rows.find((r) => r.row.id === samPays)?.labels.type).toBe("Payback");
     });
   });
 

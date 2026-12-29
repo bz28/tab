@@ -54,12 +54,15 @@ export interface TabView {
 }
 
 /**
- * To review: new rows you haven't checked. Not rows from before Tab, not rows
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab, not rows
  * the bank dropped, and not transfers that paired up (the hidden side, or a
  * side that's a transfer itself).
  */
 function needsReview(state: TabState, row: SourceRow): boolean {
-  if (state.reviewed[row.id] || row.beforeTab || row.removed) return false;
+  if (row.beforeTab || row.removed) return false;
+  // A tie waits for your pick, whatever marked the row reviewed.
+  if (state.ties[row.id]) return true;
+  if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   const counted = Object.values(state.pairs).includes(row.id);
   return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");

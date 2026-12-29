@@ -185,7 +185,7 @@ export const pairingInput = (state: TabState): PairingInput => ({
  * pair never touches an unrelated tie, so each stays undoable on its own);
  * without, every tie (the sync's run).
  */
-function withFreshTies(state: TabState, around?: RowId[]): TabState {
+export function withFreshTies(state: TabState, around?: RowId[]): TabState {
   const fresh = findTransfers(pairingInput(state)).ties;
   if (!around) return { ...state, ties: fresh };
   const near = new Set(around);
@@ -470,7 +470,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         retyped = retypeRow(retyped.state, counted.id, "Transfer");
         loose.push(...retyped.loose);
       }
-      const next = withFreshTies({ ...retyped.state, pairs: { ...retyped.state.pairs, [hidden.id]: counted.id } }, [hidden.id, counted.id]);
+      const next = { ...retyped.state, pairs: { ...retyped.state.pairs, [hidden.id]: counted.id } };
       return { next, what: "Same money", before: "counted on its own", after: `paired with ${counted.name} ${signedMoney(counted.amount)}`, entityId: hidden.id, rowId: hidden.id, loose };
     }
     case "unpair": {
@@ -487,7 +487,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
           next = retypeRow(next, id, row.amount < 0 ? "Spending" : "Payback").state;
         }
       }
-      return { next: withFreshTies(next, [change.hiddenRowId, countedId]), what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+      return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
     case "pickTie": {
       const row = editableRow(state, change.rowId);
@@ -497,7 +497,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (change.pick === null) {
         // Neither: it counts on its own, and Tab won't offer these matches again.
         const apart = candidates.reduce((s, other) => keepApart(s, row.id, other), state);
-        const next = markReviewed(withFreshTies(apart, [row.id, ...candidates]), row.id);
+        const next = markReviewed(apart, row.id);
         return { next, what: "Same money", before: `${candidates.length} possible matches`, after: "neither: counts on its own", entityId: row.id, rowId: row.id, loose: [] };
       }
       const pick = change.pick;

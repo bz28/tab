@@ -5,7 +5,8 @@
  * - venmo: a Venmo row and a bank or card row whose name says Venmo
  *   (VENMO PAYMENT, VENMO CASHOUT), the same amount, the right way round
  *   (a payment from your bank: both money out; a transfer to or from your
- *   bank: opposite ways), within 3 days, in the account the Venmo row names
+ *   bank: opposite ways, and the Venmo row says it's a transfer, cash out
+ *   or money added), within 3 days, in the account the Venmo row names
  *   when it names one. A Venmo paid from your Venmo balance, or naming an
  *   account you haven't connected, expects no bank row.
  * - card: a card payment on a credit card (money in, its name says payment)
@@ -14,11 +15,12 @@
  *
  * A pair is made only when each row has exactly one possible match. A row
  * with two or more is a tie: you pick. Rows already paired, pending, dropped
- * by the bank, kept apart by you, or labeled by you as something other than
- * a transfer (on a side pairing would make a transfer) are left alone.
+ * by the bank, kept apart by you, or that you decided about (a type other
+ * than its own or Transfer, a split, a refund; on a side pairing would make
+ * a transfer) are left alone. A category alone doesn't stop a pair.
  */
 import { daysBetween } from "./dates";
-import type { Account, AccountId, Labels, Row, RowId } from "./types";
+import { ME, type Account, type AccountId, type Labels, type Row, type RowId } from "./types";
 
 /** How far apart (in days, by the day each row posted) the two rows of a pair may be. */
 export const PAIR_WINDOW_DAYS = 3;
@@ -69,15 +71,19 @@ export function namedAccount(words: string | undefined, accounts: Account[]): Na
 }
 
 const namesVenmo = (r: Row) => /venmo/i.test(r.name);
+/** A Venmo row that moves your own money: a transfer to or from your bank, a cash out, money added. */
+const movesMoney = (r: Row) => /transfer|cash ?out|add(ed)? (money|funds)/i.test(r.name);
 
 /** Every pair of rows that could be the same money right now, before counting how many each row has. */
 export function possibleMatches(input: PairingInput): Match[] {
   const kind = new Map(input.accounts.map((a) => [a.id, a.kind]));
   const paired = new Set([...Object.keys(input.pairs), ...Object.values(input.pairs)]);
   const free = (r: Row) => !r.pending && !r.removed && r.amount !== 0 && !paired.has(r.id);
-  const asIsOrTransfer = (r: Row) => {
+  // A row you decided about: a type other than the one it has as is (or Transfer), a split, or a refund. A category alone isn't one.
+  const decided = (r: Row) => {
     const l = input.labels[r.id];
-    return !l || l.type === "Transfer";
+    if (!l || l.type === "Transfer") return false;
+    return l.type !== (r.amount < 0 ? "Spending" : "Payback") || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined;
   };
   const keptApart = (a: RowId, b: RowId) => (input.apart[a] ?? []).includes(b) || (input.apart[b] ?? []).includes(a);
   const near = (a: Row, b: Row) => Math.abs(daysBetween(a.postedDate, b.postedDate)) <= PAIR_WINDOW_DAYS;
@@ -90,8 +96,8 @@ export function possibleMatches(input: PairingInput): Match[] {
   const matches: Match[] = [];
   const add = (hidden: Row, counted: Row, rule: PairRule) => {
     // Pairing makes the hidden row a Transfer, and the counted one too when the money moved between accounts: never over a label you chose.
-    if (!asIsOrTransfer(hidden)) return;
-    if (hidden.amount * counted.amount < 0 && !asIsOrTransfer(counted)) return;
+    if (decided(hidden)) return;
+    if (hidden.amount * counted.amount < 0 && decided(counted)) return;
     if (keptApart(hidden.id, counted.id)) return;
     matches.push({ hidden: hidden.id, counted: counted.id, rule });
   };
@@ -106,6 +112,9 @@ export function possibleMatches(input: PairingInput): Match[] {
         if (!bankKind || bankKind === "venmo" || !namesVenmo(bank) || !near(r, bank)) continue;
         if (named.kind === "account" && bank.accountId !== named.id) continue;
         if (r.amount > 0 && bank.amount > 0) continue; // money in on both sides isn't one movement
+        // Opposite ways is money between your accounts, so the Venmo row must say it's a transfer (a cash out, money added);
+        // a payment to or from a friend never is, whatever the bank row says.
+        if (r.amount * bank.amount < 0 && !movesMoney(r)) continue;
         add(bank, r, "venmo");
       }
     }

@@ -53,11 +53,22 @@ describe("D1 a Venmo paid from a bank account and that bank's row", () => {
     expect(findTransfers(input([venmoIn, chaseVenmo({ amount: 3200, name: "VENMO CASHOUT" })])).pairs).toEqual([]);
   });
 
-  test("D1 the counted Venmo keeps a split you made; a hidden row you labeled yourself is left alone", () => {
+  test("D1 the counted Venmo keeps a split you made; a hidden row you split yourself is left alone", () => {
     const split: Labels = { type: "Spending", categoryId: null, mode: "even", shares: [{ person: "me", amount: -1600 }, { person: "sam", amount: -1600 }] };
     expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "venmo-sushi": split } })).pairs).toHaveLength(1);
-    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": spending("Spending") } })).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": split } })).pairs).toEqual([]);
     expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": spending("Transfer") } })).pairs).toHaveLength(1);
+  });
+
+  test("D1 a category alone (or a bank-category mapping) on the bank row doesn't stop the pair", () => {
+    const filed: Labels = { type: "Spending", categoryId: "restaurants", mode: "even", shares: [{ person: "me", amount: -3200 }] };
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": filed } })).pairs).toEqual([{ hidden: "chase-venmo", counted: "venmo-sushi", rule: "venmo" }]);
+  });
+
+  test("D1 a friend paying you on Venmo is never the other side of a bank Venmo debit, and a payment to a friend never a cash out", () => {
+    const samPays = venmoSushi({ id: "sam-pays", amount: 3200, postedDate: "2026-12-12" });
+    expect(findTransfers(input([samPays, chaseVenmo()]))).toEqual({ pairs: [], ties: {} });
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ amount: 3200, name: "VENMO CASHOUT" })]))).toEqual({ pairs: [], ties: {} });
   });
 
   test("D1 pending rows, dropped rows and rows already paired wait or stay out", () => {
