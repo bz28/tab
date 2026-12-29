@@ -1,8 +1,11 @@
+import type { BrowserContext } from "@playwright/test";
 import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { test as base } from "./fixtures";
+import { seedAccounts } from "./seed-accounts";
 
 /** Fixture id → database id, for each kind of thing in the made-up December. */
 export interface DecemberIds {
@@ -25,14 +28,20 @@ export const test = base.extend<{ december: DecemberIds }>({
   // Automatic: every test in a file that uses this starts on a fresh December, whether it names it or not,
   // so no test sees an empty account or what the last one left, in any order.
   december: [
-    async ({ workerEmail, workerAccount }, provide) => {
-      void workerAccount; // the account must exist before it gets data
+    async ({ workerEmail, workerAccount, page }, provide) => {
       const run = (...args: string[]) =>
-        promisify(execFile)("node_modules/.bin/tsx", ["--conditions=react-server", "scripts/e2e-december.ts", workerEmail, ...args], { cwd: app, env: process.env });
+        promisify(execFile)("node_modules/.bin/tsx", ["--conditions=react-server", "scripts/e2e-december.ts", workerEmail, ...args], {
+          cwd: app,
+          env: process.env,
+        });
       const { stdout } = await run();
       await provide(JSON.parse(stdout) as DecemberIds);
-      // Leave the account empty for the worker's next test file (Accounts seeds bare rows of its own).
-      await run("--wipe");
+      // Hand the account back as other screen tests expect it: no rows, the three seeded accounts.
+      await run("--wipe-only");
+      // A test may have signed out; the account's own cookies sign the page back in for this.
+      const { cookies } = JSON.parse(await readFile(workerAccount, "utf8")) as { cookies: Parameters<BrowserContext["addCookies"]>[0] };
+      await page.context().addCookies(cookies);
+      await seedAccounts(page);
     },
     { auto: true },
   ],

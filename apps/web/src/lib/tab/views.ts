@@ -1,0 +1,243 @@
+/**
+ * What each screen shows about a row, worked out from what the server read
+ * (`readTab`). Read-only: amounts, To review and "$X left" come from the
+ * server, computed by the ledger; nothing here does money math.
+ */
+import { ME, NEW_YORK, purchaseDate, type Account, type CategoryId, type Row, type RowType } from "@tab/ledger";
+
+import type { RowBadgeKind } from "@/components/row-badge";
+import { deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
+import { formatCents } from "@/lib/money";
+import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
+import type { HistoryEntry } from "@/lib/server/labels/write-path";
+
+export interface RowView extends SavedRow {
+  date: string;
+  account: Account | undefined;
+  category: Category | undefined;
+  /** The bank's own category words, shown as its guess. */
+  bankGuess: string | null;
+  /** Before you connected and never touched: shown grey, "as the bank labeled it". */
+  asBankLabeled: boolean;
+  /** A bank row that's the same money as `pairedWith`: kept, but out of your totals and the main list. */
+  hidden: boolean;
+}
+
+// ---------------------------------------------------------------- categories
+
+export const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
+export const findCategory = (state: TabState, id: CategoryId | null | undefined) =>
+  id ? state.categories.find((c) => c.id === id) : undefined;
+export const categoryName = (state: TabState, id: CategoryId | null | undefined) =>
+  findCategory(state, id)?.name ?? "No category";
+
+/** The bank's words as a person would write them: "FOOD_AND_DRINK" → "Food and drink". */
+export function bankWords(words: string): string {
+  const plain = words.replace(/_/g, " ").toLowerCase().trim();
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+// ---------------------------------------------------------------- rows
+
+/** The types that fit a row's direction, as the write path allows them (a Refund is picked with its charge, in Split). */
+export function typesFor(row: Row): RowType[] {
+  return row.amount < 0 ? ["Spending", "Transfer"] : ["Income", "Payback", "Transfer"];
+}
+
+export const rowDate = (row: Row) => purchaseDate(row, NEW_YORK);
+
+export function rowView(view: TabView, saved: SavedRow): RowView {
+  const { state } = view;
+  const row = saved.row;
+  return {
+    ...saved,
+    date: rowDate(row),
+    account: state.accounts.find((a) => a.id === row.accountId),
+    category: findCategory(state, saved.labels.categoryId),
+    bankGuess: row.bankCategory ? bankWords(row.bankCategory) : null,
+    asBankLabeled: row.beforeTab && !saved.reviewed,
+    hidden: row.id in state.pairs,
+  };
+}
+
+export const rowById = (view: TabView, id: string): RowView | undefined => {
+  const saved = view.rows.find((r) => r.row.id === id);
+  return saved ? rowView(view, saved) : undefined;
+};
+
+/** The badges on a row in a list, most important first. */
+export function badgesOf(view: RowView): RowBadgeKind[] {
+  const badges: RowBadgeKind[] = [];
+  const { labels, row } = view;
+  if (row.pending) badges.push({ kind: "pending" });
+  if (labels.type === "Transfer") badges.push({ kind: "transfer" });
+  if (labels.type === "Spending" || labels.type === "Refund") {
+    const others = labels.shares.filter((s) => s.person !== ME).length;
+    const mine = labels.shares.some((s) => s.person === ME);
+    if (!mine) badges.push({ kind: "notMine" });
+    else if (others > 0) badges.push({ kind: "split", people: others + 1 });
+  }
+  if (labels.type === "Payback" && view.left !== null) {
+    if (view.left !== row.amount) badges.push({ kind: "payback" });
+    if (view.left > 0 && !labels.restIsIncome) badges.push({ kind: "left", cents: view.left, currency: row.currency });
+  }
+  return badges;
+}
+
+// ---------------------------------------------------------------- filters
+
+export type View = "all" | "review" | "transfers" | "left";
+export const views: { value: View; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "review", label: "To review" },
+  { value: "transfers", label: "Transfers" },
+  { value: "left", label: "$X left" },
+];
+
+export interface Filters {
+  view: View;
+  q: string;
+  account: string | null;
+  type: RowType | null;
+  category: string | null;
+  person: string | null;
+  from: string | null;
+  to: string | null;
+}
+
+export const noFilters: Filters = {
+  view: "all",
+  q: "",
+  account: null,
+  type: null,
+  category: null,
+  person: null,
+  from: null,
+  to: null,
+};
+
+const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
+const rowTypes: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
+const isDay = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+
+/** Filters from the address bar, so Back from a row lands on the same list. */
+export function filtersFrom(params: URLSearchParams): Filters {
+  const view = views.find((v) => v.value === params.get("view"))?.value ?? "all";
+  const type = rowTypes.find((t) => t === params.get("type")) ?? null;
+  return {
+    view,
+    q: params.get("q") ?? "",
+    account: params.get("account"),
+    type,
+    category: params.get("category"),
+    person: params.get("person"),
+    from: isDay(params.get("from")),
+    to: isDay(params.get("to")),
+  };
+}
+
+export function filtersToQuery(filters: Filters): string {
+  const params = new URLSearchParams();
+  if (filters.view !== "all") params.set("view", filters.view);
+  for (const key of filterKeys) {
+    const value = filters[key];
+    if (value) params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/** How many filters past the view are on (for the Filters button). */
+export const activeFilterCount = (f: Filters) =>
+  [f.account, f.type, f.category, f.person, f.from ?? f.to].filter(Boolean).length;
+
+function involves(state: TabState, view: RowView, person: string): boolean {
+  if (view.labels.shares.some((s) => s.person === person)) return true;
+  return state.ledger.settlements.some(
+    (s) =>
+      "rowId" in s.share &&
+      s.share.person === person &&
+      ((s.kind === "link" && s.paymentRowId === view.row.id) || s.share.rowId === view.row.id),
+  );
+}
+
+function matches(view: RowView, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  const haystack = [
+    view.row.name,
+    view.note ?? "",
+    view.category?.name ?? "",
+    view.account?.name ?? "",
+    view.labels.type,
+    formatCents(view.row.amount),
+  ]
+    .join(" ")
+    .toLowerCase();
+  return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
+}
+
+/** Rows newest first, filtered. Rows the bank removed never show. */
+export function filterRows(tab: TabView, filters: Filters): RowView[] {
+  const { state } = tab;
+  return tab.rows
+    .filter((r) => !r.row.removed)
+    .map((r) => rowView(tab, r))
+    .filter((v) => {
+      if (filters.view === "all" && v.hidden) return false;
+      if (filters.view === "review" && !v.toReview) return false;
+      if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
+      if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
+      if (filters.account && v.row.accountId !== filters.account) return false;
+      if (filters.type && v.labels.type !== filters.type) return false;
+      if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
+        return false;
+      }
+      if (filters.person && !involves(state, v, filters.person)) return false;
+      if (filters.from && v.date < filters.from) return false;
+      if (filters.to && v.date > filters.to) return false;
+      return matches(v, filters.q);
+    })
+    .sort((a, b) =>
+      a.date === b.date
+        ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
+        : b.date.localeCompare(a.date),
+    );
+}
+
+/** Rows grouped by day, newest day first. */
+export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
+  const groups: { date: string; rows: RowView[] }[] = [];
+  for (const view of rows) {
+    const last = groups.at(-1);
+    if (last && last.date === view.date) last.rows.push(view);
+    else groups.push({ date: view.date, rows: [view] });
+  }
+  return groups;
+}
+
+/** To review's count, as the server works it out (an open tie counts until you pick). */
+export const toReviewCount = (tab: TabView) => tab.toReview.length;
+
+const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+/** "Mon, Dec 28" for a `YYYY-MM-DD` day. */
+export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T12:00:00Z`));
+
+/** "Chase Sapphire ··4821", or just "Venmo". */
+export const accountLabel = (account: Account | undefined) =>
+  account ? (account.mask ? `${account.name} ··${account.mask}` : account.name) : "Unknown account";
+
+/** The person's name, or "You". */
+export const personName = (state: TabState, id: string) =>
+  id === ME ? "You" : (state.ledger.people.find((p) => p.id === id)?.name ?? "Someone");
+
+// ---------------------------------------------------------------- history
+
+/** Whether an entry can still be undone: everything it touched is still as it left it. */
+export const canUndo = (state: TabState, entry: HistoryEntry) =>
+  entry.patches.length > 0 && entry.patches.every((p) => deepEqual(readSlot(state, p.slot), p.after));
+
+/** Whether an entry's change was undone (and not redone): an undo of it stands that wasn't itself undone. */
+export function isUndone(entries: HistoryEntry[], entryId: string): boolean {
+  return entries.some((e) => e.undoes === entryId && !isUndone(entries, e.id));
+}

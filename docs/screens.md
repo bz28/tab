@@ -2,13 +2,42 @@
 
 Each screen, what it's for, and how you move through it. Screenshots come from the Playwright run (`UPDATE_DESIGN_SHOTS=1 pnpm --filter @tab/web test:e2e`), on the fake December.
 
+## Activity, a row, Categories (PR 8)
+
+Activity is every row, newest first, with To review as one of its views. A row's own screen changes its type, category and note and shows its shares, links and history; Categories is where you rename, nest, merge, archive and map the bank's categories. Everything shown is your saved data, and every change goes through the one write path.
+
+```mermaid
+flowchart LR
+  A["Activity<br/>All · To review · Transfers · $X left"] -->|tap a row| R["Row<br/>type · category · note · history"]
+  A -->|✓ Looks right| A
+  A -->|pick the match| T["Same money: which one?"]
+  R -->|+ New| C["Categories"]
+  Acc["Accounts"] --> C
+  R & C & A -->|every change| W["one write path → history → Undo"]
+```
+
+- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and four views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter ✓ in To review (opens elsewhere), O opens, S goes to shares.
+- **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
+- **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
+
+Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half comes with Split in PR 9), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| To review | ![](design/activity-review-phone.png) | ![](design/activity-review-laptop.png) |
+| Pick the match | ![](design/transfer-tie-phone.png) | ![](design/transfer-tie-laptop.png) |
+| A row | ![](design/row-split-phone.png) | ![](design/row-split-laptop.png) |
+| A row, after a change | ![](design/row-detail-phone.png) | ![](design/row-detail-laptop.png) |
+| Categories | ![](design/categories-mapping-phone.png) | ![](design/categories-mapping-laptop.png) |
+| Dark | ![](design/activity-dark-phone.png) | ![](design/row-split-dark-laptop.png) |
+
 ## Split, Link, a share, People (PR 9)
 
 Split is who's in a row and how it's split; Link is where money that came in goes; a share's own sheet is how one person's part ends (linked, paid in cash, on me, or left open); People is who owes you, as of today. Every amount on them comes from the server: as you edit, the sheet asks the write path what the change would do (`preview`, nothing saved), and Save sends the same change for real, with Undo.
 
 ```mermaid
 flowchart LR
-  R["A row<br/>(PR 8's row screen)"] -->|Split| S["Split<br/>Even · Custom · Just me · Not mine"]
+  R["A row"] -->|Split| S["Split<br/>Even · Custom · Just me · Not mine"]
   S -->|tap a person| Sh["Their share<br/>link a payment · paid in cash · on me · leave open"]
   S -->|"✕ Remove → a payback comes loose"| F["Flag: Relink it"]
   F --> L["Link<br/>a person (oldest first) · pick purchases · not a payback"]
@@ -24,7 +53,7 @@ flowchart LR
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
 
-Wiring: PR 8's row screen opens Split and Link from its shares and links summary; until it lands, People and the loose flags open them.
+A row's screen opens them: **Split** on its shares, each share to its own sheet, and **Link** on money in; People and the loose flags open them too.
 
 Tests: J4, J5 and the screen parts of B1, B2, B4, B5, C6, C10, C12–C16, H3 in `apps/web/e2e/split-link.spec.ts`; what the sheets read and the preview in `apps/web/src/lib/server/labels/sheets.test.ts`.
 

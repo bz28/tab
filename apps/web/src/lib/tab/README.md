@@ -1,0 +1,15 @@
+# lib/tab: the screens' window onto your saved data
+
+The screens read what the server read for you (`readTab`: rows with labels, To review, every total from the ledger) and send each change through the write path's server actions, which check it, save it and write history. After every saved change the store reads everything again, so the screens always show what was saved.
+
+```mermaid
+flowchart LR
+  L["(app)/layout<br/>readTab (as you)"] --> St["TabStore (store.tsx)"]
+  S["Screen"] -->|change / undo| A["server actions<br/>(lib/server/labels)"] --> W["the one write path"]
+  A -->|saved| St -->|useTabView| V["views.ts<br/>rowView · filterRows"] --> S
+```
+
+- `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`.
+- `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters kept in the address (`filterRows`), To review's count, and history's `canUndo` / `isUndone`.
+
+Tests: `views.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J6, J8, the reviewed half of G11).

@@ -1,22 +1,11 @@
 import type { Metadata } from "next";
 
-import { Term } from "@/components/info-tip";
-import { PageHeader } from "@/components/page-header";
-import { EmptyState } from "@/components/states";
+import { ActivityScreen } from "@/components/activity/activity-screen";
 
 export const metadata: Metadata = { title: "Activity · Tab" };
 
-// Placeholder: the list of rows and To review arrive in PR 8.
-export default function ActivityPage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Activity" />
-      <EmptyState title="No rows yet">
-        <p>
-          Every <Term name="row" label="row" /> from your banks and Venmo lands here. New ones wait in{" "}
-          <Term name="toReview" /> until you check them.
-        </p>
-      </EmptyState>
-    </div>
-  );
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | string[]>> }) {
+  // Rendered for each request, with its filters, so the list arrives filtered (no loading flash).
+  await searchParams;
+  return <ActivityScreen />;
 }

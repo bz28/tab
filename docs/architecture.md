@@ -11,7 +11,7 @@ Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their 
 ```mermaid
 flowchart TB
   subgraph web["apps/web"]
-    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Split, Link, a share, People (real)<br/>(Activity PR 8, Home PR 10)"]
+    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Activity, a row, Categories, Split, Link, a share, People<br/>on your saved data (Home PR 10)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>lib/server/labels"]
     TP["Transfer pairing: runPairing<br/>(the sync calls it; findPairs on demand)"]
@@ -44,7 +44,7 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts, Split, Link, a share and People read the database; Split, Link and a share ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through its actions. The other screens still show sample data until they swap their store for the write path's actions (PR 8). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
+Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same store and actions (PR 9). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
 
 ## A tap's path: splitting a charge
 
