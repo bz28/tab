@@ -4,7 +4,7 @@ import { ME, openOn, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 
-import { loadDecember, type DecemberIds } from "./december";
+import { bankDrops, loadDecember, type DecemberIds } from "./december";
 import { readTab } from "./read";
 import { change, runPairing, undo, type HistoryEntry } from "./write-path";
 
@@ -13,6 +13,7 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
   const [user] = await db.insert(s.users).values({ name, email: `${name}@example.com` }).returning({ id: s.users.id });
   if (!user) throw new Error("no user");
   const ids = await loadDecember(db, user.id);
+  await bankDrops(db, user.id, ids);
   const row = (id: string) => need(ids.rows, id);
   const person = (id: string) => (id === "me" ? ME : need(ids.people, id));
   const category = (id: string) => need(ids.categories, id);

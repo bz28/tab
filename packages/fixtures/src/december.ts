@@ -74,6 +74,12 @@ export const rows: Row[] = [
   row({ id: "lilia-pending", accountId: "sapphire", amount: -4000, name: "Lilia", postedDate: "2026-12-18", authorizedAt: "2026-12-18T20:15:00-05:00", pending: true, bankCategoryId: "restaurants" }),
   row({ id: "lilia-posted", accountId: "sapphire", amount: -4800, name: "Lilia", postedDate: "2026-12-20", authorizedAt: "2026-12-18T20:15:00-05:00", bankCategoryId: "restaurants" }),
 
+  // Two tabs at Death & Co the same night, $30 and $34, both pending and split with Sam. The bank drops both
+  // and posts one $36 row without saying which it replaced: either could be it, so you pick (E4).
+  row({ id: "bar-tab-a", accountId: "sapphire", amount: -3000, name: "Death & Co", postedDate: "2026-12-26", authorizedAt: "2026-12-26T22:10:00-05:00", pending: true, removed: true, bankCategoryId: "bars" }),
+  row({ id: "bar-tab-b", accountId: "sapphire", amount: -3400, name: "Death & Co", postedDate: "2026-12-26", authorizedAt: "2026-12-26T23:40:00-05:00", pending: true, removed: true, bankCategoryId: "bars" }),
+  row({ id: "bar-tab-posted", accountId: "sapphire", amount: -3600, name: "Death & Co", postedDate: "2026-12-28", authorizedDate: "2026-12-26", bankCategoryId: "bars" }),
+
   // Whole Foods, just you.
   row({ id: "whole-foods", accountId: "sapphire", amount: -8640, name: "Whole Foods", postedDate: "2026-12-08", bankCategoryId: "groceries" }),
   // Paying Jordan back for groceries: just label it Spending (phase 1).

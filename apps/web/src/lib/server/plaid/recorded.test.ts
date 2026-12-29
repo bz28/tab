@@ -67,7 +67,7 @@ describe.skipIf(!serverUrl)("the made-up December, as Plaid's sandbox sent it", 
     const got = (await stored()).map((r) => key(r.amountCents, r.postedDate));
     expect(got.sort()).toEqual(expected.sort());
     expect(new Set((await stored()).map((r) => r.providerTransactionId)).size).toBe(got.length);
-    expect(decemberRows.length - expected.length).toBe(3); // left out: Lilia pending, and two January rows the sandbox can't hold yet
+    expect(decemberRows.length - expected.length).toBe(5); // left out: the pending rows (Lilia, two bar tabs), and two January rows the sandbox can't hold yet
   });
 
   test("F5 the $1.75 Venmo instant transfer fee is its own row", async () => {
