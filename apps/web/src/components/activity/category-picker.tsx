@@ -1,0 +1,158 @@
+"use client";
+
+import * as Popover from "@radix-ui/react-popover";
+import { Check, ChevronDown, Plus } from "lucide-react";
+import { useState } from "react";
+
+import { CategoryDot } from "@/components/category-dot";
+import { inputClass } from "@/components/sheet";
+import { useTabState, useTabStore } from "@/lib/tab/store";
+import { activeCategories, findCategory, type Category } from "@/lib/tab/state";
+import { cn } from "@/lib/utils";
+
+/**
+ * Pick one of your categories, or type a new one and press "+ New".
+ * Archived categories stay on old rows but don't show in the list.
+ */
+export function CategoryPicker({
+  value,
+  onPick,
+  label = "Category",
+}: {
+  value: string | null;
+  onPick: (categoryId: string | null) => void;
+  label?: string;
+}) {
+  const state = useTabState();
+  const store = useTabStore();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [error, setError] = useState("");
+  const current = findCategory(state, value);
+
+  const usable = activeCategories(state).filter((c) => !c.archived);
+  const needle = q.trim().toLowerCase();
+  const matches = (c: Category) => !needle || c.name.toLowerCase().includes(needle);
+  const tops = usable.filter((c) => !c.parentId);
+  const exact = usable.some((c) => c.name.toLowerCase() === needle);
+
+  const pick = (id: string | null) => {
+    onPick(id);
+    setOpen(false);
+    setQ("");
+    setError("");
+  };
+
+  const create = () => {
+    const id = store.newId("cat");
+    const outcome = store.change({ kind: "createCategory", id, name: q, parentId: null, color: "gray" });
+    if (!outcome.ok) return setError(outcome.error);
+    pick(id);
+  };
+
+  const option = (c: Category, nested: boolean) => (
+    <button
+      key={c.id}
+      type="button"
+      role="option"
+      aria-selected={c.id === value}
+      onClick={() => pick(c.id)}
+      className={cn(
+        "flex h-10 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+        nested && "pl-6",
+      )}
+    >
+      <CategoryDot color={c.color} />
+      <span className="flex-1 truncate">{c.name}</span>
+      {c.id === value && <Check className="size-4 text-primary" aria-hidden />}
+    </button>
+  );
+
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setError("");
+      }}
+    >
+      <Popover.Trigger asChild>
+        <button
+          type="button"
+          aria-label={`${label}: ${current?.name ?? "No category"}`}
+          className="flex h-10 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 font-medium shadow-xs transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <CategoryDot color={current?.color} />
+          <span className="truncate">{current?.name ?? "No category"}</span>
+          {current?.archived && <span className="text-caption text-muted-foreground">archived</span>}
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          className="z-50 flex max-h-[min(26rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-24px))] flex-col gap-2 rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg"
+        >
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && needle && !exact) {
+                e.preventDefault();
+                create();
+              }
+            }}
+            placeholder="Find or create"
+            aria-label="Find or create a category"
+            className={inputClass}
+          />
+          <div role="listbox" aria-label="Categories" className="flex flex-col overflow-y-auto">
+            {tops.map((top) => {
+              const kids = usable.filter((c) => c.parentId === top.id && matches(c));
+              if (!matches(top) && kids.length === 0) return null;
+              return (
+                <div key={top.id} className="flex flex-col">
+                  {option(top, false)}
+                  {kids.map((k) => option(k, true))}
+                </div>
+              );
+            })}
+            {!needle && (
+              <button
+                type="button"
+                role="option"
+                aria-selected={value === null}
+                onClick={() => pick(null)}
+                className="flex h-10 items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent"
+              >
+                <CategoryDot color={undefined} />
+                No category
+              </button>
+            )}
+          </div>
+          {needle && !exact && (
+            <button
+              type="button"
+              onClick={create}
+              className="flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+            >
+              <Plus className="size-4" aria-hidden />
+              New “{q.trim()}”
+            </button>
+          )}
+          {error && (
+            <p role="alert" className="px-2 text-caption text-destructive">
+              {error}
+            </p>
+          )}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
