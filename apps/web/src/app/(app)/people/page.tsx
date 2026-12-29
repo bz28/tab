@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Term } from "@/components/info-tip";
+import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
@@ -30,17 +31,15 @@ export default async function PeoplePage() {
             <h2 id="owed" className="text-caption font-medium text-muted-foreground">
               <Term name="owedToYou" /> · today
             </h2>
-            <span data-testid="people-total" className="text-title font-semibold">
+            <span data-testid="people-total" className="hero text-[2rem] leading-none">
               <Money cents={total} />
             </span>
           </div>
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y border-y">
             {people.map((p) => (
               <li key={p.person}>
-                <Link href={`/people/${p.person}`} data-testid="person" className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-caption font-semibold" aria-hidden>
-                    {p.name.slice(0, 1)}
-                  </span>
+                <Link href={`/people/${p.person}`} data-testid="person" className="flex min-h-16 items-center gap-3 py-3 transition-colors hover:bg-accent">
+                  <Avatar name={p.name} />
                   <span className="flex-1 font-medium">{p.name}</span>
                   {p.owesYou === 0 ? (
                     <span className="text-caption text-muted-foreground">settled</span>

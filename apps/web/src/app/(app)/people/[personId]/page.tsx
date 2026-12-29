@@ -3,11 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Term } from "@/components/info-tip";
-import { Money } from "@/components/money";
+import { Avatar } from "@/components/avatar";
+import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { formatDay, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
+import { Button } from "@/components/ui/button";
+import { venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
 
 export const metadata: Metadata = { title: "Person · Tab" };
@@ -26,31 +29,45 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   const here = `/people/${personId}`;
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
+  const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, "From Tab: what's still open");
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={name} back={{ href: "/people", label: "People" }} />
 
-      <section data-testid="person-card" className="flex flex-col gap-4 rounded-xl border bg-card p-4">
-        <dl className="grid grid-cols-2 gap-4">
+      <section data-testid="person-card" className="flex flex-col items-center gap-2 text-center">
+        <Avatar name={name} size="xl" />
+        <p className="font-semibold">
+          {card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}
+        </p>
+        <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
+        <p data-testid="card-sum" className="max-w-sm text-caption text-muted-foreground tabular-nums">
+          {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
+          {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}
+        </p>
+        <dl className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-[18px] border bg-card p-4 text-left sm:grid-cols-4">
           <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" testId="card-paid-for" />
           <Figure label={<Term name="paidBack" />} cents={card.paidBack} testId="card-paid-back" />
           <Figure label={<Term name="onMe" />} cents={card.onMe} hint="now your spend" testId="card-on-me" />
           <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
         </dl>
-        <p data-testid="card-sum" className="text-caption text-muted-foreground tabular-nums">
-          {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
-          {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}
-        </p>
       </section>
 
-      <section aria-labelledby="history" className="flex flex-col gap-2">
-        <h2 id="history" className="px-1 text-caption font-medium text-muted-foreground">
-          With {first}, newest first
+      {request && (
+        <Button asChild size="lg" className="w-full">
+          <a href={request} target="_blank" rel="noopener noreferrer" data-testid="venmo-request">
+            Request {formatCents(card.owesYou)} on Venmo
+          </a>
+        </Button>
+      )}
+
+      <section aria-labelledby="history" className="flex flex-col gap-1">
+        <h2 id="history" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
+          Why: with {first}, newest first
         </h2>
         {sheet.items.length === 0 ? (
           <p className="rounded-xl border bg-card p-4 text-muted-foreground">Nothing with {first} yet.</p>
         ) : (
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y border-y">
             {sheet.items.map((item) => (
               <li key={item.key} data-testid="person-item" data-kind={item.kind}>
                 <Item item={item} personId={personId} back={here} year={year} />
@@ -77,9 +94,13 @@ function Figure({ label, cents, hint, strong, testId }: { label: React.ReactNode
 
 function Item({ item, personId, back, year }: { item: PersonItem; personId: string; back: string; year: string }) {
   const q = `?back=${encodeURIComponent(back)}`;
+  // The why chain's dot: amber for a share still open, green for money back, grey for settled or on me.
+  const open = (item.kind === "share" || item.kind === "startingBalance") && item.open > 0;
+  const dot = item.kind === "link" || item.kind === "cash" ? "bg-positive" : open ? "bg-cat-amber" : "bg-cat-gray/60";
   const line = (href: string | null, title: string, sub: string, amount: React.ReactNode) => {
     const body = (
       <>
+        <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium">{title}</span>
           <span className="text-caption text-muted-foreground">{sub}</span>
@@ -87,7 +108,7 @@ function Item({ item, personId, back, year }: { item: PersonItem; personId: stri
         {amount}
       </>
     );
-    const cls = "flex min-h-14 items-center gap-3 px-4 py-2";
+    const cls = "flex min-h-14 items-center gap-3 py-2";
     return href ? (
       <Link href={href} className={`${cls} transition-colors hover:bg-accent`}>
         {body}

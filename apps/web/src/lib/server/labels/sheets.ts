@@ -1,6 +1,8 @@
 import "server-only";
 
+import { schema as s, withUser } from "@tab/db";
 import { ME } from "@tab/ledger";
+import { and, eq } from "drizzle-orm";
 
 import { openShares, personSheet, peopleList, rowSheet, shareSheet } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
@@ -36,8 +38,17 @@ export async function shareScreen(rowId: string, personId: string) {
   return shareSheet(await state(), rowId, personId);
 }
 
+/** A person's card, and their Venmo username when you saved one (for "Request $X on Venmo"). */
 export async function personScreen(personId: string) {
-  return personSheet(await state(), personId);
+  const user = await requireUser();
+  const db = ownerDb();
+  const sheet = personSheet(await readState(db, user.id), personId);
+  // Only someone of yours (found above) is looked up, as you: row-level security backs the user check.
+  if (!sheet) return null;
+  const [row] = await withUser(db, user.id, (tx) =>
+    tx.select({ handle: s.people.venmoHandle }).from(s.people).where(and(eq(s.people.userId, user.id), eq(s.people.id, personId))),
+  );
+  return { ...sheet, venmoHandle: row?.handle ?? null };
 }
 
 export async function peopleScreen() {
