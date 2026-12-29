@@ -64,3 +64,24 @@ test("the reload notice goes once a later change reads everything back", async (
   expect(store.getStale()).toBe(false);
   expect(renderToStaticMarkup(<StaleNotice stale={store.getStale()} />)).toBe("");
 });
+
+test("an older change's failed read-back doesn't bring the notice back after a newer read caught up", async () => {
+  // Reads run in order: A's first read fails, B's read (after both saves) works, A's retry fails.
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  actions.review.mockResolvedValueOnce(saved).mockImplementationOnce(async () => {
+    await gate;
+    return saved;
+  });
+  actions.readTab
+    .mockImplementationOnce(async () => {
+      release();
+      await Promise.resolve();
+      throw new Error("network");
+    })
+    .mockResolvedValueOnce(view)
+    .mockRejectedValueOnce(new Error("network"));
+  const store = createServerStore(view);
+  await Promise.all([store.change({ kind: "review", rowId: "a" }), store.change({ kind: "review", rowId: "b" })]);
+  expect(store.getStale()).toBe(false);
+});

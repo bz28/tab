@@ -62,11 +62,16 @@ export function createServerStore(initial: TabView): TabStore {
   let view = initial;
   let version = 0;
   let stale = false;
+  // Saves are counted; each read remembers the newest save it started after.
+  let saves = 0;
+  let readThrough = 0;
   const listeners = new Set<() => void>();
   const refresh = async () => {
+    const covers = saves;
     view = await actions.readTab();
-    // A full read: the screens show what was saved, so any "reload" notice is done.
-    stale = false;
+    readThrough = Math.max(readThrough, covers);
+    // A read that started after every save so far: the screens show what was saved.
+    if (readThrough >= saves) stale = false;
     version += 1;
     for (const listener of listeners) listener();
   };
@@ -78,6 +83,7 @@ export function createServerStore(initial: TabView): TabStore {
       return failed();
     }
     if (!result.ok || !result.entry) return result;
+    const save = ++saves;
     // Saved. Reading it back is separate: if that fails, the change still stands.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -87,9 +93,12 @@ export function createServerStore(initial: TabView): TabStore {
         // try once more
       }
     }
-    // Every screen shows one "Saved. Reload to see it." line (TabProvider), whichever change it was.
-    stale = true;
-    for (const listener of listeners) listener();
+    // Every screen shows one "Saved. Reload to see it." line (TabProvider), whichever change it was,
+    // unless a read that started after this save has already brought the screens up to date.
+    if (readThrough < save) {
+      stale = true;
+      for (const listener of listeners) listener();
+    }
     return result;
   };
   return {
