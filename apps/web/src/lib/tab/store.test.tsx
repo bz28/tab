@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
@@ -6,24 +7,33 @@ const actions = vi.hoisted(() => {
   const names = ["setType", "setCategory", "setNote", "review", "pairTransfer", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"];
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>> & {
     review: ReturnType<typeof vi.fn>;
+    undo: ReturnType<typeof vi.fn>;
     readTab: ReturnType<typeof vi.fn>;
   };
 });
 vi.mock("@/lib/server/labels/actions", () => actions);
 
-const { createServerStore } = await import("./store");
+const { createServerStore, StaleNotice } = await import("./store");
 
 const view = { rows: [], toReview: [], ties: {} } as unknown as TabView;
 const saved = { ok: true, entry: { id: "e1", patches: [] }, loose: [] };
 
 beforeEach(() => vi.clearAllMocks());
 
-test("a saved change stays saved when reading it back fails: the screen says to reload, not to try again", async () => {
+test("a saved change stays saved when reading it back fails, and every screen is told to reload", async () => {
   actions.review.mockResolvedValue(saved);
+  actions.undo.mockResolvedValue(saved);
   actions.readTab.mockRejectedValue(new Error("network"));
-  const result = await createServerStore(view).change({ kind: "review", rowId: "r" });
-  expect(result).toMatchObject({ ok: true, note: "Saved. Reload to see it." });
+  const store = createServerStore(view);
+  const told = vi.fn();
+  store.subscribe(told);
+  expect(store.getStale()).toBe(false);
+  // Any change, an undo included: the notice is the store's, not each caller's.
+  expect(await store.undo("e0")).toEqual(saved);
   expect(actions.readTab).toHaveBeenCalledTimes(2);
+  expect(store.getStale()).toBe(true);
+  expect(told).toHaveBeenCalled();
+  expect(renderToStaticMarkup(<StaleNotice stale={store.getStale()} />)).toContain("Saved. Reload to see it.");
 });
 
 test("a saved change is read back, and the screens see the new view", async () => {

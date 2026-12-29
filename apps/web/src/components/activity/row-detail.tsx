@@ -61,7 +61,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
   const { labels, row } = view;
   const change = async (outcome: Promise<SavedResult>) => {
     const result = await outcome;
-    setMessage(result.ok ? (result.note ?? "") : result.error);
+    setMessage(result.ok ? "" : result.error);
   };
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
 

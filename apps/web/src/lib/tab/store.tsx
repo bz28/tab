@@ -16,8 +16,8 @@ import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path"
 
 export type { ChangeResult, HistoryEntry };
 
-/** A saved change; `note` says when the screen couldn't show it yet. */
-export type SavedResult = ChangeResult & { note?: string };
+/** A change's result, as the screens see it. */
+export type SavedResult = ChangeResult;
 
 /** The server action for each kind of change the screens make. */
 const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>, "kind">) => Promise<ChangeResult> } = {
@@ -39,6 +39,8 @@ export interface TabStore {
   getView(): TabView;
   /** Bumps after every saved change, so lists that read history read it again. */
   getVersion(): number;
+  /** A change was saved but couldn't be read back, so the screens may be out of date until a reload. */
+  getStale(): boolean;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
   undo(entryId: string): Promise<SavedResult>;
@@ -59,6 +61,7 @@ async function failed(): Promise<ChangeResult> {
 export function createServerStore(initial: TabView): TabStore {
   let view = initial;
   let version = 0;
+  let stale = false;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     view = await actions.readTab();
@@ -82,11 +85,15 @@ export function createServerStore(initial: TabView): TabStore {
         // try once more
       }
     }
-    return { ...result, note: "Saved. Reload to see it." };
+    // Every screen shows one "Saved. Reload to see it." line (TabProvider), whichever change it was.
+    stale = true;
+    for (const listener of listeners) listener();
+    return result;
   };
   return {
     getView: () => view,
     getVersion: () => version,
+    getStale: () => stale,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -106,7 +113,34 @@ const StoreContext = createContext<TabStore | null>(null);
 
 export function TabProvider({ initial, children }: { initial: TabView; children: React.ReactNode }) {
   const [store] = useState(() => createServerStore(initial));
-  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+  const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  return (
+    <StoreContext.Provider value={store}>
+      <StaleNotice stale={stale} />
+      {children}
+    </StoreContext.Provider>
+  );
+}
+
+/** Shown on every screen when a saved change couldn't be read back: the screen may be behind. */
+export function StaleNotice({ stale }: { stale: boolean }) {
+  if (!stale) return null;
+  return (
+    <div
+      role="status"
+      data-testid="stale-notice"
+      className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg"
+    >
+      <span>Saved. Reload to see it.</span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
+      >
+        Reload
+      </button>
+    </div>
+  );
 }
 
 export function useTabStore(): TabStore {
