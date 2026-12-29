@@ -266,6 +266,18 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect([(await d.state()).pairs[c], (await d.state()).pairs[other]]).toEqual([v, w]);
     });
 
+    test("D2 a Chase deposit you linked to a share keeps its link: the Venmo transfer that arrives later isn't paired with it", async () => {
+      await fresh();
+      await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [d.person("me"), d.person("alex")] });
+      const deposit = await d.arrive({ account: "checking", amount: 10000, name: "VENMO TRANSFER", bankCategory: "TRANSFER", date: "2026-12-27" });
+      await d.ok({ kind: "link", paymentRowId: deposit, picks: [{ share: d.share("tickets", "alex") }] });
+      await d.arrive({ account: "venmo", amount: -10000, name: "Standard transfer to Chase", bankCategory: "TRANSFER", date: "2026-12-26" });
+      await d.pair();
+      const state = await d.state();
+      expect(state.pairs[deposit]).toBeUndefined();
+      expect(state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === deposit)).toBe(true);
+    });
+
     test("D1 a friend paying you on Venmo is never paired with a bank Venmo debit", async () => {
       await fresh();
       const samPays = await venmo(4100, "2026-12-27");

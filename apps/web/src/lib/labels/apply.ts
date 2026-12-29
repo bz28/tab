@@ -146,7 +146,6 @@ export interface ApplyContext extends PlanContext {
   at: Instant;
 }
 
-/** The one write path. Every change goes through here; one that changes nothing writes no history. */
 /**
  * Ties follow every change: whatever changed a row's labels, pair or kept-apart
  * rows can make or end a tie, so the ties of those rows (and rows tied to them)
@@ -160,6 +159,7 @@ function withTiesAround(before: TabState, next: TabState): TabState {
   return rows.length > 0 ? withFreshTies(next, rows) : next;
 }
 
+/** The one write path. Every change goes through here; one that changes nothing writes no history. */
 export function applyChange(state: TabState, change: Change, ctx: ApplyContext): Outcome {
   const planned: Planned | string = plan(state, change, ctx);
   if (typeof planned === "string") return { ok: false, error: planned };

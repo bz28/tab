@@ -175,6 +175,7 @@ export const pairingInput = (state: TabState): PairingInput => ({
   rows: state.ledger.rows,
   accounts: state.accounts,
   labels: state.ledger.labels,
+  settlements: state.ledger.settlements,
   pairs: state.pairs,
   apart: state.apart,
 });

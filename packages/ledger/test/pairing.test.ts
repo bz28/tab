@@ -11,7 +11,7 @@ const accounts: Account[] = [
 
 type Fields = Pick<Row, "id" | "accountId" | "amount" | "name" | "postedDate"> & Partial<Row>;
 const row = (r: Fields): Row => ({ currency: "USD", pending: false, bankCategoryId: null, ...r });
-const input = (rows: Row[], more: Partial<PairingInput> = {}): PairingInput => ({ rows, accounts, labels: {}, pairs: {}, apart: {}, ...more });
+const input = (rows: Row[], more: Partial<PairingInput> = {}): PairingInput => ({ rows, accounts, labels: {}, settlements: [], pairs: {}, apart: {}, ...more });
 
 const venmoSushi = (more: Partial<Row> = {}) => row({ id: "venmo-sushi", accountId: "venmo", amount: -3200, name: "Sam Park", postedDate: "2026-12-13", ...more });
 const chaseVenmo = (more: Partial<Row> = {}) => row({ id: "chase-venmo", accountId: "checking", amount: -3200, name: "VENMO PAYMENT", postedDate: "2026-12-13", ...more });
@@ -90,6 +90,13 @@ describe("D2 a Venmo transfer to the bank and the deposit", () => {
 
   test("D2 the Venmo side is a transfer too, so a label you put on it stops the pair", () => {
     expect(findTransfers(input([out(), deposit()], { labels: { "venmo-out": spending("Income") } })).pairs).toEqual([]);
+  });
+
+  test("D2 a deposit you linked to a share, or set to 'the rest is income', is left as you said", () => {
+    const link = { kind: "link" as const, paymentRowId: "chase-in", share: { rowId: "tickets", person: "alex" }, amount: 20000 };
+    expect(findTransfers(input([out(), deposit()], { settlements: [link] })).pairs).toEqual([]);
+    const restIsIncome: Labels = { type: "Payback", categoryId: null, mode: "even", shares: [{ person: "me", amount: 20000 }], restIsIncome: true };
+    expect(findTransfers(input([out(), deposit()], { labels: { "chase-in": restIsIncome } })).pairs).toEqual([]);
   });
 
   test("D2 money added to Venmo from the bank pairs the same way", () => {

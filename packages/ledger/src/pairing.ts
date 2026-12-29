@@ -16,11 +16,11 @@
  * A pair is made only when each row has exactly one possible match. A row
  * with two or more is a tie: you pick. Rows already paired, pending, dropped
  * by the bank, kept apart by you, or that you decided about (a type other
- * than its own or Transfer, a split, a refund; on a side pairing would make
- * a transfer) are left alone. A category alone doesn't stop a pair.
+ * than its own or Transfer, a split, a refund, a link from it, "the rest is
+ * income"; on a side pairing would make a transfer) are left alone. A category alone doesn't stop a pair.
  */
 import { daysBetween } from "./dates";
-import { ME, type Account, type AccountId, type Labels, type Row, type RowId } from "./types";
+import { ME, type Account, type AccountId, type Labels, type Row, type RowId, type Settlement } from "./types";
 
 /** How far apart (in days, by the day each row posted) the two rows of a pair may be. */
 export const PAIR_WINDOW_DAYS = 3;
@@ -29,6 +29,8 @@ export interface PairingInput {
   rows: Row[];
   accounts: Account[];
   labels: Record<RowId, Labels>;
+  /** Links, cash and on-me marks: a payment you linked is one you decided about. */
+  settlements: Settlement[];
   /** Pairs already made: hidden row → the row that counts. */
   pairs: Record<RowId, RowId>;
   /** Rows you said are not the same money (you unpaired them, or picked "neither"): row → rows to keep it apart from. */
@@ -79,11 +81,14 @@ export function possibleMatches(input: PairingInput): Match[] {
   const kind = new Map(input.accounts.map((a) => [a.id, a.kind]));
   const paired = new Set([...Object.keys(input.pairs), ...Object.values(input.pairs)]);
   const free = (r: Row) => !r.pending && !r.removed && r.amount !== 0 && !paired.has(r.id);
-  // A row you decided about: a type other than the one it has as is (or Transfer), a split, or a refund. A category alone isn't one.
+  // A row you decided about: a type other than the one it has as is (or Transfer), a split, a refund, a link from it,
+  // or "the rest is income". A category alone isn't one.
+  const linked = new Set(input.settlements.flatMap((s) => (s.kind === "link" ? [s.paymentRowId] : [])));
   const decided = (r: Row) => {
+    if (linked.has(r.id)) return true;
     const l = input.labels[r.id];
     if (!l || l.type === "Transfer") return false;
-    return l.type !== (r.amount < 0 ? "Spending" : "Payback") || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined;
+    return l.type !== (r.amount < 0 ? "Spending" : "Payback") || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined || l.restIsIncome === true;
   };
   const keptApart = (a: RowId, b: RowId) => (input.apart[a] ?? []).includes(b) || (input.apart[b] ?? []).includes(a);
   const near = (a: Row, b: Row) => Math.abs(daysBetween(a.postedDate, b.postedDate)) <= PAIR_WINDOW_DAYS;
