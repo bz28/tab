@@ -1,0 +1,97 @@
+"use client";
+
+import { GitCompareArrows } from "lucide-react";
+import { useState } from "react";
+
+import { Term } from "@/components/info-tip";
+import { Money } from "@/components/money";
+import { Button } from "@/components/ui/button";
+import { useTabState, useTabStore } from "@/lib/tab/store";
+import { accountLabel, formatDay, rowById, rowView } from "@/lib/tab/views";
+import { cn } from "@/lib/utils";
+
+/**
+ * Two rows could be the same money as one bank row, so Tab won't guess: you
+ * pick which one it paid for (or neither). Picking hides the bank row as a
+ * transfer; the other row counts on its own.
+ */
+export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: string) => void }) {
+  const state = useTabState();
+  const store = useTabStore();
+  const [pick, setPick] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const row = rowById(state, rowId);
+  const candidates = state.ties[rowId];
+  if (!row || !candidates) return null;
+  const bank = rowView(state, row);
+
+  const save = (choice: string | null) => {
+    const outcome = store.change({ kind: "pickTie", rowId, pick: choice });
+    if (!outcome.ok) return setError(outcome.error);
+    const picked = choice ? rowById(state, choice) : undefined;
+    onDone?.(picked ? `Paired with ${picked.name}. The ${row.name} row is now a transfer.` : `${row.name} counts on its own.`);
+  };
+
+  return (
+    <section
+      aria-labelledby={`tie-${rowId}`}
+      data-testid="tie-card"
+      className="flex flex-col gap-4 rounded-xl border border-attention/30 bg-attention-soft/60 p-4"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id={`tie-${rowId}`} className="flex items-center gap-2 font-semibold">
+          <GitCompareArrows className="size-4 text-attention" aria-hidden />
+          Which one is the same money?
+        </h2>
+        <p className="text-caption text-muted-foreground">
+          {accountLabel(bank.account)} shows <span className="font-medium text-foreground">{row.name}</span>{" "}
+          <Money cents={row.amount} signed className="font-medium text-foreground" /> on {formatDay(bank.date)}.{" "}
+          {candidates.length} rows could match, so Tab won&apos;t guess. The one you pick counts; the bank row
+          becomes a <Term name="transfer" label="transfer" />.
+        </p>
+      </div>
+      <div role="radiogroup" aria-label="Possible matches" className="flex flex-col gap-2">
+        {candidates.map((id) => {
+          const candidate = rowById(state, id);
+          if (!candidate) return null;
+          const view = rowView(state, candidate);
+          const checked = pick === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              onClick={() => setPick(id)}
+              className={cn(
+                "flex items-center justify-between gap-3 rounded-xl border bg-card p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                checked && "border-primary ring-1 ring-primary",
+              )}
+            >
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate font-medium">{candidate.name}</span>
+                <span className="text-caption text-muted-foreground">
+                  {accountLabel(view.account)} · {formatDay(view.date)}
+                </span>
+              </span>
+              <Money cents={candidate.amount} signed className="font-medium" />
+            </button>
+          );
+        })}
+      </div>
+      {error && (
+        <p role="alert" className="text-caption text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="ghost" onClick={() => save(null)}>
+          Neither
+        </Button>
+        <Button disabled={!pick} onClick={() => save(pick)}>
+          Pair them
+        </Button>
+      </div>
+    </section>
+  );
+}
