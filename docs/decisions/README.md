@@ -17,6 +17,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Merging](2026-12-28_merging.md) | The orchestrator merges once the review loop is clean and full CI is green |
 | [Linear](2026-12-28_linear.md) | Not used; decisions live here and in PR descriptions |
 | [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
+| [Screen tests](2026-12-28_screen_tests.md) | Playwright checks layout at phone and laptop size, not pixels; light and dark follow the device |
 
 ## Adding a decision
 
