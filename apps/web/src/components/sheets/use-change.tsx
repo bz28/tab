@@ -1,0 +1,102 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+
+import { Button } from "@/components/ui/button";
+import type { Change } from "@/lib/labels/changes";
+import type { Preview } from "@/lib/labels/sheets";
+import * as actions from "@/lib/server/labels/actions";
+import type { ChangeResult } from "@/lib/server/labels/write-path";
+import { cn } from "@/lib/utils";
+
+/**
+ * What a change would do, asked of the server as you edit (planned and
+ * checked by the write path, never saved). The screen shows these numbers;
+ * it does no money math itself. `base` is what the sheet was read from, so a
+ * preview is asked again once a save changes it.
+ */
+export function usePreview(change: Change | null, base: string): { preview: Preview | null; checking: boolean } {
+  const key = change ? JSON.stringify([change, base]) : "";
+  const [answer, setAnswer] = useState<{ key: string; preview: Preview } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let live = true;
+    const [asked] = JSON.parse(key) as [Change, string];
+    const timer = setTimeout(() => {
+      actions
+        .preview(asked)
+        .then((preview) => live && setAnswer({ key, preview }))
+        .catch(() => live && setAnswer({ key, preview: { ok: false, error: "Couldn't check that. Try again" } }));
+    }, 150);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [key]);
+  const current = answer && answer.key === key ? answer.preview : null;
+  return { preview: key ? current : null, checking: !!key && !current };
+}
+
+export interface Notice {
+  text: string;
+  error?: boolean;
+  /** The history entry Undo puts back. */
+  undo?: string;
+}
+
+/**
+ * Saves a change through its server action (the one write path), then reads
+ * the screen again from the server. Every save says what it did, with Undo.
+ */
+export function useSave() {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  // Until the saved screen has come back from the server, the sheet stays still: an edit made
+  // in between would be lost when the new sheet arrives.
+  const [reading, startReading] = useTransition();
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  const save = async (send: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
+    setSaving(true);
+    try {
+      const result = await send();
+      if (!result.ok) setNotice({ text: result.error, error: true });
+      else {
+        setNotice({ text: words, ...(result.entry ? { undo: result.entry.id } : {}) });
+        startReading(() => router.refresh());
+      }
+      return result;
+    } catch {
+      setNotice({ text: "That couldn't be saved. Try again", error: true });
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const undo = (entryId: string) => save(() => actions.undo(entryId), "Undone");
+
+  return { busy: saving || reading, notice, save, undo };
+}
+
+/** What a save did, with Undo. Errors read as what to do next. */
+export function SaveNotice({ notice, onUndo }: { notice: Notice | null; onUndo: (entryId: string) => void }) {
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex min-h-10 items-center justify-between gap-3 rounded-xl px-4 py-2",
+        !notice && "sr-only",
+        notice?.error ? "bg-destructive-soft text-destructive" : "bg-secondary",
+      )}
+    >
+      <span>{notice?.text}</span>
+      {notice?.undo && (
+        <Button variant="ghost" size="sm" onClick={() => onUndo(notice.undo ?? "")} className="text-primary">
+          Undo
+        </Button>
+      )}
+    </div>
+  );
+}
