@@ -6,6 +6,7 @@
   "description": "Tab's Postgres schema, migrations, row-level security and client (Drizzle ORM).",
   "exports": {
     ".": "./src/index.ts",
+    "./migrate": "./src/migrate.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

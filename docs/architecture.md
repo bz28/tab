@@ -44,7 +44,7 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same actions, then re-read the page and the layout (which starts the store afresh) (PR 9). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
+Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same actions, then re-read the page and the layout (which starts the store afresh) (PR 9). A row the sync couldn't match to one pending row on its own (two could be it, E4) is a question `readTab` works out on every read (`pendingPicks`); your answer goes through the `pickPending` action, as a `carryOver` through the write path. Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies; `pnpm --filter @tab/web demo` serves the production build and loads the same December into each new account ([demo.md](demo.md)).
 
 ## A tap's path: splitting a charge
 
@@ -97,7 +97,7 @@ flowchart TB
   R --> C["Carry labels to the<br/>posted or new version"]
   C --> PW["through the write path,<br/>as sync, with history"]
   PW --> T["Pair transfers: runPairing<br/>pairs through the write path, who: sync<br/>(ties are derived on every read)"]
-  T --> V["To review<br/>(paired transfers skip it; a tie waits for your pick)"]
+  T --> V["To review<br/>(paired transfers skip it; a tie, or a pending row<br/>two dropped ones could be, waits for your pick)"]
 ```
 
 - The access token never reaches the browser, and the app's own role can't read it back; only the sync and the connect routes do, as the owner, for the signed-in user's own item (F2, I2).

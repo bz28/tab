@@ -214,14 +214,24 @@ async function hasLabels(tx: UserTx, rowId: string): Promise<boolean> {
   return found?.any === true;
 }
 
-/** Pending rows the bank swapped out whose labels haven't moved to a posted row yet: what the rule can match. */
-export function strandedPending(tx: UserTx, accountIds: string[]) {
+/** The columns the pending rule reads: never the provider's raw JSON. */
+export const matchColumns = {
+  id: s.transactions.id,
+  accountId: s.transactions.accountId,
+  merchant: s.transactions.merchant,
+  authorizedDate: s.transactions.authorizedDate,
+  postedDate: s.transactions.postedDate,
+  amountCents: s.transactions.amountCents,
+};
+
+/** Pending rows the bank swapped out whose labels haven't moved to a posted row yet: what the rule can match (on these accounts, or all of yours). */
+export function strandedPending(tx: UserTx, accountIds?: string[]) {
   return tx
-    .select()
+    .select(matchColumns)
     .from(s.transactions)
     .where(
       and(
-        inArray(s.transactions.accountId, accountIds),
+        accountIds ? inArray(s.transactions.accountId, accountIds) : undefined,
         eq(s.transactions.pending, true),
         eq(s.transactions.removed, true),
         isNull(s.transactions.supersededById),
@@ -232,7 +242,7 @@ export function strandedPending(tx: UserTx, accountIds: string[]) {
 }
 
 /** Rows for the pending rule; a row that needs attention has no amount and never matches. */
-export const matchRows = (rows: Current[]): MatchRow[] =>
+export const matchRows = (rows: Pick<Current, keyof typeof matchColumns>[]): MatchRow[] =>
   rows.flatMap((r) =>
     r.amountCents === null
       ? []

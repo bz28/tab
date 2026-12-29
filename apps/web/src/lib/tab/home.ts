@@ -31,8 +31,8 @@ export interface HomeView {
   toReview: number;
   /** Today's balance, all time: the same whatever the period. */
   owedToYou: Cents;
-  /** Payments with "$X left" waiting to be linked. */
-  moneyLeft: number;
+  /** "$X left": what's not linked yet across every payment (all time, like owed to you), and how many payments it's on. */
+  moneyLeft: { cents: Cents; payments: number };
   recent: RowView[];
   beforeTab: "all" | "some" | "none";
   /** No bank or Venmo connected yet. */
@@ -62,7 +62,7 @@ export function homeView(tab: TabView, period: Period): HomeView {
     other,
     toReview: toReviewCount(tab),
     owedToYou: tab.owedToYou.total,
-    moneyLeft: tab.moneyLeft.length,
+    moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
     recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),
     beforeTab: beforeTab(period, state.startDate),
     noAccounts: state.accounts.length === 0,

@@ -7,7 +7,25 @@
         {
           "accounts": [
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
+              "apy": null,
+              "balances": {
+                "available": 10800,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": 15800,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "4821",
+              "name": "Chase Sapphire",
+              "official_name": "Plaid credit card",
+              "persistent_account_id": "84dd3517fb21ea95668f0c49eec7edce8c4e54ccc3fcaf147d9d3b3e",
+              "subtype": "credit card",
+              "type": "credit"
+            },
+            {
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "apy": null,
               "balances": {
                 "available": 5000,
@@ -20,32 +38,14 @@
               "mask": "0193",
               "name": "Chase Checking",
               "official_name": "Plaid checking",
-              "persistent_account_id": "0a8c0fd790d58a9d42ce6771721ed2cff3a8578c53ea523cd5b75be9",
+              "persistent_account_id": "2a3e90ee3952245b2c8a0a2d0f7c3b1418e1f123f2189bb1e89164e4",
               "subtype": "checking",
               "type": "depository"
-            },
-            {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
-              "apy": null,
-              "balances": {
-                "available": 10700,
-                "current": 5000,
-                "iso_currency_code": "USD",
-                "limit": 15700,
-                "unofficial_currency_code": null
-              },
-              "holder_category": "personal",
-              "mask": "4821",
-              "name": "Chase Sapphire",
-              "official_name": "Plaid credit card",
-              "persistent_account_id": "ae59dce2c201a0c1dadb4e71adba7f3afceec6c7d8edff44e6e3b8c9",
-              "subtype": "credit card",
-              "type": "credit"
             }
           ],
           "added": [
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": 32,
               "authorized_date": "2026-12-13",
@@ -108,13 +108,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "5qa7EGwLQEC91vxB8gldhqpbBmDdjMf5woQEo",
+              "transaction_id": "vV1PQXZL5xUG83dVmQrLIznyLq845Miqjopxd",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": -110,
               "authorized_date": "2026-12-14",
@@ -176,13 +176,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "JoWkeRG1reCbRoX73BxySAKk3BJjQ6sB4EeGA",
+              "transaction_id": "RgE5n3vPVzsnMZ1RBkeguEn8rvGkZjCaKz9jL",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": -500,
               "authorized_date": "2026-12-18",
@@ -234,13 +234,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "kgow5jeJK5SnbNzVXpAvuQR74baG31iLQB13j",
+              "transaction_id": "6WV8DljPmahMK1odezRNIDvo46Qzq7t8Wr6Ja",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": 32,
               "authorized_date": "2026-12-21",
@@ -303,13 +303,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "nW94V1XBkVcJBlnL5A6vUGL9pBojXbcAedMXe",
+              "transaction_id": "Xnm5JPvM14Ta13gpjvPyhPkVoyKA3gcb45Qgp",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": 1500,
               "authorized_date": "2026-12-22",
@@ -371,13 +371,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_LOAN_PAYMENTS.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "b7opVQa8AVF8MKwd5b3VtxkWzD4Zo7Fmx56JL",
+              "transaction_id": "DaN5X7AWRgfoQAL6DM7yhWQa7Jd1Aef3gz1ez",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_id": "VAn5J4vQ1dI3lZWRLk6EhGj3ov8zVMh6mRwWn",
               "account_owner": null,
               "amount": -200,
               "authorized_date": "2026-12-24",
@@ -440,13 +440,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "mEwJVZerzVIj5RP1rXDvU6g8W51DlEtgmbQlN",
+              "transaction_id": "VAn5J4vQ1dI3lZWRLk6EhGjwa1NzZku946akW",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 200,
               "authorized_date": "2026-12-02",
@@ -508,13 +508,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_ENTERTAINMENT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "yBRdlzaAQlSrZNlb8qXwCPmoKQxzJZF4398ZB",
+              "transaction_id": "wVLjZEMpAdUne3arpkbNuDqGNBoyrbtPvgG9P",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": "ticketmaster.com"
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 100,
               "authorized_date": "2026-12-06",
@@ -566,13 +566,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_GENERAL_MERCHANDISE.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "9BjknNvGLnSZErdxzwnPUAMqkwmyajs4GL933",
+              "transaction_id": "5EDg8pPNxdHBq9v4wrXxsKNPw7rWldI5oxvVG",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 86.4,
               "authorized_date": "2026-12-08",
@@ -634,13 +634,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "vKJBV9rpjVI3DdLGgkXvSbBdWDNMPGfqzjZPG",
+              "transaction_id": "JeZ5XLvzanT7GbopdA1XhZM7ygRqbjCBEbAjo",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": "wholefoods.com"
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": -40,
               "authorized_date": "2026-12-09",
@@ -692,7 +692,7 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "RbABgXeRNghZG1gn7a6oU5Lb7WqjPpHalKoL7",
+              "transaction_id": "k5dqBE3abntVynNW9oLzSwyrZjkLoGHLBx9E8",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
@@ -700,33 +700,33 @@
           ],
           "has_more": true,
           "modified": [],
-          "next_cursor": "CAESJVJiQUJnWGVSTmdoWkcxZ243YTZvVTVMYjdXcWpQcEhhbEtvTDciDAibmc3ZBhDoqv2EAioMCJuZzdkGEOiq/YQC",
+          "next_cursor": "CAESJWs1ZHFCRTNhYm50VnluTlc5b0x6U3d5clpqa0xvR0hMQng5RTgiDAj++83ZBhDYgLzsASoMCP77zdkGENiAvOwB",
           "removed": []
         },
         {
           "accounts": [
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "apy": null,
               "balances": {
-                "available": 10700,
+                "available": 10800,
                 "current": 5000,
                 "iso_currency_code": "USD",
-                "limit": 15700,
+                "limit": 15800,
                 "unofficial_currency_code": null
               },
               "holder_category": "personal",
               "mask": "4821",
               "name": "Chase Sapphire",
               "official_name": "Plaid credit card",
-              "persistent_account_id": "ae59dce2c201a0c1dadb4e71adba7f3afceec6c7d8edff44e6e3b8c9",
+              "persistent_account_id": "84dd3517fb21ea95668f0c49eec7edce8c4e54ccc3fcaf147d9d3b3e",
               "subtype": "credit card",
               "type": "credit"
             }
           ],
           "added": [
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 80,
               "authorized_date": "2026-12-10",
@@ -778,13 +778,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "6K4XWNwoZWI1yoNMprPaUbrkeAR7KLf89WPqr",
+              "transaction_id": "lVaK3Ex4WbUMXrPj4VRoIwEkoZJzK5HpyL4WJ",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 48,
               "authorized_date": "2026-12-18",
@@ -836,13 +836,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_PERSONAL_CARE.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "XkRonENzZnF3KgyaLndGS67LwNXg1etb64vrd",
+              "transaction_id": "qV7xkwPeXKUg1prEe7jkhVNlka7vwztgaJEWL",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": -1500,
               "authorized_date": "2026-12-22",
@@ -894,13 +894,71 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_LOAN_PAYMENTS.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "DQGoajrxmaIAaLyolBx4SvqXlBPeobt3wgLr3",
+              "transaction_id": "KQM5XkvBabCr4wDBao7JiaMr9Anlw8URP6y85",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
+              "account_owner": null,
+              "amount": 36,
+              "authorized_date": "2026-12-26",
+              "authorized_datetime": null,
+              "category": [
+                "Recreation",
+                "Arts and Entertainment"
+              ],
+              "category_id": "17001000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-28",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Death & Co",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "FOOD_AND_DRINK_BEER_WINE_AND_LIQUOR",
+                "primary": "FOOD_AND_DRINK",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "rVedPEkQRrU8wJzxQ6XvCPawv5DWNec7xyQwm",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 86.4,
               "authorized_date": "2026-11-20",
@@ -962,13 +1020,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "rboqVyLjaVhJqzv8KmoVUbkA1bPvWLC7PxkWZ",
+              "transaction_id": "JeZ5XLvzanT7GbopdA1XhZM3zGn1DkFBv7vkv",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": "wholefoods.com"
             },
             {
-              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_id": "wVLjZEMpAdUne3arpkbNuDqE7A3yJnCgNL5rL",
               "account_owner": null,
               "amount": 120,
               "authorized_date": "2026-11-22",
@@ -1021,7 +1079,7 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "z31Jqx4nZqcloP3BELdQfewMreP1ZNUl79XZR",
+              "transaction_id": "k5dqBE3abntVynNW9oLzSwy4gPXVe7SLePeoK",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
@@ -1029,7 +1087,7 @@
           ],
           "has_more": false,
           "modified": [],
-          "next_cursor": "CAESJXozMUpxeDRuWnFjbG9QM0JFTGRRZmV3TXJlUDFaTlVsNzlYWlIaDAibmc3ZBhDoqv2EAiIMCJuZzdkGEOiq/YQCKgwIm5nN2QYQ6Kr9hAI=",
+          "next_cursor": "CAESJWs1ZHFCRTNhYm50VnluTlc5b0x6U3d5NGdQWFZlN1NMZVBlb0saDAj++83ZBhDYgLzsASIMCP77zdkGENiAvOwBKgwI/vvN2QYQ2IC87AE=",
           "removed": []
         }
       ]
@@ -1040,7 +1098,7 @@
         {
           "accounts": [
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "apy": null,
               "balances": {
                 "available": 5000,
@@ -1050,7 +1108,7 @@
                 "unofficial_currency_code": null
               },
               "holder_category": "personal",
-              "mask": "4442",
+              "mask": "1004",
               "name": "Venmo",
               "official_name": "Plaid checking",
               "subtype": "checking",
@@ -1059,7 +1117,7 @@
           ],
           "added": [
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -70,
               "authorized_date": "2026-12-04",
@@ -1111,13 +1169,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "EAnodmnZjjtbE5rEppNycypqKB65mBi4XQnr3",
+              "transaction_id": "jALXknBV74t6AZ7VPmWLUMZNBMBl1zS67Py1B",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 30,
               "authorized_date": "2026-12-11",
@@ -1169,13 +1227,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "NdMmZzMWooHeG5qGmmPXI7A4KZW5MZuyWZJoN",
+              "transaction_id": "7BR3LD7AXnHeE1AGdBJVSwm4owogEehd5RNgK",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -150,
               "authorized_date": "2026-12-12",
@@ -1227,13 +1285,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "P4j913jG88Uo157188MzhloPqdM5Bdfo7dl8B",
+              "transaction_id": "eoMQyWlVwBtXjLP1aqEzSG7kEGEyeWsrb8ML1",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 32,
               "authorized_date": "2026-12-13",
@@ -1285,13 +1343,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "jdk14ykojjHGrAXrJJDLsyxWBE1mMEi614gxN",
+              "transaction_id": "QKpg7DwoZLik5zxNlDVoTavrKaKqLJUwg9kp7",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -160,
               "authorized_date": "2026-12-15",
@@ -1343,13 +1401,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "7jLdnZLr66HlzErzWW7VH9PxorE8wrTdgQk67",
+              "transaction_id": "ZNEDpWXVBnsgKLQ3PNBmhxrPNxN4QWCeEM8gl",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -120,
               "authorized_date": "2026-12-16",
@@ -1401,13 +1459,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "ery7BAyZddsr6jm6KKdzsd1XE3eqG3urLDZJA",
+              "transaction_id": "MAgGRDvMPQtK51rPDB8qsJKV6J6PBmFLW3D91",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -100,
               "authorized_date": "2026-12-17",
@@ -1459,13 +1517,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "QN7vLx7nEEU7b5pbyyAoh9kjKoLDaoTwpoQZy",
+              "transaction_id": "1G63LEdpWgTVq1oBk8xpHmdvDmDbqaupk4Q5P",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -40,
               "authorized_date": "2026-12-17",
@@ -1517,13 +1575,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "ZLprnQp3vvHzrKqrMMAmiRDgNLQpxLiegLyx7",
+              "transaction_id": "LWpyQDvZPeiA5VKP9q7lSAyZDADwVEckx1LP6",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 32,
               "authorized_date": "2026-12-19",
@@ -1575,13 +1633,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "MxRbQrRkpps7d5RdxxNqhwva6xB8JxCL9xgm3",
+              "transaction_id": "pzMplnNVAQTvzlkQDd5qUrE8QrQP1XcpvBDLj",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 32,
               "authorized_date": "2026-12-20",
@@ -1633,7 +1691,7 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "1xLKgNLnbbsr3qA3nnXpsXyrDjqgmjcp57dDB",
+              "transaction_id": "or1NWn4VyesarxkV1wNlUMkq4M4Ra9SoZgXRq",
               "transaction_type": "place",
               "unofficial_currency_code": null,
               "website": null
@@ -1641,13 +1699,13 @@
           ],
           "has_more": true,
           "modified": [],
-          "next_cursor": "CAESJTF4TEtnTkxuYmJzcjNxQTNublhwc1h5ckRqcWdtamNwNTdkREIiDAigmc3ZBhCI5d64ASoMCKCZzdkGEIjl3rgB",
+          "next_cursor": "CAESJW9yMU5XbjRWeWVzYXJ4a1Yxd05sVU1rcTRNNFJhOVNvWmdYUnEiDAj7+83ZBhD4ycKMAyoMCPv7zdkGEPjJwowD",
           "removed": []
         },
         {
           "accounts": [
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "apy": null,
               "balances": {
                 "available": 5000,
@@ -1657,7 +1715,7 @@
                 "unofficial_currency_code": null
               },
               "holder_category": "personal",
-              "mask": "4442",
+              "mask": "1004",
               "name": "Venmo",
               "official_name": "Plaid checking",
               "subtype": "checking",
@@ -1666,7 +1724,7 @@
           ],
           "added": [
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 200,
               "authorized_date": "2026-12-23",
@@ -1728,13 +1786,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "L3QneKQ8LLsya5oavvMlSkJdD8VgA8SkP8n3R",
+              "transaction_id": "g8MZNWKV7xTmeWNpbkovU94Ml9laDeCE6zlgp",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": 1.75,
               "authorized_date": "2026-12-23",
@@ -1785,13 +1843,13 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_GENERAL_SERVICES.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "p7lEQKlG11HG1za1NN3qsxk5QZ1LrZipLgMXN",
+              "transaction_id": "83JVvEeGZbSEdgrmneD4UkqgRkR7QXtWXMxwb",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
             },
             {
-              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_id": "MAgGRDvMPQtK51rPDB8qsJKeKXvx43uDxGadv",
               "account_owner": null,
               "amount": -25,
               "authorized_date": "2026-12-24",
@@ -1843,7 +1901,7 @@
               "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
               "running_balance": null,
               "transaction_code": null,
-              "transaction_id": "ojW8eqWAMMHjyrWyMMBlUbAN4daZMdcoR9ev8",
+              "transaction_id": "E1VEnDG43dFv5XGzVn6yUmx4KmK36ju4BGjXL",
               "transaction_type": "special",
               "unofficial_currency_code": null,
               "website": null
@@ -1851,7 +1909,7 @@
           ],
           "has_more": false,
           "modified": [],
-          "next_cursor": "CAESJW9qVzhlcVdBTU1IanlyV3lNTUJsVWJBTjRkYVpNZGNvUjlldjgaDAigmc3ZBhCI5d64ASIMCKCZzdkGEIjl3rgBKgwIoJnN2QYQiOXeuAE=",
+          "next_cursor": "CAESJUUxVkVuREc0M2RGdjVYR3pWbjZ5VW14NEttSzM2anU0QkdqWEwaDAj7+83ZBhD4ycKMAyIMCPv7zdkGEPjJwowDKgwI+/vN2QYQ+MnCjAM=",
           "removed": []
         }
       ]

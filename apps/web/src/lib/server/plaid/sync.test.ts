@@ -210,8 +210,8 @@ describe.skipIf(!serverUrl)("sync", () => {
     const open = await withUser(db, userId, (tx) => pendingToPick(tx));
     expect(open).toEqual([{ postedRowId: posted.id, pendingRowIds: expect.arrayContaining([first.id, second.id]) }]);
 
-    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: posted.id }))).toBe(false);
-    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: second.id }))).toBe(true);
+    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: posted.id }))).toEqual({ ok: false, error: "That isn't one of the rows to pick from" });
+    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: second.id }))).toMatchObject({ ok: true });
     expect(await sharesOf(posted.id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2400, alex: -2400 } });
     expect((await history(db, userId)).at(-1)).toMatchObject({ who: "user", what: "Carried over" });
     expect(await withUser(db, userId, (tx) => pendingToPick(tx))).toEqual([]);

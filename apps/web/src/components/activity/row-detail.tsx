@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { CategoryPicker } from "@/components/activity/category-picker";
+import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { CategoryDot } from "@/components/category-dot";
 import { HistoryList } from "@/components/history-list";
@@ -93,8 +94,9 @@ export function RowDetail({ rowId }: { rowId: string }) {
       )}
 
       {view.tie && <TieCard rowId={row.id} />}
+      {view.pendingPick && <PendingPickCard rowId={row.id} />}
 
-      {view.toReview && !view.tie && (
+      {view.toReview && !view.tie && !view.pendingPick && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4">
           <p className="text-caption">
             <span className="font-medium">In <Term name="toReview" />.</span> It already counts as yours, in the bank&apos;s
@@ -117,7 +119,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
               aria-checked={labels.type === type}
               onClick={() => change(store.change({ kind: "setType", rowId: row.id, type }))}
               className={cn(
-                "h-10 rounded-lg border px-2 text-caption font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                "tap h-10 rounded-lg border px-2 text-caption font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
                 labels.type === type
                   ? "border-primary bg-primary-soft text-primary-soft-foreground"
                   : "bg-card text-muted-foreground hover:text-foreground",
@@ -222,7 +224,7 @@ function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
             <li key={share.person} className="flex items-center justify-between gap-3 px-4 py-3">
               <span className="flex flex-col">
                 {share.person !== ME && owed > 0 && labels.type === "Spending" ? (
-                  <Link href={`${here}/share/${encodeURIComponent(share.person)}${back}`} className="font-medium text-primary">
+                  <Link href={`${here}/share/${encodeURIComponent(share.person)}${back}`} className="hit font-medium text-primary">
                     {personName(state, share.person)}
                   </Link>
                 ) : (
@@ -275,8 +277,8 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
               <span className="min-w-0">
                 <span className="font-medium">{person}&apos;s share</span>
                 {target && (
-                  <Link href={`/activity/${encodeURIComponent(target.id)}`} className="block truncate text-caption text-primary">
-                    {target.name}
+                  <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block text-caption text-primary">
+                    <span className="block truncate">{target.name}</span>
                   </Link>
                 )}
               </span>
@@ -296,8 +298,10 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
                   {person}, {how}
                 </span>
                 {from && (
-                  <Link href={`/activity/${encodeURIComponent(from.id)}`} className="block truncate text-caption text-primary">
-                    {from.name} · {accountLabel(fromView?.account)} · {formatDay(fromView?.date ?? "")}
+                  <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-primary">
+                    <span className="block truncate">
+                      {from.name} · {accountLabel(fromView?.account)} · {formatDay(fromView?.date ?? "")}
+                    </span>
                   </Link>
                 )}
               </span>
@@ -312,7 +316,7 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
               {offer.left === "removed" ? (
                 <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
               ) : offer.left === "link" ? (
-                <Link href={linkHref} className="text-caption text-primary">
+                <Link href={linkHref} className="hit text-caption text-primary">
                   Link it to what someone owes
                 </Link>
               ) : (

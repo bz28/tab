@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
+import { inArray } from "drizzle-orm";
 import * as december from "@tab/fixtures";
 import { ME, purchaseDate, NEW_YORK } from "@tab/ledger";
 
@@ -133,6 +134,9 @@ export async function labelDecember(db: Db, userId: string, ids: DecemberIds): P
     { kind: "splitEven", rowId: row("carbone"), people: [ME, person("sam")] },
     { kind: "refund", rowId: row("carbone-refund"), of: row("carbone") },
     { kind: "splitEven", rowId: row("lilia-pending"), people: [ME, person("jordan")] },
+    // Both pending bar tabs were split with Sam before the bank dropped them: which one became the $36 row is yours to pick (E4).
+    { kind: "splitEven", rowId: row("bar-tab-a"), people: [ME, person("sam")] },
+    { kind: "splitEven", rowId: row("bar-tab-b"), people: [ME, person("sam")] },
     { kind: "notPayback", paymentRowId: row("venmo-jordan-gift") },
     { kind: "review", rowId: row("whole-foods") },
   ];
@@ -142,4 +146,17 @@ export async function labelDecember(db: Db, userId: string, ids: DecemberIds): P
     const result = await change(db, userId, "user", c);
     if (!result.ok) throw new Error(`labelDecember: ${c.kind} refused: ${result.error}`);
   }
+  // The pending bar tabs were labeled while the bank still showed them; now it drops them, as its next sync would.
+  await bankDrops(db, userId, ids);
+}
+
+/**
+ * Marks the rows the bank later dropped (`removed` in the fixture) as removed,
+ * the one change a stored row may take. `loadDecember` puts every row in as the
+ * bank first sent it, so labels can go on a pending row before it's dropped.
+ */
+export async function bankDrops(db: Db, userId: string, ids: DecemberIds): Promise<void> {
+  const dropped = december.rows.flatMap((r) => (r.removed && ids.rows[r.id] ? [ids.rows[r.id] as string] : []));
+  if (dropped.length === 0) return;
+  await withUser(db, userId, (tx) => tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, dropped)));
 }

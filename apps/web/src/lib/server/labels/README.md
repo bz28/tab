@@ -23,9 +23,9 @@ flowchart LR
 | `../../labels/` | Pure: what the sheets show (`sheets.ts`), `TabState` and slots (`state.ts`), every `Change` and its plan (`changes.ts`), `applyChange` / `undoEntry` (`apply.ts`), refusals in words (`words.ts`), the input's shape (`schema.ts`) |
 | `write-path.ts` | `change`, `undo`, `history`; `preview` plans and checks a change exactly as `change` would and writes nothing (the sheets' live amounts and refusals); `changeIn` runs a change inside a transaction already open as you (the bank sync's `carryOver`, [plaid/](../plaid/README.md)); `runPairing` / `runPairingIn`: transfer pairing, each pair through the same path as who "sync" ([pairing](../../../../../../docs/pairing.md)) |
 | `load.ts`, `persist.ts` | Postgres → state; patches → tables |
-| `read.ts` | `readTab`: rows with labels, To review, and every total from the ledger (`totals`, `owedToYou`, person cards, "$X left"); `readState` for the sheets |
+| `read.ts` | `readTab`: rows with labels, To review (a transfer tie or a pending row to pick, E4, holds a row there), the open questions (`ties`, `pendingPicks`), and every total from the ledger (`totals`, `owedToYou`, person cards, "$X left"); `readState` for the sheets |
 | `sheets.ts` | What the Split, Link, share and People pages read, as you: built by `../../labels/sheets.ts` (`rowSheet`, `openShares`, `moneyInFor`, `shareSheet`, `personSheet`, `peopleList`) |
-| `actions.ts` | One server action per change, plus `preview`, `undo`, `history`, `readTab` |
-| `december.ts` | Loads the made-up December into a fake user (`pnpm --filter @tab/web seed:december`, `SEED_EMAIL` to pick the account) |
+| `actions.ts` | One server action per change, plus `pickPending` (E4), `preview`, `undo`, `history`, `readTab` |
+| `december.ts` | Loads the made-up December into a fake user (`pnpm --filter @tab/web seed:december`, `SEED_EMAIL` to pick the account; `pnpm --filter @tab/web demo` loads it into each new account): rows as the bank first sent them, the labels, then `bankDrops` marks the rows the bank later dropped (E4's two pending bar tabs) |
 
-Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; D1–D8 and G9 in `pairing.test.ts`; the sheets and `preview` (B3, C6, C10–C13, C15, H3, and links refused on a paired transfer) in `sheets.test.ts`; I1 for every action in `actions.test.ts`.
+Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; D1–D8 and G9 in `pairing.test.ts`; the sheets and `preview` (B3, C6, C10–C13, C15, H3, and links refused on a paired transfer) in `sheets.test.ts`; I1 for every action in `actions.test.ts`; E4 as the screens read it in `pending-pick.test.ts`.

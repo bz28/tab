@@ -6,14 +6,17 @@
  * signed-in user, so it can only touch their own rows: another user's ids
  * are simply not in their state, and are refused as "isn't here".
  */
+import { withUser } from "@tab/db";
 import type { LocalDate } from "@tab/ledger";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
 import { ownerDb } from "@/lib/server/db";
 import { authedAction, type SignedInUser } from "@/lib/server/session";
 
+import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
+
 import { readTab as read } from "./read";
-import { change, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
+import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -49,6 +52,12 @@ export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
 export const pickTie = authedAction(act("pickTie"));
 export const dismissLoose = authedAction(act("dismissLoose"));
+/** Which dropped pending row a posted row replaced (E4): its labels move to the posted row, as you. */
+export const pickPending = authedAction((user, choice: { postedRowId: string; pendingRowId: string }) => {
+  const { postedRowId, pendingRowId } = (typeof choice === "object" && choice !== null ? choice : {}) as Partial<typeof choice>;
+  if (typeof postedRowId !== "string" || typeof pendingRowId !== "string") return Promise.resolve<ChangeResult>({ ok: false, error: "That isn't one of the rows to pick from" });
+  return withUser(ownerDb(), user.id, (tx) => pickPendingRow(tx, user.id, { postedRowId, pendingRowId }));
+});
 /** Runs transfer pairing now (the sync runs it after rows arrive), as Tab's own rule: who is "sync". */
 export const findPairs = authedAction((user) => runPairing(ownerDb(), user.id));
 // Categories

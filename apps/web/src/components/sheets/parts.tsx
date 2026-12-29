@@ -58,7 +58,7 @@ export function LooseCard({
         {item.relink && (
           <Link
             href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
-            className="inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
+            className="tap inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
           >
             Relink it
           </Link>
@@ -66,7 +66,7 @@ export function LooseCard({
         <button
           type="button"
           onClick={() => onHandled(item)}
-          className="inline-flex h-10 w-fit items-center rounded-lg px-4 font-medium text-muted-foreground hover:bg-card"
+          className="tap inline-flex h-10 w-fit items-center rounded-lg px-4 font-medium text-muted-foreground hover:bg-card"
         >
           It&apos;s handled
         </button>
@@ -124,7 +124,7 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "h-10 rounded-lg px-2 text-caption font-medium transition-colors",
+            "tap h-10 rounded-lg px-2 text-caption font-medium transition-colors",
             value === o.value
               ? "bg-card text-foreground shadow-xs"
               : "text-muted-foreground hover:text-foreground",
@@ -152,9 +152,9 @@ export function AmountInput({
   invalid?: boolean;
 }) {
   return (
-    <span
+    <label
       className={cn(
-        "flex h-10 w-28 shrink-0 items-center rounded-lg border border-input bg-card pl-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring",
+        "tap flex h-10 w-28 shrink-0 items-center rounded-lg border border-input bg-card pl-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring",
         disabled && "opacity-50",
         invalid && "border-destructive",
       )}
@@ -171,7 +171,7 @@ export function AmountInput({
         onChange={(e) => onChange(e.target.value)}
         className="h-full w-full min-w-0 bg-transparent pr-3 text-right tabular-nums outline-none"
       />
-    </span>
+    </label>
   );
 }
 

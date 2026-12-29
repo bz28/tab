@@ -234,12 +234,12 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
               <li key={person} data-testid="split-line" data-person={person} className="flex min-h-14 items-center gap-3 px-4 py-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                   {saved && person !== ME ? (
-                    <Link href={`/activity/${sheet.row.id}/share/${person}`} className="flex items-center gap-1 font-medium">
-                      {names[person]}
-                      <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+                    <Link href={`/activity/${sheet.row.id}/share/${person}`} className="hit flex min-w-0 items-center gap-1 font-medium">
+                      <span className="truncate">{names[person]}</span>
+                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                     </Link>
                   ) : (
-                    <span className="font-medium">{names[person]}</span>
+                    <span className="truncate font-medium">{names[person]}</span>
                   )}
                   <span className="text-caption text-muted-foreground">{status(person, line)}</span>
                 </div>
@@ -284,7 +284,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
                       placeholder="Someone new"
                       value={newName}
                       onChange={(e) => setNewName(e.target.value)}
-                      className="h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring"
+                      className="tap h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring"
                     />
                     <Button type="submit" variant="secondary" disabled={!newName.trim() || busy}>
                       Add

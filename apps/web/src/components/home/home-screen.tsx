@@ -121,19 +121,19 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                     {g.category ? (
                       <Link
                         href={activity({ category: g.categoryId })}
-                        className="flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent"
+                        className="tap flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent"
                       >
                         {body}
                         <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
                       </Link>
                     ) : (
-                      <span className="flex h-10 items-center gap-2 px-2 pr-7.5">{body}</span>
+                      <span className="tap flex h-10 items-center gap-2 px-2 pr-7.5">{body}</span>
                     )}
                   </li>
                 );
               })}
               {home.other !== 0 && (
-                <li data-testid="category" data-category="Other" className="flex h-10 items-center gap-2 px-2 pr-7.5">
+                <li data-testid="category" data-category="Other" className="tap flex h-10 items-center gap-2 px-2 pr-7.5">
                   <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-muted-foreground/30" />
                   <span className="flex-1 truncate">Other</span>
                   <Money cents={home.other} wholeDollars className="text-muted-foreground" />
@@ -146,7 +146,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         )}
       </section>
 
-      <div className={cn("grid gap-3", home.moneyLeft > 0 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
+      <div className={cn("grid gap-3", home.moneyLeft.payments > 0 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>
         <Tile href="/activity?view=review" testId="to-review" label={<Term name="toReview" />}>
           <span className={cn("tabular-nums", home.toReview > 0 && "text-attention")}>{home.toReview}</span>
         </Tile>
@@ -162,11 +162,16 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         >
           <Money cents={home.owedToYou} wholeDollars />
         </Tile>
-        {home.moneyLeft > 0 && (
-          <Tile href="/activity?view=left" testId="money-left" label={<Term name="xLeft" />} className="col-span-2 sm:col-span-1">
-            <span className="tabular-nums">{home.moneyLeft}</span>
-            <span className="text-body font-normal text-muted-foreground">
-              {home.moneyLeft === 1 ? " payment" : " payments"}
+        {home.moneyLeft.payments > 0 && (
+          <Tile
+            href="/activity?view=left"
+            testId="money-left"
+            label={<Term name="xLeft" label="Left to link" />}
+            className="col-span-2 sm:col-span-1"
+          >
+            <Money cents={home.moneyLeft.cents} wholeDollars />
+            <span className="block text-caption font-normal text-muted-foreground" data-testid="money-left-payments">
+              on {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}
             </span>
           </Tile>
         )}
@@ -177,7 +182,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           <h2 id="recent" className="text-caption font-medium text-muted-foreground">
             Recent
           </h2>
-          <Link href={activity()} className="inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-primary">
+          <Link href={activity()} className="tap inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-primary">
             See all
           </Link>
         </div>
@@ -232,7 +237,7 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
                 href={periodHref(switchPeriod(period, k.value), today)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-9 items-center rounded-md px-3 text-caption font-medium transition-colors",
+                  "tap flex h-9 items-center rounded-md px-3 text-caption font-medium transition-colors",
                   on ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -269,7 +274,7 @@ function Stat({ term, href, cents, testId }: { term: "totalPaid" | "paidForOther
         <Term name={term} />
       </dt>
       <dd>
-        <Link href={href} data-testid={testId} className="rounded-md text-title font-semibold">
+        <Link href={href} data-testid={testId} className="hit rounded-md text-title font-semibold">
           <Money cents={cents} wholeDollars />
         </Link>
       </dd>

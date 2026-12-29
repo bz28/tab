@@ -8,6 +8,7 @@
  *   DATABASE_URL=... tsx --conditions=react-server scripts/e2e-december.ts <email> [--wipe-only]
  *
  * `--wipe-only` leaves the account empty (a test hands it back that way).
+ * `--long-names` gives Alex, Entertainment and the Sapphire card long names.
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
@@ -15,6 +16,11 @@ import { eq } from "drizzle-orm";
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
 
 const email = process.argv[2] ?? "";
+const LONG = {
+  person: "Alexandria Catherine Montgomery-Smithson",
+  category: "Entertainment and late-night concerts downtown",
+  account: "Chase Sapphire Preferred Visa Signature Card",
+};
 // Only the accounts the screen tests make (e2e/fixtures.ts): this wipes everything an account has.
 if (!/^demo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\.com$/.test(email)) {
   throw new Error("e2e-december: only the screen tests' own demo-<uuid>@example.com accounts");
@@ -45,6 +51,12 @@ try {
   if (!process.argv.includes("--wipe-only")) {
     const ids = await loadDecember(db, user.id);
     await labelDecember(db, user.id, ids);
+    if (process.argv.includes("--long-names")) {
+      // J8's long-name check: names as long as real ones get, on a person, a category and an account.
+      await db.update(s.people).set({ name: LONG.person }).where(eq(s.people.id, ids.people["alex"] ?? ""));
+      await db.update(s.categories).set({ name: LONG.category }).where(eq(s.categories.id, ids.categories["entertainment"] ?? ""));
+      await db.update(s.accounts).set({ name: LONG.account }).where(eq(s.accounts.id, ids.accounts["sapphire"] ?? ""));
+    }
     process.stdout.write(JSON.stringify(ids));
   }
 } finally {

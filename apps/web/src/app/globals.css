@@ -148,3 +148,30 @@
     @apply bg-background text-foreground text-body antialiased;
   }
 }
+
+/*
+ * Tap targets (J8): on a touch screen every control is at least 44px, Apple's
+ * minimum. `tap` grows the control itself; `hit` keeps a small control (an ⓘ, a
+ * name inside a line of text) its size and grows only the area that takes the
+ * tap, centred on it. A mouse keeps the denser 40px layout.
+ */
+@utility tap {
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+  }
+}
+@utility hit {
+  @media (pointer: coarse) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 2.75rem);
+      height: max(100%, 2.75rem);
+      transform: translate(-50%, -50%);
+    }
+  }
+}

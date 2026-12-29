@@ -55,7 +55,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">
           <span className="text-caption text-muted-foreground">
-            <Term name="share" label={`${share.name}'s share`} />
+            <Term name="share" label="Their share" />
           </span>
           <Money cents={share.amount} className="text-title font-semibold" />
         </div>
@@ -73,8 +73,10 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                 <div className="flex min-w-0 flex-1 flex-col">
                   {s.kind === "link" ? (
                     <>
-                      <Link href={`/activity/${s.payment.id}/link`} className="truncate font-medium">
-                        {s.payment.name} · {s.payment.account}
+                      <Link href={`/activity/${s.payment.id}/link`} className="hit font-medium">
+                        <span className="block truncate">
+                          {s.payment.name} · {s.payment.account}
+                        </span>
                       </Link>
                       <span className="text-caption text-muted-foreground">
                         <Term name="link" label="linked" /> · {formatDay(s.payment.date, year)}

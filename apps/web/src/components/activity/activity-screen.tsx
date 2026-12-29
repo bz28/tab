@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
 import { RowItem } from "@/components/activity/row-item";
+import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -91,6 +92,8 @@ export function ActivityScreen() {
   const reviewCount = toReviewCount(tab);
   const reviewing = filters.view === "review";
   const ties = filters.view === "all" || reviewing ? Object.keys(tab.ties) : [];
+  const pendingPicks = filters.view === "all" || reviewing ? Object.keys(tab.pendingPicks) : [];
+  const asks = ties.length + pendingPicks.length;
 
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -145,7 +148,7 @@ export function ActivityScreen() {
       if (event.key === "Enter" && !onRow) return;
       if (event.key === "Enter" && reviewing) {
         event.preventDefault();
-        if (!current.tie) looksRight(current.row.id);
+        if (!current.tie && !current.pendingPick) looksRight(current.row.id);
       } else if (event.key === "Enter" || key === "o") {
         event.preventDefault();
         router.push(hrefOf(current.row.id));
@@ -238,7 +241,7 @@ export function ActivityScreen() {
           </span>
           <button
             type="button"
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-primary"
+            className="tap inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
               go({ ...noFilters, view: latest.current.view });
             }}
@@ -254,7 +257,7 @@ export function ActivityScreen() {
         {notice?.undo && (
           <button
             type="button"
-            className="h-8 rounded-md px-2 font-medium text-primary"
+            className="tap h-8 rounded-md px-2 font-medium text-primary"
             onClick={async () => {
               const outcome = await store.undo(notice.undo!);
               setNotice({ text: outcome.ok ? "Undone." : outcome.error });
@@ -266,8 +269,11 @@ export function ActivityScreen() {
       </p>
 
       {reviewing
-        ? ties.map((id) => <TieCard key={id} rowId={id} onDone={(text) => setNotice({ text })} />)
-        : ties.length > 0 && (
+        ? [
+            ...ties.map((id) => <TieCard key={id} rowId={id} onDone={(text) => setNotice({ text })} />),
+            ...pendingPicks.map((id) => <PendingPickCard key={id} rowId={id} onDone={(text) => setNotice({ text })} />),
+          ]
+        : asks > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -278,9 +284,9 @@ export function ActivityScreen() {
               <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
               <span className="flex-1">
                 <span className="font-medium">
-                  {ties.length === 1 ? "1 row needs" : `${ties.length} rows need`} you to pick its match
+                  {asks === 1 ? "1 row needs" : `${asks} rows need`} you to pick its match
                 </span>
-                <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which payment is the same money.</span>
+                <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which row is the same money.</span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
             </button>

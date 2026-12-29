@@ -68,7 +68,7 @@ export function CategoryPicker({
       aria-selected={c.id === value}
       onClick={() => pick(c.id)}
       className={cn(
-        "flex h-10 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
+        "tap flex h-10 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none",
         nested && "pl-6",
       )}
     >
@@ -90,7 +90,7 @@ export function CategoryPicker({
         <button
           type="button"
           aria-label={`${label}: ${current?.name ?? "No category"}`}
-          className="flex h-10 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 font-medium shadow-xs transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
+          className="tap flex h-10 min-w-0 items-center gap-2 rounded-lg border bg-card px-3 font-medium shadow-xs transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
         >
           <CategoryDot color={current?.color} />
           <span className="truncate">{current?.name ?? "No category"}</span>
@@ -140,7 +140,7 @@ export function CategoryPicker({
                 role="option"
                 aria-selected={value === null}
                 onClick={() => pick(null)}
-                className="flex h-10 items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent"
+                className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent"
               >
                 <CategoryDot color={undefined} />
                 No category
@@ -151,7 +151,7 @@ export function CategoryPicker({
             <button
               type="button"
               onClick={() => bringBack(archivedMatch)}
-              className="flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
             >
               <CategoryDot color={archivedMatch.color} />
               Bring back “{archivedMatch.name}”
@@ -161,7 +161,7 @@ export function CategoryPicker({
             <button
               type="button"
               onClick={create}
-              className="flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+              className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
             >
               <Plus className="size-4" aria-hidden />
               New “{q.trim()}”

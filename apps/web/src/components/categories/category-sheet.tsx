@@ -98,7 +98,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
               aria-label={c}
               aria-pressed={color === c}
               onClick={() => setColor(c)}
-              className="flex size-10 items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+              className="tap flex size-10 items-center justify-center rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
             >
               <span className={cn("flex size-7 items-center justify-center rounded-full", categoryColorClass[c], color === c && "ring-2 ring-foreground ring-offset-2 ring-offset-card")}>
                 {color === c && <Check className="size-4 text-white" aria-hidden />}

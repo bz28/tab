@@ -49,7 +49,7 @@ flowchart LR
 
 - **The numbers:** your spend, large; total paid and paid for others beside it (total paid = your spend + paid for others), each with its ⓘ. Pending charges count and are said so ("Includes $20 pending").
 - **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. A category opens Activity filtered to it and the period; Activity shows what its rows add up to, the same number.
-- **Tiles:** To review (its count), Owed to you · today (a balance as of today, the same whatever period you look at; opens People), and "$X left" when any payment has money not linked yet.
+- **Tiles:** To review (its count), Owed to you · today (a balance as of today, the same whatever period you look at; opens People), and **Left to link** when any payment has money not linked yet: the amount, all time, and on how many payments ("$1,250 · on 8 payments"); it opens the "$X left" list, whose badges add up to it.
 - **Recent:** the period's newest rows with their badges; See all opens the period in Activity.
 - **Before Tab:** a period before you connected says it's as the bank labeled it; one that straddles the day says some of it is as is.
 - **No bank connected:** one line and Connect a bank, which opens Accounts.
@@ -100,3 +100,29 @@ Tests: J4, J5, the split half of G11 (a row from before Tab split from its own s
 | People, before | ![](design/before-people-phone.png) | ![](design/before-people-laptop.png) |
 | People | ![](design/people-owed-phone.png) | ![](design/people-owed-laptop.png) |
 | A person | ![](design/person-phone.png) | ![](design/person-laptop.png) |
+
+## Finishing phase 1 (PR 11)
+
+**Which pending charge became this one? (E4).** When the bank drops two or more pending charges that each had your labels and posts one row without saying which it replaced, Tab won't guess. To review shows a card like the transfer tie: the posted row, the pending charges it could be (each with its split), and **Move its labels** or **Neither**. Your pick moves that charge's labels over through the write path, as you, with Undo; Neither keeps the posted row as it is and marks it reviewed. The row's ✓ waits until you answer; the card is on the row's own screen too. The made-up December has one: two Death & Co tabs ($30, $34) and the $36 row.
+
+```mermaid
+flowchart LR
+  S["Sync: posted row, no pending id;<br/>two dropped pending rows match"] --> Q["readTab: pendingPicks<br/>(worked out on every read)"]
+  Q --> R["To review: the card<br/>(✓ held)"]
+  R -->|Move its labels| P["pickPending → carryOver, as you<br/>→ history → Undo"]
+  R -->|Neither| V["review: keeps its own labels"]
+```
+
+**Phone polish (J8).** Every screen at 390px and at laptop width, light and dark: on a touch screen every control is now at least 44px to tap (`tap` grows a control, `hit` grows only the tap area of a small one, such as an ⓘ or a name in a line; a mouse keeps the 40px layout), long names truncate or wrap instead of spilling into the next card, and nothing ends up under the bottom bar or a sheet's Save bar. `apps/web/e2e/polish.spec.ts` checks all of that on every screen, light and dark, and again with long names.
+
+Tests: E4 in `apps/web/e2e/activity.spec.ts` (and J3, which now answers the card) and `src/lib/server/labels/pending-pick.test.ts`; J8 in `apps/web/e2e/polish.spec.ts`.
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| Pick the pending charge | ![](design/pending-pick-phone.png) | ![](design/pending-pick-laptop.png) |
+
+Before and after the polish pass (top: before; bottom: after):
+
+![Phone, before and after](design/polish-before-after-phone.png)
+
+![Laptop, before and after](design/polish-before-after-laptop.png)

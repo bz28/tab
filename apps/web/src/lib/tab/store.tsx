@@ -45,6 +45,8 @@ export interface TabStore {
   getStale(): boolean;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
+  /** Which dropped pending row a posted row replaced (E4): its labels move there. */
+  pickPending(choice: { postedRowId: string; pendingRowId: string }): Promise<SavedResult>;
   undo(entryId: string): Promise<SavedResult>;
   history(rowId?: string): Promise<HistoryEntry[]>;
 }
@@ -105,6 +107,7 @@ export function createServerStore(initial: TabView): TabStore {
       if (!action) return Promise.resolve({ ok: false, error: "The screens can't make that change yet" });
       return settle(() => action(input));
     },
+    pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
   };
@@ -141,7 +144,7 @@ export function StaleNotice({ stale }: { stale: boolean }) {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
+        className="tap h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
       >
         Reload
       </button>

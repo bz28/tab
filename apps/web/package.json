@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "plaid:december": "tsx scripts/plaid-december.ts",
+    "demo": "tsx --conditions=react-server scripts/demo.ts",
     "seed:december": "tsx --conditions=react-server scripts/seed-december.ts"
   },
   "dependencies": {
