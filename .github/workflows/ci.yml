@@ -56,6 +56,7 @@ jobs:
       root: ${{ steps.filter.outputs.root }}
       web: ${{ steps.filter.outputs.web }}
       ledger: ${{ steps.filter.outputs.ledger }}
+      fixtures: ${{ steps.filter.outputs.fixtures }}
       db: ${{ steps.filter.outputs.db }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -76,6 +77,8 @@ jobs:
               - apps/web/**
             ledger:
               - packages/ledger/**
+            fixtures:
+              - packages/fixtures/**
             db:
               - packages/db/**
 
@@ -108,6 +111,7 @@ jobs:
           ROOT: ${{ needs.changes.outputs.root }}
           WEB: ${{ needs.changes.outputs.web }}
           LEDGER: ${{ needs.changes.outputs.ledger }}
+          FIXTURES: ${{ needs.changes.outputs.fixtures }}
           DB: ${{ needs.changes.outputs.db }}
         run: |
           # "...pkg" selects the package and everything that depends on it.
@@ -120,6 +124,7 @@ jobs:
           f=""
           [ "$WEB" = "true" ] && f="$f --filter ...@tab/web"
           [ "$LEDGER" = "true" ] && f="$f --filter ...@tab/ledger"
+          [ "$FIXTURES" = "true" ] && f="$f --filter ...@tab/fixtures"
           [ "$DB" = "true" ] && f="$f --filter ...@tab/db"
           echo "filter=$f" >> "$GITHUB_OUTPUT"
           if [ -z "$f" ]; then

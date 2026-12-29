@@ -53,6 +53,7 @@ DATABASE_URL=postgres://tab:tab@localhost:5432/tab_test pnpm test
 | --- | --- |
 | `apps/web` | The app: Next.js, Tailwind, shadcn/ui |
 | `packages/ledger` | Money math. Plain functions on whole cents, no clock, no network, no randomness |
+| `packages/fixtures` | The made-up December: fake people (Alex, Sam, Jordan), accounts and rows that tests and seeds use |
 | `packages/db` | The Postgres schema and client (Drizzle) |
 | `docs` | How it works, test cases, decisions |
 

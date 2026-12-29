@@ -24,7 +24,7 @@ export const glossary = {
   },
   onMe: { term: "On me", meaning: "You decide a friend doesn't owe their share; it becomes your spend" },
   link: { term: "Link", meaning: "Attaching money that came in to the share(s) it pays back" },
-  payback: { term: "Payback", meaning: "Money in that's linked to shares" },
+  payback: { term: "Payback", meaning: "Money in that's linked to shares, or waiting to be (\"$X left\")" },
   transfer: {
     term: "Transfer",
     aside: '"between my accounts"',

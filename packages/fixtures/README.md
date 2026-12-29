@@ -1,0 +1,16 @@
+# @tab/fixtures
+
+The made-up December every test, seed and screenshot uses: Alex, Sam and Jordan; Chase Checking ··0193, Chase Sapphire ··4821 and Venmo. One shared month means the tests, the screens and Plaid's sandbox tell the same stories with the same numbers.
+
+```mermaid
+flowchart LR
+  D["december.ts<br/>rows, people, accounts"] --> T["tests"]
+  D --> S["seeds and Plaid sandbox"]
+  D --> W["screens"]
+```
+
+- `december`: the whole month as a ledger, nothing labeled yet.
+- `rows`: every row, each commented with the cases it serves.
+- `people`, `accounts`, `categories`, `startingBalances`, `START_DATE` (Dec 1).
+
+Tests: `src/december.test.ts` runs A3, C1, C3, C10, G12, G2, E2, H2 and H4 on the month.

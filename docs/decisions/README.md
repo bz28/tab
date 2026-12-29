@@ -18,6 +18,9 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Linear](2026-12-28_linear.md) | Not used; decisions live here and in PR descriptions |
 | [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
 | [Screen tests](2026-12-28_screen_tests.md) | Playwright checks layout at phone and laptop size, not pixels; light and dark follow the device |
+| [Refunds](2026-12-28_refunds.md) | A refund of a charge shrinks its shares in proportion and follows its split |
+| [On me, and starting balances](2026-12-28_on_me_and_starting_balances.md) | On me only on a purchase's share; starting balances count on the person, in no month |
+| [Money math details](2026-12-28_money_math_details.md) | Leftover cents, adding to a custom split, unlinking, untouched money in, positive totals, purchase dates |
 
 ## Adding a decision
 
