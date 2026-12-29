@@ -13,7 +13,7 @@ import { SheetLink } from "./sheet-link";
 export function RowSummary({ row, year }: { row: RowLine; year: string }) {
   return (
     <div className="flex items-center gap-3">
-      <MerchantTile name={row.name} />
+      <MerchantTile name={row.name} logoUrl={row.logoUrl} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium">{row.name}</span>
         <span className="text-caption text-muted-foreground">
