@@ -11,7 +11,7 @@ This repo is public. Everything in it uses fake data.
 
 ## Status
 
-Phase 1 is being built. So far: sign-in with a passkey, and the database with every phase 1 table, each row tied to a user and walled off per user by Postgres itself.
+Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), sign-in with a passkey, and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The database has every phase 1 table, each row tied to a user and walled off per user by Postgres itself. The money-math package is empty. `/design` shows every building block.
 
 ## Run it
 
@@ -41,6 +41,14 @@ pnpm build       # production build of the app
 pnpm --filter @tab/ledger test   # one package only
 ```
 
+Screens, clicked end to end at phone and laptop size (Playwright; it starts the app itself, or reuses one already on port 3100):
+
+```bash
+pnpm --filter @tab/web exec playwright install chromium   # once
+pnpm --filter @tab/web test:e2e
+UPDATE_DESIGN_SHOTS=1 pnpm --filter @tab/web test:e2e     # also refresh the screenshots in docs/design/
+```
+
 Tests that need a database run when `DATABASE_URL` points at a Postgres; without it they're skipped. A throwaway one:
 
 ```bash
@@ -59,4 +67,4 @@ DATABASE_URL=postgres://tab:tab@localhost:5432/tab_test pnpm test
 
 ## CI
 
-Every push to a draft pull request checks only the packages it changed. The full suite (everything plus the build) runs on `main`, on pull requests marked ready, and on drafts with the `full-ci` label. A secret scan (gitleaks) runs on every push.
+Every push to a draft pull request checks only the packages it changed. The full suite (everything plus the build and the end-to-end screen tests) runs on `main`, on pull requests marked ready, and on drafts with the `full-ci` label. A secret scan (gitleaks) runs on every push.

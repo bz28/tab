@@ -5,6 +5,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Workspace packages ship TypeScript source.
   transpilePackages: ["@tab/db"],
+  // No floating dev badge over the bottom bar (and out of screenshots).
+  devIndicators: false,
 };
 
 export default nextConfig;

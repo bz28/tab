@@ -1,18 +1,29 @@
-import { redirect } from "next/navigation";
-import { currentUser } from "@/lib/server/session";
-import { SignInForm } from "./sign-in-form";
+import type { Metadata } from "next";
 
-export const metadata = { title: "Sign in · Tab" };
+import { SignInForm } from "@/app/sign-in/sign-in-form";
+import { Term } from "@/components/info-tip";
 
-export default async function SignInPage() {
-  if (await currentUser()) redirect("/");
+export const metadata: Metadata = { title: "Sign in · Tab" };
+
+export default function SignInPage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-8 px-6">
-      <div className="space-y-2 text-center">
-        <h1 className="text-4xl font-semibold tracking-tight">Tab</h1>
-        <p className="text-muted-foreground text-sm">Sign in with Face ID or Touch ID. No password.</p>
+    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-10 px-6 pb-[env(safe-area-inset-bottom)]">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <span
+          aria-hidden
+          className="flex size-14 items-center justify-center rounded-2xl bg-primary text-heading font-semibold text-primary-foreground"
+        >
+          T
+        </span>
+        <h1 className="text-heading font-semibold tracking-tight">Tab</h1>
+        <p className="text-muted-foreground">What things really cost you, and who owes you.</p>
       </div>
-      <SignInForm />
+      <div className="flex flex-col items-center gap-3">
+        <SignInForm />
+        <p className="text-caption text-muted-foreground">
+          Uses a <Term name="passkey" label="passkey" />, so there&apos;s no password to remember.
+        </p>
+      </div>
     </main>
   );
 }

@@ -4,13 +4,14 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@/": fileURLToPath(new URL("./src/", import.meta.url)),
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
       // "server-only" throws outside Next's server bundle; tests run on the server anyway.
       "server-only": fileURLToPath(new URL("./src/test/server-only.ts", import.meta.url)),
     },
   },
   test: {
-    exclude: ["e2e/**", "node_modules/**", ".next/**"],
+    // Unit tests only; e2e/ holds the Playwright tests (pnpm test:e2e).
+    include: ["src/**/*.test.{ts,tsx}"],
     env: {
       // Fake values: the sweep never reaches the database (signed out, nothing is queried).
       // A real test database, when there is one, is passed on as TEST_DATABASE_URL.
