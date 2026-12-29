@@ -73,8 +73,9 @@ export interface LooseLine {
    * it can still pay shares back, or else the share's own sheet, to link other money.
    */
   relink?: string | undefined;
-  /** The row the flag sits on: marking that row "Looks right" clears it (the write path's `review`). */
+  /** The row the flag sits on, and the flag itself: "It's handled" answers just this one (`dismissLoose`). */
   rowId: RowId;
+  item: Loose;
 }
 
 export interface RowSheet {
@@ -127,7 +128,7 @@ export function shareWhat(state: TabState, share: ShareRef): string {
   return findRow(state.ledger, share.rowId)?.name ?? "A row";
 }
 
-function looseWords(state: TabState, item: Loose, rowId: RowId): LooseLine {
+function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item"> {
   if (item.kind === "refund") {
     const of = findRow(state.ledger, item.of);
     return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
@@ -183,7 +184,7 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
     })),
     loose: loose.map((item) => {
       const on = paymentOfLoose(state, item) ?? rowId;
-      return { ...looseWords(state, item, on), ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
+      return { ...looseWords(state, item, on), item, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
     }),
   };
 }

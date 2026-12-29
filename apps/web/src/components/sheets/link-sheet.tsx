@@ -120,11 +120,11 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
   }
 
   // What came loose stays in view whatever this row is now, with where to relink it.
-  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} onHandled={(rowId) => void save({ kind: "review", rowId }, "Flag cleared")} />);
+  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} onHandled={(flag) => void save({ kind: "dismissLoose", rowId: flag.rowId, item: flag.item }, "Marked handled")} />);
   if (sheet.refundOf || sheet.row.type === "Refund") {
     // A refund lowers its charge (and everyone's share of it); it isn't someone paying you back.
     return (
-      <div className="flex flex-col gap-6">
+      <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
         {flags}
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">
         This is a refund: it lowers its charge, and everyone&apos;s share of it, so it can&apos;t pay anyone back.
@@ -137,18 +137,20 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
           </>
         )}
         </p>
-      </div>
+        <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
+      </fieldset>
     );
   }
   if (sheet.row.type === "Transfer") {
     // A transfer (often one side of the same money seen twice) can't pay anyone back: the write path refuses its links.
     return (
-      <div className="flex flex-col gap-6">
+      <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
         {flags}
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">
           This is a <Term name="transfer" label="transfer" />, money between your accounts, so it can&apos;t pay anyone back. Change its type on the row to link it.
         </p>
-      </div>
+        <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
+      </fieldset>
     );
   }
 

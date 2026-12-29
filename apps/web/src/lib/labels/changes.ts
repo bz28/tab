@@ -47,7 +47,7 @@ import {
   type ShareRef,
 } from "@tab/ledger";
 
-import { keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
+import { deepEqual, keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
@@ -79,6 +79,8 @@ export type Change =
   | { kind: "unpair"; hiddenRowId: RowId }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
+  /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
+  | { kind: "dismissLoose"; rowId: RowId; item: Loose }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -493,6 +495,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         }
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "dismissLoose": {
+      const items = state.loose[change.rowId] ?? [];
+      const at = items.findIndex((x) => deepEqual(x, change.item));
+      if (at === -1) return "That's already handled";
+      const rest = items.filter((_, i) => i !== at);
+      const loose = { ...state.loose };
+      if (rest.length) loose[change.rowId] = rest;
+      else delete loose[change.rowId];
+      const what = change.item.kind === "refund" ? "a refund whose charge changed" : `${refWords(state, change.item.share)} ${money(change.item.amount)}`;
+      return { next: { ...state, loose }, what: "Handled", before: `came loose: ${what}`, after: "handled", entityId: change.rowId, rowId: change.rowId, loose: [] };
     }
     case "pickTie": {
       const row = editableRow(state, change.rowId);

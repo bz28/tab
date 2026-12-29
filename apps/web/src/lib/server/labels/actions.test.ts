@@ -84,6 +84,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
     pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
+    dismissLoose: { rowId: a.row("venmo-alex-tickets"), item: { kind: "link", share: a.share("tickets", "alex"), amount: 100 } },
     findPairs: undefined,
     createCategory: { name: "Coffee", parentId: a.category("restaurants"), color: "amber" },
     renameCategory: { id: a.category("restaurants"), name: "Taken over" },

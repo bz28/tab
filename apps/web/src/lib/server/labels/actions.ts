@@ -48,6 +48,7 @@ export const notPayback = authedAction(act("notPayback"));
 export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
 export const pickTie = authedAction(act("pickTie"));
+export const dismissLoose = authedAction(act("dismissLoose"));
 /** Runs transfer pairing now (the sync runs it after rows arrive), as Tab's own rule: who is "sync". */
 export const findPairs = authedAction((user) => runPairing(ownerDb(), user.id));
 // Categories

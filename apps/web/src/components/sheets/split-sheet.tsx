@@ -157,7 +157,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   };
 
 
-  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(rowId) => void save({ kind: "review", rowId }, "Flag cleared")} />);
+  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(flag) => void save({ kind: "dismissLoose", rowId: flag.rowId, item: flag.item }, "Marked handled")} />);
   // Rows with nothing to split say why; what came loose stays in view either way.
   const why = sheet.refundOf ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
@@ -180,10 +180,11 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   ) : null;
   if (why) {
     return (
-      <div className="flex flex-col gap-6">
+      <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
         {flags}
         {why}
-      </div>
+        <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
+      </fieldset>
     );
   }
 

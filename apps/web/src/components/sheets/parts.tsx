@@ -39,7 +39,7 @@ export function LooseCard({
 }: {
   item: LooseLine;
   back?: string;
-  onHandled: (rowId: string) => void;
+  onHandled: (flag: LooseLine) => void;
 }) {
   return (
     <div
@@ -65,7 +65,7 @@ export function LooseCard({
         )}
         <button
           type="button"
-          onClick={() => onHandled(item.rowId)}
+          onClick={() => onHandled(item)}
           className="inline-flex h-10 w-fit items-center rounded-lg px-4 font-medium text-muted-foreground hover:bg-card"
         >
           It&apos;s handled

@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { ME, openOn, owedOn, type RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/server/labels/read";
 import { useTabStore, useTabView, type SavedResult } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, formatDay, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, formatDay, linkOffer, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 function typeEffect(type: RowType, category: string | null): string {
@@ -251,7 +251,8 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
   // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
-  const linkable = row.amount > 0 && !row.removed && (view.labels.type === "Payback" || view.labels.type === "Income") && !view.pairedWith;
+  const offer = linkOffer(view);
+  const linkable = offer.linkable;
   const here = `/activity/${encodeURIComponent(row.id)}`;
   const linkHref = `${here}/link?back=${encodeURIComponent(here)}`;
   if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
@@ -308,9 +309,9 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           <li className="flex items-center justify-between gap-3 px-4 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
-              {row.removed ? (
+              {offer.left === "removed" ? (
                 <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
-              ) : linkable ? (
+              ) : offer.left === "link" ? (
                 <Link href={linkHref} className="text-caption text-primary">
                   Link it to what someone owes
                 </Link>

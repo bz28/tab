@@ -62,8 +62,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   unsettle: actions.unsettle,
   setRestIsIncome: actions.setRestIsIncome,
   notPayback: actions.notPayback,
-  // "It's handled" on a loose flag: marking its row Looks right clears it.
-  review: actions.review,
+  // "It's handled" on one loose flag.
+  dismissLoose: actions.dismissLoose,
 };
 
 /**

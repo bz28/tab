@@ -16,7 +16,7 @@ flowchart LR
 
 - **Slots and patches.** Everything you decide is a slot: a row's labels, its review mark, note, pair or what came loose; a category, a bank mapping, a person, a starting balance; one settlement (a link, cash or on-me on one share). A change is planned as a new state; the slots that differ become its patches, stored whole in the history row's `before` and `after`. Undo writes the befores back only if every slot is still as the change left it, and is checked like any change.
 - **Ownership.** The state holds only your rows (row-level security, plus `user_id = you` on every query), so another user's id is "isn't here". New ids are made on the server.
-- **What came loose** (a payback whose share went away, a refund whose charge changed) is returned and stored on the row it came from (`labels.loose`), so screens can flag it; touching that row again clears it.
+- **What came loose** (a payback whose share went away, a refund whose charge changed) is returned and stored on the row it came from (`labels.loose`), so screens can flag it. Touching that row again clears it; so does settling the share a loose link named (link, paid in cash, on me), and `dismissLoose` answers one flag on its own ("It's handled").
 
 | File | What it does |
 | --- | --- |

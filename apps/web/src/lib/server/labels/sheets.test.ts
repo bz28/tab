@@ -97,7 +97,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const state = await d.state();
     const purchase = rowSheet(state, d.row("whole-foods"));
     expect(purchase?.loose).toEqual([
-      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift") },
+      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift"), item: { kind: "link", share: d.share("whole-foods", "jordan"), amount: 2500 } },
     ]);
     expect(purchase?.shares.map((s) => s.amount)).toEqual([4320, 4320]);
     expect(rowSheet(state, d.row("venmo-jordan-gift"))?.loose).toHaveLength(1);
@@ -137,11 +137,35 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(flags).toHaveLength(1);
     expect(flags[0]?.relink, "no Relink to a share that's gone").toBeUndefined();
     expect(flags[0]?.rowId, "the flag sits on the refund").toBe(d.row("venmo-alex-40"));
-    // "It's handled": marking the row it sits on Looks right clears it, everywhere it shows.
-    await d.ok({ kind: "review", rowId: flags[0]?.rowId ?? "" });
+    // "It's handled" clears it, everywhere it shows.
+    if (!flags[0]) throw new Error("no flag");
+    await d.ok({ kind: "dismissLoose", rowId: flags[0].rowId, item: flags[0].item });
     const after = await d.state();
     expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
     expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);
+  });
+
+  test("B3 \"It's handled\" answers one flag, not the others on the same row, with history and undo", async () => {
+    await fresh();
+    // Alex's $150 Venmo pays his share of the tickets and of the tacos (C3); both splits change after.
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex"), amount: 5000 }, { share: d.share("dinner-tacos", "alex") }] });
+    await d.ok({ kind: "removePerson", rowId: d.row("tickets"), person: d.person("alex") });
+    await d.ok({ kind: "removePerson", rowId: d.row("dinner-tacos"), person: d.person("alex") });
+    const onPayment = rowSheet(await d.state(), d.row("venmo-alex-150"))?.loose ?? [];
+    expect(onPayment).toHaveLength(2);
+    const tickets = rowSheet(await d.state(), d.row("tickets"))?.loose[0];
+    if (!tickets) throw new Error("no flag");
+    const entry = await d.ok({ kind: "dismissLoose", rowId: tickets.rowId, item: tickets.item });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("dinner-tacos"))?.loose, "the other flag stays").toHaveLength(1);
+    expect(rowSheet(after, d.row("venmo-alex-150"))?.loose).toHaveLength(1);
+    expect(entry.what).toBe("Handled");
+    expect(await d.refused({ kind: "dismissLoose", rowId: tickets.rowId, item: tickets.item })).toBe("That's already handled");
+    await d.undo(entry.id);
+    expect(rowSheet(await d.state(), d.row("venmo-alex-150"))?.loose).toHaveLength(2);
   });
 
   test("B3 C12 C13 settling the share in cash or on me answers its loose-payback flag too", async () => {

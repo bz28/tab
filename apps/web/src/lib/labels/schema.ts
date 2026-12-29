@@ -15,6 +15,12 @@ const shareRef = z.union([z.strictObject({ rowId: id, person: id }), z.strictObj
 const name = z.string().max(200);
 const color = z.enum(categoryColors);
 
+const loose = z.union([
+  z.strictObject({ kind: z.literal("link"), share: shareRef, amount: cents }),
+  z.strictObject({ kind: z.enum(["cash", "onMe"]), share: shareRef, amount: cents }),
+  z.strictObject({ kind: z.literal("refund"), of: id }),
+]);
+
 const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType }),
   z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
@@ -39,6 +45,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("pairTransfer"), hiddenRowId: id, countedRowId: id }),
   z.strictObject({ kind: z.literal("unpair"), hiddenRowId: id }),
   z.strictObject({ kind: z.literal("pickTie"), rowId: id, pick: id.nullable() }),
+  z.strictObject({ kind: z.literal("dismissLoose"), rowId: id, item: loose }),
   z.strictObject({ kind: z.literal("createCategory"), name, parentId: id.nullable(), color }),
   z.strictObject({ kind: z.literal("renameCategory"), id, name }),
   z.strictObject({ kind: z.literal("setParent"), id, parentId: id.nullable() }),
