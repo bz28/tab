@@ -199,3 +199,25 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("J3 Enter on a button of its own does that button's job, not ✓ on the selected row", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "keys are for the laptop");
+  await open(page, "/activity?view=review");
+  await page.keyboard.press("j");
+  await expect(rows(page).first()).toHaveAttribute("data-selected", "true");
+  const count = await rows(page).count();
+  await page.getByRole("button", { name: /^Filters/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+  await expect(rows(page)).toHaveCount(count);
+});
+
+test("filters applied right after typing keep the search", async ({ page }) => {
+  await open(page, "/activity");
+  await page.getByRole("searchbox", { name: "Search rows" }).fill("whole foods");
+  await page.getByRole("button", { name: /Filters/ }).click();
+  await page.getByRole("button", { name: "December" }).click();
+  await page.getByRole("button", { name: /^Show/ }).click();
+  await expect(page).toHaveURL(/q=whole\+foods/);
+  await expect(rows(page)).toHaveCount(1);
+});

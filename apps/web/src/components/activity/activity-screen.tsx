@@ -98,6 +98,9 @@ export function ActivityScreen() {
       }
       const current = list[at];
       if (!current) return;
+      // Enter on a button or link of its own (Filters, a ✓) does that thing, not ours.
+      const onRow = event.target === document.body || (event.target instanceof HTMLElement && event.target.hasAttribute("data-row-link"));
+      if (event.key === "Enter" && !onRow) return;
       if (event.key === "Enter" && reviewing) {
         event.preventDefault();
         if (!current.tie) looksRight(current.row.id);
@@ -292,7 +295,8 @@ export function ActivityScreen() {
         state={state}
         onApply={(next) => {
           setSheetOpen(false);
-          go(next);
+          // What's typed in search counts, even if it hasn't reached the address yet.
+          go({ ...next, q: search });
         }}
       />
     </div>
