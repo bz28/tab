@@ -289,8 +289,9 @@ test("the Activity tab starts fresh: the search box follows the address when it 
   const all = await rows(page).count();
   await searchBox(page).fill("venmo");
   await expect(page).toHaveURL(/q=venmo/);
-  const filtered = await rows(page).count();
-  expect(filtered).toBeLessThan(all);
+  // The address changes at once; the list redraws a moment later (Next updates it in a transition).
+  // Wait for the narrower list rather than counting the old one.
+  await expect.poll(() => rows(page).count()).toBeLessThan(all);
   await mainNav(page).getByRole("link", { name: "Activity" }).click();
   await expect(page).toHaveURL(/\/activity$/);
   await expect(searchBox(page)).toHaveValue("");
