@@ -1,5 +1,6 @@
 import { BottomBar, Sidebar } from "@/components/app-shell/nav";
 import { requireUser } from "@/lib/server/session";
+import { TabProvider } from "@/lib/tab/store";
 
 /**
  * The app around every signed-in screen: a bottom bar on a phone, a sidebar on
@@ -8,6 +9,7 @@ import { requireUser } from "@/lib/server/session";
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   await requireUser();
   return (
+    <TabProvider>
     <div className="flex min-h-dvh">
       <Sidebar />
       <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">
@@ -15,5 +17,6 @@ export default async function AppLayout({ children }: Readonly<{ children: React
       </main>
       <BottomBar />
     </div>
+    </TabProvider>
   );
 }
