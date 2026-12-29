@@ -8,7 +8,7 @@
 import { check, effectiveLabels, findRow, type Instant } from "@tab/ledger";
 
 import { plan, withFreshTies, type Change, type PlanContext, type Planned } from "./changes";
-import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
+import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
@@ -147,15 +147,16 @@ export interface ApplyContext extends PlanContext {
 }
 
 /**
- * Ties follow every change: whatever changed a row's labels, pair or kept-apart
- * rows can make or end a tie, so the ties of those rows (and rows tied to them)
- * are brought up to date with the change, never left stale for the pick card.
+ * Ties follow every change: anything a change touches on a row (its labels,
+ * a link from it, its pair, rows kept apart) can make or end a tie, so the ties
+ * of every row it touched (and rows tied to them) are brought up to date with
+ * the change, never left stale for the pick card.
  */
 function withTiesAround(before: TabState, next: TabState): TabState {
-  const rows = diff(before, next).flatMap((p) => {
-    if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "apart") return [];
-    return [p.slot.rowId, ...[p.before, p.after].filter((v): v is string => p.slot.k === "pair" && typeof v === "string")];
-  });
+  const rows = diff(before, next).flatMap((p) => [
+    ...rowsOfSlot(p.slot),
+    ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : []),
+  ]);
   return rows.length > 0 ? withFreshTies(next, rows) : next;
 }
 

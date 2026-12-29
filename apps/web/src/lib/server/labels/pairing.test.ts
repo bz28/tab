@@ -278,6 +278,22 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect(state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === deposit)).toBe(true);
     });
 
+    test("D2 linking a tied deposit ends its tie; unlinking it brings the tie back", async () => {
+      await fresh();
+      await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [d.person("me"), d.person("alex")] });
+      const deposit = await d.arrive({ account: "checking", amount: 10000, name: "VENMO TRANSFER", bankCategory: "TRANSFER", date: "2026-12-27" });
+      const a = await d.arrive({ account: "venmo", amount: -10000, name: "Standard transfer to Chase", bankCategory: "TRANSFER", date: "2026-12-26" });
+      const b = await d.arrive({ account: "venmo", amount: -10000, name: "Instant transfer to Chase", bankCategory: "TRANSFER", date: "2026-12-27" });
+      await d.pair();
+      expect((await d.state()).ties[deposit]).toEqual([a, b]);
+      await d.ok({ kind: "link", paymentRowId: deposit, picks: [{ share: d.share("tickets", "alex") }] });
+      const ties = (await d.state()).ties;
+      expect(ties[deposit]).toBeUndefined();
+      expect(Object.values(ties).flat()).not.toContain(deposit);
+      await d.ok({ kind: "unlink", paymentRowId: deposit, share: d.share("tickets", "alex") });
+      expect((await d.state()).ties[deposit]).toEqual([a, b]);
+    });
+
     test("D1 a friend paying you on Venmo is never paired with a bank Venmo debit", async () => {
       await fresh();
       const samPays = await venmo(4100, "2026-12-27");
