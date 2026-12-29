@@ -39,7 +39,7 @@ export interface TabStore {
   getView(): TabView;
   /** Bumps after every saved change, so lists that read history read it again. */
   getVersion(): number;
-  /** A change was saved but couldn't be read back, so the screens may be out of date until a reload. */
+  /** A saved change hasn't been loaded back and the last load failed: the screens may be behind until a reload. */
   getStale(): boolean;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
@@ -61,19 +61,27 @@ async function failed(): Promise<ChangeResult> {
 export function createServerStore(initial: TabView): TabStore {
   let view = initial;
   let version = 0;
-  let stale = false;
-  // Saves are counted; each read remembers the newest save it started after.
-  let saves = 0;
-  let readThrough = 0;
+  // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
+  let savedSeq = 0; // bumped each time a change saves
+  let loadedSeq = 0; // the savedSeq the newest successful load reflects
+  let lastLoadFailed = false;
   const listeners = new Set<() => void>();
-  const refresh = async () => {
-    const covers = saves;
-    view = await actions.readTab();
-    readThrough = Math.max(readThrough, covers);
-    // A read that started after every save so far: the screens show what was saved.
-    if (readThrough >= saves) stale = false;
-    version += 1;
+  const notify = () => {
     for (const listener of listeners) listener();
+  };
+  const load = async () => {
+    const reflects = savedSeq;
+    try {
+      view = await actions.readTab();
+    } catch (error) {
+      lastLoadFailed = true;
+      notify();
+      throw error;
+    }
+    loadedSeq = Math.max(loadedSeq, reflects);
+    lastLoadFailed = false;
+    version += 1;
+    notify();
   };
   const settle = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
     let result: ChangeResult;
@@ -83,28 +91,22 @@ export function createServerStore(initial: TabView): TabStore {
       return failed();
     }
     if (!result.ok || !result.entry) return result;
-    const save = ++saves;
-    // Saved. Reading it back is separate: if that fails, the change still stands.
+    savedSeq += 1;
+    // Saved; the change stands whatever happens next. Load it back, trying twice.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        await refresh();
-        return result;
+        await load();
+        break;
       } catch {
-        // try once more
+        // the notice (TabProvider) follows the counters
       }
-    }
-    // Every screen shows one "Saved. Reload to see it." line (TabProvider), whichever change it was,
-    // unless a read that started after this save has already brought the screens up to date.
-    if (readThrough < save) {
-      stale = true;
-      for (const listener of listeners) listener();
     }
     return result;
   };
   return {
     getView: () => view,
     getVersion: () => version,
-    getStale: () => stale,
+    getStale: () => savedSeq > loadedSeq && lastLoadFailed,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

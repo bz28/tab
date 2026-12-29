@@ -51,14 +51,37 @@ export function ActivityScreen() {
   // box tied to a transition loses its caret and fast keystrokes. It's set by hand when the
   // address changes from outside (the Activity tab, Back) or by Clear filters.
   const searchBox = useRef<HTMLInputElement | null>(null);
-  /** The filters in the address right now (replaceState makes it exact at once, before React catches up). */
-  const liveFilters = () => filtersFrom(new URLSearchParams(window.location.search));
+  /**
+   * The filters this screen last asked for, newest first in `asked`. React (and Next's own copy
+   * of the address) can lag them by a keystroke, so they, not the render, are what the next
+   * change builds on. A committed address that's none of them came from outside (the Activity
+   * tab, Back), and then the box and `latest` follow it.
+   */
+  const latest = useRef(filters);
+  const asked = useRef<string[]>([filtersToQuery(filters)]);
+  // A navigation from outside adds a history entry (the Activity tab) or moves through them (Back).
+  const historyLength = useRef(0);
+  const movedThroughHistory = useRef(false);
   useEffect(() => {
-    // Once React shows the newest address, the box shows its search: what was typed is already
-    // there, and a change from outside (the Activity tab, Back) replaces it.
-    const box = searchBox.current;
-    if (box && liveFilters().q === filters.q && box.value !== filters.q) box.value = filters.q;
-  }, [filters.q]);
+    historyLength.current = window.history.length;
+    const onPop = () => (movedThroughHistory.current = true);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    const here = filtersToQuery(filters);
+    const outside =
+      movedThroughHistory.current || window.history.length !== historyLength.current || !asked.current.includes(here);
+    movedThroughHistory.current = false;
+    historyLength.current = window.history.length;
+    if (outside) {
+      latest.current = filters;
+      asked.current = [here];
+      if (searchBox.current && searchBox.current.value !== filters.q) searchBox.current.value = filters.q;
+    } else if (here === asked.current.at(-1)) {
+      asked.current = [here];
+    }
+  }, [filters]);
   const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
@@ -76,16 +99,16 @@ export function ActivityScreen() {
   const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
-  /**
-   * Changes some filters, over the newest address and what's in the box (never a render's
-   * older copy, which can lag a keystroke behind). Writes the address at once.
-   */
+  /** Changes some filters, over the newest ones asked for and what's in the box. Writes the address at once. */
   const go = (patch: Partial<Filters>) => {
     setSelected(-1);
     const box = searchBox.current;
-    const next: Filters = { ...liveFilters(), q: box?.value ?? filters.q, ...patch };
+    const next: Filters = { ...latest.current, q: box?.value ?? latest.current.q, ...patch };
     if (box && box.value !== next.q) box.value = next.q;
-    window.history.replaceState(null, "", `${pathname}${filtersToQuery(next)}`);
+    latest.current = next;
+    const query = filtersToQuery(next);
+    asked.current.push(query);
+    window.history.replaceState(null, "", `${pathname}${query}`);
   };
 
   const onSearch = (q: string) => go({ q });
@@ -201,7 +224,7 @@ export function ActivityScreen() {
             type="button"
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
-              go({ ...noFilters, view: liveFilters().view });
+              go({ ...noFilters, view: latest.current.view });
             }}
           >
             <X className="size-3.5" aria-hidden />
