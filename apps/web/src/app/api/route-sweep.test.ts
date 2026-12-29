@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
 /**
@@ -71,11 +72,12 @@ describe("I5 call every API route signed out", () => {
     expect(await session?.json()).toBeNull();
   });
 
-  test("I5 signed out, a passkey can't be registered without the invite code", async () => {
-    const register = (context?: object) =>
-      call("auth/[...all]", "GET", `auth/passkey/generate-register-options${context ? `?context=${encodeURIComponent(JSON.stringify(context))}` : ""}`);
-    expect((await register())?.status).toBe(403);
-    expect((await register({ name: "Demo", email: "demo@example.com", code: "wrong-code-wrong-code" }))?.status).toBe(403);
+  test("I5 signed out, a passkey can't be registered without starting sign-up with the invite code", async () => {
+    const res = await call("auth/[...all]", "GET", "auth/passkey/generate-register-options");
+    expect(res?.status).toBe(403);
+    const wrong = await call("auth/[...all]", "POST", "auth/sign-up/start", { name: "Demo", email: "demo@example.com", code: "wrong-code-wrong-code" });
+    expect(wrong?.status).toBe(403);
+    expect(wrong?.headers.get("set-cookie")).toBeNull();
   });
 
   test("I5 passwords and email sign-up are off", async () => {
@@ -85,26 +87,43 @@ describe("I5 call every API route signed out", () => {
 });
 
 /**
- * Problems with a file's server actions, as the I5 sweep sees them. Actions may
- * live only in a file whose first statement is "use server" (comments before
- * it are fine), and every export there must be `export const x = authedAction(...)`.
- * A "use server" anywhere else (an inline action in a component) is refused, so
- * no action can skip the sign-in check.
+ * Problems with a file's server actions, as the I5 sweep sees them. The file is
+ * parsed (not pattern-matched), so formatting can't hide an action. Actions may
+ * live only in a file whose directive prologue says "use server", and every
+ * export there must be exactly `export const x = authedAction(...)`, one per
+ * statement. A "use server" anywhere else (an inline action) is refused.
  */
 export function serverActionProblems(code: string): string[] {
-  const directive = /["']use server["']/g;
-  // Count directives in code, not in comments (comments may mention "use server").
-  const withoutComments = code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
-  const uses = withoutComments.match(directive)?.length ?? 0;
-  if (uses === 0) return [];
-  const leading = /^(?:\s+|\/\/[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/)*/.exec(code)?.[0] ?? "";
-  const fileLevel = /^["']use server["']/.test(code.slice(leading.length));
+  const file = ts.createSourceFile("file.tsx", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const problems: string[] = [];
-  if (uses > (fileLevel ? 1 : 0)) problems.push('inline "use server" actions aren\'t allowed: put actions in a "use server" file');
-  if (fileLevel) {
-    const exportsCount = code.match(/^export\s/gm)?.length ?? 0;
-    const wrapped = code.match(/^export const \w+ = authedAction\(/gm)?.length ?? 0;
-    if (wrapped !== exportsCount) problems.push("every export must be `export const x = authedAction(...)`");
+  const isUseServer = (node: ts.Node) => ts.isExpressionStatement(node) && ts.isStringLiteral(node.expression) && node.expression.text === "use server";
+
+  let fileLevel = false;
+  for (const statement of file.statements) {
+    if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break; // end of the prologue
+    if (isUseServer(statement)) fileLevel = true;
+  }
+
+  const visit = (node: ts.Node) => {
+    if (isUseServer(node) && node.parent !== file) problems.push('inline "use server" actions aren\'t allowed: put actions in a "use server" file');
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (!fileLevel) return problems;
+
+  const wrapped = (statement: ts.Statement) => {
+    if (!ts.isVariableStatement(statement) || statement.declarationList.declarations.length !== 1) return false;
+    const init = statement.declarationList.declarations[0]?.initializer;
+    return !!init && ts.isCallExpression(init) && ts.isIdentifier(init.expression) && init.expression.text === "authedAction";
+  };
+  for (const statement of file.statements) {
+    const exported =
+      ts.isExportDeclaration(statement) ||
+      ts.isExportAssignment(statement) ||
+      (ts.canHaveModifiers(statement) && !!ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword));
+    if (exported && !wrapped(statement)) {
+      problems.push(`every export must be \`export const x = authedAction(...)\`: ${statement.getText(file).slice(0, 60)}`);
+    }
   }
   return problems;
 }
@@ -130,6 +149,12 @@ describe("I5 every server action requires a signed-in user", () => {
     expect(serverActionProblems("/** Label actions. */\n'use server';\nexport async function save() {}\n")).toHaveLength(1);
     // A comment that mentions it is not an action.
     expect(serverActionProblems('/** Wrap every "use server" export. */\nexport function f() {}\n')).toEqual([]);
+    // However it's formatted: indented, on the directive's line, a second declarator, re-exported.
+    expect(serverActionProblems('"use server";\n  export async function save() {}\n')).toHaveLength(1);
+    expect(serverActionProblems('"use server"; export async function save() {}')).toHaveLength(1);
+    expect(serverActionProblems('"use server";\nexport const save = authedAction(async (u) => u.id),\n  wipe = async () => {};\n')).toHaveLength(1);
+    expect(serverActionProblems('"use server";\nasync function wipe() {}\nexport { wipe };\nexport default wipe;\n')).toHaveLength(2);
+    expect(serverActionProblems("'use strict';\n'use server';\nexport async function save() {}\n")).toHaveLength(1);
     // Inline action in a component file.
     expect(serverActionProblems('export default function Page() {\n  async function save() {\n    "use server";\n  }\n}\n')).toHaveLength(1);
   });

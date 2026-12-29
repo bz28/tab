@@ -52,8 +52,13 @@ export function SignInForm() {
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const context = JSON.stringify({ name: form.get("name"), email: form.get("email"), code: form.get("code") });
-        run(() => authClient.passkey.addPasskey({ context, createSession: true }));
+        const body = { name: form.get("name"), email: form.get("email"), code: form.get("code") };
+        run(async () => {
+          // Step 1 checks the invite code in a POST body (never a URL); step 2 makes the passkey.
+          const started = await authClient.$fetch("/sign-up/start", { method: "POST", body });
+          if (started.error) return started;
+          return authClient.passkey.addPasskey({ createSession: true });
+        });
       }}
     >
       <label className="flex flex-col gap-1 text-sm font-medium">
@@ -66,7 +71,7 @@ export function SignInForm() {
       </label>
       <label className="flex flex-col gap-1 text-sm font-medium">
         Invite code
-        <input name="code" required autoComplete="off" className={inputClass} />
+        <input name="code" required autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} className={inputClass} />
       </label>
       <Button type="submit" size="lg" className="h-11" disabled={busy}>
         Create account with a passkey

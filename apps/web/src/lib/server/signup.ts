@@ -19,18 +19,12 @@ const digest = (s: string) => createHash("sha256").update(s).digest();
 
 export type NewAccount = { name: string; email: string };
 
-/** Reads the sign-up form (sent as the passkey registration's context) and checks its invite code. */
-export function parseNewAccount(context: string | null | undefined, code: string | null): NewAccount {
+/** Checks the sign-up form's invite code, name and email. */
+export function parseNewAccount(body: unknown, code: string | null): NewAccount {
   if (!code) {
     throw APIError.from("FORBIDDEN", { code: "SIGNUP_CLOSED", message: "Sign-up is closed" });
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(context ?? "");
-  } catch {
-    value = null;
-  }
-  const form = (value ?? {}) as Record<string, unknown>;
+  const form = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   // Compare digests so the check takes the same time whatever was typed.
   if (typeof form.code !== "string" || !timingSafeEqual(digest(form.code.trim()), digest(code))) {
     throw APIError.from("FORBIDDEN", { code: "SIGNUP_BAD_CODE", message: "That invite code isn't right" });

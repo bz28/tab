@@ -3,15 +3,15 @@ import { passkey } from "@better-auth/passkey";
 import { schema } from "@tab/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError } from "better-auth/api";
 import { ownerDb } from "./db";
-import { parseNewAccount, signupCode } from "./signup";
+import { signupCode } from "./signup";
+import { assertEmailFree, consumeSignupTicket, readSignupTicket, signupPlugin } from "./signup-plugin";
 
 /**
  * Sign-in with passkeys only (Face ID, Touch ID, a security key), through
- * Better Auth. No passwords, no email links. New accounts are made in one
- * step: the sign-up form's name and email travel with the passkey ceremony,
- * and the user is created only once the passkey is verified.
+ * Better Auth. No passwords, no email links. A new account takes the invite
+ * code (signup-plugin.ts), then a passkey; the user is created only once the
+ * passkey is verified.
  */
 function createAuth() {
   const secret = process.env.AUTH_SECRET;
@@ -44,19 +44,18 @@ function createAuth() {
         rpName: "Tab",
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
         registration: {
-          // Signed out, a passkey can only be made for a brand-new account.
+          // Signed out, a passkey can only be made for a brand-new account,
+          // started with the invite code (signup-plugin.ts).
           requireSession: false,
-          async resolveUser({ ctx, context }) {
-            const account = parseNewAccount(context, code);
-            if (await ctx.context.internalAdapter.findUserByEmail(account.email)) {
-              throw APIError.from("BAD_REQUEST", { code: "SIGNUP_TAKEN", message: "That email already has an account. Sign in with your passkey" });
-            }
+          async resolveUser({ ctx }) {
+            const account = await readSignupTicket(ctx);
+            await assertEmailFree(ctx, account.email);
             return { id: crypto.randomUUID(), name: account.email, displayName: account.name };
           },
-          async afterVerification({ ctx, user, context }) {
+          async afterVerification({ ctx, user }) {
             // A signed-in user adding a passkey: it's theirs, no new account.
             if (ctx.context.session) return;
-            const account = parseNewAccount(context, code);
+            const account = await consumeSignupTicket(ctx);
             const created = await ctx.context.internalAdapter.createUser(
               { id: user.id, name: account.name, email: account.email, emailVerified: false },
               { method: "passkey" },
@@ -65,6 +64,7 @@ function createAuth() {
           },
         },
       }),
+      signupPlugin(code),
     ],
   });
 }
