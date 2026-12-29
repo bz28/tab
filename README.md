@@ -11,7 +11,7 @@ This repo is public. Everything in it uses fake data.
 
 ## Status
 
-Phase 1 is being built. Right now the app is an empty shell that builds: one placeholder page, an empty money-math package, and a database package with no tables yet.
+Phase 1 is being built. So far: sign-in with a passkey, and the database with every phase 1 table, each row tied to a user and walled off per user by Postgres itself.
 
 ## Run it
 
@@ -22,6 +22,15 @@ pnpm install
 cp .env.example apps/web/.env.local   # fill in values when a feature needs them
 pnpm dev                              # http://localhost:3000
 ```
+
+Sign-in needs a database and these in `apps/web/.env.local`: `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL=http://localhost:3000`, and your email in `SIGNUP_EMAILS`. Then:
+
+```bash
+DATABASE_URL=... pnpm --filter @tab/db db:migrate   # create the tables
+DATABASE_URL=... pnpm --filter @tab/db db:seed      # optional: two fake users with people and categories
+```
+
+Open http://localhost:3000, choose "Create account", and make a passkey.
 
 ## Run the tests
 
@@ -45,7 +54,7 @@ DATABASE_URL=postgres://tab:tab@localhost:5432/tab_test pnpm test
 | --- | --- |
 | `apps/web` | The app: Next.js, Tailwind, shadcn/ui |
 | `packages/ledger` | Money math. Plain functions on whole cents, no clock, no network, no randomness |
-| `packages/db` | The Postgres schema and client (Drizzle) |
+| `packages/db` | The Postgres schema, migrations, row-level security and client (Drizzle) |
 | `docs` | How it works, test cases, decisions |
 
 ## CI
