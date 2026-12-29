@@ -35,12 +35,20 @@ export function CategoryPicker({
   const matches = (c: Category) => !needle || c.name.toLowerCase().includes(needle);
   const tops = usable.filter((c) => !c.parentId);
   const exact = usable.some((c) => c.name.toLowerCase() === needle);
+  // Typing the name of an archived category offers it back rather than a duplicate.
+  const archivedMatch = activeCategories(state).find((c) => c.archived && c.name.toLowerCase() === needle);
 
   const pick = (id: string | null) => {
     onPick(id);
     setOpen(false);
     setQ("");
     setError("");
+  };
+
+  const bringBack = (category: Category) => {
+    const outcome = store.change({ kind: "archiveCategory", id: category.id, archived: false });
+    if (!outcome.ok) return setError(outcome.error);
+    pick(category.id);
   };
 
   const create = () => {
@@ -105,7 +113,8 @@ export function CategoryPicker({
             onKeyDown={(e) => {
               if (e.key === "Enter" && needle && !exact) {
                 e.preventDefault();
-                create();
+                if (archivedMatch) bringBack(archivedMatch);
+                else create();
               }
             }}
             placeholder="Find or create"
@@ -136,7 +145,17 @@ export function CategoryPicker({
               </button>
             )}
           </div>
-          {needle && !exact && (
+          {archivedMatch && (
+            <button
+              type="button"
+              onClick={() => bringBack(archivedMatch)}
+              className="flex h-10 items-center gap-2 rounded-md px-2 text-left font-medium text-primary hover:bg-accent"
+            >
+              <CategoryDot color={archivedMatch.color} />
+              Bring back “{archivedMatch.name}”
+            </button>
+          )}
+          {needle && !exact && !archivedMatch && (
             <button
               type="button"
               onClick={create}

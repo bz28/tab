@@ -23,7 +23,8 @@ export function HistoryList({ entries, empty = "No changes yet." }: { entries: H
   const store = useTabStore();
   const [error, setError] = useState("");
   if (entries.length === 0) return <p className="text-caption text-muted-foreground">{empty}</p>;
-  const undone = new Set(state.history.map((e) => e.undoes).filter(Boolean));
+  // Undone while the undo that put it back still stands (an undo of the undo brings it back).
+  const undone = new Set(state.history.filter((e) => e.undoes && canUndo(state, e.id)).map((e) => e.undoes));
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex flex-col" aria-label="History">

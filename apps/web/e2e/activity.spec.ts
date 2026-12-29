@@ -116,6 +116,10 @@ test("G5 archive a category: it stays on old rows and leaves the picker; + New m
   await row(page, "nye-bar").getByRole("link").click();
   await page.getByRole("button", { name: /Category: Bars/ }).click();
   await expect(page.getByRole("listbox", { name: "Categories" }).getByRole("option", { name: "Bars" })).toHaveCount(0);
+  // Typing an archived name offers it back, not a duplicate.
+  await page.getByRole("textbox", { name: "Find or create a category" }).fill("bars");
+  await expect(page.getByRole("button", { name: "Bring back “Bars”" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0);
   await page.getByRole("textbox", { name: "Find or create a category" }).fill("Treats");
   await page.getByRole("button", { name: "New “Treats”" }).click();
   await expect(page.getByRole("button", { name: "Category: Treats", exact: true })).toBeVisible();
@@ -158,7 +162,7 @@ test("G10 G11 rows before Tab are grey with a note, and still editable", async (
   await row(page, "nov-dinner").getByRole("link").click();
   await expect(page.getByTestId("before-tab-note")).toBeVisible();
   await expect(page.getByText("In To review")).toHaveCount(0);
-  await page.getByRole("radio", { name: "Income" }).click();
+  await page.getByRole("radio", { name: "Transfer" }).click();
   // Edited: it counts as reviewed, no longer "as the bank labeled it".
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
 });
@@ -220,4 +224,26 @@ test("filters applied right after typing keep the search", async ({ page }) => {
   await page.getByRole("button", { name: /^Show/ }).click();
   await expect(page).toHaveURL(/q=whole\+foods/);
   await expect(rows(page)).toHaveCount(1);
+});
+
+test("a view picked right after typing stays picked, with the search", async ({ page }) => {
+  await open(page, "/activity");
+  await page.getByRole("searchbox", { name: "Search rows" }).fill("venmo");
+  await page.getByRole("button", { name: "Transfers" }).click();
+  // The search's own write to the address lands later; it must not bring the old view back.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/view=transfers/);
+  await expect(page).toHaveURL(/q=venmo/);
+  await expect(page.getByRole("button", { name: "Transfers" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("G13 undo, then undo the undo: the first change no longer reads as undone", async ({ page }) => {
+  await open(page, "/activity/whole-foods");
+  await page.getByRole("radio", { name: "Transfer" }).click();
+  await page.getByTestId("history-entry").first().getByRole("button", { name: /Undo/ }).click();
+  await expect(page.getByTestId("history-entry").nth(1)).toContainText("undone");
+  await page.getByTestId("history-entry").first().getByRole("button", { name: /Undo/ }).click();
+  await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("history-entry").nth(2)).toContainText("Type: Spending → Transfer");
+  await expect(page.getByTestId("history-entry").nth(2)).not.toContainText("undone");
 });

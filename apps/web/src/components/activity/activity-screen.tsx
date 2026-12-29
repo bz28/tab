@@ -43,8 +43,11 @@ export function ActivityScreen() {
   const pathname = usePathname();
   const params = useSearchParams();
   const filters = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
-  const query = filtersToQuery(filters);
-  const rows = useMemo(() => filterRows(state, filters), [state, filters]);
+  const [search, setSearch] = useState(filters.q);
+  // The list follows what's typed right away, before the address does.
+  const shown = useMemo(() => ({ ...filters, q: search }), [filters, search]);
+  const query = filtersToQuery(shown);
+  const rows = useMemo(() => filterRows(state, shown), [state, shown]);
   const groups = byDay(rows);
   const reviewCount = toReviewCount(state);
   const reviewing = filters.view === "review";
@@ -57,21 +60,29 @@ export function ActivityScreen() {
   const selected = Math.min(picked, rows.length - 1);
   const position = new Map(rows.map((v, i) => [v.row.id, i]));
   const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
-  const [search, setSearch] = useState(filters.q);
   const listRef = useRef<HTMLUListElement | null>(null);
 
+  // Search narrows the list as you type; the address catches up a moment later.
+  // Every other change to the filters cancels that pending write, so it can't bring old filters back.
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef(filters);
+  useEffect(() => {
+    latest.current = filters;
+  }, [filters]);
+  useEffect(() => () => clearTimeout(searchTimer.current), []);
+
   const go = (next: Filters) => {
+    clearTimeout(searchTimer.current);
     setSelected(-1);
     router.replace(`${pathname}${filtersToQuery(next)}`, { scroll: false });
   };
 
-  // Search narrows the list as you type, written to the address a moment later.
-  useEffect(() => {
-    if (search === filters.q) return;
-    const timer = setTimeout(() => go({ ...filters, q: search }), 200);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  const onSearch = (q: string) => {
+    setSearch(q);
+    setSelected(-1);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => go({ ...latest.current, q }), 200);
+  };
 
   const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
 
@@ -125,7 +136,7 @@ export function ActivityScreen() {
   }, [selected, rows]);
 
   const filterCount = activeFilterCount(filters);
-  const anyFilter = filterCount > 0 || filters.q;
+  const anyFilter = filterCount > 0 || search.trim() !== "";
 
   return (
     <div className="flex flex-col gap-5">
@@ -138,7 +149,7 @@ export function ActivityScreen() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => onSearch(e.target.value)}
             placeholder="Search"
             className={cn(inputClass, "pl-9")}
           />
@@ -156,7 +167,7 @@ export function ActivityScreen() {
 
       <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
         {views.map((v) => (
-          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ ...filters, view: v.value })}>
+          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ ...shown, view: v.value })}>
             {v.value === "review" ? (
               <>
                 To review
@@ -291,7 +302,7 @@ export function ActivityScreen() {
       <FiltersSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
-        filters={filters}
+        filters={shown}
         state={state}
         onApply={(next) => {
           setSheetOpen(false);
