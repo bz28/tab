@@ -144,7 +144,7 @@ export function StaleNotice({ stale }: { stale: boolean }) {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
+        className="tap h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
       >
         Reload
       </button>

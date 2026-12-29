@@ -241,7 +241,7 @@ export function ActivityScreen() {
           </span>
           <button
             type="button"
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-primary"
+            className="tap inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
               go({ ...noFilters, view: latest.current.view });
             }}
@@ -257,7 +257,7 @@ export function ActivityScreen() {
         {notice?.undo && (
           <button
             type="button"
-            className="h-8 rounded-md px-2 font-medium text-primary"
+            className="tap h-8 rounded-md px-2 font-medium text-primary"
             onClick={async () => {
               const outcome = await store.undo(notice.undo!);
               setNotice({ text: outcome.ok ? "Undone." : outcome.error });

@@ -16,7 +16,7 @@ export function PageHeader({
       {back && (
         <Link
           href={back.href}
-          className="-ml-1.5 inline-flex h-8 w-fit items-center gap-0.5 rounded-md pr-2 text-caption font-medium text-primary"
+          className="tap -ml-1.5 inline-flex h-8 w-fit items-center gap-0.5 rounded-md pr-2 text-caption font-medium text-primary"
         >
           <ChevronLeft className="size-4" aria-hidden />
           {back.label}

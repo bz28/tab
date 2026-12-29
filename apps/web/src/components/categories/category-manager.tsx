@@ -134,7 +134,7 @@ export function CategoryManager() {
                     const outcome = await store.change({ kind: "mapBankCategory", name, categoryId: e.target.value || null });
                     setError(outcome.ok ? "" : outcome.error);
                   }}
-                  className="h-10 max-w-48 rounded-lg border border-input bg-card px-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                  className="tap h-10 max-w-48 rounded-lg border border-input bg-card px-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   <option value="">No category</option>
                   {live.map((c) => (

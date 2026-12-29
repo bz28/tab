@@ -121,19 +121,19 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                     {g.category ? (
                       <Link
                         href={activity({ category: g.categoryId })}
-                        className="flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent"
+                        className="tap flex h-10 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent"
                       >
                         {body}
                         <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
                       </Link>
                     ) : (
-                      <span className="flex h-10 items-center gap-2 px-2 pr-7.5">{body}</span>
+                      <span className="tap flex h-10 items-center gap-2 px-2 pr-7.5">{body}</span>
                     )}
                   </li>
                 );
               })}
               {home.other !== 0 && (
-                <li data-testid="category" data-category="Other" className="flex h-10 items-center gap-2 px-2 pr-7.5">
+                <li data-testid="category" data-category="Other" className="tap flex h-10 items-center gap-2 px-2 pr-7.5">
                   <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-muted-foreground/30" />
                   <span className="flex-1 truncate">Other</span>
                   <Money cents={home.other} wholeDollars className="text-muted-foreground" />
@@ -182,7 +182,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           <h2 id="recent" className="text-caption font-medium text-muted-foreground">
             Recent
           </h2>
-          <Link href={activity()} className="inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-primary">
+          <Link href={activity()} className="tap inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-primary">
             See all
           </Link>
         </div>
@@ -237,7 +237,7 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
                 href={periodHref(switchPeriod(period, k.value), today)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-9 items-center rounded-md px-3 text-caption font-medium transition-colors",
+                  "tap flex h-9 items-center rounded-md px-3 text-caption font-medium transition-colors",
                   on ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -274,7 +274,7 @@ function Stat({ term, href, cents, testId }: { term: "totalPaid" | "paidForOther
         <Term name={term} />
       </dt>
       <dd>
-        <Link href={href} data-testid={testId} className="rounded-md text-title font-semibold">
+        <Link href={href} data-testid={testId} className="hit rounded-md text-title font-semibold">
           <Money cents={cents} wholeDollars />
         </Link>
       </dd>

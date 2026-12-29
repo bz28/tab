@@ -184,7 +184,7 @@ function AccountRow({
             >
               <DropdownMenu.Item
                 onSelect={onDisconnect}
-                className="flex h-10 cursor-default items-center rounded-md px-3 text-destructive outline-none select-none data-[highlighted]:bg-destructive-soft"
+                className="tap flex h-10 cursor-default items-center rounded-md px-3 text-destructive outline-none select-none data-[highlighted]:bg-destructive-soft"
               >
                 {account.status === "disconnected" ? "Delete history…" : "Disconnect…"}
               </DropdownMenu.Item>

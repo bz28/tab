@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 // shadcn/ui's Button (new-york style), sized for thumbs: every size is at least 40px tall.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-body font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-ring focus-visible:ring-[3px]",
+  "tap inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-body font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-ring focus-visible:ring-[3px]",
   {
     variants: {
       variant: {

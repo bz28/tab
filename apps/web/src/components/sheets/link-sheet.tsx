@@ -112,7 +112,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
     return (
       <p className="rounded-xl border bg-card p-4 text-muted-foreground">
         Only money that came in can be linked.{" "}
-        <Link href={`/activity/${paymentRowId}/split`} className="font-medium text-primary">
+        <Link href={`/activity/${paymentRowId}/split`} className="hit font-medium text-primary">
           Split this instead
         </Link>
       </p>
@@ -131,7 +131,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
         {sheet.refundOf && (
           <>
             {" "}
-            <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-primary">
+            <Link href={`/activity/${sheet.refundOf}/split`} className="hit font-medium text-primary">
               See the charge
             </Link>
           </>
@@ -182,7 +182,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
             ))}
           </ul>
           {left > 0 && (
-            <label className="flex min-h-10 items-center gap-3 px-1">
+            <label className="tap flex min-h-10 items-center gap-3 px-1">
               <input
                 type="checkbox"
                 className="size-5 accent-primary"
@@ -243,7 +243,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                   ))}
                 </div>
                 <div className="flex min-h-10 flex-wrap items-center gap-3 px-1">
-                  <label className="flex items-center gap-2">
+                  <label className="tap flex items-center gap-2">
                     <input type="checkbox" className="size-5 accent-primary" checked={partText !== null} onChange={(e) => setPartText(e.target.checked ? centsInput(left) : null)} />
                     Only part of it
                   </label>
@@ -283,7 +283,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                       const filled = pieceFor(s.share);
                       return (
                         <li key={keyOf(s.share)} data-testid="open-share" className="flex min-h-14 items-center gap-3 px-4 py-2">
-                          <label className="flex min-w-0 flex-1 items-center gap-3">
+                          <label className="tap flex min-w-0 flex-1 items-center gap-3">
                             <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={!!picked} onChange={() => tick(s.share)} />
                             <span className="flex min-w-0 flex-col">
                               <span className="truncate font-medium">{s.what}</span>

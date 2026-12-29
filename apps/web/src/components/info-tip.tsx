@@ -49,9 +49,9 @@ export function InfoTip({ name, className }: { name: GlossaryTerm; className?: s
             pointer.current = "";
           }}
           className={cn(
-            // 16px to see, 40px to tap: the invisible area around it is part of the button.
+            // 16px to see, 44px to tap: the invisible area around it is part of the button.
             "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full align-[-0.15em] text-muted-foreground transition-colors",
-            "before:absolute before:-inset-3 before:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "before:absolute before:-inset-3.5 before:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
             open && "text-foreground",
             className,
           )}
