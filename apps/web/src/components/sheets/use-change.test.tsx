@@ -8,13 +8,15 @@ import { expect, test, vi } from "vitest";
  * runs ("Sign in first"), and the sheet says to sign in again rather than
  * "Try again", which could never work.
  */
-vi.mock("@/lib/server/labels/actions", () => ({
-  ...Object.fromEntries(
-    ["splitEven", "splitCustom", "justMe", "notMine", "removePerson", "createPerson", "linkToPerson", "unlink", "paidInCash", "onMe", "unsettle", "setRestIsIncome", "notPayback", "review", "preview", "undo"].map((n) => [n, vi.fn()]),
-  ),
-  // Signed out: authedAction refuses before the action runs.
-  link: vi.fn(() => Promise.reject(new Error("Sign in first"))),
-}));
+// Every action is a stub (a list would miss the next one added); signed out, link refuses before it runs.
+vi.mock("@/lib/server/labels/actions", () => {
+  const refused = vi.fn(() => Promise.reject(new Error("Sign in first")));
+  const stubs = new Map<string | symbol, unknown>();
+  return new Proxy({}, {
+    get: (_, name) => (name === "link" ? refused : name === "then" ? undefined : stubs.get(name) ?? stubs.set(name, vi.fn()).get(name)),
+    has: () => true,
+  });
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const { SaveNotice, useSave } = await import("./use-change");

@@ -10,13 +10,15 @@ import type { RowSheet } from "@/lib/labels/sheets";
  * sheets that return early): what the save did, or why it failed, is drawn
  * there too, not lost.
  */
-vi.mock("@/lib/server/labels/actions", () => ({
-  ...Object.fromEntries(
-    ["splitEven", "splitCustom", "justMe", "notMine", "removePerson", "createPerson", "link", "linkToPerson", "unlink", "paidInCash", "onMe", "unsettle", "setRestIsIncome", "notPayback", "preview", "undo"].map((n) => [n, vi.fn()]),
-  ),
-  // Signed out: authedAction refuses before the action runs.
-  dismissLoose: vi.fn(() => Promise.reject(new Error("Sign in first"))),
-}));
+// Every action is a stub (a list would miss the next one added); signed out, dismissLoose refuses before it runs.
+vi.mock("@/lib/server/labels/actions", () => {
+  const refused = vi.fn(() => Promise.reject(new Error("Sign in first")));
+  const stubs = new Map<string | symbol, unknown>();
+  return new Proxy({}, {
+    get: (_, name) => (name === "dismissLoose" ? refused : name === "then" ? undefined : stubs.get(name) ?? stubs.set(name, vi.fn()).get(name)),
+    has: () => true,
+  });
+});
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const { LinkSheet } = await import("./link-sheet");

@@ -51,6 +51,10 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-tickets"), picks: [{ share: a.share("tickets", "alex") }] });
     await a.ok({ kind: "paidInCash", share: a.share("tickets", "sam") });
     await a.ok({ kind: "pairTransfer", hiddenRowId: a.row("chase-venmo-sushi"), countedRowId: a.row("venmo-sam-sushi") });
+    // And a flag to mark handled: Alex's $160 Venmo paid his tacos share, then he left that split.
+    await a.ok({ kind: "splitEven", rowId: a.row("dinner-tacos"), people: [ME, a.person("alex")] });
+    await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-160"), picks: [{ share: a.share("dinner-tacos", "alex") }] });
+    await a.ok({ kind: "removePerson", rowId: a.row("dinner-tacos"), person: a.person("alex") });
     // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
     await runPairing(testDb.db, a.userId);
     await runPairing(testDb.db, b.userId);
@@ -84,7 +88,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
     pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
-    dismissLoose: { rowId: a.row("venmo-alex-tickets"), item: { kind: "link", share: a.share("tickets", "alex"), amount: 100 } },
+    dismissLoose: { rowId: a.row("venmo-alex-160"), item: { kind: "link", share: a.share("dinner-tacos", "alex"), amount: 4000 } },
     findPairs: undefined,
     createCategory: { name: "Coffee", parentId: a.category("restaurants"), color: "amber" },
     renameCategory: { id: a.category("restaurants"), name: "Taken over" },
@@ -116,6 +120,10 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
 
   test("I1 user B calling every action with user A's ids changes nothing of A's and sees nothing of A's", async () => {
     const aBefore = await a.state();
+    // A really has the flag B tries to mark handled, and A could mark it (so B's refusal means something).
+    const handled = attempts().dismissLoose as { rowId: string; item: unknown };
+    expect(aBefore.loose[handled.rowId]).toEqual([handled.item]);
+    expect(await (await import("./write-path")).preview(testDb.db, a.userId, { kind: "dismissLoose", ...handled })).toMatchObject({ ok: true, changed: true });
     const bBefore = await b.state();
     const entry = (await import("./write-path")).history;
     const aEntries = await entry(testDb.db, a.userId);
