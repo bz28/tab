@@ -108,9 +108,10 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
 });
 
 test("J8 every account's icon lines up with the top of its name, even on the taller Reconnect row", async ({ page }) => {
-  const all = await rows(page).all();
-  expect(all).toHaveLength(3);
-  for (const row of all) {
+  // Measure only once every row is on screen (visible, not just in the page).
+  await expect(rows(page)).toHaveCount(3);
+  for (const row of await rows(page).all()) {
+    await expect(row).toBeVisible();
     const icon = await row.getByTestId("account-icon").boundingBox();
     const name = await row.getByTestId("account-name").boundingBox();
     if (!icon || !name) throw new Error("account row has no icon or name");
