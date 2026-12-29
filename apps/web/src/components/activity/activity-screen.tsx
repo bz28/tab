@@ -18,7 +18,7 @@ import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { peopleList } from "@/lib/labels/sheets";
-import { useTabStore, useTabView } from "@/lib/tab/store";
+import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
   byDay,
@@ -46,6 +46,7 @@ const isTyping = (target: EventTarget | null) =>
 export function ActivityScreen() {
   const tab = useTabView();
   const store = useTabStore();
+  const saving = useTabSaving();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -216,6 +217,14 @@ export function ActivityScreen() {
           )
         }
         count={reviewing && reviewCount > 0 ? reviewCount : undefined}
+        action={
+          // Looks right shows at once; this says the save is still on its way (don't close the tab yet).
+          saving ? (
+            <span data-testid="saving" className="text-caption text-muted-foreground">
+              Saving…
+            </span>
+          ) : undefined
+        }
       />
 
       <div className="flex gap-2">

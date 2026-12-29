@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
 
@@ -95,4 +95,56 @@ test("no reload notice flashes when the first read-back fails and the retry work
   await store.change({ kind: "review", rowId: "r" });
   expect(seen).not.toContain(true);
   expect(store.getStale()).toBe(false);
+});
+
+describe("✓ Looks right shows at once (optimistic)", () => {
+  const waiting = {
+    rows: [{ row: { id: "r" }, toReview: true, reviewed: false, tie: null, pendingPick: null }],
+    toReview: ["r"],
+    ties: {},
+    pendingPicks: {},
+  } as unknown as TabView;
+
+  test("the row leaves To review before the server answers, and the saved view replaces it", async () => {
+    let answer!: (result: typeof saved) => void;
+    actions.review.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const next = { ...waiting, rows: [], toReview: [] } as unknown as TabView;
+    actions.readTab.mockResolvedValue(next);
+    const store = createServerStore(waiting);
+    const pending = store.change({ kind: "review", rowId: "r" });
+    expect(store.getView().toReview).toEqual([]);
+    expect(store.getView().rows[0]?.toReview).toBe(false);
+    answer(saved);
+    await pending;
+    expect(store.getView()).toBe(next);
+  });
+
+  test("the store says it's saving until the change lands, so a screen can say so", async () => {
+    let answer!: (result: typeof saved) => void;
+    actions.review.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    actions.readTab.mockResolvedValue(waiting);
+    const store = createServerStore(waiting);
+    const pending = store.change({ kind: "review", rowId: "r" });
+    expect(store.getSaving()).toBe(1);
+    answer(saved);
+    await pending;
+    expect(store.getSaving()).toBe(0);
+  });
+
+  test("an error brings the row back (rollback)", async () => {
+    actions.review.mockResolvedValue({ ok: false, error: "Sign in again to save that" });
+    const store = createServerStore(waiting);
+    const pending = store.change({ kind: "review", rowId: "r" });
+    expect(store.getView().toReview).toEqual([]);
+    expect(await pending).toEqual({ ok: false, error: "Sign in again to save that" });
+    expect(store.getView()).toBe(waiting);
+  });
+
+  test("a row with a match to pick stays: ✓ waits for the pick", () => {
+    actions.review.mockReturnValue(new Promise(() => {}));
+    const tied = { ...waiting, rows: [{ ...waiting.rows[0], tie: ["x", "y"] }], ties: { r: ["x", "y"] } } as unknown as TabView;
+    const store = createServerStore(tied);
+    void store.change({ kind: "review", rowId: "r" });
+    expect(store.getView().toReview).toEqual(["r"]);
+  });
 });

@@ -44,6 +44,8 @@ export interface TabStore {
   getVersion(): number;
   /** A saved change hasn't been loaded back and the last load failed: the screens may be behind until a reload. */
   getStale(): boolean;
+  /** How many changes are on their way to the server (one shown optimistically counts until it's saved or rolled back). */
+  getSaving(): number;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
   /** Which dropped pending row a posted row replaced (E4): its labels move there. */
@@ -94,7 +96,18 @@ export function createServerStore(initial: TabView): TabStore {
     version += 1;
     notify();
   };
+  let saving = 0;
   const settle = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
+    saving += 1;
+    notify();
+    try {
+      return await save(send);
+    } finally {
+      saving -= 1;
+      notify();
+    }
+  };
+  const save = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
     let result: ChangeResult;
     try {
       result = await send();
@@ -121,6 +134,7 @@ export function createServerStore(initial: TabView): TabStore {
     getView: () => view,
     getVersion: () => version,
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
+    getSaving: () => saving,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -200,6 +214,12 @@ export function useTabStore(): TabStore {
 export function useTabView(): TabView {
   const store = useTabStore();
   return useSyncExternalStore(store.subscribe, store.getView, store.getView);
+}
+
+/** True while a change is on its way to the server. */
+export function useTabSaving(): boolean {
+  const store = useTabStore();
+  return useSyncExternalStore(store.subscribe, store.getSaving, store.getSaving) > 0;
 }
 
 export function useTabVersion(): number {

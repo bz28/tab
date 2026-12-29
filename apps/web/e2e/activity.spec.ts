@@ -68,9 +68,12 @@ test("J3 clear To review", async ({ page, december }, testInfo) => {
   }
   await expect(page.getByText("All caught up")).toBeVisible();
   await expect(reviewChip(page)).toContainText("0");
+  // Each row leaves at once (optimistic); wait until every save has landed before reloading.
+  await expect(page.getByTestId("saving")).toHaveCount(0);
   // Saved: a reload still shows nothing to review.
   await open(page, "/activity?view=review");
   await expect(page.getByText("All caught up")).toBeVisible();
+  await screenshot(page, testInfo, "review-caught-up");
 });
 
 test("G8 ✓ Looks right can be undone from the list", async ({ page, december }) => {
