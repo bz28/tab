@@ -14,6 +14,7 @@ flowchart TB
     S["Screens<br/>shell, sign-in, Accounts on sample data<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>lib/server/labels"]
+    TP["Transfer pairing: runPairing<br/>(the sync calls it; findPairs on demand)"]
     Seed["seed:december<br/>(screens and the demo)"]
     Auth["Better Auth<br/>passkeys + invite code"]
   end
@@ -21,7 +22,7 @@ flowchart TB
   F["packages/fixtures<br/>the made-up December"]
   DB["packages/db<br/>schema, withUser, token encryption"]
   PG[("Postgres<br/>row-level security")]
-  P["Plaid sync job<br/>(PR 5; transfer pairing PR 6)"]:::planned
+  P["Plaid sync job<br/>(PR 5)"]:::planned
   Plaid(["Plaid"])
 
   S --> A
@@ -33,6 +34,9 @@ flowchart TB
   DB --> PG
   Plaid --> P -->|"raw rows, as that user (withUser)"| DB
   P -->|"carry labels"| L
+  P -. "after rows arrive" .-> TP
+  TP -->|"findTransfers (pure rules)"| L
+  TP -->|"pairs and ties, who: sync"| W
   F -->|"built on its types;<br/>its tests run the math"| L
   F --> Seed -->|"rows as the bank would send them;<br/>labels through the write path"| W
   F -. "December, through<br/>Plaid's sandbox (PR 5)" .-> Plaid
@@ -80,7 +84,7 @@ Undo reads the history row and writes its "before" back through the same path, c
 
 ## How bank data gets in
 
-Planned for PR 5 (sync) and PR 6 (pairing). The pieces they land on already exist: the `plaid_items` table, `encryptToken`, and the trigger that keeps rows unedited (PR 2).
+The sync is planned for PR 5; pairing, its last step, exists (PR 6: [how it works](pairing.md)). The pieces the sync lands on already exist: the `plaid_items` table, `encryptToken`, and the trigger that keeps rows unedited (PR 2).
 
 ```mermaid
 flowchart TB
@@ -90,8 +94,8 @@ flowchart TB
   E --> J
   J --> R["Raw rows, written as that user:<br/>stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
-  C --> T["Pair transfers<br/>(PR 6)"]
-  T --> V["To review"]
+  C --> T["Pair transfers: runPairing<br/>pairs and ties through the write path, who: sync"]
+  T --> V["To review<br/>(paired transfers skip it; a tie waits for your pick)"]
 ```
 
 - The access token never reaches the browser, and the app's own role can't read it back; only the sync job does (F2, I2).
@@ -126,6 +130,7 @@ flowchart LR
 | [`packages/ledger`](../packages/ledger/README.md) | Money math on whole cents, no I/O, clock or randomness |
 | [`packages/fixtures`](../packages/fixtures/README.md) | The made-up December every test and seed uses |
 | [`packages/db`](../packages/db/README.md) | Tables, migrations, row-level security, token encryption |
+| [`docs/pairing.md`](pairing.md) | Transfer pairing: the same money counted once, ties you pick |
 | [`docs`](how_it_works.md) | How it works, [test cases](test_cases.md), [decisions](decisions/README.md) |
 | [`.claude`](../.claude/README.md) | `/review` and `/audit`, and the workflows they run |
 | `.github` | CI (draft checks, full suite), secret scan, Dependabot, PR template |

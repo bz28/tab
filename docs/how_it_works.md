@@ -239,10 +239,10 @@ The $32 is counted once. The same applies to card payments and to Venmo transfer
 Tab pairs two rows only when exactly one candidate fits:
 
 - the same amount,
-- the account Venmo names,
+- a bank row whose name says Venmo, in the account Venmo names (when Venmo names one; "Venmo balance" means no bank row),
 - within 3 days.
 
-If two bank rows could match, Tab doesn't guess. It shows "2 candidates" and you pick one.
+If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
 
 ```mermaid
 flowchart LR

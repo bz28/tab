@@ -21,10 +21,10 @@ flowchart LR
 | File | What it does |
 | --- | --- |
 | `../../labels/` | Pure: `TabState` and slots (`state.ts`), every `Change` and its plan (`changes.ts`), `applyChange` / `undoEntry` (`apply.ts`), refusals in words (`words.ts`), the input's shape (`schema.ts`) |
-| `write-path.ts` | `change`, `undo`, `history` |
+| `write-path.ts` | `change`, `undo`, `history`, and `runPairing`: the sync's transfer pairing, each pair and the ties through the same path as who "sync" ([pairing](../../../../../../docs/pairing.md)) |
 | `load.ts`, `persist.ts` | Postgres → state; patches → tables |
 | `read.ts` | `readTab`: rows with labels, To review, and every total from the ledger (`totals`, `owedToYou`, person cards, "$X left") |
 | `actions.ts` | One server action per change, plus `undo`, `history`, `readTab` |
 | `december.ts` | Loads the made-up December into a fake user (`pnpm --filter @tab/web seed:december`, `SEED_EMAIL` to pick the account) |
 
-Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; I1 for every action in `actions.test.ts`.
+Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; D1–D8 and G9 in `pairing.test.ts`; I1 for every action in `actions.test.ts`.
