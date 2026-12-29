@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_YORK, totals } from "@tab/ledger";
 import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -9,6 +10,7 @@ import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
 import { RowItem } from "@/components/activity/row-item";
 import { TieCard } from "@/components/activity/tie-card";
 import { Term } from "@/components/info-tip";
+import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
@@ -166,6 +168,8 @@ export function ActivityScreen() {
 
   const filterCount = activeFilterCount(filters);
   const anyFilter = filterCount > 0 || search.trim() !== "";
+  // What the rows on screen add up to (the ledger's totals for exactly these rows), so a number on Home matches its list.
+  const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -218,11 +222,23 @@ export function ActivityScreen() {
       </div>
 
       {anyFilter ? (
-        <div className="-mt-2 flex items-center justify-between text-caption text-muted-foreground">
-          <span>{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+        <div className="-mt-2 flex items-start justify-between gap-3 text-caption text-muted-foreground">
+          <span data-testid="list-totals" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1.5">
+            <span>{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-baseline gap-1">
+              <Term name="yourSpend" label="your spend" />
+              <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed.yourSpend} /></span>
+            </span>
+            <span aria-hidden>·</span>
+            <span className="inline-flex items-baseline gap-1">
+              <Term name="totalPaid" label="total paid" />
+              <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed.totalPaid} /></span>
+            </span>
+          </span>
           <button
             type="button"
-            className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-primary"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
               go({ ...noFilters, view: latest.current.view });
             }}

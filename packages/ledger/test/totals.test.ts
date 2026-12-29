@@ -10,6 +10,7 @@ import {
   personCard,
   purchaseDate,
   splitCustom,
+  spendGroups,
   splitEven,
   totals,
   UTC,
@@ -109,5 +110,35 @@ describe("H. Totals and dates", () => {
     for (const bad of ["Dec 31", "2026-13-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-12-31T24:00:00Z", "2026-12-31T23:60:00Z", "2026-12-31T23:00:00+25:00"]) {
       expect(() => utcSeconds(bad)).toThrow();
     }
+  });
+});
+
+describe("Home's numbers (J7)", () => {
+  test("J7 totals for a list's rows add up to what the list shows", () => {
+    let l = ledgerOf([
+      row({ id: "a", amount: -10000, postedDate: "2026-12-02", bankCategoryId: "restaurants" }),
+      row({ id: "b", amount: -6000, postedDate: "2026-12-05", bankCategoryId: "groceries" }),
+      row({ id: "c", amount: -4000, postedDate: "2026-11-20", bankCategoryId: "restaurants" }),
+    ]);
+    l = must(splitEven(l, "a", [ME, "alex"])).ledger;
+    const december = { from: "2026-12-01", to: "2026-12-31", tz: NEW_YORK };
+    expect(totals(l, { ...december, rows: new Set(["a"]) })).toMatchObject({ yourSpend: 5000, paidForOthers: 5000, totalPaid: 10000 });
+    // The limit narrows the range; it never adds a row from outside it.
+    expect(totals(l, { ...december, rows: new Set(["a", "c"]) }).totalPaid).toBe(10000);
+    expect(totals(l, { ...december, rows: new Set() }).totalPaid).toBe(0);
+  });
+
+  test("J7 the category bar: subcategories roll into their parent, top groups plus Other add up to your spend", () => {
+    const byCategory = { tacos: 3000, restaurants: 2000, groceries: 4000, bars: 1000, fees: 175, gifts: 500, travel: -2000, uncategorized: 800 };
+    const { groups, other } = spendGroups(byCategory, { tacos: "restaurants" }, 3);
+    expect(groups).toEqual([
+      { categoryId: "restaurants", yourSpend: 5000 },
+      { categoryId: "groceries", yourSpend: 4000 },
+      { categoryId: "bars", yourSpend: 1000 },
+    ]);
+    // fees + gifts + uncategorized − the refunded travel
+    expect(other).toBe(175 + 500 + 800 - 2000);
+    expect(groups.reduce((a, g) => a + g.yourSpend, other)).toBe(Object.values(byCategory).reduce((a, b) => a + b, 0));
+    expect(spendGroups({}, {}, 5)).toEqual({ groups: [], other: 0 });
   });
 });

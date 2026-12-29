@@ -11,7 +11,7 @@ Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their 
 ```mermaid
 flowchart TB
   subgraph web["apps/web"]
-    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Activity, a row, Categories on your saved data<br/>(Split and Link PR 9, People and Home PR 10)"]
+    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Activity, a row, Categories, Home on your saved data<br/>(Split, Link and People PR 9)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>lib/server/labels"]
     TP["Transfer pairing: runPairing<br/>(the sync calls it; findPairs on demand)"]
