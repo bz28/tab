@@ -247,3 +247,31 @@ test("G13 undo, then undo the undo: the first change no longer reads as undone",
   await expect(page.getByTestId("history-entry").nth(2)).toContainText("Type: Spending → Transfer");
   await expect(page.getByTestId("history-entry").nth(2)).not.toContainText("undone");
 });
+
+test("a view asked for during a slow page load isn't undone by the search's late write", async ({ page }) => {
+  await open(page, "/activity");
+  // Hold the Transfers page for a second, as a slow phone network would.
+  await page.route(
+    (url) => url.pathname === "/activity" && url.searchParams.get("view") === "transfers",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.continue();
+    },
+  );
+  const search = page.getByRole("searchbox", { name: "Search rows" });
+  await search.fill("ven");
+  await page.getByRole("button", { name: "Transfers" }).click();
+  await search.fill("venm");
+  await page.waitForTimeout(2000);
+  await expect(page).toHaveURL(/view=transfers/);
+  await expect(page).toHaveURL(/q=venm/);
+});
+
+test("the pick-its-match banner starts To review with an empty search, in the list and the address", async ({ page }) => {
+  await open(page, "/activity");
+  await page.getByRole("searchbox", { name: "Search rows" }).fill("venmo");
+  await page.getByRole("button", { name: /needs you to pick its match/ }).click();
+  await expect(page).toHaveURL(/view=review$/);
+  await expect(page.getByRole("searchbox", { name: "Search rows" })).toHaveValue("");
+  await expect(rows(page)).toHaveCount(17);
+});

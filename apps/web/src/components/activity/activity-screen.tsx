@@ -73,6 +73,8 @@ export function ActivityScreen() {
 
   const go = (next: Filters) => {
     clearTimeout(searchTimer.current);
+    // The newest filters asked for win, even before the address catches up.
+    latest.current = next;
     setSelected(-1);
     router.replace(`${pathname}${filtersToQuery(next)}`, { scroll: false });
   };
@@ -225,7 +227,10 @@ export function ActivityScreen() {
         : ties.length > 0 && (
             <button
               type="button"
-              onClick={() => go({ ...noFilters, view: "review" })}
+              onClick={() => {
+                setSearch("");
+                go({ ...noFilters, view: "review" });
+              }}
               className="flex items-center gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4 text-left transition-colors hover:bg-attention-soft"
             >
               <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
