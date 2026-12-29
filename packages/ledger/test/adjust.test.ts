@@ -188,3 +188,35 @@ describe("Carrying a pending row over (round 1 fixes)", () => {
     expect(carryOver(l1, "rp", "big")).toMatchObject({ ok: false, error: { code: "refund-too-big", over: 5000 } });
   });
 });
+
+describe("Carrying a pending row over (round 2 fixes)", () => {
+  const markRemoved = (l: Ledger, id: string): Ledger => ({ ...l, rows: l.rows.map((r) => (r.id === id ? { ...r, removed: true } : r)) });
+
+  test("a refund of an untouched pending charge moves to the posted row", () => {
+    const rows = [row({ id: "p", amount: -4000, pending: true }), row({ id: "posted", amount: -4000 }), row({ id: "r", amount: 4000 }), row({ id: "r2", amount: 4000 })];
+    const l0 = must(applyRefund(ledgerOf(rows), "r", "p")).ledger;
+    expect(l0.labels.p).toBeUndefined();
+    const l = markRemoved(must(carryOver(l0, "p", "posted")).ledger, "p");
+    expect(labelsOf(l, "r").refundOf).toBe("posted");
+    expect(applyRefund(l, "r2", "posted")).toMatchObject({ ok: false, error: { code: "refund-too-big", over: 4000 } });
+    expect(check(l)).toEqual([]);
+    // Left pointing at the removed row, check() would say so.
+    expect(check(markRemoved(l0, "p"))).toEqual([{ code: "refund-of-gone-charge", rowId: "r" }]);
+  });
+
+  test("a pending charge that posts for less than its refunds lets the extra refunds go", () => {
+    const rows = [row({ id: "p", amount: -10000, pending: true }), row({ id: "posted", amount: -5000 }), row({ id: "r1", amount: 3000 }), row({ id: "r2", amount: 3000 })];
+    let l0 = must(splitEven(ledgerOf(rows), "p", [ME, "alex"])).ledger;
+    l0 = must(applyRefund(l0, "r1", "p")).ledger;
+    l0 = must(applyRefund(l0, "r2", "p")).ledger;
+    const { ledger, looseRefunds } = must(carryOver(l0, "p", "posted"));
+    const l = markRemoved(ledger, "p");
+    expect(looseRefunds).toEqual(["r2"]);
+    expect(l.labels.r2).toBeUndefined();
+    expect(owedOn(l, { rowId: "posted", person: "alex" })).toBe(1000);
+    expect(check(l)).toEqual([]);
+    // The same refunds on a $50 charge, unfixed, are what check() reports.
+    const bad = { ...l0, labels: { ...l0.labels, r1: { ...labelsOf(l0, "r1"), refundOf: "posted" }, r2: { ...labelsOf(l0, "r2"), refundOf: "posted" }, posted: labelsOf(l0, "p") } };
+    expect(check(bad)).toContainEqual({ code: "refund-over", rowId: "posted", over: 1000 });
+  });
+});

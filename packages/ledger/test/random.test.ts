@@ -69,7 +69,8 @@ const start = fc
     payments: fc.array(fc.tuple(cents(60000), day), { minLength: 4, maxLength: 4 }),
     postedPay: cents(60000),
     startingBalance: cents(20000),
-    splits: fc.array(people, { minLength: 4, maxLength: 4 }),
+    // Sometimes a charge starts untouched (no labels at all), as rows from the bank do.
+    splits: fc.array(fc.option(people, { nil: undefined }), { minLength: 4, maxLength: 4 }),
   })
   .map(({ charges, posted, payments, postedPay, startingBalance, splits }): Ledger => {
     const l0: Ledger = {
@@ -82,7 +83,10 @@ const start = fc
     startingBalances: [{ id: "start", person: "alex", amount: startingBalance, date: "2026-11-30" }],
     };
     // Start with every charge split, so links and settlements have shares to land on.
-    return CHARGES.reduce((l, id, i) => value(splitEven(l, id, splits[i] ?? [ME]), l), l0);
+    return CHARGES.reduce((l, id, i) => {
+      const split = splits[i];
+      return split ? value(splitEven(l, id, split), l) : l;
+    }, l0);
   });
 
 const value = (r: Result<Ledger | { ledger: Ledger }>, before: Ledger): Ledger =>

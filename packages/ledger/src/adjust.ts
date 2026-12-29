@@ -1,4 +1,4 @@
-import { effectiveLabels, findRow, reapplyRefunds, retype, trimPayment, trimSettlements } from "./ledger";
+import { effectiveLabels, findRow, reapplyRefunds, retype, trimPayment, trimRefunds, trimSettlements } from "./ledger";
 import { evenParts, proportionalParts, sum } from "./money";
 import type { Changed } from "./split";
 import { fail, ok, type Ledger, type Result, type RowId, type Settlement, type ShareRef } from "./types";
@@ -48,20 +48,24 @@ const moveRef = (ref: ShareRef, from: RowId, to: RowId): ShareRef =>
  * - An even split re-splits the new amount; a custom split gets the
  *   difference spread in proportion and is flagged for you to confirm.
  * - A refund is re-derived from its charge, within what's left to refund.
- * - Anything that no longer fits (a smaller posted amount) comes loose.
+ * - Anything that no longer fits a smaller posted amount comes loose: links
+ *   (`loose`) and refunds of it (`looseRefunds`, back to unsorted money in).
  * Running it again changes nothing: a pending row whose labels already moved
  * has nothing left to carry. Marking the pending row `removed` is the sync's
  * job (it comes from the bank).
  */
-export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowId): Result<Changed> {
+export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowId): Result<Changed & { looseRefunds: RowId[] }> {
   const pending = findRow(ledger, pendingRowId);
   const posted = findRow(ledger, postedRowId);
   if (!pending) return fail({ code: "not-found", what: `row ${pendingRowId}` });
   if (!posted) return fail({ code: "not-found", what: `row ${postedRowId}` });
   const touches = (s: Settlement) =>
     ("rowId" in s.share && s.share.rowId === pendingRowId) || (s.kind === "link" && s.paymentRowId === pendingRowId);
+  const refunded = Object.values(ledger.labels).some((l) => l.refundOf === pendingRowId);
   // Already carried (or never touched): nothing points at the pending row, so there's nothing to move.
-  if (!ledger.labels[pendingRowId] && !ledger.settlements.some(touches)) return ok({ ledger, loose: [] });
+  if (!ledger.labels[pendingRowId] && !ledger.settlements.some(touches) && !refunded) {
+    return ok({ ledger, loose: [], looseRefunds: [] });
+  }
   const old = effectiveLabels(ledger, pending);
   let shares = old.shares;
   let toConfirm = old.toConfirm;
@@ -91,8 +95,13 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
   );
   const moved = { ...ledger, labels, settlements };
   // A refund follows its charge's rules: re-derived from it, never more than is left to refund.
-  if (old.refundOf !== undefined) return applyRefund(moved, postedRowId, old.refundOf);
-  const payment = trimPayment(reapplyRefunds(moved, postedRowId), postedRowId);
+  if (old.refundOf !== undefined) {
+    const refund = applyRefund(moved, postedRowId, old.refundOf);
+    return refund.ok ? ok({ ...refund.value, looseRefunds: [] }) : refund;
+  }
+  // Refunds of a charge that posted for less than them let go, newest first, back to unsorted money in.
+  const refunds = trimRefunds(moved, postedRowId);
+  const payment = trimPayment(reapplyRefunds(refunds.ledger, postedRowId), postedRowId);
   const trimmed = trimSettlements(payment.ledger, [postedRowId]);
-  return ok({ ledger: trimmed.ledger, loose: [...payment.loose, ...trimmed.loose] });
+  return ok({ ledger: trimmed.ledger, loose: [...payment.loose, ...trimmed.loose], looseRefunds: refunds.loose });
 }

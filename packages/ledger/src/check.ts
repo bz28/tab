@@ -1,4 +1,4 @@
-import { allRefs, effectiveLabels, owedOn, settledOn } from "./ledger";
+import { allRefs, effectiveLabels, owedOn, refundsOf, settledOn } from "./ledger";
 import { leftOnPayment } from "./links";
 import { isCents, sum } from "./money";
 import { ME, type Ledger, type RowId, type ShareRef } from "./types";
@@ -11,13 +11,16 @@ export type Problem =
   | { code: "share-over"; share: ShareRef; over: number }
   | { code: "unknown-person"; person: string }
   | { code: "wrong-sign"; rowId: RowId; person: string }
-  | { code: "link-from-gone-payment"; paymentRowId: RowId };
+  | { code: "link-from-gone-payment"; paymentRowId: RowId }
+  | { code: "refund-of-gone-charge"; rowId: RowId }
+  | { code: "refund-over"; rowId: RowId; over: number };
 
 /**
  * Every rule the math promises, checked on a whole ledger: amounts are whole
  * cents, shares add up exactly to their row with its sign, links never
- * exceed their payment and come from a payment that's still there, and no
- * share is settled past what it owes. Empty means sound.
+ * exceed their payment and come from a payment that's still there, refunds
+ * belong to a live charge and never exceed it, and no share is settled past
+ * what it owes. Empty means sound.
  */
 export function check(ledger: Ledger): Problem[] {
   const problems: Problem[] = [];
@@ -36,6 +39,18 @@ export function check(ledger: Ledger): Problem[] {
     const linked = row.amount - leftOnPayment(ledger, row.id);
     const over = linked - Math.max(0, row.amount);
     if (over > 0) problems.push({ code: "payment-over", rowId: row.id, over });
+  }
+  for (const row of ledger.rows) {
+    const labels = ledger.labels[row.id];
+    if (row.removed || labels?.type !== "Refund" || labels.refundOf === undefined) continue;
+    const charge = ledger.rows.find((r) => r.id === labels.refundOf);
+    if (!charge || charge.removed || effectiveLabels(ledger, charge).type !== "Spending") {
+      problems.push({ code: "refund-of-gone-charge", rowId: row.id });
+    }
+  }
+  for (const row of ledger.rows) {
+    const over = sum(refundsOf(ledger, row.id).map((r) => r.amount)) - Math.max(0, -row.amount);
+    if (over > 0) problems.push({ code: "refund-over", rowId: row.id, over });
   }
   for (const s of ledger.settlements) {
     if (!isCents(s.amount) || s.amount <= 0) problems.push({ code: "not-cents", where: `settlement of ${s.kind}` });

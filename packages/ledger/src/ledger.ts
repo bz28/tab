@@ -49,7 +49,7 @@ export function refPerson(ledger: Ledger, ref: ShareRef): string | undefined {
 }
 
 /** Refund rows that shrink `rowId`'s shares, in ledger order. */
-function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
+export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
   return ledger.rows.filter((r) => !r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf === rowId);
 }
 
@@ -162,4 +162,25 @@ export function trimPayment(ledger: Ledger, paymentRowId: RowId): { ledger: Ledg
     ledger: { ...ledger, settlements: ledger.settlements.filter((s) => !loose.has(s)) },
     loose: links.filter((s) => loose.has(s)),
   };
+}
+
+/**
+ * Refunds of `rowId` past its amount (it posted for less) let go, newest
+ * first, until the rest fit. Their labels are cleared, so each is unsorted
+ * money in again; their row ids are returned.
+ */
+export function trimRefunds(ledger: Ledger, rowId: RowId): { ledger: Ledger; loose: RowId[] } {
+  const row = findRow(ledger, rowId);
+  const room = Math.max(0, -(row?.amount ?? 0));
+  const refunds = refundsOf(ledger, rowId);
+  let refunded = sum(refunds.map((r) => r.amount));
+  const loose: RowId[] = [];
+  for (const r of [...refunds].reverse()) {
+    if (refunded <= room) break;
+    loose.unshift(r.id);
+    refunded -= r.amount;
+  }
+  if (loose.length === 0) return { ledger, loose };
+  const labels = Object.fromEntries(Object.entries(ledger.labels).filter(([id]) => !loose.includes(id)));
+  return { ledger: { ...ledger, labels }, loose };
 }
