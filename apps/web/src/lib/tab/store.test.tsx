@@ -85,3 +85,14 @@ test("an older change's failed read-back doesn't bring the notice back after a n
   await Promise.all([store.change({ kind: "review", rowId: "a" }), store.change({ kind: "review", rowId: "b" })]);
   expect(store.getStale()).toBe(false);
 });
+
+test("no reload notice flashes when the first read-back fails and the retry works", async () => {
+  actions.review.mockResolvedValue(saved);
+  actions.readTab.mockRejectedValueOnce(new Error("network")).mockResolvedValue(view);
+  const store = createServerStore(view);
+  const seen: boolean[] = [];
+  store.subscribe(() => seen.push(store.getStale()));
+  await store.change({ kind: "review", rowId: "r" });
+  expect(seen).not.toContain(true);
+  expect(store.getStale()).toBe(false);
+});

@@ -7,7 +7,7 @@
  * write path, which checks it, saves it and writes history. After a change
  * it reads everything again, so the screens always show what was saved.
  */
-import { createContext, useContext, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
 import * as actions from "@/lib/server/labels/actions";
@@ -71,13 +71,7 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    try {
-      view = await actions.readTab();
-    } catch (error) {
-      lastLoadFailed = true;
-      notify();
-      throw error;
-    }
+    view = await actions.readTab();
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -92,15 +86,18 @@ export function createServerStore(initial: TabView): TabStore {
     }
     if (!result.ok || !result.entry) return result;
     savedSeq += 1;
-    // Saved; the change stands whatever happens next. Load it back, trying twice.
+    // Saved; the change stands whatever happens next. Load it back, trying twice;
+    // only when both fail is the load "failed" (the notice follows the counters).
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await load();
-        break;
+        return result;
       } catch {
-        // the notice (TabProvider) follows the counters
+        // try once more
       }
     }
+    lastLoadFailed = true;
+    notify();
     return result;
   };
   return {
@@ -124,8 +121,13 @@ export function createServerStore(initial: TabView): TabStore {
 
 const StoreContext = createContext<TabStore | null>(null);
 
+/**
+ * `initial` is the layout's own `readTab`, new on every server render (a full load, or
+ * `router.refresh()` after Accounts connects or disconnects). A new one starts a new store
+ * on that data, so the screens never keep rows the server no longer has.
+ */
 export function TabProvider({ initial, children }: { initial: TabView; children: React.ReactNode }) {
-  const [store] = useState(() => createServerStore(initial));
+  const store = useMemo(() => createServerStore(initial), [initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   return (
     <StoreContext.Provider value={store}>

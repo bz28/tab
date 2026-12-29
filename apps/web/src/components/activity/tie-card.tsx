@@ -11,9 +11,9 @@ import { accountLabel, formatDay, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
- * Two rows could be the same money as one bank row, so Tab won't guess: you
- * pick which one it paid for (or neither). The pick goes through the write
- * path (`pickTie`): a pick hides the bank row as a transfer; neither leaves
+ * Two or more rows could be the same money as this one, so Tab won't guess:
+ * you pick which (or neither). The pick goes through the write
+ * path (`pickTie`): a pick makes one of the two a transfer, so the money counts once; neither leaves
  * both counting. The candidates come from transfer pairing, worked out on
  * every load.
  */
@@ -34,7 +34,7 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
     setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
     const picked = choice ? rowById(tab, choice) : undefined;
-    onDone?.(picked ? `Paired with ${picked.row.name}. The ${row.name} row is now a transfer.` : `${row.name} counts on its own.`);
+    onDone?.(picked ? `Paired with ${picked.row.name}: the same money, counted once.` : `${row.name} counts on its own.`);
   };
 
   return (
@@ -51,8 +51,8 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
         <p className="text-caption text-muted-foreground">
           {accountLabel(bank.account)} shows <span className="font-medium text-foreground">{row.name}</span>{" "}
           <Money cents={row.amount} signed className="font-medium text-foreground" /> on {formatDay(bank.date)}.{" "}
-          {candidates.length} rows could match, so Tab won&apos;t guess. The one you pick counts; the bank row
-          becomes a <Term name="transfer" label="transfer" />.
+          {candidates.length} rows could be the same money, so Tab won&apos;t guess. Pick one and the pair counts once:
+          one side becomes a <Term name="transfer" label="transfer" />.
         </p>
       </div>
       <div role="radiogroup" aria-label="Possible matches" className="flex flex-col gap-2">

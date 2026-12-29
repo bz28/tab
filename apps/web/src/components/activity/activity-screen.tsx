@@ -262,7 +262,7 @@ export function ActivityScreen() {
               <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
               <span className="flex-1">
                 <span className="font-medium">
-                  {ties.length === 1 ? "1 bank row needs" : `${ties.length} bank rows need`} you to pick its match
+                  {ties.length === 1 ? "1 row needs" : `${ties.length} rows need`} you to pick its match
                 </span>
                 <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which payment is the same money.</span>
               </span>
