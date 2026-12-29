@@ -450,6 +450,33 @@ describe.skipIf(!serverUrl)("the write path", () => {
     expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/gap/);
   });
 
+  describe("an undo can't bring back what the bank dropped", () => {
+    const drop = (rowId: string) => testDb.db.update(schema.transactions).set({ removed: true }).where(eq(schema.transactions.id, rowId));
+
+    test("E6 undo can't relink a dropped payment, even while another link from it is still there", async () => {
+      await fresh();
+      await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+      await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+      const pay = d.row("venmo-alex-40");
+      await d.ok({ kind: "link", paymentRowId: pay, picks: [{ share: d.share("tickets", "alex"), amount: 2000 }, { share: d.share("dinner-tacos", "alex"), amount: 2000 }] });
+      const unlinked = await d.ok({ kind: "unlink", paymentRowId: pay, share: d.share("dinner-tacos", "alex") });
+      await drop(pay);
+      const before = (await d.view()).owedToYou;
+      expect(await d.undo(unlinked.id)).toMatchObject({ ok: false });
+      expect((await d.view()).owedToYou).toEqual(before);
+    });
+
+    test("D7 undo can't re-pair with a row the bank dropped", async () => {
+      await fresh();
+      await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-sushi"), countedRowId: d.row("venmo-sam-sushi") });
+      const unpaired = await d.ok({ kind: "unpair", hiddenRowId: d.row("chase-venmo-sushi") });
+      await drop(d.row("venmo-sam-sushi"));
+      const before = (await d.december()).totals;
+      expect(await d.undo(unpaired.id)).toEqual({ ok: false, error: "A pair points at a row the bank dropped: unpair it first" });
+      expect((await d.december()).totals).toEqual(before);
+    });
+  });
+
   describe("what the write path refuses", () => {
     test("A2 custom shares that don't add up are refused, with the gap; nothing is written", async () => {
       await fresh();
