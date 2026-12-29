@@ -4,7 +4,7 @@
 
 ## Decision
 
-On a laptop, J and K move through Activity, O opens a row and S goes to its shares. Enter clears the row in To review (✓ Looks right) and opens it everywhere else. A transfer tie is a card where you pick which row the bank row is the same money as, or "Neither"; a row with an open tie can't be marked ✓ until you pick.
+On a laptop, J and K move through Activity, O opens a row and S goes to its shares. Enter clears the row in To review (✓ Looks right) and opens it everywhere else. A transfer tie is a card where you pick which row the bank row is the same money as (saved as a transfer pair through the write path), or "Neither"; a row with an open tie can't be marked ✓ until you pick. Transfer pairing (PR 6) finds the ties; the card shows whatever it returns.
 
 ## Why
 
