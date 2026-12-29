@@ -43,13 +43,10 @@ export function ActivityScreen() {
   const pathname = usePathname();
   const params = useSearchParams();
   const filters = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
-  // What's typed but not yet in the address. Once the address catches up (or changes from
-  // outside: the Activity tab, Back), the box follows the address again.
-  const [draft, setDraft] = useState<string | null>(null);
-  if (draft !== null && draft === filters.q) setDraft(null);
-  const search = draft ?? filters.q;
-  // The list follows what's typed right away, before the address does.
-  const shown = useMemo(() => ({ ...filters, q: search }), [filters, search]);
+  // The address is the one source of truth for the filters, search included: every change
+  // writes it at once, without a trip to the server (Next keeps useSearchParams in step).
+  const search = filters.q;
+  const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(state, shown), [state, shown]);
   const groups = byDay(rows);
@@ -66,30 +63,12 @@ export function ActivityScreen() {
   const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
-  // Search narrows the list as you type; the address catches up a moment later.
-  // Every other change to the filters cancels that pending write, so it can't bring old filters back.
-  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const latest = useRef(filters);
-  useEffect(() => {
-    latest.current = filters;
-  }, [filters]);
-  useEffect(() => () => clearTimeout(searchTimer.current), []);
-
   const go = (next: Filters) => {
-    clearTimeout(searchTimer.current);
-    setDraft(next.q);
-    // The newest filters asked for win, even before the address catches up.
-    latest.current = next;
     setSelected(-1);
-    router.replace(`${pathname}${filtersToQuery(next)}`, { scroll: false });
+    window.history.replaceState(null, "", `${pathname}${filtersToQuery(next)}`);
   };
 
-  const onSearch = (q: string) => {
-    setDraft(q);
-    setSelected(-1);
-    clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => go({ ...latest.current, q }), 200);
-  };
+  const onSearch = (q: string) => go({ ...filters, q });
 
   const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
 

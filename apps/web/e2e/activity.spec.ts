@@ -306,3 +306,16 @@ test("Bring back on a category under an archived parent says what to do", async 
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Food & drink is archived. Bring it back first");
   await expect(archived.getByRole("listitem").filter({ hasText: "Bars" })).toBeVisible();
 });
+
+test("the Activity tab tapped while still typing drops the search for good", async ({ page }) => {
+  await open(page, "/activity");
+  const all = await rows(page).count();
+  const search = page.getByRole("searchbox", { name: "Search rows" });
+  await search.fill("venmo");
+  // Straight away, before the search reaches the address.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Activity" }).click();
+  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(search).toHaveValue("");
+  await expect(rows(page)).toHaveCount(all);
+});
