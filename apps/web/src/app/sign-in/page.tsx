@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { SignInForm } from "@/app/sign-in/sign-in-form";
 import { Term } from "@/components/info-tip";
+import { currentUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Sign in · Tab" };
 
-export default function SignInPage() {
+export default async function SignInPage() {
+  // Already signed in: straight to Home.
+  if (await currentUser()) redirect("/");
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-10 px-6 pb-[env(safe-area-inset-bottom)]">
       <div className="flex flex-col items-center gap-3 text-center">

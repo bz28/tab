@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import type { AccountView } from "@/components/accounts/account";
 import { AccountList } from "@/components/accounts/account-list";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Term } from "@/components/info-tip";
 import { formatSyncTime } from "@/lib/dates";
 import { sampleAccounts } from "@/lib/sample-data";
@@ -43,6 +44,8 @@ export default function AccountsPage() {
         Tab reads your accounts through <Term name="plaid" />. It can&apos;t move money, and your bank password never
         reaches Tab.
       </p>
+
+      <SignOutButton />
     </div>
   );
 }

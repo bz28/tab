@@ -1,7 +1,7 @@
-import { expect, expectFitsWidth, screenshot, test } from "./fixtures";
+import { expect, expectFitsWidth, screenshot, signUp, test } from "./fixtures";
 
-// The screen only. J1 (sign in with a simulated Face ID, e2e/virtual-authenticator.ts)
-// needs a database in the e2e run; see PR 2's notes.
+test.use({ signedIn: false });
+
 test("J8 sign-in shows one passkey button, and sign-up asks for an invite code", async ({ page }, testInfo) => {
   await page.goto("/sign-in");
   await expect(page.getByRole("heading", { level: 1, name: "Tab" })).toBeVisible();
@@ -19,4 +19,47 @@ test("J8 sign-in shows one passkey button, and sign-up asks for an invite code",
   await screenshot(page, testInfo, "sign-up");
   await page.getByRole("button", { name: "I have an account" }).click();
   await expect(button).toBeVisible();
+});
+
+test("J1 sign in with a simulated Face ID", async ({ page }) => {
+  // Signed out, every app screen sends you to sign in.
+  await page.goto("/accounts");
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  const authenticator = await signUp(page);
+  expect(await authenticator.credentials()).toHaveLength(1);
+  await expect(page.getByRole("navigation").first()).toBeVisible();
+
+  // Signed in, /sign-in goes straight Home.
+  await page.goto("/sign-in");
+  await page.waitForURL((url) => url.pathname === "/");
+
+  // Sign out, then back in with the same passkey.
+  await page.goto("/accounts");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL(/\/sign-in$/);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await page.getByRole("button", { name: "Sign in with Face ID / Touch ID" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.goto("/accounts");
+  await expect(page).toHaveURL(/\/accounts$/);
+});
+
+test.describe(() => {
+  test.use({ expectedConsoleErrors: [/status of 403/] });
+
+  test("J1 a wrong invite code makes no account", async ({ page }) => {
+    await page.goto("/sign-in");
+    await page.getByRole("button", { name: "New here? Create an account" }).click();
+    await page.getByLabel("Name").fill("Demo");
+    await page.getByLabel("Email").fill("demo-wrong-code@example.com");
+    await page.getByLabel("Invite code").fill("not-the-invite-code-0000");
+    // Retried past sign-up's rate limit (3 tries per 10 seconds), which parallel tests can hit.
+    await expect(async () => {
+      await page.getByRole("button", { name: "Create account with Face ID / Touch ID" }).click();
+      await expect(page.getByRole("status")).toHaveText("That invite code isn't right", { timeout: 2_000 });
+    }).toPass({ intervals: [11_000], timeout: 40_000 });
+    await expect(page).toHaveURL(/\/sign-in$/);
+  });
 });

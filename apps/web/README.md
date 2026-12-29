@@ -1,0 +1,20 @@
+# @tab/web
+
+The Tab app: Next.js screens, the API routes, and passkey sign-in. Every screen and route sits behind sign-in, and anything that touches data runs as the signed-in user, so Postgres only ever shows that user's rows.
+
+```mermaid
+flowchart LR
+  B["Browser"] -->|"/sign-in, /api/auth/*"| A["Better Auth (passkeys)"]
+  B -->|"screens"| L["(app)/layout: requireUser"]
+  B -->|"/api/…"| W["withAuth → 401 if signed out"]
+  L --> U["asUser → withUser"]
+  W --> U --> D[("Postgres, RLS")]
+  A --> D
+```
+
+- `src/app/(app)/` — the signed-in screens (Home, Activity, People, Accounts); the layout sends signed-out visitors to `/sign-in`.
+- `src/app/sign-in/` — sign in with a passkey, or create an account with the invite code.
+- `src/lib/server/` — sign-in and the request wrappers ([its README](src/lib/server/README.md)).
+- `e2e/fixtures.ts` — every screen test starts signed in as a fresh fake user; `test.use({ signedIn: false })` opts out.
+
+Tests: I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
