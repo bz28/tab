@@ -47,10 +47,15 @@ export async function createTestDatabase(serverUrl: string) {
   };
 }
 
-/** The test database server from env, or undefined to skip. CI sets REQUIRE_DATABASE=1 so a missing one fails instead. */
-export function testDatabaseUrl(url: string | undefined = process.env.DATABASE_URL): string | undefined {
-  if (process.env.REQUIRE_DATABASE === "1" && !url) {
-    throw new Error("REQUIRE_DATABASE=1 but DATABASE_URL is not set");
+/**
+ * The test database server, or undefined to skip. Pass the env variable you
+ * mean (an empty string counts as none). CI sets REQUIRE_DATABASE=1 so a
+ * missing one fails instead.
+ */
+export function testDatabaseUrl(url: string | undefined): string | undefined {
+  const found = url || undefined;
+  if (process.env.REQUIRE_DATABASE === "1" && !found) {
+    throw new Error("REQUIRE_DATABASE=1 but no test database URL is set");
   }
-  return url;
+  return found;
 }

@@ -12,7 +12,7 @@ describe("createDb", () => {
 // Needs a real Postgres. CI provides one (and sets DATABASE_URL); locally,
 // set DATABASE_URL to run it. CI also sets REQUIRE_DATABASE=1 so a missing
 // database fails the run instead of quietly skipping.
-const url = testDatabaseUrl();
+const url = testDatabaseUrl(process.env.DATABASE_URL);
 
 describe.skipIf(!url)("Postgres", () => {
   test("answers a query", async () => {
@@ -22,6 +22,23 @@ describe.skipIf(!url)("Postgres", () => {
       expect(rows[0]).toEqual({ one: 1 });
     } finally {
       await close();
+    }
+  });
+});
+
+describe("testDatabaseUrl", () => {
+  test("an empty or missing URL means no database, whatever DATABASE_URL says", () => {
+    const saved = process.env.REQUIRE_DATABASE;
+    delete process.env.REQUIRE_DATABASE;
+    try {
+      expect(testDatabaseUrl("")).toBeUndefined();
+      expect(testDatabaseUrl(undefined)).toBeUndefined();
+      expect(testDatabaseUrl("postgres://x")).toBe("postgres://x");
+      process.env.REQUIRE_DATABASE = "1";
+      expect(() => testDatabaseUrl("")).toThrow(/REQUIRE_DATABASE/);
+    } finally {
+      if (saved === undefined) delete process.env.REQUIRE_DATABASE;
+      else process.env.REQUIRE_DATABASE = saved;
     }
   });
 });

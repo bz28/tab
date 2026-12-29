@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
  */
 
 // vitest.config.ts always sets a fake DATABASE_URL for the sweep; the real one, if any, is here.
-const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL || undefined);
+const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
 const ORIGIN = "http://localhost:3000";
 const CODE = "fake-invite-code-0123456789"; // vitest.config.ts sets SIGNUP_CODE to this fake code
 const EMAIL = "demo-signup@example.com";

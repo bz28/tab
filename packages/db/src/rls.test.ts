@@ -6,7 +6,7 @@ import { encryptToken } from "./crypto";
 import * as s from "./schema";
 import { createTestDatabase, testDatabaseUrl } from "./testing";
 
-const serverUrl = testDatabaseUrl();
+const serverUrl = testDatabaseUrl(process.env.DATABASE_URL);
 const KEY = Buffer.alloc(32, 7).toString("base64"); // a fake test key
 
 /** Every user-owned table, each of which the test fills for user A. */
