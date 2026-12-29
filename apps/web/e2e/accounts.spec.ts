@@ -1,0 +1,119 @@
+import { expect, screenshot, test, textContrast } from "./fixtures";
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/accounts");
+});
+
+const rows = (page: import("@playwright/test").Page) => page.getByTestId("account-row");
+
+test("J8 each account shows its last sync and whether it's connected", async ({ page }) => {
+  await expect(rows(page)).toHaveCount(3);
+  const checking = rows(page).filter({ hasText: "Chase Checking" });
+  await expect(checking).toContainText("··0193");
+  await expect(checking).toContainText("Connected");
+  await expect(checking).toContainText("Synced Dec 28, 10:52 PM");
+  await expect(rows(page).filter({ hasText: "Chase Sapphire" })).toContainText("··4821");
+
+  const venmo = rows(page).filter({ hasText: "Venmo" });
+  await expect(venmo).toContainText("Sign in again to keep syncing");
+  await expect(venmo).toContainText("Last synced Dec 26, 9:14 AM");
+  await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toBeVisible();
+});
+
+test("J8 Connect a bank and Reconnect say Plaid isn't switched on yet", async ({ page }) => {
+  const status = page.getByRole("status");
+  await page.getByRole("button", { name: "Connect a bank" }).click();
+  await expect(status).toHaveText(/isn't switched on yet/);
+
+  await page.reload();
+  await expect(status).toHaveText("");
+  await page.getByRole("button", { name: "Reconnect Venmo" }).click();
+  await expect(status).toHaveText(/isn't switched on yet/);
+});
+
+test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
+  await expect(dialog.getByRole("radio", { name: /Keep its history/ })).toBeChecked();
+  await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
+  const stopped = page.getByRole("region", { name: "No longer syncing" });
+  await expect(stopped.getByTestId("account-row")).toHaveText(/Chase Checking.*History kept/);
+  await expect(stopped.getByRole("button", { name: /More for/ })).toHaveCount(0);
+});
+
+test("J8 disconnecting and deleting history removes the account", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Venmo" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Disconnect Venmo?" });
+  await dialog.getByRole("radio", { name: /Delete its history/ }).click();
+  await expect(dialog).toContainText("This can't be undone.");
+  await dialog.getByRole("button", { name: "Disconnect and delete" }).click();
+
+  await expect(page.getByRole("status")).toHaveText("Venmo is disconnected and its history is deleted.");
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).filter({ hasText: "Venmo" })).toHaveCount(0);
+});
+
+test("J8 cancelling a disconnect changes nothing, and the next one starts from Keep", async ({ page }) => {
+  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: /Delete its history/ }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(rows(page)).toHaveCount(3);
+
+  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: /Keep its history/ })).toBeChecked();
+});
+
+test("J8 Categories opens from Accounts and leads back", async ({ page }) => {
+  await page.getByRole("link", { name: /Categories/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
+  await page.getByRole("link", { name: "Accounts", exact: true }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`J8 the main and the delete buttons are readable in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    expect(await textContrast(page.getByRole("button", { name: "Connect a bank" }))).toBeGreaterThanOrEqual(4.5);
+
+    await page.getByRole("button", { name: "More for Venmo" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
+    const destroy = page.getByRole("button", { name: "Disconnect and delete" });
+    expect(await textContrast(destroy)).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots", async ({ page }, testInfo) => {
+  await page.getByRole("button", { name: "More for Venmo" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
+  await expect(page.getByRole("button", { name: "Disconnect and delete" })).toBeVisible();
+  await screenshot(page, testInfo, "disconnect", { fullPage: false });
+
+  await page.keyboard.press("Escape");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await screenshot(page, testInfo, "accounts-dark");
+});
+
+test("J8 every account's icon lines up with the top of its name, even on the taller Reconnect row", async ({ page }) => {
+  const all = await rows(page).all();
+  expect(all).toHaveLength(3);
+  for (const row of all) {
+    const icon = await row.getByTestId("account-icon").boundingBox();
+    const name = await row.getByTestId("account-name").boundingBox();
+    if (!icon || !name) throw new Error("account row has no icon or name");
+    expect(Math.abs(icon.y - name.y), await row.getByTestId("account-name").innerText()).toBeLessThanOrEqual(1);
+  }
+});

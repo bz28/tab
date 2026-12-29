@@ -1,0 +1,43 @@
+/**
+ * Every term in the app and its one-line meaning: the word list in
+ * docs/how_it_works.md, in one place. Each ⓘ (InfoTip) reads from here, and a
+ * test keeps this file and the doc word for word the same.
+ */
+export const glossary = {
+  row: { term: "Row", aside: "a transaction", meaning: "One transaction, exactly as your bank or Venmo sent it" },
+  share: { term: "Share", meaning: "The part of a row that's one person's. Unsplit rows have one share: yours" },
+  yourSpend: { term: "Your spend", meaning: "Your shares only. What things really cost you" },
+  totalPaid: {
+    term: "Total paid",
+    meaning:
+      "Everything that left your bank, card or Venmo for purchases: your spend + paid for others. Matches your statements; paybacks never change it",
+  },
+  paidForOthers: { term: "Paid for others", meaning: "Other people's shares that you paid for" },
+  owedToYou: {
+    term: "Owed to you",
+    meaning:
+      "Paid for others minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month",
+  },
+  paidBack: {
+    term: "Paid back",
+    meaning: 'Money a friend returned: linked to their share, or marked "paid in cash"',
+  },
+  onMe: { term: "On me", meaning: "You decide a friend doesn't owe their share; it becomes your spend" },
+  link: { term: "Link", meaning: "Attaching money that came in to the share(s) it pays back" },
+  payback: { term: "Payback", meaning: "Money in that's linked to shares" },
+  transfer: {
+    term: "Transfer",
+    aside: '"between my accounts"',
+    meaning: "Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted",
+  },
+  pending: { term: "Pending", meaning: "A charge your bank shows but hasn't finished. Counted, and marked" },
+  toReview: { term: "To review", meaning: "New rows waiting for you to check them" },
+  xLeft: { term: '"$X left"', meaning: "The part of a payment that isn't linked to any share yet" },
+  plaid: {
+    term: "Plaid",
+    meaning: "The service that connects to your bank, read-only. Your bank password never reaches Tab",
+  },
+  passkey: { term: "Passkey", meaning: "Signing in with Face ID or Touch ID instead of a password" },
+} as const satisfies Record<string, { term: string; aside?: string; meaning: string }>;
+
+export type GlossaryTerm = keyof typeof glossary;
