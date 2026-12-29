@@ -1,6 +1,6 @@
 /**
  * Loads the made-up December into one fake user, with a few rows already
- * split, linked, refunded and paired through the write path (so they have
+ * split, linked, refunded and paired (by the sync's pairing run) through the write path (so they have
  * history), for the screens and the demo. Fake data only.
  *
  *   DATABASE_URL=... pnpm --filter @tab/web seed:december
@@ -14,7 +14,7 @@ import { eq } from "drizzle-orm";
 
 import type { Change } from "@/lib/labels/changes";
 import { loadDecember } from "@/lib/server/labels/december";
-import { change } from "@/lib/server/labels/write-path";
+import { change, runPairing } from "@/lib/server/labels/write-path";
 
 const email = process.env.SEED_EMAIL || "december@example.com";
 const { db, close } = createDb(process.env.DATABASE_URL ?? "");
@@ -37,12 +37,11 @@ try {
       { kind: "splitEven", rowId: row("carbone"), people: [ME, person("sam")] },
       { kind: "refund", rowId: row("carbone-refund"), of: row("carbone") },
       { kind: "splitEven", rowId: row("lilia-pending"), people: [ME, person("jordan")] },
-      { kind: "pairTransfer", hiddenRowId: row("chase-venmo-sushi"), countedRowId: row("venmo-sam-sushi") },
-      { kind: "pairTransfer", hiddenRowId: row("card-payment-out"), countedRowId: row("card-payment-in") },
-      { kind: "pairTransfer", hiddenRowId: row("chase-venmo-transfer-in"), countedRowId: row("venmo-transfer-out") },
       { kind: "notPayback", paymentRowId: row("venmo-jordan-gift") },
       { kind: "review", rowId: row("whole-foods") },
     ];
+    // Transfer pairing, as the sync runs it: the sushi Venmo, the card payment and the Venmo transfer pair; the two $32 Venmos are a tie to pick.
+    await runPairing(db, user.id);
     for (const c of changes) {
       const result = await change(db, user.id, "user", c);
       if (!result.ok) throw new Error(`seed: ${c.kind} refused: ${result.error}`);

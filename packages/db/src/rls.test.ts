@@ -262,6 +262,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       pending: "not pending",
       pending_transaction_id: "'other'",
       merchant: "'other'",
+      named_account: "'Venmo balance'",
       counterparty: "'other'",
       bank_category: "'OTHER'",
       authorized_at: "now()",

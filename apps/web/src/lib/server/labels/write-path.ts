@@ -57,7 +57,13 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
     before: e.beforeWords,
     after: e.afterWords,
     patches,
-    rows: [...new Set([...(e.transactionId ? [e.transactionId] : []), ...patches.flatMap((p) => rowsOfSlot(p.slot))])],
+    // A pair is about both its rows: the hidden one (its slot) and the one that counts (its value).
+    rows: [
+      ...new Set([
+        ...(e.transactionId ? [e.transactionId] : []),
+        ...patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]),
+      ]),
+    ],
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
   };
 }
