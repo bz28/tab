@@ -50,8 +50,9 @@ const moveRef = (ref: ShareRef, from: RowId, to: RowId): ShareRef =>
  * - A refund is re-derived from its charge, within what's left to refund.
  * - Anything that no longer fits a smaller posted amount comes loose: links
  *   (`loose`) and refunds of it (`looseRefunds`, back to unsorted money in).
- * Running it again changes nothing: a pending row whose labels already moved
- * has nothing left to carry. Marking the pending row `removed` is the sync's
+ * If both rows have labels, the pending row's win (they're what you decided
+ * first). An untouched pending row moves only what points at it. Running it
+ * again changes nothing: once carried, nothing points at the pending row. Marking the pending row `removed` is the sync's
  * job (it comes from the bank).
  */
 export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowId): Result<Changed & { looseRefunds: RowId[] }> {
@@ -62,30 +63,31 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
   const touches = (s: Settlement) =>
     ("rowId" in s.share && s.share.rowId === pendingRowId) || (s.kind === "link" && s.paymentRowId === pendingRowId);
   const refunded = Object.values(ledger.labels).some((l) => l.refundOf === pendingRowId);
+  const old = ledger.labels[pendingRowId];
   // Already carried (or never touched): nothing points at the pending row, so there's nothing to move.
-  if (!ledger.labels[pendingRowId] && !ledger.settlements.some(touches) && !refunded) {
-    return ok({ ledger, loose: [], looseRefunds: [] });
-  }
-  const old = effectiveLabels(ledger, pending);
-  let shares = old.shares;
-  let toConfirm = old.toConfirm;
-  if (old.mode === "even") {
-    const parts = evenParts(posted.amount, shares.length);
-    shares = shares.map((s, i) => ({ person: s.person, amount: parts[i] ?? 0 }));
-  } else if (old.refundOf === undefined && posted.amount !== pending.amount) {
-    const spread = proportionalParts(
-      posted.amount - pending.amount,
-      shares.map((s) => s.amount),
-    );
-    shares = shares.map((s, i) => ({ person: s.person, amount: s.amount + (spread[i] ?? 0) }));
-    toConfirm = true;
-  }
+  if (!old && !ledger.settlements.some(touches) && !refunded) return ok({ ledger, loose: [], looseRefunds: [] });
   const labels = Object.fromEntries(
     Object.entries(ledger.labels)
       .filter(([id]) => id !== pendingRowId)
       .map(([id, l]) => [id, l.refundOf === pendingRowId ? { ...l, refundOf: postedRowId } : l]),
   );
-  labels[postedRowId] = { ...old, shares, ...(toConfirm ? { toConfirm } : {}) };
+  // Only decisions move: an untouched pending row leaves the posted row's own labels alone.
+  if (old) {
+    let shares = old.shares;
+    let toConfirm = old.toConfirm;
+    if (old.mode === "even") {
+      const parts = evenParts(posted.amount, shares.length);
+      shares = shares.map((s, i) => ({ person: s.person, amount: parts[i] ?? 0 }));
+    } else if (old.refundOf === undefined && posted.amount !== pending.amount) {
+      const spread = proportionalParts(
+        posted.amount - pending.amount,
+        shares.map((s) => s.amount),
+      );
+      shares = shares.map((s, i) => ({ person: s.person, amount: s.amount + (spread[i] ?? 0) }));
+      toConfirm = true;
+    }
+    labels[postedRowId] = { ...old, shares, ...(toConfirm ? { toConfirm } : {}) };
+  }
   const settlements = ledger.settlements.map(
     (s): Settlement => ({
       ...s,
@@ -95,7 +97,7 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
   );
   const moved = { ...ledger, labels, settlements };
   // A refund follows its charge's rules: re-derived from it, never more than is left to refund.
-  if (old.refundOf !== undefined) {
+  if (old?.refundOf !== undefined) {
     const refund = applyRefund(moved, postedRowId, old.refundOf);
     return refund.ok ? ok({ ...refund.value, looseRefunds: [] }) : refund;
   }
