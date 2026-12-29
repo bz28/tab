@@ -19,7 +19,12 @@ export function RowSummary({ row, year }: { row: RowLine; year: string }) {
         </span>
       </div>
       <div className="flex flex-col items-end gap-1">
-        <Money cents={row.amount} signed colorIn className="text-title font-semibold" />
+        <Money
+          cents={row.amount}
+          signed
+          colorIn
+          className="text-title font-semibold"
+        />
         {row.pending && <RowBadge badge={{ kind: "pending" }} />}
       </div>
     </div>
@@ -27,32 +32,65 @@ export function RowSummary({ row, year }: { row: RowLine; year: string }) {
 }
 
 /** Something that came loose and waits for you, with the way to fix it. */
-export function LooseCard({ item, back }: { item: LooseLine; back?: string }) {
+export function LooseCard({
+  item,
+  back,
+  onHandled,
+}: {
+  item: LooseLine;
+  back?: string;
+  onHandled: (rowId: string) => void;
+}) {
   return (
-    <div role="note" data-testid="loose" className="flex flex-col gap-2 rounded-xl bg-attention-soft p-4">
+    <div
+      role="note"
+      data-testid="loose"
+      className="flex flex-col gap-2 rounded-xl bg-attention-soft p-4"
+    >
       <p className="flex gap-2 font-medium text-attention">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         {item.words}
       </p>
-      <p className="text-caption text-muted-foreground">No total changes on its own: relink it, or mark it as something else.</p>
-      {item.relink && (
-        <Link
-          href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
-          className="inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
+      <p className="text-caption text-muted-foreground">
+        No total changes on its own: relink it, or say it&apos;s handled.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {item.relink && (
+          <Link
+            href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
+            className="inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
+          >
+            Relink it
+          </Link>
+        )}
+        <button
+          type="button"
+          onClick={() => onHandled(item.rowId)}
+          className="inline-flex h-10 w-fit items-center rounded-lg px-4 font-medium text-muted-foreground hover:bg-card"
         >
-          Relink it
-        </Link>
-      )}
+          It&apos;s handled
+        </button>
+      </div>
     </div>
   );
 }
 
 /** A small titled group on a sheet. */
-export function Section({ title, children, aside }: { title: string; children: React.ReactNode; aside?: React.ReactNode }) {
+export function Section({
+  title,
+  children,
+  aside,
+}: {
+  title: string;
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-caption font-medium text-muted-foreground">{title}</h2>
+        <h2 className="text-caption font-medium text-muted-foreground">
+          {title}
+        </h2>
         {aside}
       </div>
       {children}
@@ -73,7 +111,11 @@ export function Segments<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-secondary p-1">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-secondary p-1"
+    >
       {options.map((o) => (
         <button
           key={o.value}
@@ -83,7 +125,9 @@ export function Segments<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             "h-10 rounded-lg px-2 text-caption font-medium transition-colors",
-            value === o.value ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+            value === o.value
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
           {o.label}
@@ -132,7 +176,13 @@ export function AmountInput({
 }
 
 /** The bottom bar: what Save would do, and Save. Sticks above the phone's tab bar. */
-export function SaveBar({ children, action }: { children: React.ReactNode; action: React.ReactNode }) {
+export function SaveBar({
+  children,
+  action,
+}: {
+  children: React.ReactNode;
+  action: React.ReactNode;
+}) {
   return (
     <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-xl md:border">
       <div className="min-w-0 text-caption">{children}</div>

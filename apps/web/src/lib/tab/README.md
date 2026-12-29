@@ -9,6 +9,7 @@ flowchart LR
   A -->|saved| St -->|useTabView| V["views.ts<br/>rowView · filterRows"] --> S
 ```
 
+- `failed.ts`: why a save failed, in words ("Sign in again to save that" when the session has ended), for the store and the sheets.
 - `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`. The Split, Link and share sheets (`components/sheets/`) save through the same actions and then `router.refresh()`, which starts the store afresh on the layout's new `readTab`, so a row's screen shows their changes when you go back.
 - `home.ts`, `period.ts`: what Home shows for a period (`homeView`: the ledger's totals, the category bar, To review, owed to you today, "$X left", recent rows) and the period in the address (`?p=quarter&from=2026-10-01`), its arrows and its name.
 - `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters kept in the address (`filterRows`), To review's count, and history's `canUndo` / `isUndone`.

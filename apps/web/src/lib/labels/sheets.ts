@@ -73,6 +73,8 @@ export interface LooseLine {
    * it can still pay shares back, or else the share's own sheet, to link other money.
    */
   relink?: string | undefined;
+  /** The row the flag sits on: marking that row "Looks right" clears it (the write path's `review`). */
+  rowId: RowId;
 }
 
 export interface RowSheet {
@@ -125,18 +127,18 @@ export function shareWhat(state: TabState, share: ShareRef): string {
   return findRow(state.ledger, share.rowId)?.name ?? "A row";
 }
 
-function looseWords(state: TabState, item: Loose): LooseLine {
+function looseWords(state: TabState, item: Loose, rowId: RowId): LooseLine {
   if (item.kind === "refund") {
     const of = findRow(state.ledger, item.of);
-    return { kind: "refund", words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
+    return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
   }
   const who = "rowId" in item.share ? personName(state, item.share.person) : "Someone";
   const what = shareWhat(state, item.share);
   if (item.kind === "link") {
-    return { kind: "link", words: `${who}'s ${money(item.amount)} payback is no longer linked: the share it paid (${what}) changed` };
+    return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the share it paid (${what}) changed` };
   }
   const how = item.kind === "cash" ? "paid in cash" : "on you";
-  return { kind: item.kind, words: `${who}'s ${money(item.amount)} ${how} came off: their share of ${what} changed` };
+  return { kind: item.kind, rowId, words: `${who}'s ${money(item.amount)} ${how} came off: their share of ${what} changed` };
 }
 
 /** Everything the Split and Link sheets show about one row. Null if it isn't yours (or isn't there). */
@@ -179,10 +181,10 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
       what: shareWhat(state, s.share),
       amount: s.amount,
     })),
-    loose: loose.map((item) => ({
-      ...looseWords(state, item),
-      ...(item.kind === "link" ? { relink: relinkPath(state, paymentOfLoose(state, item) ?? rowId, item.share) } : {}),
-    })),
+    loose: loose.map((item) => {
+      const on = paymentOfLoose(state, item) ?? rowId;
+      return { ...looseWords(state, item, on), ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
+    }),
   };
 }
 
@@ -195,7 +197,8 @@ function relinkPath(state: TabState, paymentRowId: RowId, share: ShareRef): stri
   const payment = findRow(state.ledger, paymentRowId);
   const type = payment ? effectiveLabels(state.ledger, payment).type : null;
   if (payment && !payment.removed && (type === "Payback" || type === "Income") && !state.pairs[paymentRowId]) return `/activity/${paymentRowId}/link`;
-  return "rowId" in share && findRow(state.ledger, share.rowId) ? `/activity/${share.rowId}/share/${share.person}` : undefined;
+  // Only to a share that's still there and still owed: otherwise there's nothing to relink, and "It's handled" clears the flag.
+  return "rowId" in share && owedOn(state.ledger, share) > 0 ? `/activity/${share.rowId}/share/${share.person}` : undefined;
 }
 
 /** The payment a loose link is flagged on. */

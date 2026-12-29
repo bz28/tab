@@ -157,7 +157,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   };
 
 
-  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} />);
+  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(rowId) => void save({ kind: "review", rowId }, "Flag cleared")} />);
   // Rows with nothing to split say why; what came loose stays in view either way.
   const why = sheet.refundOf ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">

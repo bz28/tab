@@ -8,6 +8,7 @@ import type { Change, ChangeKind } from "@/lib/labels/changes";
 import type { Preview } from "@/lib/labels/sheets";
 import * as actions from "@/lib/server/labels/actions";
 import type { ChangeResult } from "@/lib/server/labels/write-path";
+import { failed } from "@/lib/tab/failed";
 import { cn } from "@/lib/utils";
 
 /**
@@ -61,6 +62,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   unsettle: actions.unsettle,
   setRestIsIncome: actions.setRestIsIncome,
   notPayback: actions.notPayback,
+  // "It's handled" on a loose flag: marking its row Looks right clears it.
+  review: actions.review,
 };
 
 /**
@@ -88,7 +91,9 @@ export function useSave() {
       }
       return result;
     } catch {
-      setNotice({ text: "That couldn't be saved. Try again", error: true });
+      // Signed out reads differently from a failed save (the store's own words).
+      const why = await failed();
+      setNotice({ text: why.ok ? "That couldn't be saved. Try again" : why.error, error: true });
       return null;
     } finally {
       setSaving(false);

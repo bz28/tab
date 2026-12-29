@@ -264,7 +264,6 @@ function splitChange(
   return { next, what, before, after: splitWords(next, rowId), entityId: rowId, rowId, loose: flagged.loose };
 }
 
-/** A change to how one share ended (cash, on me), through the ledger. */
 /**
  * A share you settle again (linked, paid in cash, on me) answers any flag that
  * a payback for it came loose, on whichever row that flag sits (a refund or
@@ -281,6 +280,7 @@ function clearLooseFor(state: TabState, shares: ShareRef[]): TabState {
   return changed ? { ...state, loose } : state;
 }
 
+/** A change to how one share ended (cash, on me), through the ledger. */
 function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string): Outcome {
   if (!result.ok) return fail(result.error);
   const rowId = "rowId" in share ? share.rowId : undefined;

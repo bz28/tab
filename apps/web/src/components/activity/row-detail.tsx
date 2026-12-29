@@ -308,7 +308,9 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           <li className="flex items-center justify-between gap-3 px-4 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
-              {linkable ? (
+              {row.removed ? (
+                <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
+              ) : linkable ? (
                 <Link href={linkHref} className="text-caption text-primary">
                   Link it to what someone owes
                 </Link>

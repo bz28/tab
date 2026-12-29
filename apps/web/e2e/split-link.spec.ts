@@ -19,7 +19,11 @@ async function open(page: Page, path: string) {
 
 const line = (page: Page, name: string) => page.getByTestId("split-line").filter({ hasText: name });
 const bar = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
-const saved = (page: Page, text: string | RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
+/**
+ * Waits for a save to finish: its notice shows only once the saved sheet is back from the server
+ * (a busy dev server can take a while, so this waits on that state, not on a clock).
+ */
+const saved = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text }).waitFor();
 
 async function addSomeone(page: Page, name: string) {
   await page.getByRole("button", { name: "Add someone" }).click();

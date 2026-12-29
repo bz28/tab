@@ -97,7 +97,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const state = await d.state();
     const purchase = rowSheet(state, d.row("whole-foods"));
     expect(purchase?.loose).toEqual([
-      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link` },
+      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift") },
     ]);
     expect(purchase?.shares.map((s) => s.amount)).toEqual([4320, 4320]);
     expect(rowSheet(state, d.row("venmo-jordan-gift"))?.loose).toHaveLength(1);
@@ -121,6 +121,24 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(rowSheet(state, d.row("venmo-alex-40"))?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("tickets")}/share/${d.person("alex")}`]);
     // Relinking on the share, from other money, answers the flag wherever it sits.
     await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex") }] });
+    const after = await d.state();
+    expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
+    expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);
+  });
+
+  test("B3 a loose payback whose share was removed: no Relink to a share that's gone, and \"It's handled\" clears the flag", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+    await d.ok({ kind: "removePerson", rowId: d.row("tickets"), person: d.person("alex") });
+    const flags = rowSheet(await d.state(), d.row("tickets"))?.loose ?? [];
+    expect(flags).toHaveLength(1);
+    expect(flags[0]?.relink, "no Relink to a share that's gone").toBeUndefined();
+    expect(flags[0]?.rowId, "the flag sits on the refund").toBe(d.row("venmo-alex-40"));
+    // "It's handled": marking the row it sits on Looks right clears it, everywhere it shows.
+    await d.ok({ kind: "review", rowId: flags[0]?.rowId ?? "" });
     const after = await d.state();
     expect(rowSheet(after, d.row("tickets"))?.loose).toEqual([]);
     expect(rowSheet(after, d.row("venmo-alex-40"))?.loose).toEqual([]);

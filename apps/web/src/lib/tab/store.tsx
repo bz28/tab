@@ -14,6 +14,8 @@ import * as actions from "@/lib/server/labels/actions";
 import type { TabView } from "@/lib/server/labels/read";
 import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path";
 
+import { failed } from "./failed";
+
 export type { ChangeResult, HistoryEntry };
 
 /** A change's result, as the screens see it. */
@@ -45,17 +47,6 @@ export interface TabStore {
   change(change: Change): Promise<SavedResult>;
   undo(entryId: string): Promise<SavedResult>;
   history(rowId?: string): Promise<HistoryEntry[]>;
-}
-
-/**
- * Why an action failed, in words. A production build hides a server error's
- * message, so a signed-out session is told apart by asking for the session.
- */
-async function failed(): Promise<ChangeResult> {
-  const session: unknown = await fetch("/api/auth/get-session", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : undefined))
-    .catch(() => undefined);
-  return { ok: false, error: session === null ? "Sign in again to save that" : "That couldn't be saved. Try again" };
 }
 
 export function createServerStore(initial: TabView): TabStore {
