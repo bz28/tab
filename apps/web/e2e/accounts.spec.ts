@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, textContrast } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/accounts");
@@ -74,3 +74,16 @@ test("J8 Categories opens from Accounts and leads back", async ({ page }) => {
   await page.getByRole("link", { name: "Accounts", exact: true }).first().click();
   await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`J8 the main and the delete buttons are readable in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    expect(await textContrast(page.getByRole("button", { name: "Connect a bank" }))).toBeGreaterThanOrEqual(4.5);
+
+    await page.getByRole("button", { name: "More for Venmo" }).click();
+    await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+    await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
+    const destroy = page.getByRole("button", { name: "Disconnect and delete" });
+    expect(await textContrast(destroy)).toBeGreaterThanOrEqual(4.5);
+  });
+}
