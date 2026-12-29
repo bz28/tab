@@ -31,7 +31,9 @@ function files(dir: string): string[] {
 function titles(): { title: string; file: string }[] {
   const found: { title: string; file: string }[] = [];
   const testTitle = /\b(?:test|it|describe)(?:\.\w+)*\(\s*(["'`])((?:(?!\1).)*)\1/g;
-  for (const file of [...files(join(repo, "apps")), ...files(join(repo, "packages"))]) {
+  // This file's own comment shows the pattern; it names no case.
+  const self = fileURLToPath(import.meta.url);
+  for (const file of [...files(join(repo, "apps")), ...files(join(repo, "packages"))].filter((f) => f !== self)) {
     for (const match of readFileSync(file, "utf8").matchAll(testTitle)) found.push({ title: match[2] ?? "", file: relative(repo, file) });
   }
   const workflows = join(repo, ".github/workflows");
