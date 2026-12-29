@@ -38,7 +38,7 @@ Invoke the `deep-audit` workflow by **scriptPath** (named-workflow lookup does n
 Workflow({ scriptPath: ".claude/workflows/deep-audit.js", args: { shards: <the array>, verifySkeptics: 2, emphasis: "code quality and cleanliness" } })
 ```
 
-It runs Review (one agent per shard) → Verify (2 independent skeptics per finding, strict — survives only if all skeptics answer and none refute; a skeptic that fails to answer drops the finding) → Synthesize (dedupe across shards, tier P0–P3). It returns `{ tiers: {P0,P1,P2,P3}, summary, failedShards, unverified, stats }`. A shard in `failedShards` was **not audited**, and a finding in `unverified` lost a skeptic to an error: re-run them before calling the audit done (the summary starts with INCOMPLETE when either is non-empty). Everything it returns is already **confirmed** (survived adversarial verification) — there is no `suspected` bucket to relay.
+It runs Review (one agent per shard) → Verify (2 independent skeptics per finding, strict — survives only if all skeptics answer and none refute; a finding whose skeptic fails to answer goes to `unverified`, neither confirmed nor refuted) → Synthesize (dedupe across shards, tier P0–P3). It returns `{ tiers: {P0,P1,P2,P3}, summary, failedShards, unverified, stats }`. A shard in `failedShards` was **not audited**, and a finding in `unverified` lost a skeptic to an error: re-run them before calling the audit done (the summary starts with INCOMPLETE when either is non-empty). Everything it returns is already **confirmed** (survived adversarial verification) — there is no `suspected` bucket to relay.
 
 ## 3. Present and drive fixes
 

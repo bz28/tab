@@ -22,7 +22,7 @@ Workflow({ scriptPath: ".claude/workflows/review-loop.js", args: {
 
 **Large or design-level changes are reviewed before they're committed:** pass `uncommitted: true`, and the round reads the working tree (committed + uncommitted, including new files). Small fixes from a round are committed first and re-checked by the next round. For a stacked PR, `base` is the PR below it, so only this PR's changes are reviewed. **Stay inside this PR:** a finding in code that a lower PR added is not fixed here; send it to that PR's own loop (run a `verifyOnly` round there), so each PR's history stays its own.
 
-It returns `{ confirmed, refuted, priorStatus, stats }`. **Show both lists**, so nothing is quietly buried. Round ≥ 2 also returns `priorStatus` (`fixed` / `shallow` / `unfixed` per prior finding); `shallow` or `unfixed` counts as a confirmed finding this round.
+It returns `{ clean, confirmed, refuted, unverified, priorStatus, stats }`. **Show every list**, so nothing is quietly buried. A finding in `unverified` lost a skeptic to an error: it is neither confirmed nor refuted, so re-verify it with `verifyOnly` before the loop can end. Round ≥ 2 also returns `priorStatus` (`fixed` / `shallow` / `unfixed` per prior finding); `shallow` or `unfixed` counts as a confirmed finding this round.
 
 **In parallel, do your own in-session two-pass review** of the same diff (touched files end to end, callers and peers not in the diff, the checklist below). You know the intent, which the cold agents don't. Anything you find that the workflow didn't must pass the same skeptics before it counts: call the workflow again with `verifyOnly: [<your findings, same shape>]`.
 
@@ -35,7 +35,7 @@ Tiers: **P0** breaks a rule, money, privacy, auth or secrets · **P1** correctne
 ## The loop
 
 ```
-round N  →  zero confirmed (any tier)?  →  done
+round N  →  zero confirmed (any tier), zero unverified, every prior fixed (`clean: true`)?  →  done
          →  else: fix EVERY confirmed finding, pin each fix, round N+1
 cap: 4 rounds, then stop and surface what is still churning
 ```

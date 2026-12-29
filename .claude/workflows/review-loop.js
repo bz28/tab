@@ -208,7 +208,7 @@ if (VERIFY_ONLY) {
 }
 
 if (!findings.length) {
-  return { round: ROUND, mode: VERIFY_ONLY ? 'verify-only' : 'review', confirmed: [], refuted: [], priorStatus, stats: { found: 0, confirmed: 0, refuted: 0 } }
+  return { round: ROUND, mode: VERIFY_ONLY ? 'verify-only' : 'review', uncommitted: UNCOMMITTED, clean: !VERIFY_ONLY && !priorStatus.some(p => p.status !== 'fixed'), confirmed: [], refuted: [], unverified: [], priorStatus, stats: { found: 0, confirmed: 0, refuted: 0, unverified: 0 } }
 }
 
 phase('Verify')
@@ -226,20 +226,29 @@ const judged = findings.map((f, n) => {
   return { finding: f, survives, votes: answered.map(v => v.reasoning), unanswered: SKEPTICS - answered.length }
 })
 
-const confirmed = judged.filter(j => j && j.survives).map(j => ({ ...j.finding, skeptics: j.votes }))
-const refuted = judged.filter(j => j && !j.survives).map(j => ({
+const confirmed = judged.filter(j => j.survives).map(j => ({ ...j.finding, skeptics: j.votes }))
+// A skeptic that failed (an error, a spent budget) verified nothing: such a
+// finding is neither confirmed nor refuted, and the round is not clean.
+const unverified = judged.filter(j => !j.survives && j.unanswered > 0).map(j => ({
   ...j.finding,
   skeptics: j.votes,
-  reason: j.unanswered ? `${j.unanswered} skeptic(s) did not answer — dropped (strict)` : 'refuted by at least one skeptic',
+  reason: `${j.unanswered} skeptic(s) did not answer: re-verify with verifyOnly`,
 }))
-log(`Round ${ROUND}: ${confirmed.length} confirmed, ${refuted.length} refuted.`)
+const refuted = judged.filter(j => !j.survives && j.unanswered === 0).map(j => ({
+  ...j.finding,
+  skeptics: j.votes,
+  reason: 'refuted by at least one skeptic',
+}))
+log(`Round ${ROUND}: ${confirmed.length} confirmed, ${refuted.length} refuted, ${unverified.length} unverified.${unverified.length ? ' NOT a clean round.' : ''}`)
 
 return {
   round: ROUND,
   mode: VERIFY_ONLY ? 'verify-only' : 'review',
   uncommitted: UNCOMMITTED,
+  clean: !VERIFY_ONLY && confirmed.length === 0 && unverified.length === 0 && !priorStatus.some(p => p.status !== 'fixed'),
   confirmed,
   refuted,
+  unverified,
   priorStatus,
-  stats: { found: findings.length, confirmed: confirmed.length, refuted: refuted.length },
+  stats: { found: findings.length, confirmed: confirmed.length, refuted: refuted.length, unverified: unverified.length },
 }
