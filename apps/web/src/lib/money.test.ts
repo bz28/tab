@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { formatCents } from "./money";
+import * as fc from "fast-check";
+
+import { centsInput, formatCents, parseCents } from "./money";
 
 test("money out shows a minus sign, money in shows plus only when signed", () => {
   expect(formatCents(-8640)).toBe("−$86.40");
@@ -23,4 +25,22 @@ test("another currency shows its code", () => {
 test("anything but whole cents is refused", () => {
   expect(() => formatCents(86.4)).toThrow(TypeError);
   expect(() => formatCents(Number.NaN)).toThrow(TypeError);
+});
+
+test("a typed amount is read as whole cents, with no floats", () => {
+  expect(parseCents("12")).toBe(1200);
+  expect(parseCents("12.5")).toBe(1250);
+  expect(parseCents("$1,234.56")).toBe(123456);
+  expect(parseCents(".07")).toBe(7);
+  expect(parseCents("0.10")).toBe(10);
+  // 0.1 + 0.2 in floats is 0.30000000000000004; here it never is.
+  expect(parseCents("66.67")).toBe(6667);
+});
+
+test("anything that isn't an amount reads as nothing", () => {
+  for (const text of ["", " ", ".", "-5", "1.234", "abc", "1e3", "12.5.0"]) expect(parseCents(text), text).toBeNull();
+});
+
+test("an amount shown in a field reads back as the same cents", () => {
+  fc.assert(fc.property(fc.integer({ min: 0, max: 10_000_000_00 }), (cents) => parseCents(centsInput(cents)) === cents));
 });

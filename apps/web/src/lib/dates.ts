@@ -14,3 +14,12 @@ export function formatSyncTime(iso: string): string {
   // Some ICU versions put a narrow no-break space before AM/PM; use a plain one.
   return syncTime.format(new Date(iso)).replace(/\u202f/g, " ");
 }
+
+const dayNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Dec 2" for a calendar day (`YYYY-MM-DD`), with the year when it isn't `thisYear`. No clock, no time zone. */
+export function formatDay(day: string, thisYear = "2026"): string {
+  const [year, month, date] = day.split("-");
+  const name = `${dayNames[Number(month) - 1] ?? ""} ${Number(date)}`;
+  return year === thisYear ? name : `${name}, ${year}`;
+}
