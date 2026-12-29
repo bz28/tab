@@ -282,7 +282,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
 }
 
 /** A key entry under the bar: inline on a phone, a line with a chevron on a laptop. */
-const keyItem = "tap flex min-h-9 items-center gap-1.5 rounded-lg px-1.5 text-caption transition-colors hover:bg-accent lg:h-11 lg:gap-3 lg:border-b lg:rounded-none lg:px-0 lg:text-body lg:hover:bg-transparent";
+const keyItem = "tap flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-caption transition-colors hover:bg-accent lg:h-11 lg:gap-3 lg:border-b lg:rounded-none lg:px-0 lg:text-body lg:hover:bg-transparent";
 
 /** ‹ December 2026 ›, and Month · Quarter · Year · Custom. Custom picks its days with a plain form. */
 function PeriodBar({ period, today, label }: { period: Period; today: string; label: string }) {
