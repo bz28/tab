@@ -4,7 +4,7 @@
 
 ## Decision
 
-The Playwright screen tests (J8, and the harness J1–J7 build on) run every screen at phone size (an iPhone 13's screen, touch) and laptop size (1280×800). Each test fails on a console error, on anything wider than the screen, on the wrong tab being current, or on a missing control. Each test also saves a full-page screenshot to the test report, and `UPDATE_DESIGN_SHOTS=1` writes them to `docs/design/` for PR descriptions. They do **not** compare screenshots pixel by pixel.
+The Playwright screen tests (J8, and the harness J1–J7 build on) run every screen at phone size (an iPhone 13's screen, touch) and laptop size (1280×800). Each test fails on a console error, on anything wider than the screen, on the wrong tab being current, or on a missing control. Each test also saves a full-page screenshot to the test report, and `UPDATE_DESIGN_SHOTS=1` writes them to `docs/design/` for PR descriptions (every file there except `before-*`, which are one-off shots of a screen as it was before a PR changed it). They do **not** compare screenshots pixel by pixel.
 
 Light and dark follow the phone or laptop's own setting; there is no switch in the app.
 

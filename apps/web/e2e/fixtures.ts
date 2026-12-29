@@ -1,5 +1,5 @@
 import { test as base, expect, type Locator, type Page, type TestInfo } from "@playwright/test";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 /**
  * Every e2e test gets a page that fails the test on any console error or
@@ -31,15 +31,15 @@ export async function expectFitsWidth(page: Page) {
  * Attaches a full-page screenshot to the report. With UPDATE_DESIGN_SHOTS=1 it
  * also writes it to docs/design/, where the PR description embeds it.
  */
-export async function screenshot(page: Page, testInfo: TestInfo, name: string) {
+export async function screenshot(page: Page, testInfo: TestInfo, name: string, { fullPage = true } = {}) {
   await page.evaluate(() => document.fonts.ready);
   const file = `${name}-${testInfo.project.name}.png`;
-  const body = await page.screenshot({ fullPage: true, animations: "disabled" });
+  const body = await page.screenshot({ fullPage, animations: "disabled" });
   await testInfo.attach(file, { body, contentType: "image/png" });
   if (process.env.UPDATE_DESIGN_SHOTS) {
     const dir = new URL("../../../docs/design/", import.meta.url);
     mkdirSync(dir, { recursive: true });
-    await page.screenshot({ path: new URL(file, dir).pathname, fullPage: true, animations: "disabled" });
+    writeFileSync(new URL(file, dir), body);
   }
 }
 
