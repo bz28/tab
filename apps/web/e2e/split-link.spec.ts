@@ -1,0 +1,220 @@
+import type { Page } from "@playwright/test";
+
+import { expect, expectFitsWidth, screenshot, test } from "./december";
+
+/**
+ * The Split, Link, share and People screens, clicked end to end on a fresh
+ * made-up December at phone and laptop size (J4, J5, and the screen parts
+ * of B1–B5, C1–C16 and H3). Every amount on these screens comes from the
+ * server; these tests check what it shows and what it saved.
+ */
+
+// Each test loads a fresh December and makes several saves, each a trip to the server.
+test.describe.configure({ timeout: 90_000 });
+
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+}
+
+const line = (page: Page, name: string) => page.getByTestId("split-line").filter({ hasText: name });
+const bar = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
+const saved = (page: Page, text: string | RegExp) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
+
+async function addSomeone(page: Page, name: string) {
+  await page.getByRole("button", { name: "Add someone" }).click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
+/** Each person's line, as "Name $x.xx". */
+async function lines(page: Page) {
+  return (await page.getByTestId("split-line").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+}
+
+test("J4 split, remove Jordan, relink his payment", async ({ page, december }, testInfo) => {
+  const wholeFoods = december.rows["whole-foods"];
+  const gift = december.rows["venmo-jordan-gift"];
+
+  // Split Whole Foods ($86.40) four ways, to the cent.
+  await open(page, `/activity/${wholeFoods}/split`);
+  await page.getByRole("radio", { name: "Even" }).click();
+  for (const name of ["Alex Chen", "Sam Park", "Jordan Lee"]) await addSomeone(page, name);
+  await expect(line(page, "Jordan Lee")).toContainText("$21.60");
+  await expect(line(page, "You")).toContainText("$21.60");
+  await bar(page).click();
+  await saved(page, "Split saved");
+
+  // Jordan pays his share: link his $25 Venmo from the share.
+  await line(page, "Jordan Lee").getByRole("link", { name: "Jordan Lee" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Jordan Lee's share" })).toBeVisible({ timeout: 20_000 });
+  const payment = page.getByTestId("money-in").first();
+  await expect(payment, "his own money in comes first").toContainText("Jordan Lee");
+  await payment.click();
+  await expect(page.getByText(/Links \$21\.60 · settled/)).toBeVisible();
+  await bar(page).click();
+  await saved(page, "Linked to Jordan Lee's share");
+  await expect(page.getByTestId("settled")).toContainText("$21.60");
+
+  // Remove Jordan: his $21.60 spreads across everyone left, and his payment will come loose.
+  await open(page, `/activity/${wholeFoods}/split`);
+  await line(page, "Jordan Lee").getByRole("button", { name: "Remove Jordan Lee" }).click();
+  await expect(line(page, "Jordan Lee")).toHaveCount(0);
+  await expect(line(page, "You")).toContainText("$28.80");
+  await expect(page.getByText(/When you save: Jordan Lee's \$21\.60 payback is no longer linked/)).toBeVisible();
+  await screenshot(page, testInfo, "split-remove");
+  await bar(page).click();
+  await saved(page, "Removed Jordan Lee");
+  const flag = page.getByTestId("loose");
+  await expect(flag).toContainText("Jordan Lee's $21.60 payback is no longer linked");
+  await expect(line(page, "Alex Chen")).toContainText("$28.80");
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "split-loose");
+
+  // Relink it: to what Jordan still owes (his half of Lilia).
+  await flag.getByRole("link", { name: "Relink it" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`/activity/${gift}/link`));
+  await page.getByRole("button", { name: /Jordan Lee/ }).click();
+  await expect(page.getByTestId("piece")).toHaveText([/Lilia.*\$20\.00/]);
+  await expect(page.getByTestId("link-left")).toContainText("$5.00 left");
+  await bar(page).click();
+  await saved(page, "Linked");
+  await expect(page.getByTestId("loose"), "relinking clears the flag").toHaveCount(0);
+  await expect(page.getByTestId("linked")).toContainText("$20.00");
+
+  await open(page, "/people");
+  await expect(page.getByTestId("person").filter({ hasText: "Jordan Lee" })).toContainText("settled");
+});
+
+test("J5 link $150 to Alex as a person, then change one piece by hand", async ({ page, december }, testInfo) => {
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
+  await expect(page.getByRole("radio", { name: "A person" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  // C10: his oldest open shares first, each piece shown: the starting balance, then Los Tacos.
+  await expect(page.getByTestId("piece")).toHaveText([/Starting balance.*\$40\.00/, /Los Tacos No\. 1.*\$40\.00/]);
+  await expect(page.getByTestId("link-left")).toContainText("$70.00 left");
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "link-person");
+
+  await page.getByRole("button", { name: "Change an amount" }).click();
+  await expect(page.getByRole("radio", { name: "Pick purchases" })).toHaveAttribute("aria-checked", "true");
+  const tacos = page.getByLabel("Amount for Alex Chen · Los Tacos No. 1");
+  await expect(tacos).toHaveValue("40.00");
+  await tacos.fill("30");
+  await expect(page.getByTestId("link-left")).toContainText("$80.00 left");
+  await screenshot(page, testInfo, "link-pick");
+  await bar(page).click();
+  await saved(page, "Linked");
+  await expect(page.getByTestId("linked")).toHaveText([/Starting balance.*\$40\.00/, /Los Tacos No\. 1.*\$30\.00/]);
+
+  // H3: Alex's card adds up, all time.
+  await open(page, "/people");
+  await expect(page.getByTestId("person").filter({ hasText: "Alex Chen" })).toContainText("$10.00");
+  await screenshot(page, testInfo, "people-owed");
+  await page.getByTestId("person").filter({ hasText: "Alex Chen" }).click();
+  await expect(page.getByTestId("card-sum")).toContainText("$150.00 − $140.00 = $10.00 owed.", { timeout: 20_000 });
+  await expect(page.getByTestId("person-item").first()).toBeVisible();
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "person");
+});
+
+test("B1 B4 add a 4th person to an even split, then remove him: shares to the cent", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await page.getByRole("radio", { name: "Even" }).click();
+  await addSomeone(page, "Jordan Lee");
+  await expect(line(page, "Jordan Lee")).toContainText("$50.00");
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await line(page, "Jordan Lee").getByRole("button", { name: "Remove Jordan Lee" }).click();
+  await expect.poll(() => lines(page)).toEqual([
+    expect.stringContaining("$66.67"),
+    expect.stringContaining("$66.67"),
+    expect.stringContaining("$66.66"),
+  ]);
+});
+
+test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
+  await page.getByLabel("You's share").fill("100");
+  await page.getByLabel("Alex Chen's share").fill("60");
+  // Save waits until the amounts add up, and shows the gap.
+  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
+  await expect(bar(page)).toBeDisabled();
+  await page.getByLabel("Sam Park's share").fill("40");
+  await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await expect(page.getByText("No changes")).toBeVisible();
+  // Alex's $70 Venmo paid more than his $60 share: it came loose, flagged with a way to relink it.
+  await expect(page.getByTestId("loose")).toContainText("Alex Chen's $70.00 payback is no longer linked");
+  await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
+  await expect(line(page, "You")).toContainText("$125.00");
+  await expect(line(page, "Alex Chen")).toContainText("$75.00");
+  await bar(page).click();
+  await saved(page, "Removed Sam Park");
+});
+
+test("B5 remove everyone but you: it becomes just me", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/split`);
+  await line(page, "Alex Chen").getByRole("button", { name: "Remove Alex Chen" }).click();
+  await expect(line(page, "You")).toContainText("$80.00");
+  await bar(page).click();
+  await saved(page, "Removed Alex Chen");
+  await expect(page.getByRole("radio", { name: "Just me" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("C6 picking more than came in: Save waits, \"$X over\"", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["venmo-alex-40"]}/link`);
+  await page.getByRole("radio", { name: "Pick purchases" }).click();
+  await page.getByLabel("Amount for Alex Chen · Los Tacos No. 1").fill("40");
+  await page.getByLabel("Amount for Sam Park · Ticketmaster").fill("10");
+  await expect(page.getByTestId("link-problem")).toContainText("$10.00 over");
+  await expect(bar(page)).toBeDisabled();
+});
+
+test("C15 one payment for two people fills in tick order, and either amount can change", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["venmo-alex-100"]}/link`);
+  await page.getByRole("radio", { name: "Pick purchases" }).click();
+  const sam = page.getByTestId("open-share").filter({ hasText: "Ticketmaster" });
+  await sam.getByRole("checkbox").check();
+  await page.getByTestId("open-share").filter({ hasText: "Los Tacos" }).getByRole("checkbox").check();
+  await expect(page.getByLabel("Amount for Sam Park · Ticketmaster")).toHaveValue("70.00");
+  await expect(page.getByLabel("Amount for Alex Chen · Los Tacos No. 1")).toHaveValue("30.00");
+  await expect(page.getByTestId("link-left")).toContainText("Every dollar is linked");
+});
+
+test("C12 C13 a share paid in cash, another on me (now your spend)", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/share/${december.people["sam"]}`);
+  await page.getByRole("radio", { name: /Paid in cash/ }).click();
+  await bar(page).click();
+  await saved(page, "Marked paid in cash");
+  await expect(page.getByTestId("settled")).toContainText("Paid in cash");
+
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/share/${december.people["alex"]}`);
+  await page.getByRole("radio", { name: /On me/ }).click();
+  await expect(page.getByText("$40.00 becomes your spend")).toBeVisible();
+  await bar(page).click();
+  await saved(page, "Alex Chen's share is on you");
+  await expect(page.getByTestId("settled")).toContainText("now your spend");
+  // C9: taking it off puts it back.
+  await page.getByTestId("settled").getByRole("button", { name: "Undo" }).click();
+  await saved(page, "No longer on you");
+  await expect(page.getByText("Still owes")).toBeVisible();
+});
+
+test("C14 C16 not a payback becomes Income; the $X left can be counted as income", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["deposit"]}/link`);
+  await page.getByRole("radio", { name: "Not a payback" }).click();
+  await bar(page).click();
+  await saved(page, "Counted as income");
+
+  await open(page, `/activity/${december.rows["venmo-alex-160"]}/link`);
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await expect(page.getByTestId("link-left")).toContainText("$80.00 left");
+  await bar(page).click();
+  await saved(page, "Linked");
+  await page.getByLabel("Count the $80.00 left as income").check();
+  await saved(page, "The $80.00 left counts as income");
+  await expect(page.getByLabel("Count the $80.00 left as income")).toBeChecked();
+});
