@@ -1,6 +1,6 @@
 export const meta = {
   name: 'review-loop',
-  description: 'One round of PR review — cold reviewer over the branch diff, then N independent skeptics per finding; returns confirmed + refuted',
+  description: 'One round of PR review — cold reviewer over the branch diff, then N independent skeptics per finding; returns confirmed, refuted and unverified findings and a clean flag',
   phases: [
     { title: 'Review', detail: 'cold reviewer reads the diff + every touched file end-to-end' },
     { title: 'Verify', detail: 'N independent skeptics per finding, strict — default refute' },

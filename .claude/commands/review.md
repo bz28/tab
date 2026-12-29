@@ -54,7 +54,7 @@ cap: 4 rounds, then stop and surface what is still churning
 
 When the loop ends, present:
 
-1. **Per round:** confirmed (file:line, tier, one line), refuted (title + why the skeptics threw it out), `priorStatus` for round ≥ 2.
+1. **Per round:** confirmed (file:line, tier, one line), refuted (title + why the skeptics threw it out), unverified (title + how it was settled: the `verifyOnly` result), `priorStatus` for round ≥ 2, and whether the round was `clean`.
 2. **The pin table:** one line per fix, `revert <what> → N failed, M passed`.
 3. **Anything surfaced for the orchestrator or Ben**, with the evidence of what you tried.
 4. **What was NOT changed and why** (refuted findings you agree with; pre-existing issues out of scope: list them, don't drop them).
