@@ -12,7 +12,7 @@ flowchart LR
   A --> D
 ```
 
-- `src/app/(app)/` — the signed-in screens (Home, Activity, People, Accounts); the layout sends signed-out visitors to `/sign-in`.
+- `src/app/(app)/` — the signed-in screens (Home, Activity, People, Accounts); Home is the period at a glance (`components/home/`), every number tapping through to what's behind it; the layout sends signed-out visitors to `/sign-in`.
 - `src/app/sign-in/` — sign in with a passkey, or create an account with the invite code.
 - `src/lib/server/` — sign-in and the request wrappers ([its README](src/lib/server/README.md)); `labels/` is the one write path.
 - `src/lib/labels/` — the write path's pure core: every change, planned with the ledger and turned into exact patches.
@@ -21,4 +21,4 @@ flowchart LR
 - `e2e/december.ts` — for screens that show money: each test gets a fresh made-up December in its account (`scripts/e2e-december.ts` wipes and reloads it), and finds rows by fixture name.
 - `src/lib/tab/` — the screens' store: the latest `readTab`, and every change sent through the write path's actions ([its README](src/lib/tab/README.md)).
 
-Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
+Tests: C1–C16, B3, G1–G13 and I1 for every action (`src/lib/server/labels/`, with Postgres), I5 (route sweep), J1 (`e2e/sign-in.spec.ts`), J7 and the screen parts of H1–H5 (`e2e/home.spec.ts`), J8 (screens). The e2e run needs Postgres, `SIGNUP_CODE` and `AUTH_SECRET` (CI makes throwaway ones; locally they come from `.env.local`).
