@@ -52,13 +52,24 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(over).toEqual({ ok: false, error: "$10.00 over: a payment can't cover more than itself" });
   });
 
+  test("D money that's one side of a transfer pair can't be linked: the preview says why, and it's never offered", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-transfer-in"), countedRowId: d.row("venmo-transfer-out") });
+    const refused = await ask({ kind: "link", paymentRowId: d.row("chase-venmo-transfer-in"), picks: [{ share: d.share("tickets", "alex") }] });
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? "" : refused.error).not.toBe("");
+    expect(moneyInFor(await d.state(), d.person("alex")).map((m) => m.id)).not.toContain(d.row("chase-venmo-transfer-in"));
+    expect(rowSheet(await d.state(), d.row("chase-venmo-transfer-in"))?.row.type).toBe("Transfer");
+  });
+
   test("C10 a link to a person previews each piece, oldest first, and the $X left", async () => {
     await fresh();
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
     const result = await ask({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
     if (!result.ok) throw new Error(result.error);
     expect(result.pieces.map((p) => [p.what, p.amount, p.open])).toEqual([
-      ["Starting balance, 2026-11-30", 4000, 0],
+      ["Starting balance", 4000, 0],
       ["Los Tacos No. 1", 4000, 0],
     ]);
     expect(result.sheet?.left).toBe(7000);
@@ -117,7 +128,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
     const alex = openShares(await d.state()).find((p) => p.person === d.person("alex"));
     expect(alex?.shares.map((s) => [s.what, s.open])).toEqual([
-      ["Starting balance, 2026-11-30", 4000],
+      ["Starting balance", 4000],
       ["Los Tacos No. 1", 4000],
     ]);
     expect(alex?.owes).toBe(8000);

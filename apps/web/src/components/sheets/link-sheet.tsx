@@ -121,6 +121,15 @@ export function LinkSheet({ sheet, owing, focus }: { sheet: RowSheet; owing: Owi
     );
   }
 
+  if (sheet.row.type === "Transfer") {
+    // A transfer (often one side of the same money seen twice) can't pay anyone back: the write path refuses its links.
+    return (
+      <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+        This is a <Term name="transfer" label="transfer" />, money between your accounts, so it can&apos;t pay anyone back. Change its type on the row to link it.
+      </p>
+    );
+  }
+
   const left = sheet.left ?? 0;
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
