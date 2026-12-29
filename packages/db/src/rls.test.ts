@@ -87,7 +87,7 @@ async function fillEverything(db: Db, userId: string) {
     if (!tickets || !venmoIn || !cardPayment) throw new Error("fixture rows missing");
     const category = one(await tx.insert(s.categories).values({ userId, name: "Concerts" }).returning());
     await tx.insert(s.bankCategoryMappings).values({ userId, bankCategory: "ENTERTAINMENT", categoryId: category.id });
-    await tx.insert(s.labels).values({ userId, transactionId: tickets.id, type: "spending", categoryId: category.id });
+    await tx.insert(s.labels).values({ userId, transactionId: tickets.id, type: "spending", splitMode: "even", categoryId: category.id });
     const alex = one(await tx.insert(s.people).values({ userId, name: "Alex", venmoHandle: "alex-example" }).returning());
     await tx.insert(s.startingBalances).values({ userId, personId: alex.id, amountCents: 2500, currency: "USD", asOf: "2026-12-01" });
     const [, alexShare] = await tx
@@ -99,7 +99,7 @@ async function fillEverything(db: Db, userId: string) {
       .returning();
     if (!alexShare) throw new Error("fixture share missing");
     await tx.insert(s.links).values({ userId, incomingTransactionId: venmoIn.id, shareId: alexShare.id, amountCents: 10000 });
-    await tx.insert(s.onMeMarks).values({ userId, shareId: alexShare.id });
+    await tx.insert(s.onMeMarks).values({ userId, shareId: alexShare.id, amountCents: 1000 });
     await tx.insert(s.transferPairs).values({ userId, countedTransactionId: venmoIn.id, hiddenTransactionId: cardPayment.id, pairedBy: "rule" });
     await tx.insert(s.labelEvents).values({ userId, actor: "user", entity: "labels", entityId: tickets.id, transactionId: tickets.id, before: null, after: { type: "spending" } });
     return { itemId, accountId: account.id, ticketsId: tickets.id, alexId: alex.id, alexShareId: alexShare.id, categoryId: category.id };
@@ -263,6 +263,8 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       pending_transaction_id: "'other'",
       merchant: "'other'",
       counterparty: "'other'",
+      bank_category: "'OTHER'",
+      authorized_at: "now()",
       raw: `'{"other": 1}'::jsonb`,
       before_tab: "not before_tab",
       created_at: "created_at - interval '1 day'",

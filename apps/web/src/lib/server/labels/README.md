@@ -1,0 +1,30 @@
+# The one write path
+
+Every change to what you decided about your money (a type, a category, a note, a split, a link, paid in cash, on me, a transfer pair, a review mark, a category or person edit, a starting balance) goes through one function, `change`. It refuses anything that would break the money rules, and it writes history every time, so any change can be undone exactly. The database doesn't check that shares add up or that links fit their payment; this path does.
+
+```mermaid
+flowchart LR
+  A["typed action<br/>(authedAction)"] --> C["change(db, you, who, input)"]
+  C --> Z["shape check (zod)"]
+  Z --> T["one transaction, as you:<br/>lock, loadState"]
+  T --> P["plan with @tab/ledger<br/>(lib/labels/changes.ts)"]
+  P --> K["check() + invalid()"]
+  K -->|"a problem"| R["refused, in words<br/>nothing written"]
+  K -->|"sound"| D["diff → patches<br/>(before, after)"]
+  D --> W["persist patches<br/>+ one label_events row"]
+```
+
+- **Slots and patches.** Everything you decide is a slot: a row's labels, its review mark, note, pair or what came loose; a category, a bank mapping, a person, a starting balance; one settlement (a link, cash or on-me on one share). A change is planned as a new state; the slots that differ become its patches, stored whole in the history row's `before` and `after`. Undo writes the befores back only if every slot is still as the change left it, and is checked like any change.
+- **Ownership.** The state holds only your rows (row-level security, plus `user_id = you` on every query), so another user's id is "isn't here". New ids are made on the server.
+- **What came loose** (a payback whose share went away, a refund whose charge changed) is returned and stored on the row it came from (`labels.loose`), so screens can flag it; touching that row again clears it.
+
+| File | What it does |
+| --- | --- |
+| `../../labels/` | Pure: `TabState` and slots (`state.ts`), every `Change` and its plan (`changes.ts`), `applyChange` / `undoEntry` (`apply.ts`), refusals in words (`words.ts`), the input's shape (`schema.ts`) |
+| `write-path.ts` | `change`, `undo`, `history` |
+| `load.ts`, `persist.ts` | Postgres → state; patches → tables |
+| `read.ts` | `readTab`: rows with labels, To review, and every total from the ledger (`totals`, `owedToYou`, person cards, "$X left") |
+| `actions.ts` | One server action per change, plus `undo`, `history`, `readTab` |
+| `december.ts` | Loads the made-up December into a fake user (`pnpm --filter @tab/web seed:december`, `SEED_EMAIL` to pick the account) |
+
+Tests (real Postgres, the fake December): C1–C16, B3, G1–G13, A2 in `write-path.test.ts`; I1 for every action in `actions.test.ts`.

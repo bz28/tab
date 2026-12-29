@@ -1,0 +1,57 @@
+/**
+ * The shape every change must have, checked at runtime before the write path
+ * plans it: a change comes from the browser, so nothing about it is trusted.
+ * Ownership is checked later, against the signed-in user's own state.
+ */
+import { z } from "zod";
+
+import type { Change } from "./changes";
+import { categoryColors } from "./state";
+
+const id = z.string().min(1).max(64);
+const cents = z.number().int().safe();
+const rowType = z.enum(["Spending", "Income", "Transfer", "Payback", "Refund"]);
+const shareRef = z.union([z.strictObject({ rowId: id, person: id }), z.strictObject({ startingBalanceId: id })]);
+const name = z.string().max(200);
+const color = z.enum(categoryColors);
+
+const change = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType }),
+  z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
+  z.strictObject({ kind: z.literal("setNote"), rowId: id, note: z.string().max(2000) }),
+  z.strictObject({ kind: z.literal("review"), rowId: id }),
+  z.strictObject({ kind: z.literal("splitEven"), rowId: id, people: z.array(id).max(50) }),
+  z.strictObject({ kind: z.literal("splitCustom"), rowId: id, shares: z.array(z.strictObject({ person: id, amount: cents })).max(50) }),
+  z.strictObject({ kind: z.literal("justMe"), rowId: id }),
+  z.strictObject({ kind: z.literal("notMine"), rowId: id, people: z.array(id).max(50) }),
+  z.strictObject({ kind: z.literal("addPerson"), rowId: id, person: id }),
+  z.strictObject({ kind: z.literal("removePerson"), rowId: id, person: id }),
+  z.strictObject({ kind: z.literal("refund"), rowId: id, of: id }),
+  z.strictObject({ kind: z.literal("link"), paymentRowId: id, picks: z.array(z.strictObject({ share: shareRef, amount: cents.optional() })).min(1).max(100) }),
+  z.strictObject({ kind: z.literal("linkToPerson"), paymentRowId: id, person: id, amount: cents.optional() }),
+  z.strictObject({ kind: z.literal("unlink"), paymentRowId: id, share: shareRef }),
+  z.strictObject({ kind: z.literal("paidInCash"), share: shareRef, amount: cents.optional() }),
+  z.strictObject({ kind: z.literal("onMe"), share: shareRef, amount: cents.optional() }),
+  z.strictObject({ kind: z.literal("unsettle"), settlement: z.enum(["cash", "onMe"]), share: shareRef }),
+  z.strictObject({ kind: z.literal("setRestIsIncome"), paymentRowId: id, restIsIncome: z.boolean() }),
+  z.strictObject({ kind: z.literal("notPayback"), paymentRowId: id }),
+  z.strictObject({ kind: z.literal("pairTransfer"), hiddenRowId: id, countedRowId: id }),
+  z.strictObject({ kind: z.literal("unpair"), hiddenRowId: id }),
+  z.strictObject({ kind: z.literal("createCategory"), name, parentId: id.nullable(), color }),
+  z.strictObject({ kind: z.literal("renameCategory"), id, name }),
+  z.strictObject({ kind: z.literal("setParent"), id, parentId: id.nullable() }),
+  z.strictObject({ kind: z.literal("setColor"), id, color }),
+  z.strictObject({ kind: z.literal("archiveCategory"), id, archived: z.boolean() }),
+  z.strictObject({ kind: z.literal("mergeCategory"), from: id, into: id }),
+  z.strictObject({ kind: z.literal("mapBankCategory"), name: z.string().min(1).max(200), categoryId: id.nullable() }),
+  z.strictObject({ kind: z.literal("createPerson"), name }),
+  z.strictObject({ kind: z.literal("renamePerson"), id, name }),
+  z.strictObject({ kind: z.literal("setStartingBalance"), id: id.optional(), person: id, amount: cents, date: z.string().max(10) }),
+  z.strictObject({ kind: z.literal("removeStartingBalance"), id }),
+]);
+
+/** The change, if it has a change's shape; otherwise null. */
+export function parseChange(input: unknown): Change | null {
+  const parsed = change.safeParse(input);
+  return parsed.success ? (parsed.data as Change) : null;
+}

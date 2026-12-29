@@ -118,6 +118,10 @@ export const transactions = pgTable(
     pendingTransactionId: text("pending_transaction_id"),
     merchant: text("merchant"),
     counterparty: text("counterparty"),
+    /** The provider's own category words for the row (Plaid's), as sent. Mapped to yours through bank_category_mappings. */
+    bankCategory: text("bank_category"),
+    /** When the purchase was made, when the provider gives a time (it dates the row in your time zone). */
+    authorizedAt: timestamp("authorized_at", { withTimezone: true, mode: "string" }),
     /** The provider's JSON, untouched. Never sent to the browser. */
     raw: jsonb("raw").notNull(),
     /** 1 for the row as first sent; each provider modification adds the next version. */
@@ -149,23 +153,26 @@ export const categories = pgTable(
     parentId: uuid("parent_id"),
     color: text("color"),
     archived: boolean("archived").notNull().default(false),
+    /** Merged into another category: its rows moved there, and it's gone from every list. */
+    mergedIntoId: uuid("merged_into_id"),
     createdAt: createdAt(),
   },
   (t) => [
     unique("categories_user_id_id").on(t.userId, t.id),
     foreignKey({ columns: [t.userId, t.parentId], foreignColumns: [t.userId, t.id] }),
+    foreignKey({ columns: [t.userId, t.mergedIntoId], foreignColumns: [t.userId, t.id] }),
     check("categories_not_own_parent", sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`),
   ],
 );
 
-/** Which of your categories a bank category (Plaid's) lands in. */
+/** Which of your categories a bank category (Plaid's) lands in. No category: Tab has seen it, and you haven't mapped it. */
 export const bankCategoryMappings = pgTable(
   "bank_category_mappings",
   {
     id: id(),
     userId: userId(),
     bankCategory: text("bank_category").notNull(),
-    categoryId: uuid("category_id").notNull(),
+    categoryId: uuid("category_id"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -174,16 +181,33 @@ export const bankCategoryMappings = pgTable(
   ],
 );
 
-/** Labels sit on top of a row (rule 2): one per row. Changed only through the write path in PR 4, which writes label_events. */
+/**
+ * Labels sit on top of a row (rule 2): one per row. Changed only through the
+ * write path (apps/web/src/lib/server/labels), which writes label_events.
+ * No type means you never labeled the row: it counts "as is" (just you, the
+ * bank's category), and the row here holds only its review mark, note or
+ * what came loose from it.
+ */
 export const labels = pgTable(
   "labels",
   {
     id: id(),
     userId: userId(),
     transactionId: uuid("transaction_id").notNull(),
-    type: rowType("type").notNull(),
+    type: rowType("type"),
     categoryId: uuid("category_id"),
+    /** even: shares re-split when the row or its people change; custom: shares keep their proportions. */
+    splitMode: text("split_mode"),
+    /** For a Refund: the Spending row it refunds. */
+    refundOfTransactionId: uuid("refund_of_transaction_id"),
+    /** For a Payback: its "$X left" counts as Income. */
+    restIsIncome: boolean("rest_is_income").notNull().default(false),
+    /** Tab changed the shares on its own (a tip on a custom split); you should confirm. */
+    toConfirm: boolean("to_confirm").notNull().default(false),
     reviewed: boolean("reviewed").notNull().default(false),
+    note: text("note"),
+    /** What came loose from this row (a link, a refund) and waits for you, so screens can flag it. */
+    loose: jsonb("loose"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -191,6 +215,9 @@ export const labels = pgTable(
     unique("labels_transaction").on(t.userId, t.transactionId),
     foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
     foreignKey({ columns: [t.userId, t.categoryId], foreignColumns: [categories.userId, categories.id] }),
+    foreignKey({ columns: [t.userId, t.refundOfTransactionId], foreignColumns: [transactions.userId, transactions.id] }),
+    check("labels_split_mode", sql`${t.splitMode} is null or ${t.splitMode} in ('even', 'custom')`),
+    check("labels_typed_has_mode", sql`(${t.type} is null) = (${t.splitMode} is null)`),
   ],
 );
 
@@ -223,6 +250,7 @@ export const startingBalances = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    unique("starting_balances_user_id_id").on(t.userId, t.id),
     foreignKey({ columns: [t.userId, t.personId], foreignColumns: [people.userId, people.id] }),
     currencyCheck("starting_balances", t.currency),
   ],
@@ -237,6 +265,8 @@ export const shares = pgTable(
     transactionId: uuid("transaction_id").notNull(),
     personId: uuid("person_id"),
     amountCents: cents("amount_cents"),
+    /** The share's place in its row's split: leftover cents go to the first, and screens list them in this order. */
+    position: integer("position").notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
@@ -248,9 +278,10 @@ export const shares = pgTable(
 );
 
 /**
- * Money that came in, attached to a share it pays back. incoming_transaction_id
- * null means "paid in cash" (nothing to link). Links from one payment never
- * exceeding it is the write path's job (rule 4).
+ * Money that came in, attached to what it pays back: a share, or a starting
+ * balance (exactly one). incoming_transaction_id null means "paid in cash"
+ * (nothing to link). One link per payment and share, one cash mark per share.
+ * Links from one payment never exceeding it is the write path's job (rule 4).
  */
 export const links = pgTable(
   "links",
@@ -258,31 +289,37 @@ export const links = pgTable(
     id: id(),
     userId: userId(),
     incomingTransactionId: uuid("incoming_transaction_id"),
-    shareId: uuid("share_id").notNull(),
+    shareId: uuid("share_id"),
+    startingBalanceId: uuid("starting_balance_id"),
     amountCents: cents("amount_cents"),
     createdAt: createdAt(),
   },
   (t) => [
     foreignKey({ columns: [t.userId, t.incomingTransactionId], foreignColumns: [transactions.userId, transactions.id] }),
     foreignKey({ columns: [t.userId, t.shareId], foreignColumns: [shares.userId, shares.id] }),
+    foreignKey({ columns: [t.userId, t.startingBalanceId], foreignColumns: [startingBalances.userId, startingBalances.id] }),
+    unique("links_one_per_payment_and_share").on(t.userId, t.incomingTransactionId, t.shareId, t.startingBalanceId).nullsNotDistinct(),
     check("links_amount_positive", sql`${t.amountCents} > 0`),
+    check("links_one_target", sql`(${t.shareId} is null) <> (${t.startingBalanceId} is null)`),
     index("links_share_idx").on(t.shareId),
     index("links_incoming_idx").on(t.incomingTransactionId),
   ],
 );
 
-/** "On me": you decided this share isn't owed; it becomes your spend. */
+/** "On me": you decided (part of) this share isn't owed; it becomes your spend. */
 export const onMeMarks = pgTable(
   "on_me_marks",
   {
     id: id(),
     userId: userId(),
     shareId: uuid("share_id").notNull(),
+    amountCents: cents("amount_cents"),
     createdAt: createdAt(),
   },
   (t) => [
     unique("on_me_marks_share").on(t.userId, t.shareId),
     foreignKey({ columns: [t.userId, t.shareId], foreignColumns: [shares.userId, shares.id] }),
+    check("on_me_marks_amount_positive", sql`${t.amountCents} > 0`),
   ],
 );
 
@@ -306,23 +343,37 @@ export const transferPairs = pgTable(
   ],
 );
 
-/** History (rule 2): every label change, append-only. The app role can insert and read, never update or delete. */
+/**
+ * History (rule 2): every change, append-only. The app role can insert and
+ * read, never update or delete. One event per change: `before` and `after`
+ * hold every piece of state it touched (the write path's slots), exactly, so
+ * undo can put them back; the words are what the screen shows.
+ */
 export const labelEvents = pgTable(
   "label_events",
   {
     id: id(),
     userId: userId(),
     actor: actor("actor").notNull(),
-    /** Which table the change was to (labels, shares, links, on_me_marks, transfer_pairs, categories). */
+    /** What kind of change it was (the write path's change kind: split, link, renameCategory…). */
     entity: text("entity").notNull(),
+    /** The main thing it changed: a row, a category, a person or a starting balance. */
     entityId: uuid("entity_id").notNull(),
     /** The row the change was about, when there is one. */
     transactionId: uuid("transaction_id"),
     before: jsonb("before"),
     after: jsonb("after"),
+    /** What changed, in words ("Split", "Category"), and before and after as they read at the time. */
+    what: text("what").notNull().default(""),
+    beforeWords: text("before_words").notNull().default(""),
+    afterWords: text("after_words").notNull().default(""),
+    /** Set on an undo: the event it put back. */
+    undoesId: uuid("undoes_id"),
     createdAt: createdAt(),
   },
   (t) => [
+    unique("label_events_user_id_id").on(t.userId, t.id),
+    foreignKey({ columns: [t.userId, t.undoesId], foreignColumns: [t.userId, t.id] }),
     foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
     index("label_events_user_created_idx").on(t.userId, t.createdAt),
     index("label_events_entity_idx").on(t.entityId),
