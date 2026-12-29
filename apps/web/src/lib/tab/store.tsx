@@ -6,6 +6,7 @@
  * ledger) and sends every change through PR 4's server actions: the one
  * write path, which checks it, saves it and writes history. After a change
  * it reads everything again, so the screens always show what was saved.
+ * ✓ Looks right shows at once (optimistic) and rolls back if the save fails.
  */
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 
@@ -51,8 +52,30 @@ export interface TabStore {
   history(rowId?: string): Promise<HistoryEntry[]>;
 }
 
+/**
+ * What a change looks like before the server answers, for the changes made
+ * over and over (✓ Looks right): the row leaves To review at once. The real
+ * view replaces it when it loads; on an error the row comes back (rollback).
+ */
+function optimistic(change: Change): ((view: TabView) => TabView) | null {
+  if (change.kind !== "review") return null;
+  const { rowId } = change;
+  return (view) => ({
+    ...view,
+    rows: view.rows.map((v) => (v.row.id === rowId && !v.tie && !v.pendingPick ? { ...v, reviewed: true, toReview: false } : v)),
+    toReview: view.toReview.filter((id) => id !== rowId || !!view.ties[id] || !!view.pendingPicks[id]),
+  });
+}
+
 export function createServerStore(initial: TabView): TabStore {
+  let saved = initial;
+  // Changes on their way to the server, shown on top of the saved view until they settle.
+  const overlays = new Map<number, (view: TabView) => TabView>();
+  let nextOverlay = 0;
   let view = initial;
+  const recompute = () => {
+    view = [...overlays.values()].reduce((v, apply) => apply(v), saved);
+  };
   let version = 0;
   // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
   let savedSeq = 0; // bumped each time a change saves
@@ -64,7 +87,8 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    view = await actions.readTab();
+    saved = await actions.readTab();
+    recompute();
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -105,7 +129,22 @@ export function createServerStore(initial: TabView): TabStore {
       const { kind, ...input } = change;
       const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
       if (!action) return Promise.resolve({ ok: false, error: "The screens can't make that change yet" });
-      return settle(() => action(input));
+      const apply = optimistic(change);
+      if (!apply) return settle(() => action(input));
+      const id = nextOverlay++;
+      overlays.set(id, apply);
+      recompute();
+      notify();
+      return settle(() => action(input)).then((result) => {
+        // Not saved: the overlay goes, and the row is back (rollback). Saved and loaded back: the
+        // saved view has it now. Saved but not loaded back: it stays, as saved, until a reload.
+        if (!result.ok || !lastLoadFailed) {
+          overlays.delete(id);
+          recompute();
+          notify();
+        }
+        return result;
+      });
     },
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
@@ -144,7 +183,7 @@ export function StaleNotice({ stale }: { stale: boolean }) {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="tap h-10 rounded-md px-3 font-medium text-primary hover:bg-accent"
+        className="tap h-10 rounded-md px-3 font-medium text-link hover:bg-accent"
       >
         Reload
       </button>
