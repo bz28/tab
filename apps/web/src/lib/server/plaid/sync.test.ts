@@ -100,16 +100,44 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect((await rowOf("t-refund")).amountCents).toBe(4000);
   });
 
+  const cardOut = (o: Partial<Parameters<typeof plaidTxn>[0]> = {}) =>
+    plaidTxn({ id: "t-card-out", account: "acct-checking", amount: 1500, name: "Payment to Chase card ending 4821", date: "2026-12-22", ...o });
+  const cardIn = (o: Partial<Parameters<typeof plaidTxn>[0]> = {}) => plaidTxn({ id: "t-card-in", account: SAPPHIRE, amount: -1500, name: "Payment thank you", date: "2026-12-22", ...o });
+  const current = async (providerId: string) => (await rows()).filter((r) => r.providerTransactionId === providerId && !r.supersededById).at(-1)!;
+
   test("D3 the sync pairs transfers once the rows are in: a card payment out of checking and into the card counts once", async () => {
-    bank.add(
-      plaidTxn({ id: "t-card-out", account: "acct-checking", amount: 1500, name: "Payment to Chase card ending 4821", date: "2026-12-22" }),
-      plaidTxn({ id: "t-card-in", account: SAPPHIRE, amount: -1500, name: "Payment thank you", date: "2026-12-22" }),
-    );
+    bank.add(cardOut(), cardIn());
     expect(await sync()).toMatchObject({ status: "ok", added: 2, paired: 1 });
     const { state } = await readTab(db, userId);
     expect(state.pairs[(await rowOf("t-card-out")).id]).toBe((await rowOf("t-card-in")).id);
     expect((await history(db, userId)).filter((e) => e.who === "sync" && e.what === "Same money")).toHaveLength(1);
     expect(await sync()).toMatchObject({ status: "ok", paired: 0 });
+  });
+
+  test("D7 rows you unpaired stay apart when the bank sends a new version of one", async () => {
+    bank.add(cardOut(), cardIn());
+    await sync();
+    const out = (await rowOf("t-card-out")).id;
+    expect((await change(db, userId, "user", { kind: "unpair", hiddenRowId: out })).ok).toBe(true);
+    bank.modify(cardIn({ name: "Payment thank you - web" }));
+    expect(await sync()).toMatchObject({ status: "ok", modified: 1, paired: 0 });
+    const v2 = (await current("t-card-in")).id;
+    const { state } = await readTab(db, userId);
+    expect(state.pairs[out]).toBeUndefined();
+    expect([state.apart[v2], state.apart[out]]).toEqual([[out], [v2]]);
+  });
+
+  test("D7 'neither' on a tie sticks when the bank sends a new version of a candidate", async () => {
+    bank.add(cardOut(), cardIn(), cardIn({ id: "t-card-in-2", date: "2026-12-23" }));
+    await sync();
+    const out = (await rowOf("t-card-out")).id;
+    expect((await readTab(db, userId)).ties[out]).toHaveLength(2);
+    expect((await change(db, userId, "user", { kind: "pickTie", rowId: out, pick: null })).ok).toBe(true);
+    bank.modify(cardIn({ id: "t-card-in-2", date: "2026-12-23", name: "Payment thank you - web" }));
+    expect(await sync()).toMatchObject({ status: "ok", modified: 1, paired: 0 });
+    const { state, ties } = await readTab(db, userId);
+    expect([state.pairs[out], ties[out]]).toEqual([undefined, undefined]);
+    expect(state.apart[(await current("t-card-in-2")).id]).toEqual([out]);
   });
 
   test("E1 sync twice: nothing changes", async () => {

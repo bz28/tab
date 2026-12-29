@@ -597,7 +597,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
   return "Tab doesn't know that change";
 }
 
-/** What sits on a replaced row besides its labels (review mark, note, pair, what came loose) moves to the row that replaced it. */
+/** What sits on a replaced row besides its labels (review mark, note, pair, rows kept apart, what came loose) moves to the row that replaced it, and rows that name it (a pair, a row kept apart from it) name the new one. */
 function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
   const move = <T>(record: Record<RowId, T>): Record<RowId, T> => {
     if (!(from in record)) return record;
@@ -605,7 +605,8 @@ function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
     return { ...rest, [to]: value as T };
   };
   const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
-  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, loose: move(state.loose) };
+  const apart = Object.fromEntries(Object.entries(move(state.apart)).map(([row, others]) => [row, others.includes(from) ? others.map((id) => (id === from ? to : id)) : others]));
+  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, loose: move(state.loose) };
 }
 
 function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "renameCategory" | "setParent" | "setColor" | "archiveCategory" }>): Outcome {
