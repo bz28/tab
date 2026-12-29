@@ -43,7 +43,11 @@ export function ActivityScreen() {
   const pathname = usePathname();
   const params = useSearchParams();
   const filters = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
-  const [search, setSearch] = useState(filters.q);
+  // What's typed but not yet in the address. Once the address catches up (or changes from
+  // outside: the Activity tab, Back), the box follows the address again.
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft !== null && draft === filters.q) setDraft(null);
+  const search = draft ?? filters.q;
   // The list follows what's typed right away, before the address does.
   const shown = useMemo(() => ({ ...filters, q: search }), [filters, search]);
   const query = filtersToQuery(shown);
@@ -73,6 +77,7 @@ export function ActivityScreen() {
 
   const go = (next: Filters) => {
     clearTimeout(searchTimer.current);
+    setDraft(next.q);
     // The newest filters asked for win, even before the address catches up.
     latest.current = next;
     setSelected(-1);
@@ -80,7 +85,7 @@ export function ActivityScreen() {
   };
 
   const onSearch = (q: string) => {
-    setSearch(q);
+    setDraft(q);
     setSelected(-1);
     clearTimeout(searchTimer.current);
     searchTimer.current = setTimeout(() => go({ ...latest.current, q }), 200);
@@ -196,7 +201,6 @@ export function ActivityScreen() {
             type="button"
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
-              setSearch("");
               go({ ...noFilters, view: filters.view });
             }}
           >
@@ -228,8 +232,7 @@ export function ActivityScreen() {
             <button
               type="button"
               onClick={() => {
-                setSearch("");
-                go({ ...noFilters, view: "review" });
+                  go({ ...noFilters, view: "review" });
               }}
               className="flex items-center gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4 text-left transition-colors hover:bg-attention-soft"
             >

@@ -275,3 +275,34 @@ test("the pick-its-match banner starts To review with an empty search, in the li
   await expect(page.getByRole("searchbox", { name: "Search rows" })).toHaveValue("");
   await expect(rows(page)).toHaveCount(17);
 });
+
+test("the Activity tab starts fresh: the search box follows the address when it changes from outside", async ({ page }) => {
+  await open(page, "/activity");
+  const all = await rows(page).count();
+  const search = page.getByRole("searchbox", { name: "Search rows" });
+  await search.fill("venmo");
+  await expect(page).toHaveURL(/q=venmo/);
+  const filtered = await rows(page).count();
+  expect(filtered).toBeLessThan(all);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Activity" }).click();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(search).toHaveValue("");
+  await expect(rows(page)).toHaveCount(all);
+  // Back brings the search back, box and list together.
+  await page.goBack();
+  await expect(search).toHaveValue("venmo");
+  await expect(rows(page)).toHaveCount(filtered);
+});
+
+test("Bring back on a category under an archived parent says what to do", async ({ page }) => {
+  await open(page, "/accounts/categories");
+  for (const name of ["Restaurants", "Groceries", "Bars", "Food & drink"]) {
+    await page.getByTestId("category-row").filter({ hasText: name }).click();
+    await page.getByRole("button", { name: "Archive" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+  const archived = page.getByRole("region", { name: /Archived/ });
+  await archived.getByRole("listitem").filter({ hasText: "Bars" }).getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Food & drink is archived. Bring it back first");
+  await expect(archived.getByRole("listitem").filter({ hasText: "Bars" })).toBeVisible();
+});
