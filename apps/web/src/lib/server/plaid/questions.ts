@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { type CarryLabels, carryLabels } from "./carry";
 import { matchPending } from "./pending-match";
-import { matchRows, strandedPending } from "./sync";
+import { labeled, matchRows, strandedPending } from "./sync";
 
 /**
  * What the sync leaves for you to decide, worked out from the rows each time
@@ -23,8 +23,7 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
         isNull(s.transactions.supersededById),
         isNull(s.transactions.pendingTransactionId),
         isNotNull(s.transactions.amountCents),
-        sql`not exists (select 1 from labels l where l.transaction_id = ${s.transactions.id})
-          and not exists (select 1 from shares sh where sh.transaction_id = ${s.transactions.id})`,
+        sql`not ${labeled(s.transactions.id)}`,
       ),
     );
   if (unlabeledPosted.length === 0) return [];
@@ -50,4 +49,18 @@ export async function pickPending(tx: UserTx, userId: string, choice: { postedRo
   const question = open.find((q) => q.postedRowId === choice.postedRowId);
   if (!question?.pendingRowIds.includes(choice.pendingRowId)) return false;
   return carry(tx, { userId, fromRowId: choice.pendingRowId, toRowId: choice.postedRowId, who: "user" });
+}
+
+/**
+ * Old versions of rows that still hold your labels: the bank changed a row and
+ * the write path couldn't move your labels to the new version (say the new
+ * amount no longer fits a refund). They count nowhere now, so the Accounts
+ * screen names them for you to label the new version again.
+ */
+export function labelsLeftBehind(tx: UserTx) {
+  return tx
+    .select({ accountId: s.transactions.accountId, merchant: s.transactions.merchant, day: s.transactions.postedDate })
+    .from(s.transactions)
+    .where(and(isNotNull(s.transactions.supersededById), labeled(s.transactions.id)))
+    .orderBy(s.transactions.postedDate);
 }

@@ -72,7 +72,15 @@ test("J8 disconnecting and keeping history moves the account to No longer syncin
   await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
   const stopped = page.getByRole("region", { name: "No longer syncing" });
   await expect(stopped.getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
-  await expect(stopped.getByRole("button", { name: /More for/ })).toHaveCount(0);
+
+  // A kept history can still be deleted later.
+  await stopped.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
+  await page.getByRole("menuitem", { name: "Delete history…" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Chase Checking ··0193's history?" });
+  await expect(confirm).toContainText("Chase Sapphire ··4821's history goes too");
+  await confirm.getByRole("button", { name: "Delete history" }).click();
+  await expect(page.getByRole("status")).toHaveText("Chase Checking's history is deleted.");
+  await expect(rows(page)).toHaveCount(1);
 });
 
 test("J8 disconnecting and deleting history removes the account", async ({ page }) => {

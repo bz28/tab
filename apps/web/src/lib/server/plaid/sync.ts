@@ -55,7 +55,7 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
   }
 
   const result = await withUser(deps.db, item.userId, (tx) => applyPages(tx, deps.carry ?? carryLabels, item, pages));
-  // TODO(PR 6): pair transfers on the new rows here, once it merges: `await runPairing(deps.db, item.userId)` (apps/web/src/lib/server/pairing).
+  // TODO(PR 6): pair transfers on the new rows here, once it merges: `await runPairing(deps.db, item.userId)` (apps/web/src/lib/server/labels/write-path.ts).
   log("sync.done", { item: item.id, ...result });
   return { status: "ok", ...result };
 }
@@ -193,10 +193,16 @@ async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, ac
   return new Map(rows.map((r) => [r.plaidAccountId, r.id]));
 }
 
-/** Whether you've put anything on row `id`: a label, shares, or links from it. */
-const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id})
+/**
+ * Whether anything you decided mentions row `id`: its label, shares or note,
+ * links from it, a refund of it, or a transfer pair it's in. Only then is
+ * there anything to carry (the write path's carryOver would find nothing
+ * else), so the sync skips a full load for every untouched row.
+ */
+export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id} or l.refund_of_transaction_id = ${id})
   or exists (select 1 from shares sh where sh.transaction_id = ${id})
-  or exists (select 1 from links k where k.incoming_transaction_id = ${id}))`;
+  or exists (select 1 from links k where k.incoming_transaction_id = ${id})
+  or exists (select 1 from transfer_pairs tp where tp.counted_transaction_id = ${id} or tp.hidden_transaction_id = ${id}))`;
 
 async function hasLabels(tx: UserTx, rowId: string): Promise<boolean> {
   const [found] = await tx.execute<{ any: boolean }>(sql`select ${labeled(rowId)} as any`);

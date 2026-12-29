@@ -27,13 +27,18 @@ BEGIN
   CREATE TEMP TABLE gone_rows ON COMMIT DROP AS
     SELECT t.id FROM transactions t JOIN accounts a ON a.user_id = t.user_id AND a.id = t.account_id
     WHERE a.user_id = me AND a.plaid_item_id = item;
+  -- Rows whose labels go too: the item's own, and any row elsewhere still marked a refund of one of them
+  -- (the app turns those into Income through the write path first; this catches any it couldn't).
+  CREATE TEMP TABLE unlabel_rows ON COMMIT DROP AS
+    SELECT id FROM gone_rows
+    UNION SELECT l.transaction_id FROM labels l WHERE l.user_id = me AND l.refund_of_transaction_id IN (SELECT id FROM gone_rows);
   CREATE TEMP TABLE gone_shares ON COMMIT DROP AS
-    SELECT s.id FROM shares s WHERE s.user_id = me AND s.transaction_id IN (SELECT id FROM gone_rows);
+    SELECT s.id FROM shares s WHERE s.user_id = me AND s.transaction_id IN (SELECT id FROM unlabel_rows);
   DELETE FROM links WHERE user_id = me
     AND (incoming_transaction_id IN (SELECT id FROM gone_rows) OR share_id IN (SELECT id FROM gone_shares));
   DELETE FROM on_me_marks WHERE user_id = me AND share_id IN (SELECT id FROM gone_shares);
   DELETE FROM shares WHERE user_id = me AND id IN (SELECT id FROM gone_shares);
-  DELETE FROM labels WHERE user_id = me AND transaction_id IN (SELECT id FROM gone_rows);
+  DELETE FROM labels WHERE user_id = me AND transaction_id IN (SELECT id FROM unlabel_rows);
   DELETE FROM transfer_pairs WHERE user_id = me
     AND (counted_transaction_id IN (SELECT id FROM gone_rows) OR hidden_transaction_id IN (SELECT id FROM gone_rows));
   DELETE FROM label_events WHERE user_id = me AND transaction_id IN (SELECT id FROM gone_rows);

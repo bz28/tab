@@ -24,6 +24,7 @@ function replay(pages: SyncPage[]): PlaidApi {
   const fail = () => Promise.reject(new Error("not recorded"));
   return {
     syncTransactions: async (_token, cursor) => byCursor.get(cursor) ?? empty(cursor ?? ""),
+    accounts: fail,
     createLinkToken: fail,
     exchangePublicToken: fail,
     institution: fail,

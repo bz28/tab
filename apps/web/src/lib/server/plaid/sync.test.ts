@@ -10,7 +10,7 @@ import { change, history } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION } from "./api";
 import { connect, disconnect, linkToken, reconnected } from "./items";
-import { flaggedLinks, pendingToPick, pickPending } from "./questions";
+import { flaggedLinks, labelsLeftBehind, pendingToPick, pickPending } from "./questions";
 import { type SyncDeps, syncItem } from "./sync";
 
 /**
@@ -234,6 +234,34 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await sync()).toMatchObject({ modified: 0, unchanged: 1 });
   });
 
+  test("E7 the bank edits a charge you refunded (the charge itself untouched): the refund follows the new version", async () => {
+    bank.add(
+      plaidTxn({ id: "t-carbone", account: SAPPHIRE, amount: 100, name: "CARBONE NYC", date: "2026-12-06" }),
+      plaidTxn({ id: "t-carbone-refund", account: SAPPHIRE, amount: -40, name: "Carbone refund", date: "2026-12-09" }),
+    );
+    await sync();
+    const refund = await rowOf("t-carbone-refund");
+    const made = await change(db, userId, "user", { kind: "refund", rowId: refund.id, of: (await rowOf("t-carbone")).id });
+    expect(made.ok).toBe(true);
+
+    bank.modify(plaidTxn({ id: "t-carbone", account: SAPPHIRE, amount: 100, name: "Carbone", date: "2026-12-06" }));
+    expect(await sync()).toMatchObject({ modified: 1, carried: 1 });
+    const v2 = await rowOf("t-carbone", 2);
+    const { state, totals } = await readTab(db, userId);
+    expect(state.ledger.labels[refund.id]?.refundOf).toBe(v2.id);
+    expect(totals.yourSpend).toBe(6000); // $100 less the $40 refund
+  });
+
+  test("E7 when your labels can't move to the bank's new version, the old version is named for you", async () => {
+    bank.add(plaidTxn({ id: "t-flip", account: SAPPHIRE, amount: 30, name: "Venmo Jordan", date: "2026-12-11" }));
+    await sync();
+    await split((await rowOf("t-flip")).id);
+    // The bank flips it to money in: not the same purchase, so the write path refuses to move a split onto it.
+    bank.modify(plaidTxn({ id: "t-flip", account: SAPPHIRE, amount: -30, name: "Venmo Jordan", date: "2026-12-11" }));
+    expect(await sync()).toMatchObject({ modified: 1, carried: 0 });
+    expect(await withUser(db, userId, labelsLeftBehind)).toEqual([{ accountId: (await rowOf("t-flip")).accountId, merchant: "Venmo Jordan", day: "2026-12-11" }]);
+  });
+
   test("E8 first connect: 2 years of rows over many pages, every row exactly once", async () => {
     bank.pageSize = 50;
     const days = Array.from({ length: 730 }, (_, i) => new Date(Date.UTC(2025, 0, 1) + i * 86_400_000).toISOString().slice(0, 10));
@@ -336,7 +364,9 @@ describe.skipIf(!serverUrl)("sync", () => {
   });
 
   test("F2 connect through Plaid's window: the key is swapped on the server and stored encrypted; the reply never holds it", async () => {
-    const { itemId: made } = await connect(deps, userId, "public-sandbox-fake-0000");
+    const connected = await connect(deps, userId, "public-sandbox-fake-0000");
+    if (!("itemId" in connected)) throw new Error("refused as a duplicate");
+    const made = connected.itemId;
     expect(JSON.stringify({ itemId: made })).not.toContain(bank.accessToken);
     const [stored] = await db.select().from(s.plaidItems).where(eq(s.plaidItems.id, made));
     expect(stored?.accessTokenEncrypted).toMatch(/^v1\./);
@@ -370,6 +400,51 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await rows()).toEqual([]);
     expect(await withUser(db, userId, (tx) => tx.select().from(s.shares))).toEqual([]);
     expect(await db.select().from(s.plaidItems).where(eq(s.plaidItems.id, itemId))).toEqual([]);
+  });
+
+  test("F4 delete history when a row on another bank login refunds one of its rows: the refund becomes Income, and the rest goes", async () => {
+    bank.add(plaidTxn({ id: "t-charge", account: SAPPHIRE, amount: 50, name: "Uniqlo", date: "2026-12-05" }));
+    await sync();
+    // Another login (Venmo), with a refund of that charge.
+    const refundId = await withUser(db, userId, async (tx) => {
+      const [venmo] = await tx.insert(s.plaidItems).values({ userId, plaidItemId: `fake-venmo-${crypto.randomUUID()}`, accessTokenEncrypted: encryptToken("access-sandbox-other", KEY) }).returning({ id: s.plaidItems.id });
+      const [acct] = await tx.insert(s.accounts).values({ userId, plaidItemId: venmo!.id, plaidAccountId: "acct-venmo", name: "Venmo", mask: null, type: "depository", currency: "USD" }).returning({ id: s.accounts.id });
+      const [row] = await tx
+        .insert(s.transactions)
+        .values({ userId, accountId: acct!.id, provider: "plaid", providerTransactionId: "t-venmo-refund", amountCents: 5000, currency: "USD", postedDate: "2026-12-07", pending: false, merchant: "Uniqlo refund", raw: {}, beforeTab: false })
+        .returning({ id: s.transactions.id });
+      return row!.id;
+    });
+    expect((await change(db, userId, "user", { kind: "refund", rowId: refundId, of: (await rowOf("t-charge")).id })).ok).toBe(true);
+
+    expect(await disconnect(deps, userId, itemId, "delete")).toBe(true);
+    expect((await rows()).map((r) => r.providerTransactionId)).toEqual(["t-venmo-refund"]);
+    expect((await readTab(db, userId)).state.ledger.labels[refundId]?.type).toBe("Income");
+  });
+
+  test("F4 a history kept at disconnect can be deleted later", async () => {
+    bank.add(lilia());
+    await sync();
+    expect(await disconnect(deps, userId, itemId, "keep")).toBe(true);
+    expect(await rows()).toHaveLength(1);
+    expect(await disconnect(deps, userId, itemId, "delete")).toBe(true);
+    expect(bank.removedTokens).toHaveLength(1); // revoked once, at the first disconnect
+    expect(await rows()).toEqual([]);
+  });
+
+  test("F2 connecting a login Tab already has is refused, and the new access revoked: the same rows would count twice", async () => {
+    await withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ institutionId: "ins_56", institutionName: "Chase" }).where(eq(s.plaidItems.id, itemId)));
+    bank.add(lilia());
+    await sync(); // Tab now has Chase Sapphire ··4821 on this login
+    bank.accessToken = "access-sandbox-fake-second-login";
+    expect(await connect(deps, userId, "public-sandbox-fake-again")).toEqual({ duplicate: "connected", name: "Chase" });
+    expect(bank.removedTokens).toEqual(["access-sandbox-fake-second-login"]);
+    expect(await db.select({ id: s.plaidItems.id }).from(s.plaidItems).where(eq(s.plaidItems.userId, userId))).toHaveLength(1);
+
+    bank.accessToken = "access-sandbox-fake-00000000-0000-0000-0000-000000000000";
+    await disconnect(deps, userId, itemId, "keep");
+    bank.accessToken = "access-sandbox-fake-third-login";
+    expect(await connect(deps, userId, "public-sandbox-fake-again")).toEqual({ duplicate: "kept", name: "Chase" });
   });
 
   test("F4 nobody can disconnect, reconnect or delete another user's bank", async () => {

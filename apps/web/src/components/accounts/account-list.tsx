@@ -48,11 +48,15 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
   const disconnect = async (account: AccountView, history: HistoryChoice) => {
     setDisconnecting(null);
     if (!(await post("/api/plaid/disconnect", { itemId: account.itemId, history }))) {
-      setNotice(`Couldn't disconnect ${account.name}. Nothing changed; try again.`);
+      // Plaid's access may be gone already even if deleting the history failed: show where things stand.
+      setNotice(`Couldn't finish for ${account.name}. Try again.`);
+      router.refresh();
       return;
     }
     setNotice(
-      history === "delete"
+      account.status === "disconnected"
+        ? `${account.name}'s history is deleted.`
+        : history === "delete"
         ? `${account.name} is disconnected and its history is deleted.`
         : `${account.name} is disconnected. Its history stays in Tab.`,
     );
@@ -97,7 +101,7 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
               <h2 id="not-syncing" className="px-1 text-caption font-medium text-muted-foreground">No longer syncing</h2>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {stopped.map((account) => (
-                  <AccountRow key={account.id} account={account} />
+                  <AccountRow key={account.id} account={account} onDisconnect={() => setDisconnecting(account)} />
                 ))}
               </ul>
             </section>
@@ -182,7 +186,7 @@ function AccountRow({
                 onSelect={onDisconnect}
                 className="flex h-10 cursor-default items-center rounded-md px-3 text-destructive outline-none select-none data-[highlighted]:bg-destructive-soft"
               >
-                Disconnect…
+                {account.status === "disconnected" ? "Delete history…" : "Disconnect…"}
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

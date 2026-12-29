@@ -269,6 +269,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       before_tab: "not before_tab",
       created_at: "created_at - interval '1 day'",
       version: "version + 10",
+      needs_attention: "'other'",
     };
     const columns = Object.values(getTableColumns(s.transactions)).map((c) => c.name);
     expect(Object.keys(changes).sort()).toEqual(columns.filter((c) => c !== "removed" && c !== "superseded_by_id").sort());

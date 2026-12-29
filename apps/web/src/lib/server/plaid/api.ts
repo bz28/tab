@@ -11,6 +11,8 @@ export interface PlaidApi {
   createLinkToken(input: { userId: string; accessToken?: string }): Promise<string>;
   exchangePublicToken(publicToken: string): Promise<{ accessToken: string; plaidItemId: string }>;
   institution(accessToken: string): Promise<{ id: string | null; name: string | null }>;
+  /** The login's accounts (names and last four digits), to spot a login Tab already has. */
+  accounts(accessToken: string): Promise<PlaidAccount[]>;
   syncTransactions(accessToken: string, cursor: string | null): Promise<SyncPage>;
   removeItem(accessToken: string): Promise<void>;
   /** Plaid's public key (a JWK) for webhooks signed with key id `kid`. */
@@ -109,6 +111,9 @@ export function plaidFromEnv(env: Record<string, string | undefined> = process.e
       if (!id) return { id: null, name: item.institution_name ?? null };
       const res = await call(client.institutions.getById({ institution_id: id, country_codes: ["US"] }));
       return { id, name: res.institution.name };
+    },
+    async accounts(accessToken) {
+      return (await call(client.accounts.get({ access_token: accessToken }))).accounts;
     },
     async syncTransactions(accessToken, cursor) {
       const res = await call(client.transactions.sync({ access_token: accessToken, ...(cursor ? { cursor } : {}), count: 500 }));

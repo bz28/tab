@@ -7,7 +7,7 @@ import { PlaidApiError } from "@/lib/server/plaid/api";
  * a time with a cursor. Every id and token is made up.
  */
 export class FakeBank implements PlaidApi {
-  readonly accounts: PlaidAccount[] = [];
+  readonly accountList: PlaidAccount[] = [];
   private changes: ({ kind: "added" | "modified"; t: PlaidTransaction } | { kind: "removed"; id: string })[] = [];
   private failures: string[] = [];
   pageSize = 100;
@@ -19,7 +19,7 @@ export class FakeBank implements PlaidApi {
   plaidItemId = "fake-item-1";
 
   account(id: string, name: string, mask: string | null, type = "depository", subtype = "checking"): this {
-    this.accounts.push({ account_id: id, name, mask, official_name: null, type, subtype, balances: { iso_currency_code: "USD" } } as unknown as PlaidAccount);
+    this.accountList.push({ account_id: id, name, mask, official_name: null, type, subtype, balances: { iso_currency_code: "USD" } } as unknown as PlaidAccount);
     return this;
   }
   add(...ts: PlaidTransaction[]): this {
@@ -50,6 +50,10 @@ export class FakeBank implements PlaidApi {
   async institution() {
     return { id: "ins_56", name: "Chase" };
   }
+  async accounts(accessToken: string) {
+    if (accessToken !== this.accessToken) throw new PlaidApiError("INVALID_ACCESS_TOKEN");
+    return this.accountList;
+  }
   async syncTransactions(accessToken: string, cursor: string | null): Promise<SyncPage> {
     this.cursorsAsked.push(cursor);
     if (accessToken !== this.accessToken) throw new PlaidApiError("INVALID_ACCESS_TOKEN");
@@ -62,7 +66,7 @@ export class FakeBank implements PlaidApi {
       added: slice.flatMap((c) => (c.kind === "added" ? [c.t] : [])),
       modified: slice.flatMap((c) => (c.kind === "modified" ? [c.t] : [])),
       removed: slice.flatMap((c) => (c.kind === "removed" ? [{ transaction_id: c.id }] : [])),
-      accounts: this.accounts,
+      accounts: this.accountList,
       next_cursor: `cursor-${end}`,
       has_more: end < this.changes.length,
     };

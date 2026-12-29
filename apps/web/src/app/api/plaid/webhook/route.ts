@@ -1,13 +1,12 @@
 import { after } from "next/server";
 
-import type { WebhookKey } from "@/lib/server/plaid/api";
 import { plaidDeps } from "@/lib/server/plaid/deps";
 import { itemForPlaidId, markLoginRequired, syncQuietly } from "@/lib/server/plaid/items";
 import { log } from "@/lib/server/plaid/log";
-import { isFromPlaid, webhookAction } from "@/lib/server/plaid/webhook";
+import { isFromPlaid, keyCache, webhookAction } from "@/lib/server/plaid/webhook";
 
-/** Plaid's signing keys by key id, kept for the life of the server (Plaid asks callers to cache them). */
-const keys = new Map<string, WebhookKey>();
+/** Plaid's signing keys, kept for the life of the server (see keyCache). */
+const keys = keyCache();
 
 /**
  * Plaid's "new data" ping. Public (Plaid can't sign in), so the signature is
@@ -17,13 +16,7 @@ const keys = new Map<string, WebhookKey>();
 export async function POST(req: Request) {
   const body = await req.text();
   const deps = plaidDeps();
-  const getKey = async (kid: string) => {
-    const cached = keys.get(kid);
-    if (cached) return cached;
-    const key = await deps.plaid.webhookKey(kid);
-    keys.set(kid, key);
-    return key;
-  };
+  const getKey = (kid: string) => keys(kid, (id) => deps.plaid.webhookKey(id));
   if (!(await isFromPlaid(body, req.headers.get("plaid-verification"), getKey, Math.floor(Date.now() / 1000)))) {
     log("webhook.refused");
     return Response.json({ error: "Not signed by Plaid" }, { status: 401 });

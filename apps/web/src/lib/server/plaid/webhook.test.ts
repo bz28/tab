@@ -3,7 +3,7 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { beforeAll, describe, expect, test } from "vitest";
 
 import type { WebhookKey } from "./api";
-import { isFromPlaid, webhookAction } from "./webhook";
+import { isFromPlaid, keyCache, webhookAction } from "./webhook";
 
 /** F3: only pings signed by Plaid start anything. Plaid's signing is played by a key made here. */
 
@@ -66,5 +66,35 @@ describe("F3 a fake new-data ping that didn't come from Plaid is ignored", () =>
     expect(webhookAction(JSON.stringify({ webhook_type: "ITEM", webhook_code: "LOGIN_REPAIRED", item_id: "i" }))).toEqual({ kind: "sync", plaidItemId: "i" });
     expect(webhookAction(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "DEFAULT_UPDATE", item_id: "i" }))).toEqual({ kind: "none" });
     expect(webhookAction("not json")).toEqual({ kind: "none" });
+  });
+});
+
+describe("F3 Plaid's signing keys", () => {
+  test("F3 a key is fetched again after an hour, so one Plaid rotated out stops working", async () => {
+    let now = 0;
+    const keys = keyCache(() => now);
+    let fetched = 0;
+    const fetchKey = async () => ({ ...jwk, expired_at: fetched++ === 0 ? null : 1 });
+    expect((await keys("kid-1", fetchKey)).expired_at).toBeNull();
+    now = 59 * 60 * 1000;
+    expect((await keys("kid-1", fetchKey)).expired_at).toBeNull();
+    now = 61 * 60 * 1000;
+    expect((await keys("kid-1", fetchKey)).expired_at).toBe(1);
+    expect(fetched).toBe(2);
+  });
+
+  test("F3 an unknown key id asks Plaid once a minute at most", async () => {
+    let now = 0;
+    const keys = keyCache(() => now);
+    let asked = 0;
+    const unknown = async (): Promise<WebhookKey> => {
+      asked++;
+      throw new Error("INVALID_WEBHOOK_VERIFICATION_KEY_ID");
+    };
+    for (let i = 0; i < 5; i++) await expect(keys("junk", unknown)).rejects.toThrow();
+    expect(asked).toBe(1);
+    now = 61 * 1000;
+    await expect(keys("junk", unknown)).rejects.toThrow();
+    expect(asked).toBe(2);
   });
 });

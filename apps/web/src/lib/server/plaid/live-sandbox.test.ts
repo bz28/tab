@@ -54,7 +54,9 @@ describe.skipIf(!keys || !serverUrl)("live: Plaid's sandbox", { timeout: 120_000
       initial_products: ["transactions"],
       options: { override_username: "user_custom", override_password: customUser(CHASE, today), transactions: { days_requested: 730 } },
     });
-    const { itemId } = await connect(deps, userId, public_token);
+    const connected = await connect(deps, userId, public_token);
+    if (!("itemId" in connected)) throw new Error("refused as a duplicate");
+    const { itemId } = connected;
     const expected = sandboxRows(today).filter((r) => r.accountId !== "venmo").length;
     // Current rows: Plaid's sandbox often re-sends its rows as "modified" once its history pass ends, which makes new versions (E7).
     const count = async () => (await withUser(db, userId, (tx) => tx.select({ id: s.transactions.id }).from(s.transactions).where(isNull(s.transactions.supersededById)))).length;

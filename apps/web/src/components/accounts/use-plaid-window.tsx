@@ -52,7 +52,11 @@ export function usePlaidWindow({
       body: JSON.stringify(account ? { itemId: account.itemId } : { publicToken }),
     }).catch(() => null);
     setBusy(false);
-    if (!res?.ok) return onError(TRY_AGAIN);
+    if (!res?.ok) {
+      // 409: that bank login is in Tab already; the server says why, in words.
+      const body = res?.status === 409 ? ((await res.json().catch(() => null)) as { error?: string } | null) : null;
+      return onError(body?.error ?? TRY_AGAIN);
+    }
     if (account) onReconnected(account);
     else onConnected();
   };

@@ -59,3 +59,27 @@ export function webhookAction(body: string): WebhookAction {
   if (type === "ITEM" && code === "LOGIN_REPAIRED") return { kind: "sync", plaidItemId };
   return { kind: "none" };
 }
+
+/**
+ * Plaid's signing keys by key id. A key is fetched again after an hour, so one
+ * Plaid rotated out (its expired_at set) stops being accepted. A key id Plaid
+ * doesn't know is remembered for a minute, so junk pings can't make Tab call
+ * Plaid over and over, and the cache never holds more than 50 ids.
+ */
+export function keyCache(clock: () => number = Date.now) {
+  const keys = new Map<string, { key: WebhookKey | null; at: number }>();
+  const KEEP_MS = 60 * 60 * 1000;
+  const KEEP_UNKNOWN_MS = 60 * 1000;
+  return async (kid: string, fetchKey: (kid: string) => Promise<WebhookKey>): Promise<WebhookKey> => {
+    const now = clock();
+    const cached = keys.get(kid);
+    const fresh = cached && now - cached.at < (cached.key ? KEEP_MS : KEEP_UNKNOWN_MS);
+    const entry = fresh ? cached : { key: await fetchKey(kid).catch(() => null), at: now };
+    if (!fresh) {
+      if (keys.size >= 50) keys.clear();
+      keys.set(kid, entry);
+    }
+    if (!entry.key) throw new Error("unknown key id");
+    return entry.key;
+  };
+}
