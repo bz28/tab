@@ -3,7 +3,9 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { pickPending } from "@/lib/server/plaid/questions";
+import type { UserTx } from "@tab/db";
+
+import { pendingToPick, pickPending } from "@/lib/server/plaid/questions";
 
 import { december, type December } from "./test-helpers";
 
@@ -42,6 +44,32 @@ describe.skipIf(!serverUrl)("E4 which pending row became the posted one", () => 
     expect(view.toReview).toContain(posted);
     // Nothing guessed: the posted row has no shares yet, and the dropped tabs count nowhere.
     expect(view.state.ledger.labels[posted]).toBeUndefined();
+  });
+
+  /** The tx, recording what each select asked for (undefined: every column, the raw JSON included). */
+  const watched = (tx: UserTx, selects: (string[] | undefined)[]) =>
+    new Proxy(tx, {
+      get(target, key, receiver) {
+        if (key !== "select") return Reflect.get(target, key, receiver);
+        return (columns?: Record<string, unknown>) => {
+          selects.push(columns ? Object.keys(columns) : undefined);
+          return target.select(columns as never);
+        };
+      },
+    });
+
+  test("E4 the question costs readTab one small query when nothing is waiting, and never reads the raw JSON", async () => {
+    const plain = await december(testDb.db);
+    const selects: (string[] | undefined)[] = [];
+    expect(await withUser(testDb.db, plain.userId, (tx) => pendingToPick(watched(tx, selects)))).toEqual([]);
+    expect(selects).toHaveLength(1);
+    expect(selects[0]).not.toContain("raw");
+
+    const asked: (string[] | undefined)[] = [];
+    expect(await withUser(testDb.db, d.userId, (tx) => pendingToPick(watched(tx, asked)))).toHaveLength(1);
+    expect(asked).toHaveLength(2);
+    for (const columns of asked) expect(columns, "a select of named columns, raw left out").toEqual(expect.not.arrayContaining(["raw"]));
+    for (const columns of asked) expect(columns).toBeDefined();
   });
 
   test("E4 a row the question doesn't offer is refused, and nothing moves", async () => {

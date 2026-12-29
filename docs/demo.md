@@ -34,7 +34,9 @@ Next time, tap **Sign in with Face ID / Touch ID** on the same device (or one yo
 ## Click through
 
 1. **Home**: December's *your spend*, *total paid* and *paid for others*, by category, and the tiles. Tap any ⓘ for what a word means. Tap a number: Activity opens on exactly the rows behind it, and its totals match.
-2. **To review** (the tile, or Activity → To review): ✓ *Looks right* clears a row. One card asks you to **pick which bank row** is the same money as a Venmo; pick one and the other counts on its own.
+2. **To review** (the tile, or Activity → To review): ✓ *Looks right* clears a row. Two cards wait for you, and their rows' ✓ waits until you answer:
+   - **Which one is the same money?** Two $32 Venmos could match one Chase row: pick one and they count once, or tap Neither.
+   - **Which pending charge became this one?** Two Death & Co pending tabs ($30 and $34, each split with Sam) could each have become the $36 row: pick one and its split moves over, or tap Neither.
 3. **A row**: tap *Ticketmaster*. Change its category or type, or tap **Split**: tick people, try even and custom amounts, remove Jordan and watch his share spread. Every change is in the row's **History**, with Undo.
 4. **Link**: tap a Venmo from Alex. Link it to Alex (oldest shares first) or pick purchases; change any piece by hand. What isn't linked stays as "$X left"; Home's **Left to link** tile shows what's waiting.
 5. **People**: what each friend owes you today. Tap Alex: paid for Alex, paid back, on me, and every share and payback behind them.

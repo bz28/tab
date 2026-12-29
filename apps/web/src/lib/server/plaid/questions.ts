@@ -1,11 +1,11 @@
 import "server-only";
 import { schema as s, type UserTx } from "@tab/db";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { changeIn, type ChangeResult } from "@/lib/server/labels/write-path";
 
 import { matchPending } from "./pending-match";
-import { labeled, matchRows, strandedPending } from "./sync";
+import { labeled, matchColumns, matchRows, strandedPending } from "./sync";
 
 /**
  * What the sync leaves for you to decide, worked out from the rows each time
@@ -14,11 +14,15 @@ import { labeled, matchRows, strandedPending } from "./sync";
 
 /** Posted rows that two or more swapped-out pending rows could be (E4): you pick which one's labels move. */
 export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; pendingRowIds: string[] }[]> {
+  // readTab asks on every read, so the cheap, almost always empty side goes first: dropped pending rows still holding labels.
+  const pool = await strandedPending(tx);
+  if (pool.length === 0) return [];
   const unlabeledPosted = await tx
-    .select()
+    .select(matchColumns)
     .from(s.transactions)
     .where(
       and(
+        inArray(s.transactions.accountId, [...new Set(pool.map((r) => r.accountId))]),
         eq(s.transactions.pending, false),
         eq(s.transactions.removed, false),
         isNull(s.transactions.supersededById),
@@ -27,8 +31,6 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
         sql`not ${labeled(s.transactions.id)}`,
       ),
     );
-  if (unlabeledPosted.length === 0) return [];
-  const pool = await strandedPending(tx, [...new Set(unlabeledPosted.map((r) => r.accountId))]);
   const { ask } = matchPending(matchRows(pool), matchRows(unlabeledPosted));
   return [...ask].map(([postedRowId, pendingRowIds]) => ({ postedRowId, pendingRowIds }));
 }
