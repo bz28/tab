@@ -15,7 +15,11 @@ const ORIGIN = "http://localhost:3000";
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
 /** Routes that must answer signed out, and why. Each one gets its own checks below. */
-const PUBLIC_ROUTES = new Map([["auth/[...all]", "Better Auth's endpoints: signing in starts here"]]);
+const PUBLIC_ROUTES = new Map([
+  ["auth/[...all]", "Better Auth's endpoints: signing in starts here"],
+  ["plaid/webhook", "Plaid's pings: Plaid's signature is the wall (F3)"],
+  ["plaid/daily-sync", "the scheduler's daily sync: CRON_SECRET is the wall"],
+]);
 
 const routeFiles = readdirSync(apiDir, { recursive: true, encoding: "utf8" })
   .filter((f) => f.endsWith(`${sep}route.ts`) || f === "route.ts")
@@ -37,6 +41,7 @@ describe("I5 call every API route signed out", () => {
   test("the sweep finds the routes", () => {
     expect(routeFiles).toContain("me");
     expect(routeFiles).toContain("auth/[...all]");
+    for (const route of PUBLIC_ROUTES.keys()) expect(routeFiles).toContain(route);
   });
 
   for (const route of routeFiles.filter((r) => !PUBLIC_ROUTES.has(r))) {
@@ -78,6 +83,20 @@ describe("I5 call every API route signed out", () => {
     const wrong = await call("auth/[...all]", "POST", "auth/sign-up/start", { name: "Demo", email: "demo@example.com", code: "wrong-code-wrong-code" });
     expect(wrong?.status).toBe(403);
     expect(wrong?.headers.get("set-cookie")).toBeNull();
+  });
+
+  test("F3 I5 an unsigned or badly signed Plaid ping is refused", async () => {
+    const ping = { webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: "fake-item-1" };
+    expect((await call("plaid/webhook", "POST", undefined, ping))?.status).toBe(401);
+    for (const method of ["GET", "PUT", "PATCH", "DELETE"]) expect(await call("plaid/webhook", method)).toBeUndefined();
+  });
+
+  test("I5 the daily sync refuses a caller without the scheduler's secret", async () => {
+    expect((await call("plaid/daily-sync", "POST"))?.status).toBe(401);
+    const mod = (await import(/* @vite-ignore */ join(apiDir, "plaid/daily-sync", "route.ts"))) as { POST: (req: Request) => Promise<Response> };
+    const wrong = new Request(`${ORIGIN}/api/plaid/daily-sync`, { method: "POST", headers: { authorization: "Bearer not-the-secret" } });
+    expect((await mod.POST(wrong)).status).toBe(401);
+    expect(await call("plaid/daily-sync", "GET")).toBeUndefined();
   });
 
   test("I5 passwords and email sign-up are off", async () => {

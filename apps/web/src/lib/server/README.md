@@ -16,5 +16,6 @@ flowchart LR
 - `session.ts` — `withAuth` (API routes), `authedAction` (server actions), `requireUser` (pages).
 - `db.ts` — `asUser(userId, fn)`: queries as the signed-in user.
 - `labels/` — the one write path for every label, its server actions, and reading with totals ([its README](labels/README.md)).
+- `plaid/` — connecting banks and the sync ([its README](plaid/README.md)).
 
 Tests: I5 (`src/app/api/route-sweep.test.ts`, `sign-up.test.ts`), sign-up rules (`signup.test.ts`, `signup-plugin.test.ts`).

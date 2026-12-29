@@ -87,17 +87,24 @@ async function record(tx: UserTx, userId: string, who: Who, entity: string, entr
 export async function change(db: Db, userId: string, who: Who, input: Change | unknown): Promise<ChangeResult> {
   const parsed = parseChange(input);
   if (!parsed) return { ok: false, error: "That change isn't one Tab knows" };
-  return withUser(db, userId, async (tx) => {
-    await lockUser(tx, userId);
-    const state = await loadState(tx, userId);
-    const at = new Date().toISOString();
-    const outcome = applyChange(state, parsed, { who, at, newId: randomUUID });
-    if (!outcome.ok) return outcome;
-    if (!outcome.entry) return { ok: true, entry: null, loose: [] };
-    await persist(tx, userId, who, outcome.entry.patches);
-    const entry = await record(tx, userId, who, parsed.kind, outcome.entry, at);
-    return { ok: true, entry, loose: outcome.loose };
-  });
+  return withUser(db, userId, (tx) => changeIn(tx, userId, who, parsed));
+}
+
+/**
+ * The same, inside a transaction already open as `userId` (withUser): the
+ * bank sync's, so labels move in the same transaction as the rows they move to.
+ * A refusal writes nothing; the caller's other work stands.
+ */
+export async function changeIn(tx: UserTx, userId: string, who: Who, parsed: Change): Promise<ChangeResult> {
+  await lockUser(tx, userId);
+  const state = await loadState(tx, userId);
+  const at = new Date().toISOString();
+  const outcome = applyChange(state, parsed, { who, at, newId: randomUUID });
+  if (!outcome.ok) return outcome;
+  if (!outcome.entry) return { ok: true, entry: null, loose: [] };
+  await persist(tx, userId, who, outcome.entry.patches);
+  const entry = await record(tx, userId, who, parsed.kind, outcome.entry, at);
+  return { ok: true, entry, loose: outcome.loose };
 }
 
 /** Undo a history entry exactly, as a new entry of its own. */

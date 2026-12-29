@@ -48,7 +48,11 @@ export const actor = pgEnum("actor", ["user", "rule", "sync"]);
 export const plaidItemStatus = pgEnum("plaid_item_status", ["ok", "login_required"]);
 export const pairedBy = pgEnum("paired_by", ["rule", "user"]);
 
-/** One Plaid connection (a bank login). The access token is AES-GCM encrypted (src/crypto.ts) and the app role can't select it. */
+/**
+ * One Plaid connection (a bank login). The access token is AES-GCM encrypted
+ * (src/crypto.ts) and the app role can't select it. Disconnecting revokes it at
+ * Plaid and clears it here; the item stays (with its history) until you delete it.
+ */
 export const plaidItems = pgTable(
   "plaid_items",
   {
@@ -57,14 +61,22 @@ export const plaidItems = pgTable(
     plaidItemId: text("plaid_item_id").notNull(),
     institutionId: text("institution_id"),
     institutionName: text("institution_name"),
-    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    /** None once disconnected. */
+    accessTokenEncrypted: text("access_token_encrypted"),
     syncCursor: text("sync_cursor"),
     status: plaidItemStatus("status").notNull().default("ok"),
-    /** The day you connected: rows before it are "before Tab". */
+    /** The day you connected: rows before your first connection's day are "before Tab". */
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** Set when you disconnect: Plaid's access is revoked and the token is gone. */
+    disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [unique("plaid_items_user_id_id").on(t.userId, t.id), unique("plaid_items_user_plaid_item").on(t.userId, t.plaidItemId)],
+  (t) => [
+    unique("plaid_items_user_id_id").on(t.userId, t.id),
+    unique("plaid_items_user_plaid_item").on(t.userId, t.plaidItemId),
+    check("plaid_items_token_until_disconnected", sql`(${t.accessTokenEncrypted} is null) = (${t.disconnectedAt} is not null)`),
+  ],
 );
 
 export const accounts = pgTable(
@@ -108,8 +120,8 @@ export const transactions = pgTable(
     accountId: uuid("account_id").notNull(),
     provider: text("provider").notNull(),
     providerTransactionId: text("provider_transaction_id").notNull(),
-    /** Integer cents; money out is negative. */
-    amountCents: cents("amount_cents"),
+    /** Integer cents; money out is negative. None only when the row needs attention (the provider's amount isn't whole cents). */
+    amountCents: bigint("amount_cents", { mode: "number" }),
     currency: currency(),
     authorizedDate: date("authorized_date", { mode: "string" }),
     postedDate: date("posted_date", { mode: "string" }),
@@ -131,9 +143,15 @@ export const transactions = pgTable(
     removed: boolean("removed").notNull().default(false),
     /** Dated before the day you connected: kept as the bank labeled it. */
     beforeTab: boolean("before_tab").notNull(),
+    /**
+     * Why Tab couldn't read this row (e.g. an amount that isn't whole cents). It's kept, as sent,
+     * out of every total, and the Accounts screen names it. Never rounded, never guessed.
+     */
+    needsAttention: text("needs_attention"),
     createdAt: createdAt(),
   },
   (t) => [
+    check("transactions_amount_or_attention", sql`(${t.amountCents} is null) = (${t.needsAttention} is not null)`),
     unique("transactions_user_id_id").on(t.userId, t.id),
     unique("transactions_user_provider_id_version").on(t.userId, t.provider, t.providerTransactionId, t.version),
     foreignKey({ columns: [t.userId, t.accountId], foreignColumns: [accounts.userId, accounts.id] }),

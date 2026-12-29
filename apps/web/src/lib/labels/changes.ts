@@ -6,6 +6,7 @@
  */
 import {
   applyRefund,
+  carryOver,
   addPerson,
   effectiveLabels,
   findRow,
@@ -59,6 +60,8 @@ export type Change =
   | { kind: "addPerson"; rowId: RowId; person: PersonId }
   | { kind: "removePerson"; rowId: RowId; person: PersonId }
   | { kind: "refund"; rowId: RowId; of: RowId }
+  /** The bank replaced a row (a pending charge posted, or a new version): your labels move to the new one. */
+  | { kind: "carryOver"; fromRowId: RowId; toRowId: RowId }
   // Money in, and how shares end
   | { kind: "link"; paymentRowId: RowId; picks: Pick[] }
   | { kind: "linkToPerson"; paymentRowId: RowId; person: PersonId; amount?: Cents | undefined }
@@ -469,7 +472,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       return planMerge(state, change);
     case "mapBankCategory": {
       const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name);
-      if (!seen) return "Tab hasn't seen that bank category";
+      // The sync maps a bank category just before its first rows arrive (Venmo's fee lands in Fees, F5).
+      if (!seen && ctx.who !== "sync") return "Tab hasn't seen that bank category";
       if (change.categoryId && !liveCategory(state, change.categoryId)) return "That category isn't here";
       // Future rows arrive in the new category. Rows already here keep theirs: untouched ones get it written down.
       const labels = { ...ledger.labels };
@@ -526,8 +530,37 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const flagged = flagLoose(next, ledger.settlements.filter((s) => on(s) && s.kind === "link"));
       return { next: flagged.state, what: "Starting balance", before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
     }
+    case "carryOver": {
+      const from = findRow(ledger, change.fromRowId);
+      if (!from) return "That row isn't here";
+      const to = editableRow(state, change.toRowId);
+      if (typeof to === "string") return to;
+      if (from.id === to.id) return "Pick two different rows";
+      // You can move labels only off a pending row the bank dropped (you picked which posted row it became);
+      // the sync also moves them from an old version to the bank's new one.
+      if (ctx.who !== "sync" && !(from.pending && from.removed)) return "Only a pending row the bank swapped out can hand its labels on";
+      const carried = carryOver(ledger, from.id, to.id);
+      if (!carried.ok) return fail(carried.error);
+      const flagged = flagLoose(
+        moveRowSlots(withLedger(state, carried.value.ledger), from.id, to.id),
+        carried.value.loose,
+        carried.value.looseRefunds.map((rowId) => ({ rowId, of: to.id })),
+      );
+      return { next: flagged.state, what: "Carried over", before: splitWords(state, from.id), after: splitWords(flagged.state, to.id), entityId: to.id, rowId: to.id, loose: flagged.loose };
+    }
   }
   return "Tab doesn't know that change";
+}
+
+/** What sits on a replaced row besides its labels (review mark, note, pair, what came loose) moves to the row that replaced it. */
+function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
+  const move = <T>(record: Record<RowId, T>): Record<RowId, T> => {
+    if (!(from in record)) return record;
+    const { [from]: value, ...rest } = record;
+    return { ...rest, [to]: value as T };
+  };
+  const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
+  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, loose: move(state.loose) };
 }
 
 function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "renameCategory" | "setParent" | "setColor" | "archiveCategory" }>): Outcome {

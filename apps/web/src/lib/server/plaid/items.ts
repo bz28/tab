@@ -1,0 +1,171 @@
+import "server-only";
+import { decryptToken, encryptToken, schema as s, type UserTx, withUser } from "@tab/db";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+
+import { changeIn } from "@/lib/server/labels/write-path";
+import { PlaidApiError } from "./api";
+import { log } from "./log";
+import { accountFromPlaid } from "./map";
+import { type SyncDeps, syncItem } from "./sync";
+
+/**
+ * Connecting, reconnecting and disconnecting a bank (F2, E9, F4). The access
+ * token is swapped for on the server, stored encrypted, and read back only
+ * here and in the sync, by the owner connection, always for the signed-in
+ * user's own item. It never leaves the server.
+ */
+
+/** The signed-in user's item and its token, or null when it isn't theirs (or is disconnected). */
+async function tokenOf(deps: SyncDeps, userId: string, itemId: string) {
+  const [item] = await deps.db
+    .select({ token: s.plaidItems.accessTokenEncrypted })
+    .from(s.plaidItems)
+    .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId), isNotNull(s.plaidItems.accessTokenEncrypted)));
+  return item?.token ? decryptToken(item.token, deps.tokenKey) : null;
+}
+
+/** A token for Plaid's window: a new connection, or (with an item) signing in again to that one. Null: not your item. */
+export async function linkToken(deps: SyncDeps, userId: string, itemId?: string): Promise<string | null> {
+  if (!itemId) return deps.plaid.createLinkToken({ userId });
+  const accessToken = await tokenOf(deps, userId, itemId);
+  return accessToken ? deps.plaid.createLinkToken({ userId, accessToken }) : null;
+}
+
+/** Why a connection was refused: that bank login is in Tab already (still syncing, or disconnected with its history kept). */
+export type Duplicate = { duplicate: "connected" | "kept"; name: string };
+
+/**
+ * Plaid's window finished: swap its one-time token for an access token, store
+ * it encrypted, and pull the rows. A login Tab already has is refused (and the
+ * new access revoked): Plaid gives a second connection new ids for the same
+ * rows, so taking it would count the same money twice.
+ */
+export async function connect(deps: SyncDeps, userId: string, publicToken: string): Promise<{ itemId: string } | Duplicate> {
+  const { accessToken, plaidItemId } = await deps.plaid.exchangePublicToken(publicToken);
+  const [institution, accounts] = await Promise.all([deps.plaid.institution(accessToken), deps.plaid.accounts(accessToken)]);
+  const result = await withUser(deps.db, userId, async (tx) => {
+    const duplicate = await sameLogin(tx, institution.id, accounts.map(accountFromPlaid));
+    if (duplicate) return duplicate;
+    const [item] = await tx
+      .insert(s.plaidItems)
+      .values({ userId, plaidItemId, institutionId: institution.id, institutionName: institution.name, accessTokenEncrypted: encryptToken(accessToken, deps.tokenKey) })
+      .returning({ id: s.plaidItems.id });
+    if (!item) throw new Error("connect: insert returned nothing");
+    // Its accounts now, not at the first sync: if that sync fails, the duplicate check above still sees this login.
+    if (accounts.length) await tx.insert(s.accounts).values(accounts.map((a) => ({ userId, plaidItemId: item.id, ...accountFromPlaid(a) }))).onConflictDoNothing();
+    return { itemId: item.id };
+  });
+  if ("duplicate" in result) {
+    await deps.plaid.removeItem(accessToken).catch(() => undefined);
+    log("item.duplicate_refused", { kind: result.duplicate });
+    return result;
+  }
+  log("item.connected", { item: result.itemId });
+  await syncQuietly(deps, result.itemId);
+  return result;
+}
+
+/** Your login at the same bank with an account of the same name and last four digits (Plaid's own duplicate check), if any. */
+async function sameLogin(tx: UserTx, institutionId: string | null, accounts: { name: string; mask: string | null }[]): Promise<Duplicate | null> {
+  if (!institutionId) return null;
+  const mine = await tx
+    .select({ name: s.accounts.name, mask: s.accounts.mask, disconnectedAt: s.plaidItems.disconnectedAt, institution: s.plaidItems.institutionName })
+    .from(s.accounts)
+    .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
+    .where(eq(s.plaidItems.institutionId, institutionId));
+  const match = mine.find((m) => accounts.some((a) => a.name === m.name && a.mask === m.mask));
+  if (!match) return null;
+  return { duplicate: match.disconnectedAt ? "kept" : "connected", name: match.institution ?? match.name };
+}
+
+/** You signed in again through Plaid's window (E9): syncing again, nothing lost. False: not your item. */
+export async function reconnected(deps: SyncDeps, userId: string, itemId: string): Promise<boolean> {
+  const updated = await withUser(deps.db, userId, (tx) =>
+    tx
+      .update(s.plaidItems)
+      .set({ status: "ok" })
+      .where(and(eq(s.plaidItems.id, itemId), isNull(s.plaidItems.disconnectedAt)))
+      .returning({ id: s.plaidItems.id }),
+  );
+  if (updated.length === 0) return false;
+  await syncQuietly(deps, itemId);
+  return true;
+}
+
+/** Plaid says these mean the access is already gone, which is what disconnecting wants. */
+const ALREADY_REVOKED = new Set(["ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"]);
+
+/**
+ * Disconnect (F4): revoke Tab's access at Plaid first, then mark the item
+ * disconnected (its token gone, its history kept), and, if you chose, delete
+ * the history (every row of its accounts and everything on them). A history
+ * kept earlier can be deleted later the same way. If deleting fails, the item
+ * is still disconnected and its history still there, so nothing shows a dead
+ * login as connected. False: not your item.
+ */
+export async function disconnect(deps: SyncDeps, userId: string, itemId: string, history: "keep" | "delete"): Promise<boolean> {
+  const [item] = await deps.db
+    .select({ token: s.plaidItems.accessTokenEncrypted })
+    .from(s.plaidItems)
+    .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId)));
+  if (!item) return false;
+  if (item.token) {
+    try {
+      await deps.plaid.removeItem(decryptToken(item.token, deps.tokenKey));
+    } catch (error) {
+      if (!(error instanceof PlaidApiError && ALREADY_REVOKED.has(error.code))) throw error;
+    }
+    await withUser(deps.db, userId, (tx) => tx.update(s.plaidItems).set({ accessTokenEncrypted: null, disconnectedAt: new Date() }).where(eq(s.plaidItems.id, itemId)));
+  }
+  if (history === "delete") {
+    await withUser(deps.db, userId, async (tx) => {
+      // A refund elsewhere of a row that's going loses its charge: it becomes Income, through the write path, with history.
+      const refunds = await tx
+        .select({ rowId: s.labels.transactionId })
+        .from(s.labels)
+        .where(sql`${s.labels.refundOfTransactionId} in (select t.id from transactions t join accounts a on a.id = t.account_id where a.plaid_item_id = ${itemId})
+          and ${s.labels.transactionId} not in (select t.id from transactions t join accounts a on a.id = t.account_id where a.plaid_item_id = ${itemId})`);
+      for (const { rowId } of refunds) await changeIn(tx, userId, "user", { kind: "setType", rowId, type: "Income" });
+      await tx.execute(sql`select delete_plaid_item_history(${itemId}::uuid)`);
+    });
+  }
+  log("item.disconnected", { item: itemId, history });
+  return true;
+}
+
+/** Syncs every connected item that isn't waiting on a sign-in: the daily safety sync. One failing item doesn't stop the rest. */
+export async function syncAll(deps: SyncDeps): Promise<{ synced: number; failed: number }> {
+  const items = await deps.db
+    .select({ id: s.plaidItems.id })
+    .from(s.plaidItems)
+    .where(and(isNotNull(s.plaidItems.accessTokenEncrypted), eq(s.plaidItems.status, "ok")));
+  let failed = 0;
+  for (const item of items) if (!(await syncQuietly(deps, item.id))) failed++;
+  return { synced: items.length - failed, failed };
+}
+
+/** A webhook named this Plaid item: find Tab's item for it (any user's: Plaid's item ids are unique). */
+export async function itemForPlaidId(deps: SyncDeps, plaidItemId: string) {
+  const [item] = await deps.db
+    .select({ id: s.plaidItems.id, userId: s.plaidItems.userId })
+    .from(s.plaidItems)
+    .where(and(eq(s.plaidItems.plaidItemId, plaidItemId), isNotNull(s.plaidItems.accessTokenEncrypted)));
+  return item ?? null;
+}
+
+/** Plaid says the login expired (E9): the Accounts screen shows Reconnect. */
+export async function markLoginRequired(deps: SyncDeps, item: { id: string; userId: string }) {
+  await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ status: "login_required" }).where(eq(s.plaidItems.id, item.id)));
+}
+
+/** Sync, logging (not throwing) a failure: the rows come on the next ping or the daily sync. */
+export async function syncQuietly(deps: SyncDeps, itemId: string): Promise<boolean> {
+  try {
+    await syncItem(deps, itemId);
+    return true;
+  } catch {
+    // syncItem already logged the Plaid error code; never the error itself.
+    log("sync.retry_later", { item: itemId });
+    return false;
+  }
+}

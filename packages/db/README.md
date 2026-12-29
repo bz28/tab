@@ -6,7 +6,7 @@ Tab's Postgres tables, migrations and client (Drizzle). Every user-owned row car
 flowchart LR
   R["Request, signed in as Ben"] --> W["withUser(db, ben, fn)"]
   W -->|"SET LOCAL ROLE tab_app<br/>app.user_id = ben"| P[("Postgres<br/>RLS: user_id = ben")]
-  O["Owner: migrations, Better Auth,<br/>sync job (PR 5)"] --> P
+  O["Owner: migrations, Better Auth,<br/>Plaid sync (finds an item, reads its token)"] --> P
 ```
 
 - `src/schema/` — every table: sign-in (`users`, `sessions`, `passkeys`…) and data (`transactions` = rows, `labels`, `shares`, `links`, `people`, `label_events` = history…).
@@ -14,6 +14,7 @@ flowchart LR
 - `label_events` — one row per change: `before` and `after` hold every slot it touched, exactly, so undo can put them back. Only the write path (`apps/web/src/lib/server/labels`) writes labels, shares, links and history.
 - `withUser(db, userId, fn)` — runs `fn` as that user; the only way the app reads or writes user data.
 - `encryptToken` / `decryptToken` — AES-256-GCM for Plaid access tokens (key `PLAID_TOKEN_KEY`).
+- `0003_plaid_sync.sql` — a Plaid item's last sync and disconnect time (its token cleared on disconnect), a row's `needs_attention` (then it has no amount), and `delete_plaid_item_history(item)`: "disconnect and delete" for the signed-in user's own item only (F4).
 - `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
 
 Tests: I1 and the schema checks (`src/rls.test.ts`), token encryption (`src/crypto.test.ts`).

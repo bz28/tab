@@ -21,7 +21,7 @@ flowchart LR
 | File | What it does |
 | --- | --- |
 | `../../labels/` | Pure: `TabState` and slots (`state.ts`), every `Change` and its plan (`changes.ts`), `applyChange` / `undoEntry` (`apply.ts`), refusals in words (`words.ts`), the input's shape (`schema.ts`) |
-| `write-path.ts` | `change`, `undo`, `history` |
+| `write-path.ts` | `change`, `undo`, `history`; `changeIn` runs a change inside a transaction already open as you (the bank sync's `carryOver`, [plaid/](../plaid/README.md)) |
 | `load.ts`, `persist.ts` | Postgres → state; patches → tables |
 | `read.ts` | `readTab`: rows with labels, To review, and every total from the ledger (`totals`, `owedToYou`, person cards, "$X left") |
 | `actions.ts` | One server action per change, plus `undo`, `history`, `readTab` |
