@@ -105,6 +105,9 @@ export function linkToPerson(
   tz: TimeZone,
   amount?: Cents,
 ): Result<{ ledger: Ledger; links: Settlement[] }> {
+  const payment = findRow(ledger, paymentRowId);
+  if (!payment || payment.removed) return fail({ code: "not-found", what: `row ${paymentRowId}` });
+  if (payment.amount <= 0) return fail({ code: "not-money-in", rowId: paymentRowId });
   const left = leftOnPayment(ledger, paymentRowId);
   const budget = amount ?? left;
   if (!isCents(budget) || budget < 0) return fail({ code: "not-cents", value: budget });

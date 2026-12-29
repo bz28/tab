@@ -3,6 +3,7 @@ import {
   applyRefund,
   carryOver,
   check,
+  leftOnPayment,
   linkToShares,
   ME,
   openOn,
@@ -13,6 +14,7 @@ import {
   splitEven,
   totals,
   UTC,
+  type Ledger,
 } from "../src";
 import { labelsOf, ledgerOf, must, row } from "./helpers";
 
@@ -119,5 +121,70 @@ describe("Money in is one thing at a time", () => {
     expect(labelsOf(l, "back").refundOf).toBeUndefined();
     expect(owedOn(l, { rowId: "dinner", person: "sam" })).toBe(5000);
     expect(check(l)).toEqual([]);
+  });
+});
+
+describe("Carrying a pending row over (round 1 fixes)", () => {
+  const dinnerWithPendingPay = (postedAmount: number) =>
+    must(
+      splitEven(
+        ledgerOf([
+          row({ id: "dinner", amount: -10000 }),
+          row({ id: "pp", amount: 5000, pending: true }),
+          row({ id: "posted", amount: postedAmount }),
+        ]),
+        "dinner",
+        [ME, "alex", "sam"],
+      ),
+    ).ledger;
+  const markRemoved = (l: Ledger, id: string): Ledger => ({ ...l, rows: l.rows.map((r) => (r.id === id ? { ...r, removed: true } : r)) });
+
+  test("a linked pending payment's links move with it, so the money can't settle shares twice", () => {
+    const l0 = must(linkToShares(dinnerWithPendingPay(5000), "pp", [{ share: { rowId: "dinner", person: "alex" } }])).ledger;
+    const { ledger, loose } = must(carryOver(l0, "pp", "posted"));
+    const l = markRemoved(ledger, "pp");
+    expect(loose).toEqual([]);
+    expect(l.settlements).toEqual([{ kind: "link", paymentRowId: "posted", share: { rowId: "dinner", person: "alex" }, amount: 3333 }]);
+    expect(leftOnPayment(l, "posted")).toBe(1667);
+    expect(check(l)).toEqual([]);
+    // Only $16.67 is left to link to Sam, not another $50.
+    expect(linkToShares(l, "posted", [{ share: { rowId: "dinner", person: "sam" }, amount: 3333 }])).toMatchObject({
+      ok: false,
+      error: { code: "payment-over", over: 1666 },
+    });
+  });
+
+  test("a pending payment that posts for less lets go of the links that no longer fit", () => {
+    const l0 = must(
+      linkToShares(dinnerWithPendingPay(3000), "pp", [{ share: { rowId: "dinner", person: "alex" } }, { share: { rowId: "dinner", person: "sam" }, amount: 1666 }]),
+    ).ledger;
+    const { ledger, loose } = must(carryOver(l0, "pp", "posted"));
+    expect(loose.map((s) => s.share)).toEqual([{ rowId: "dinner", person: "alex" }, { rowId: "dinner", person: "sam" }]);
+    expect(check(markRemoved(ledger, "pp"))).toEqual([]);
+  });
+
+  test("a link from a removed payment is a problem check() reports", () => {
+    const l0 = must(linkToShares(dinnerWithPendingPay(5000), "pp", [{ share: { rowId: "dinner", person: "alex" } }])).ledger;
+    expect(check(markRemoved(l0, "pp"))).toEqual([{ code: "link-from-gone-payment", paymentRowId: "pp" }]);
+  });
+
+  test("carryOver twice changes nothing", () => {
+    const rows = [row({ id: "p", amount: -4000, pending: true }), row({ id: "q", amount: -4800 }), row({ id: "v", amount: 2000 })];
+    const l0 = must(linkToShares(must(splitEven(ledgerOf(rows), "p", [ME, "alex"])).ledger, "v", [{ share: { rowId: "p", person: "alex" } }])).ledger;
+    const once = must(carryOver(l0, "p", "q")).ledger;
+    const twice = must(carryOver(markRemoved(once, "p"), "p", "q"));
+    expect(twice.loose).toEqual([]);
+    expect(twice.ledger.labels).toEqual(once.labels);
+    expect(twice.ledger.settlements).toEqual(once.settlements);
+  });
+
+  test("a pending refund that posts is re-derived from its charge, and can't exceed it", () => {
+    const rows = [row({ id: "dinner", amount: -10000 }), row({ id: "rp", amount: 4000, pending: true }), row({ id: "rq", amount: 5000 }), row({ id: "big", amount: 15000 })];
+    const l0 = must(splitCustom(ledgerOf(rows), "dinner", [{ person: ME, amount: -9000 }, { person: "alex", amount: -1000 }])).ledger;
+    const l1 = must(applyRefund(l0, "rp", "dinner")).ledger;
+    const { ledger } = must(carryOver(l1, "rp", "rq"));
+    expect(labelsOf(ledger, "rq")).toMatchObject({ type: "Refund", refundOf: "dinner", shares: [{ person: ME, amount: 4500 }, { person: "alex", amount: 500 }] });
+    expect(labelsOf(ledger, "rq").toConfirm).toBeUndefined();
+    expect(carryOver(l1, "rp", "big")).toMatchObject({ ok: false, error: { code: "refund-too-big", over: 5000 } });
   });
 });

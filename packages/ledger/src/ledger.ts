@@ -12,12 +12,14 @@ export function findRow(ledger: Ledger, rowId: RowId): Row | undefined {
 
 /**
  * A row's labels, or the "as is" labels of a row you never touched: 100%
- * yours, in the bank's category, Spending for money out and Income for money in.
+ * yours, in the bank's category. Money out is your Spending. Money in is
+ * unsorted: a Payback with nothing linked, so all of it shows as "$X left"
+ * and it never counts as income until you label it Income.
  */
 export function effectiveLabels(ledger: Ledger, row: Row): Labels {
   return (
     ledger.labels[row.id] ?? {
-      type: row.amount < 0 ? "Spending" : "Income",
+      type: row.amount < 0 ? "Spending" : "Payback",
       categoryId: row.bankCategoryId,
       mode: "even",
       shares: [{ person: ME, amount: row.amount }],
@@ -139,5 +141,25 @@ export function trimSettlements(ledger: Ledger, rowIds: readonly RowId[]): { led
   return {
     ledger: { ...ledger, settlements: ledger.settlements.filter((s) => !loose.has(s)) },
     loose: ledger.settlements.filter((s) => loose.has(s)),
+  };
+}
+
+/**
+ * Links from a payment past its amount (it posted for less) let go, newest
+ * first, until the rest fit. They come loose and are returned.
+ */
+export function trimPayment(ledger: Ledger, paymentRowId: RowId): { ledger: Ledger; loose: Settlement[] } {
+  const amount = Math.max(0, findRow(ledger, paymentRowId)?.amount ?? 0);
+  const links = ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId);
+  let linked = sum(links.map((s) => s.amount));
+  const loose = new Set<Settlement>();
+  for (const s of [...links].reverse()) {
+    if (linked <= amount) break;
+    loose.add(s);
+    linked -= s.amount;
+  }
+  return {
+    ledger: { ...ledger, settlements: ledger.settlements.filter((s) => !loose.has(s)) },
+    loose: links.filter((s) => loose.has(s)),
   };
 }

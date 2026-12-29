@@ -133,10 +133,8 @@ describe("C. Linking money in", () => {
     const l2 = unlink(unlink(l1, "v", share("t", "alex")), "v", share("t", "sam"));
     expect(l2.settlements).toEqual(l0.settlements);
     expect(owedToYou(l2)).toEqual(owedToYou(l0));
-    const { income: _i2, ...after } = totals(l2, { tz: UTC });
-    const { income: _i0, ...before } = totals(l0, { tz: UTC });
-    expect(after).toEqual(before);
-    // The payment stays a Payback, all of it "$X left" to link again (not Income on its own).
+    expect(totals(l2, { tz: UTC })).toEqual(totals(l0, { tz: UTC }));
+    // The payment is back to all of it "$X left", to link again (never Income on its own).
     expect(withMoneyLeft(l2)).toEqual([{ rowId: "v", left: 11000 }]);
   });
 
@@ -190,10 +188,14 @@ describe("C. Linking money in", () => {
   test('C14 a Venmo you received is "not a payback": Income, never touches balances', () => {
     const l0 = charged(-4000, [{ person: ME, amount: -2000 }, { person: "alex", amount: -2000 }], [row({ id: "gift", amount: 2500 })]);
     const owedBefore = owedToYou(l0);
+    // Untouched, it's unsorted: all of it "$X left", not income.
+    expect(withMoneyLeft(l0)).toEqual([{ rowId: "gift", left: 2500 }]);
+    expect(totals(l0, { tz: UTC }).income).toBe(0);
     const { ledger, loose } = must(notPayback(l0, "gift"));
     expect(loose).toEqual([]);
     expect(labelsOf(ledger, "gift").type).toBe("Income");
     expect(totals(ledger, { tz: UTC }).income).toBe(2500);
+    expect(withMoneyLeft(ledger)).toEqual([]);
     expect(owedToYou(ledger)).toEqual(owedBefore);
   });
 
@@ -215,6 +217,8 @@ describe("C. Linking money in", () => {
 
   test('C16 a payment with $10 left: badge, filter, and setting the rest to income moves only that $10', () => {
     const l0 = charged(-30000, [{ person: ME, amount: -15000 }, { person: "alex", amount: -15000 }], [row({ id: "v160", amount: 16000 })]);
+    expect(withMoneyLeft(l0)).toEqual([{ rowId: "v160", left: 16000 }]);
+    expect(totals(l0, { tz: UTC }).income).toBe(0);
     const l1 = must(linkToPerson(l0, "v160", "alex", UTC)).ledger;
     expect(withMoneyLeft(l1)).toEqual([{ rowId: "v160", left: 1000 }]);
     const l2 = must(setRestIsIncome(l1, "v160", true));
@@ -229,6 +233,8 @@ describe("C. Linking money in", () => {
     expect(linkToShares(l0, "v", [{ share: share("t", "alex"), amount: 2001 }])).toMatchObject({ ok: false, error: { code: "share-over", over: 1 } });
     expect(linkToShares(l0, "v", [{ share: share("t", ME) }])).toMatchObject({ ok: false, error: { code: "not-owed" } });
     expect(linkToShares(l0, "t", [{ share: share("t", "alex") }])).toMatchObject({ ok: false, error: { code: "not-money-in" } });
+    expect(linkToPerson(l0, "t", "alex", UTC)).toMatchObject({ ok: false, error: { code: "not-money-in" } });
+    expect(linkToPerson(l0, "nope", "alex", UTC)).toMatchObject({ ok: false, error: { code: "not-found" } });
     expect(paidInCash(l0, share("t", "alex"), 2001)).toMatchObject({ ok: false, error: { code: "share-over" } });
     // Linking the same share twice from one payment adds up to one link.
     const l1 = must(linkToShares(l0, "v", [{ share: share("t", "alex"), amount: 500 }])).ledger;

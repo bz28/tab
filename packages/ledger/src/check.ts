@@ -9,12 +9,15 @@ export type Problem =
   | { code: "not-cents"; where: string }
   | { code: "payment-over"; rowId: RowId; over: number }
   | { code: "share-over"; share: ShareRef; over: number }
-  | { code: "unknown-person"; person: string };
+  | { code: "unknown-person"; person: string }
+  | { code: "wrong-sign"; rowId: RowId; person: string }
+  | { code: "link-from-gone-payment"; paymentRowId: RowId };
 
 /**
  * Every rule the math promises, checked on a whole ledger: amounts are whole
- * cents, shares add up exactly to their row, links never exceed their
- * payment, and no share is settled past what it owes. Empty means sound.
+ * cents, shares add up exactly to their row with its sign, links never
+ * exceed their payment and come from a payment that's still there, and no
+ * share is settled past what it owes. Empty means sound.
  */
 export function check(ledger: Ledger): Problem[] {
   const problems: Problem[] = [];
@@ -25,6 +28,7 @@ export function check(ledger: Ledger): Problem[] {
     for (const s of labels.shares) {
       if (!isCents(s.amount)) problems.push({ code: "not-cents", where: `share ${row.id}/${s.person}` });
       if (!people.has(s.person)) problems.push({ code: "unknown-person", person: s.person });
+      if (s.amount * row.amount < 0) problems.push({ code: "wrong-sign", rowId: row.id, person: s.person });
     }
     const gap = row.amount - sum(labels.shares.map((s) => s.amount));
     if (gap !== 0) problems.push({ code: "shares-dont-add-up", rowId: row.id, gap });
@@ -35,6 +39,9 @@ export function check(ledger: Ledger): Problem[] {
   }
   for (const s of ledger.settlements) {
     if (!isCents(s.amount) || s.amount <= 0) problems.push({ code: "not-cents", where: `settlement of ${s.kind}` });
+    if (s.kind === "link" && !ledger.rows.some((r) => r.id === s.paymentRowId && !r.removed)) {
+      problems.push({ code: "link-from-gone-payment", paymentRowId: s.paymentRowId });
+    }
   }
   for (const ref of allRefs(ledger)) {
     const over = settledOn(ledger, ref) - Math.max(0, owedOn(ledger, ref));

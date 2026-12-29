@@ -60,6 +60,14 @@ describe("A. Money math", () => {
       error: { code: "not-cents" },
     });
     expect(notMine(l, "r", [ME, "alex"])).toMatchObject({ ok: false });
+    // Adds up, but Alex's share has the wrong sign.
+    expect(splitCustom(l, "r", [{ person: ME, amount: -1500 }, { person: "alex", amount: 500 }])).toMatchObject({
+      ok: false,
+      error: { code: "wrong-sign", person: "alex" },
+    });
+    // And check() catches a wrong-signed share however it got there.
+    const bad = { ...l, labels: { r: { type: "Spending" as const, categoryId: null, mode: "custom" as const, shares: [{ person: ME, amount: -1500 }, { person: "alex", amount: 500 }] } } };
+    expect(check(bad)).toEqual([{ code: "wrong-sign", rowId: "r", person: "alex" }]);
   });
 
   test("proportional parts hand out every cent, ties to the earlier part", () => {

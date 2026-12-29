@@ -29,8 +29,8 @@ import { ledgerOf, row } from "./helpers";
 
 const PEOPLE = [ME, "alex", "sam", "jordan"];
 const CHARGES = ["c0", "c1", "c2", "pending"];
-const PAYMENTS = ["p0", "p1", "p2"];
-const ALL_ROWS = [...CHARGES, "posted", ...PAYMENTS];
+const PAYMENTS = ["p0", "p1", "p2", "pendingPay"];
+const ALL_ROWS = [...CHARGES, "posted", ...PAYMENTS, "postedPay"];
 
 const cents = (max: number) => fc.integer({ min: 1, max });
 const day = fc.integer({ min: 1, max: 28 }).map((d) => `2026-12-${String(d).padStart(2, "0")}`);
@@ -56,7 +56,7 @@ const op = fc.oneof(
   fc.record({ k: fc.constant("unlink"), pay: pick(PAYMENTS), share: ref }),
   fc.record({ k: fc.constant("unsettle"), kind: pick(["cash", "onMe"] as const), share: ref }),
   fc.record({ k: fc.constant("refund"), refund: pick(PAYMENTS), of: pick(CHARGES) }),
-  fc.record({ k: fc.constant("post") }),
+  fc.record({ k: fc.constant("post"), pending: pick(["pending", "pendingPay"] as const) }),
   fc.record({ k: fc.constant("rest"), pay: pick(PAYMENTS), on: fc.boolean() }),
   fc.record({ k: fc.constant("notPayback"), pay: pick(PAYMENTS) }),
 );
@@ -66,16 +66,18 @@ const start = fc
   .record({
     charges: fc.array(fc.tuple(cents(100000), day), { minLength: 4, maxLength: 4 }),
     posted: cents(100000),
-    payments: fc.array(fc.tuple(cents(60000), day), { minLength: 3, maxLength: 3 }),
+    payments: fc.array(fc.tuple(cents(60000), day), { minLength: 4, maxLength: 4 }),
+    postedPay: cents(60000),
     startingBalance: cents(20000),
     splits: fc.array(people, { minLength: 4, maxLength: 4 }),
   })
-  .map(({ charges, posted, payments, startingBalance, splits }): Ledger => {
+  .map(({ charges, posted, payments, postedPay, startingBalance, splits }): Ledger => {
     const l0: Ledger = {
     ...ledgerOf([
       ...CHARGES.map((id, i) => row({ id, amount: -(charges[i]?.[0] ?? 1), postedDate: charges[i]?.[1] ?? "2026-12-01", pending: id === "pending" })),
       row({ id: "posted", amount: -posted, postedDate: "2026-12-29" }),
-      ...PAYMENTS.map((id, i) => row({ id, amount: payments[i]?.[0] ?? 1, postedDate: payments[i]?.[1] ?? "2026-12-01" })),
+      ...PAYMENTS.map((id, i) => row({ id, amount: payments[i]?.[0] ?? 1, postedDate: payments[i]?.[1] ?? "2026-12-01", pending: id === "pendingPay" })),
+      row({ id: "postedPay", amount: postedPay, postedDate: "2026-12-29" }),
     ]),
     startingBalances: [{ id: "start", person: "alex", amount: startingBalance, date: "2026-11-30" }],
     };
@@ -119,10 +121,12 @@ function apply(l: Ledger, o: Op): Ledger {
     case "refund":
       return value(applyRefund(l, o.refund, o.of), l);
     case "post": {
-      if (l.rows.find((r) => r.id === "pending")?.removed) return l;
-      const next = value(carryOver(l, "pending", "posted"), l);
+      // Sometimes posting again, which must change nothing.
+      const posted = o.pending === "pending" ? "posted" : "postedPay";
+      const result = carryOver(l, o.pending, posted);
+      if (!result.ok) return l;
       // The sync marks the replaced pending row removed.
-      return { ...next, rows: next.rows.map((r) => (r.id === "pending" ? { ...r, removed: true } : r)) };
+      return { ...result.value.ledger, rows: result.value.ledger.rows.map((r) => (r.id === o.pending ? { ...r, removed: true } : r)) };
     }
     case "rest":
       return value(setRestIsIncome(l, o.pay, o.on), l);

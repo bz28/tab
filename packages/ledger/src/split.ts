@@ -26,11 +26,15 @@ export function evenShares(amount: number, people: readonly PersonId[]): Result<
   return ok(people.map((person, i) => ({ person, amount: parts[i] ?? 0 })));
 }
 
-/** Custom amounts: they must be whole cents, one per person, and add up exactly to the row. */
+/** Custom amounts: whole cents with the row's sign, one per person, adding up exactly to the row. */
 export function customShares(amount: number, shares: readonly Share[]): Result<Share[]> {
   const checked = checkPeople(shares.map((s) => s.person));
   if (!checked.ok) return checked;
-  for (const s of shares) if (!isCents(s.amount)) return fail({ code: "not-cents", value: s.amount });
+  for (const s of shares) {
+    if (!isCents(s.amount)) return fail({ code: "not-cents", value: s.amount });
+    // A share is part of the row, so it has the row's sign (or is $0).
+    if (s.amount * amount < 0) return fail({ code: "wrong-sign", person: s.person });
+  }
   const gap = amount - sum(shares.map((s) => s.amount));
   if (gap !== 0) return fail({ code: "custom-gap", gap });
   return ok(shares.map((s) => ({ ...s })));
