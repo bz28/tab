@@ -106,3 +106,14 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
   await expect(page.getByRole("dialog")).toBeHidden();
   await screenshot(page, testInfo, "accounts-dark");
 });
+
+test("J8 every account's icon lines up with the top of its name, even on the taller Reconnect row", async ({ page }) => {
+  const all = await rows(page).all();
+  expect(all).toHaveLength(3);
+  for (const row of all) {
+    const icon = await row.getByTestId("account-icon").boundingBox();
+    const name = await row.getByTestId("account-name").boundingBox();
+    if (!icon || !name) throw new Error("account row has no icon or name");
+    expect(Math.abs(icon.y - name.y), await row.getByTestId("account-name").innerText()).toBeLessThanOrEqual(1);
+  }
+});

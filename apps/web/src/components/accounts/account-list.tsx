@@ -109,9 +109,11 @@ function AccountRow({
 }) {
   const Icon = icons[account.kind];
   const name = displayName(account);
+  // Icon, text and menu all start at the top, so a taller row (Reconnect) keeps them level with the name.
   return (
-    <li className="flex items-center gap-3 p-4" data-testid="account-row">
+    <li className="flex items-start gap-3 p-4" data-testid="account-row">
       <span
+        data-testid="account-icon"
         className={cn(
           "flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary",
           account.status === "disconnected" && "text-muted-foreground",
@@ -120,7 +122,10 @@ function AccountRow({
         <Icon className="size-[18px]" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className={cn("font-medium", account.status === "disconnected" && "text-muted-foreground")}>
+        <span
+          data-testid="account-name"
+          className={cn("font-medium", account.status === "disconnected" && "text-muted-foreground")}
+        >
           {account.name}
           {account.mask && <span className="font-normal text-muted-foreground"> ··{account.mask}</span>}
         </span>
