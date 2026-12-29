@@ -18,11 +18,16 @@ permissions:
   contents: read
   pull-requests: read # dorny/paths-filter lists a PR's files through the API
 
-# A newer push supersedes the older run on the same branch. Adding a label
-# other than `full-ci` starts a run that does nothing: it gets a group of its
-# own so it can't cancel a real run.
+# A newer push supersedes the older run on the same PR branch. On main every
+# push gets a group of its own, so each merge's full suite runs to the end
+# (one shared group would still drop all but the newest waiting run).
+# Adding a label other than `full-ci` still starts a run (GitHub can't filter
+# labels by name). That run checks nothing, so:
+#   - it gets a concurrency group of its own, so it can't cancel a real run;
+#   - its jobs take the name "ignored label event", so their skipped checks
+#     never replace a real "draft checks" or "full suite" result on the PR.
 concurrency:
-  group: ci-${{ github.ref }}${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && format('-{0}', github.run_id) || '' }}
+  group: ci-${{ github.ref }}${{ (github.event_name == 'push' || (github.event.action == 'labeled' && github.event.label.name != 'full-ci')) && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 env:
@@ -35,6 +40,7 @@ env:
 jobs:
   # Which packages a draft PR touches. Only used by `draft`.
   changes:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'changes' }}
     if: >-
       github.event_name == 'pull_request'
       && github.event.pull_request.draft
@@ -70,7 +76,7 @@ jobs:
               - packages/db/**
 
   draft:
-    name: draft checks
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'draft checks' }}
     needs: changes
     # Fail open: if the filter job broke, check everything rather than nothing.
     if: ${{ !cancelled() && needs.changes.result != 'skipped' }}
@@ -143,7 +149,7 @@ jobs:
         run: pnpm -r ${{ steps.pick.outputs.filter }} --if-present test
 
   full:
-    name: full suite
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'full suite' }}
     if: >-
       github.event_name == 'push'
       || (!(github.event.action == 'labeled' && github.event.label.name != 'full-ci')
