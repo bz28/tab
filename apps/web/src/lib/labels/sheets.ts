@@ -116,7 +116,7 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
 export function shareWhat(state: TabState, share: ShareRef): string {
   if ("startingBalanceId" in share) {
     const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
-    return b ? `Starting balance, ${b.date}` : "A starting balance";
+    return b ? "Starting balance" : "A starting balance";
   }
   return findRow(state.ledger, share.rowId)?.name ?? "A row";
 }

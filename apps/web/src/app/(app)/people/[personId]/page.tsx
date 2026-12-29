@@ -116,16 +116,22 @@ function Item({ item, personId, back }: { item: PersonItem; personId: string; ba
       return line(
         `/activity/${item.payment.id}/link${q}`,
         `${item.payment.name} · ${item.payment.account}`,
-        `${formatDay(item.date)} · paid back ${item.what}`,
-        <Money cents={-item.amount} className="font-medium text-positive" />,
+        `${formatDay(item.date)} · for ${item.what}`,
+        <span className="flex flex-col items-end">
+          <Money cents={item.amount} className="font-medium text-positive" />
+          <span className="text-caption text-muted-foreground">paid back</span>
+        </span>,
       );
     case "cash":
     case "onMe":
       return line(
         item.rowId ? `/activity/${item.rowId}/share/${personId}${q}` : null,
         item.kind === "cash" ? "Paid in cash" : "On me",
-        `${formatDay(item.date)} · ${item.what}${item.kind === "onMe" ? " · now your spend" : ""}`,
-        <Money cents={-item.amount} className="font-medium" />,
+        `${formatDay(item.date)} · for ${item.what}`,
+        <span className="flex flex-col items-end">
+          <Money cents={item.amount} className="font-medium" />
+          <span className="text-caption text-muted-foreground">{item.kind === "cash" ? "paid back" : "now your spend"}</span>
+        </span>,
       );
   }
 }
