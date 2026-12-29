@@ -5,18 +5,29 @@ import { useState } from "react";
 import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
-import { activeCategories, type TabState } from "@/lib/tab/state";
+import { activeCategories, rowDate, type TabState } from "@/lib/tab/state";
 import { filterRows, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
 
-/** Quick date ranges; any other range is typed in below them. */
-const presets = [
-  { label: "All time", from: null, to: null },
-  { label: "December", from: "2026-12-01", to: "2026-12-31" },
-  { label: "November", from: "2026-11-01", to: "2026-11-30" },
-] as const;
+const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+
+/** A month as a date range: "December", 2026-12-01 to 2026-12-31. */
+function monthRange(year: number, month: number): { label: string; from: string; to: string } {
+  const first = new Date(Date.UTC(year, month - 1, 1));
+  const last = new Date(Date.UTC(year, month, 0));
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  return { label: monthName.format(first), from: day(first), to: day(last) };
+}
+
+/** Quick ranges: all time, then the month of the newest row and the month before it. */
+export function datePresets(newest: string | undefined): { label: string; from: string | null; to: string | null }[] {
+  const all = { label: "All time", from: null, to: null };
+  if (!newest) return [all];
+  const [year, month] = newest.split("-").map(Number) as [number, number];
+  return [all, monthRange(year, month), month === 1 ? monthRange(year - 1, 12) : monthRange(year, month - 1)];
+}
 
 /** Account, dates, type, category and person: edited here, applied on "Show". */
 export function FiltersSheet({
@@ -46,6 +57,7 @@ function FiltersForm({ filters, state, onApply }: { filters: Filters; state: Tab
   const count = filterRows(state, draft).length;
   const categories = activeCategories(state);
   const tops = categories.filter((c) => !c.parentId);
+  const presets = datePresets(state.ledger.rows.filter((r) => !r.removed).map(rowDate).sort().at(-1));
 
   return (
     <>
