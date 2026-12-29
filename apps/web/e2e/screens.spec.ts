@@ -1,4 +1,4 @@
-import { expect, expectFitsWidth, isPhone, screenshot, test } from "./fixtures";
+import { expect, expectFitsWidth, isPhone, screenshot, test, textContrast } from "./fixtures";
 
 const screens = [
   { path: "/", heading: "Home", tab: "Home", shot: "home" },
@@ -62,3 +62,15 @@ test("J8 the design system page shows every building block", async ({ page }, te
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "design-system");
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`J8 every row badge is readable in ${colorScheme} mode`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto("/design");
+    const badges = await page.locator('[data-slot="row-badge"]').all();
+    expect(badges.length).toBeGreaterThanOrEqual(7);
+    for (const badge of badges) {
+      expect(await textContrast(badge), await badge.innerText()).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

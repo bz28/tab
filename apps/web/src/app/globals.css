@@ -35,7 +35,7 @@
 
   --positive: oklch(0.52 0.13 155);
   --positive-soft: oklch(0.95 0.04 155);
-  --attention: oklch(0.55 0.13 70);
+  --attention: oklch(0.52 0.12 70);
   --attention-soft: oklch(0.96 0.05 85);
   --destructive: oklch(0.55 0.2 27);
   --destructive-foreground: oklch(0.99 0 0);
