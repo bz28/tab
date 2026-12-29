@@ -1,10 +1,10 @@
 import "server-only";
 import { schema as s, type UserTx } from "@tab/db";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { type CarryLabels, carryLabels } from "./carry";
 import { matchPending } from "./pending-match";
-import { asMatchRow, strandedPending } from "./sync";
+import { matchRows, strandedPending } from "./sync";
 
 /**
  * What the sync leaves for you to decide, worked out from the rows each time
@@ -22,13 +22,14 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
         eq(s.transactions.removed, false),
         isNull(s.transactions.supersededById),
         isNull(s.transactions.pendingTransactionId),
+        isNotNull(s.transactions.amountCents),
         sql`not exists (select 1 from labels l where l.transaction_id = ${s.transactions.id})
           and not exists (select 1 from shares sh where sh.transaction_id = ${s.transactions.id})`,
       ),
     );
   if (unlabeledPosted.length === 0) return [];
   const pool = await strandedPending(tx, [...new Set(unlabeledPosted.map((r) => r.accountId))]);
-  const { ask } = matchPending(pool.map(asMatchRow), unlabeledPosted.map(asMatchRow));
+  const { ask } = matchPending(matchRows(pool), matchRows(unlabeledPosted));
   return [...ask].map(([postedRowId, pendingRowIds]) => ({ postedRowId, pendingRowIds }));
 }
 

@@ -1,7 +1,12 @@
 ALTER TABLE "plaid_items" ALTER COLUMN "access_token_encrypted" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "transactions" ALTER COLUMN "amount_cents" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "plaid_items" ADD COLUMN "last_synced_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "plaid_items" ADD COLUMN "disconnected_at" timestamp with time zone;--> statement-breakpoint
-ALTER TABLE "plaid_items" ADD CONSTRAINT "plaid_items_token_until_disconnected" CHECK (("plaid_items"."access_token_encrypted" is null) = ("plaid_items"."disconnected_at" is not null));-- The app may read when an item last synced and whether it's disconnected (never the token).
+ALTER TABLE "transactions" ADD COLUMN "needs_attention" text;--> statement-breakpoint
+ALTER TABLE "plaid_items" ADD CONSTRAINT "plaid_items_token_until_disconnected" CHECK (("plaid_items"."access_token_encrypted" is null) = ("plaid_items"."disconnected_at" is not null));--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_amount_or_attention" CHECK (("transactions"."amount_cents" is null) = ("transactions"."needs_attention" is not null));GRANT SELECT (last_synced_at, disconnected_at) ON plaid_items TO tab_app;
+--> statement-breakpoint
+-- The app may read when an item last synced and whether it's disconnected (never the token).
 GRANT SELECT (last_synced_at, disconnected_at) ON plaid_items TO tab_app;
 --> statement-breakpoint
 -- Disconnect and delete its history (F4): every row of the item's accounts and

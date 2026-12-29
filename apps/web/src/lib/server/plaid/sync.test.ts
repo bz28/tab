@@ -268,16 +268,71 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await rows()).toHaveLength(2);
   });
 
-  test("F5 a $1.75 Venmo instant transfer fee: its own row, in Plaid's fees category (Fees)", async () => {
+  const venmoItem = () => withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ institutionId: "ins_132083", institutionName: "Venmo" }).where(eq(s.plaidItems.id, itemId)));
+  const categoryOf = async (rowId: string) => {
+    const { state } = await readTab(db, userId);
+    const row = state.ledger.rows.find((r) => r.id === rowId)!;
+    const id = state.ledger.labels[rowId]?.categoryId ?? row.bankCategoryId;
+    return state.categories.find((c) => c.id === id)?.name ?? null;
+  };
+
+  test("F5 a $1.75 Venmo instant transfer fee: its own row, under Fees, whatever Plaid's category says", async () => {
+    await venmoItem();
     bank.add(
       plaidTxn({ id: "t-transfer", account: "acct-checking", amount: 200, name: "Instant transfer to Chase", date: "2026-12-23", category: "TRANSFER_OUT" }),
-      plaidTxn({ id: "fee-instant", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-23", category: "BANK_FEES" }),
+      // Plaid's sandbox files Venmo's fee under general services.
+      plaidTxn({ id: "fee-instant", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-23", category: "GENERAL_SERVICES" }),
     );
     await sync();
     expect((await rowOf("t-transfer")).amountCents).toBe(-20000);
     const fee = await rowOf("fee-instant");
-    expect(fee.amountCents).toBe(-175);
-    expect((fee.raw as { personal_finance_category: { primary: string } }).personal_finance_category.primary).toBe("BANK_FEES");
+    expect(fee).toMatchObject({ amountCents: -175, bankCategory: "BANK_FEES" });
+    expect((fee.raw as { personal_finance_category: { primary: string } }).personal_finance_category.primary).toBe("GENERAL_SERVICES");
+    expect(await categoryOf(fee.id)).toBe("Fees");
+    expect(await categoryOf((await rowOf("t-transfer")).id)).toBeNull();
+  });
+
+  test("F5 you can still remap fees: your mapping stands on the next fee", async () => {
+    await venmoItem();
+    bank.add(plaidTxn({ id: "fee-1", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-23", category: "GENERAL_SERVICES" }));
+    await sync();
+    const made = await change(db, userId, "user", { kind: "createCategory", name: "Venmo costs", parentId: null, color: "teal" });
+    expect(made.ok).toBe(true);
+    const mine = (await readTab(db, userId)).state.categories.find((c) => c.name === "Venmo costs")!;
+    expect((await change(db, userId, "user", { kind: "mapBankCategory", name: "BANK_FEES", categoryId: mine.id })).ok).toBe(true);
+    bank.add(plaidTxn({ id: "fee-2", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-24", category: "GENERAL_SERVICES" }));
+    await sync();
+    expect(await categoryOf((await rowOf("fee-2")).id)).toBe("Venmo costs");
+    expect(await categoryOf((await rowOf("fee-1")).id)).toBe("Venmo costs");
+  });
+
+  test("F5 the fee rule is Venmo's only: a bank row named like it keeps Plaid's category", async () => {
+    bank.add(plaidTxn({ id: "fee-bank", account: "acct-checking", amount: 1.75, name: "Instant transfer fee", date: "2026-12-23", category: "GENERAL_SERVICES" }));
+    await sync();
+    expect((await rowOf("fee-bank")).bankCategory).toBe("GENERAL_SERVICES");
+  });
+
+  test("E10 an amount that isn't whole cents never stalls the sync: kept as sent, out of every total, named for you", async () => {
+    // The shape Plaid's dynamic sandbox user sends.
+    bank.add(
+      plaidTxn({ id: "t-odd", account: SAPPHIRE, amount: 37.474327, name: "Cleo AI", date: "2026-12-03" }),
+      plaidTxn({ id: "t-fine", account: SAPPHIRE, amount: 12.65, name: "Spotify", date: "2026-12-03" }),
+    );
+    expect(await sync()).toMatchObject({ status: "ok", added: 2 });
+    const odd = await rowOf("t-odd");
+    expect(odd).toMatchObject({ amountCents: null, needsAttention: "amount isn't whole cents" });
+    expect((odd.raw as { amount: number }).amount).toBe(37.474327);
+    expect((await rowOf("t-fine")).amountCents).toBe(-1265);
+    const [item] = await withUser(db, userId, (tx) => tx.select({ cursor: s.plaidItems.syncCursor }).from(s.plaidItems));
+    expect(item?.cursor).toBe("cursor-2");
+    const { state, totals } = await readTab(db, userId);
+    expect(state.ledger.rows.map((r) => r.id)).toEqual([(await rowOf("t-fine")).id]);
+    expect(JSON.stringify(totals)).not.toContain("3747");
+    // The bank later sends it in whole cents: a new version that counts.
+    bank.modify(plaidTxn({ id: "t-odd", account: SAPPHIRE, amount: 37.47, name: "Cleo AI", date: "2026-12-03" }));
+    await sync();
+    expect(await rowOf("t-odd", 2)).toMatchObject({ amountCents: -3747, needsAttention: null });
+    expect((await readTab(db, userId)).state.ledger.rows).toHaveLength(2);
   });
 
   test("F2 connect through Plaid's window: the key is swapped on the server and stored encrypted; the reply never holds it", async () => {

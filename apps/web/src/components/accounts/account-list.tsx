@@ -148,6 +148,11 @@ function AccountRow({
           {account.mask && <span className="font-normal text-muted-foreground"> ··{account.mask}</span>}
         </span>
         <Status account={account} />
+        {account.attention.map((line) => (
+          <span key={line} role="note" className="mt-1 text-caption text-attention">
+            {line}
+          </span>
+        ))}
         {account.status === "reconnect" && (
           <Button
             variant="outline"

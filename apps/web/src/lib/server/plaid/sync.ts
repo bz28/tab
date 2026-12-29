@@ -1,10 +1,11 @@
 import "server-only";
 import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/db";
-import { and, eq, inArray, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, type SQLWrapper, sql } from "drizzle-orm";
 
 import { TIME_ZONE } from "@/lib/dates";
-import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
+import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage, VENMO_INSTITUTION } from "./api";
 import { type CarryLabels, carryLabels } from "./carry";
+import { ensureFeesMapping, FEES, isVenmoFee } from "./fees";
 import { sameJson } from "./json";
 import { log } from "./log";
 import { accountFromPlaid, rowDay, rowFromPlaid } from "./map";
@@ -33,7 +34,7 @@ const RESTARTS = 3;
  */
 export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResult> {
   const [item] = await deps.db
-    .select({ id: s.plaidItems.id, userId: s.plaidItems.userId, token: s.plaidItems.accessTokenEncrypted, cursor: s.plaidItems.syncCursor })
+    .select({ id: s.plaidItems.id, userId: s.plaidItems.userId, institutionId: s.plaidItems.institutionId, token: s.plaidItems.accessTokenEncrypted, cursor: s.plaidItems.syncCursor })
     .from(s.plaidItems)
     .where(eq(s.plaidItems.id, itemId));
   if (!item) throw new Error("syncItem: no such item");
@@ -80,7 +81,7 @@ async function pullPages(plaid: PlaidApi, accessToken: string, cursor: string | 
 type Current = typeof s.transactions.$inferSelect;
 const dayIn = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 
-async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; userId: string }, pages: SyncPage[]) {
+async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; userId: string; institutionId: string | null }, pages: SyncPage[]) {
   const counts = { added: 0, modified: 0, removed: 0, unchanged: 0, carried: 0 };
   const [first] = await tx.select({ at: sql<string>`min(${s.plaidItems.connectedAt})` }).from(s.plaidItems);
   // Your start date is the day you first connected, in your time zone (history before Tab).
@@ -97,11 +98,20 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
       : [];
     return new Map(found.map((r) => [r.providerTransactionId, r]));
   };
+  const venmo = item.institutionId === VENMO_INSTITUTION;
+  let feeSeen = false;
   const values = (t: PlaidTransaction, version: number) => {
     const accountId = accountIds.get(t.account_id);
     if (!accountId) throw new Error("sync: a row for an account Plaid didn't list");
-    return { userId: item.userId, accountId, version, ...rowFromPlaid(t, startDay) };
+    const row = rowFromPlaid(t, startDay);
+    // F5: Venmo's instant transfer fee is a fee, whatever Plaid's category says (its raw JSON keeps Plaid's).
+    if (venmo && isVenmoFee(t)) {
+      row.bankCategory = FEES;
+      feeSeen = true;
+    }
+    return { userId: item.userId, accountId, version, ...row };
   };
+
   const move = async (fromRowId: string, toRowId: string) => {
     if (!(await hasLabels(tx, fromRowId))) return;
     if (await carry(tx, { userId: item.userId, fromRowId, toRowId })) counts.carried++;
@@ -157,9 +167,11 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
   }
   if (byRule.length > 0) {
     const pool = await strandedPending(tx, [...new Set(byRule.map((r) => r.accountId))]);
-    const { paired } = matchPending(pool.map(asMatchRow), byRule.map(asMatchRow));
+    const { paired } = matchPending(matchRows(pool), matchRows(byRule));
     for (const [postedId, pendingId] of paired) await move(pendingId, postedId);
   }
+
+  if (feeSeen) await ensureFeesMapping(tx, item.userId);
 
   const cursor = pages.at(-1)?.next_cursor;
   await tx
@@ -202,15 +214,16 @@ export function strandedPending(tx: UserTx, accountIds: string[]) {
         eq(s.transactions.pending, true),
         eq(s.transactions.removed, true),
         isNull(s.transactions.supersededById),
+        isNotNull(s.transactions.amountCents),
         labeled(s.transactions.id),
       ),
     );
 }
 
-export const asMatchRow = (r: Current): MatchRow => ({
-  id: r.id,
-  accountId: r.accountId,
-  merchant: r.merchant,
-  day: rowDay({ authorized_date: r.authorizedDate, date: r.postedDate ?? "" }),
-  amountCents: r.amountCents,
-});
+/** Rows for the pending rule; a row that needs attention has no amount and never matches. */
+export const matchRows = (rows: Current[]): MatchRow[] =>
+  rows.flatMap((r) =>
+    r.amountCents === null
+      ? []
+      : [{ id: r.id, accountId: r.accountId, merchant: r.merchant, day: rowDay({ authorized_date: r.authorizedDate, date: r.postedDate ?? "" }), amountCents: r.amountCents }],
+  );

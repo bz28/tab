@@ -61,7 +61,7 @@ describe.skipIf(!serverUrl)("the made-up December, as Plaid's sandbox sent it", 
   const stored = () => withUser(db, userId, (tx) => tx.select().from(s.transactions));
 
   test("E8 every December row arrives exactly once, money out negative (E10)", async () => {
-    const key = (amount: number, day: string | null) => `${amount} ${day}`;
+    const key = (amount: number | null, day: string | null) => `${amount} ${day}`;
     const expected = sandboxRows(recorded.recordedOn).map((r) => key(r.amount, r.postedDate));
     const got = (await stored()).map((r) => key(r.amountCents, r.postedDate));
     expect(got.sort()).toEqual(expected.sort());

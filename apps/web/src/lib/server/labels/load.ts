@@ -62,7 +62,9 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const bankMap: Record<string, string | null> = {};
   for (const m of mappings) bankMap[m.bankCategory] = m.categoryId;
 
-  const rows: SourceRow[] = txns.map((t) => ({
+  // A row that needs attention (its amount isn't whole cents) has no amount Tab can count: it's out of every total.
+  const counted = txns.flatMap((t) => (t.amountCents === null ? [] : [{ ...t, amountCents: t.amountCents }]));
+  const rows: SourceRow[] = counted.map((t) => ({
     id: t.id,
     accountId: t.accountId,
     amount: t.amountCents,

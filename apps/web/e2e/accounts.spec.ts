@@ -1,5 +1,5 @@
 import { expect, screenshot, test, textContrast } from "./fixtures";
-import { seedAccounts } from "./seed-accounts";
+import { addRowNeedingAttention, seedAccounts } from "./seed-accounts";
 
 // Each test starts from the same three accounts (disconnecting really changes the database).
 test.beforeEach(async ({ page }) => {
@@ -21,6 +21,14 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
   await expect(venmo).toContainText("Sign in again to keep syncing");
   await expect(venmo).toContainText("Last synced Dec 26, 9:14 AM");
   await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toBeVisible();
+});
+
+test("E10 a row Plaid sent in part-cents is named on its account, kept out of your totals", async ({ page }) => {
+  await addRowNeedingAttention(page);
+  await page.reload();
+  const sapphire = rows(page).filter({ hasText: "Chase Sapphire" });
+  await expect(sapphire.getByRole("note")).toHaveText("Cleo AI, Dec 3: Plaid sent 37.474327, which isn't whole cents. It's kept out of your totals.");
+  await expect(rows(page).filter({ hasText: "Chase Checking" }).getByRole("note")).toHaveCount(0);
 });
 
 test.describe("when Plaid can't be reached", () => {

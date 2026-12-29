@@ -120,8 +120,8 @@ export const transactions = pgTable(
     accountId: uuid("account_id").notNull(),
     provider: text("provider").notNull(),
     providerTransactionId: text("provider_transaction_id").notNull(),
-    /** Integer cents; money out is negative. */
-    amountCents: cents("amount_cents"),
+    /** Integer cents; money out is negative. None only when the row needs attention (the provider's amount isn't whole cents). */
+    amountCents: bigint("amount_cents", { mode: "number" }),
     currency: currency(),
     authorizedDate: date("authorized_date", { mode: "string" }),
     postedDate: date("posted_date", { mode: "string" }),
@@ -143,9 +143,15 @@ export const transactions = pgTable(
     removed: boolean("removed").notNull().default(false),
     /** Dated before the day you connected: kept as the bank labeled it. */
     beforeTab: boolean("before_tab").notNull(),
+    /**
+     * Why Tab couldn't read this row (e.g. an amount that isn't whole cents). It's kept, as sent,
+     * out of every total, and the Accounts screen names it. Never rounded, never guessed.
+     */
+    needsAttention: text("needs_attention"),
     createdAt: createdAt(),
   },
   (t) => [
+    check("transactions_amount_or_attention", sql`(${t.amountCents} is null) = (${t.needsAttention} is not null)`),
     unique("transactions_user_id_id").on(t.userId, t.id),
     unique("transactions_user_provider_id_version").on(t.userId, t.provider, t.providerTransactionId, t.version),
     foreignKey({ columns: [t.userId, t.accountId], foreignColumns: [accounts.userId, accounts.id] }),

@@ -19,18 +19,35 @@ export function plaidAmountToCents(amount: number): number {
   return tab === 0 ? 0 : tab;
 }
 
+function wholeCents(amount: number): number | null {
+  try {
+    return plaidAmountToCents(amount);
+  } catch {
+    return null;
+  }
+}
+
 /** The day a row happened: when you bought it if the bank says, else when it posted. */
 export const rowDay = (t: Pick<PlaidTransaction, "authorized_date" | "date">): string => t.authorized_date ?? t.date;
 
 /** What Tab stores for a row, besides its account and version. `raw` is Plaid's JSON, untouched (rule 1). */
+/**
+ * A row Tab can't read is still stored, as sent, but marked: it needs your
+ * attention, counts nowhere, and the Accounts screen names it. One odd row
+ * never stops the rest of the sync, and nothing is rounded or guessed.
+ */
 export function rowFromPlaid(t: PlaidTransaction, startDay: string) {
-  const currency = t.iso_currency_code;
-  if (!currency || !/^[A-Z]{3}$/.test(currency)) throw new Error("rowFromPlaid: no ISO currency");
+  const iso = t.iso_currency_code;
+  const currency = iso && /^[A-Z]{3}$/.test(iso) ? iso : null;
+  const amountCents = wholeCents(t.amount);
+  const needsAttention = currency === null ? "no currency" : amountCents === null ? "amount isn't whole cents" : null;
   return {
     provider: "plaid",
     providerTransactionId: t.transaction_id,
-    amountCents: plaidAmountToCents(t.amount),
-    currency,
+    amountCents: needsAttention ? null : amountCents,
+    needsAttention,
+    // ISO 4217's "no currency" when Plaid sends none (the row needs attention then).
+    currency: currency ?? "XXX",
     authorizedDate: t.authorized_date ?? null,
     postedDate: t.date,
     pending: t.pending,

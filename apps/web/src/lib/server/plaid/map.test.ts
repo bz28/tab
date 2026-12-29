@@ -37,7 +37,9 @@ describe("E10 Plaid's signs", () => {
     const row = rowFromPlaid(t, "2026-12-01");
     expect(row).toMatchObject({ amountCents: -4800, currency: "USD", postedDate: "2026-12-20", authorizedDate: "2026-12-18", beforeTab: false, raw: t });
     expect(rowFromPlaid({ ...t, authorized_date: null, date: "2026-11-30" }, "2026-12-01").beforeTab).toBe(true);
-    expect(() => rowFromPlaid({ ...t, iso_currency_code: null }, "2026-12-01")).toThrow(/currency/);
+    expect(rowFromPlaid({ ...t, iso_currency_code: null }, "2026-12-01")).toMatchObject({ amountCents: null, needsAttention: "no currency", currency: "XXX" });
+    expect(rowFromPlaid({ ...t, amount: 37.474327 }, "2026-12-01")).toMatchObject({ amountCents: null, needsAttention: "amount isn't whole cents", raw: { amount: 37.474327 } });
+    expect(rowFromPlaid(t, "2026-12-01").needsAttention).toBeNull();
   });
 
   test("I3 an account keeps only its last four digits", () => {

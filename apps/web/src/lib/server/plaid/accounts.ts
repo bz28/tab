@@ -1,6 +1,6 @@
 import "server-only";
 import { schema as s } from "@tab/db";
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { type AccountKind, type AccountView, displayName } from "@/components/accounts/account";
 import { formatSyncTime } from "@/lib/dates";
@@ -9,23 +9,31 @@ import { VENMO_INSTITUTION } from "./api";
 
 /** Your accounts for the Accounts screen, read as you (row-level security). Never selects the token. */
 export async function accountsFor(userId: string): Promise<AccountView[]> {
-  const rows = await asUser(userId, (tx) =>
-    tx
-      .select({
-        id: s.accounts.id,
-        name: s.accounts.name,
-        mask: s.accounts.mask,
-        type: s.accounts.type,
-        itemId: s.plaidItems.id,
-        institutionId: s.plaidItems.institutionId,
-        status: s.plaidItems.status,
-        connectedAt: s.plaidItems.connectedAt,
-        lastSyncedAt: s.plaidItems.lastSyncedAt,
-        disconnectedAt: s.plaidItems.disconnectedAt,
-      })
-      .from(s.accounts)
-      .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
-      .orderBy(s.plaidItems.connectedAt, s.accounts.name),
+  const [rows, attention] = await asUser(userId, (tx) =>
+    Promise.all([
+      tx
+        .select({
+          id: s.accounts.id,
+          name: s.accounts.name,
+          mask: s.accounts.mask,
+          type: s.accounts.type,
+          itemId: s.plaidItems.id,
+          institutionId: s.plaidItems.institutionId,
+          status: s.plaidItems.status,
+          connectedAt: s.plaidItems.connectedAt,
+          lastSyncedAt: s.plaidItems.lastSyncedAt,
+          disconnectedAt: s.plaidItems.disconnectedAt,
+        })
+        .from(s.accounts)
+        .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
+        .orderBy(s.plaidItems.connectedAt, s.accounts.name),
+      // Rows Tab couldn't read: kept out of every total, named here so you know.
+      tx
+        .select({ accountId: s.transactions.accountId, merchant: s.transactions.merchant, day: s.transactions.postedDate, why: s.transactions.needsAttention, raw: s.transactions.raw })
+        .from(s.transactions)
+        .where(and(isNotNull(s.transactions.needsAttention), isNull(s.transactions.supersededById), eq(s.transactions.removed, false)))
+        .orderBy(s.transactions.postedDate),
+    ]),
   );
   const kind = (r: (typeof rows)[number]): AccountKind => (r.institutionId === VENMO_INSTITUTION ? "venmo" : r.type === "credit" ? "card" : "checking");
   return rows.map((r) => ({
@@ -38,6 +46,17 @@ export async function accountsFor(userId: string): Promise<AccountView[]> {
     status: r.disconnectedAt ? "disconnected" : r.status === "login_required" ? "reconnect" : "connected",
     // Formatted here, on the server, so the phone shows exactly what was rendered.
     lastSynced: formatSyncTime((r.lastSyncedAt ?? r.connectedAt).toISOString()),
+    attention: attention.filter((a) => a.accountId === r.id).map(attentionWords),
     sameLogin: rows.filter((o) => o.itemId === r.itemId && o.id !== r.id).map((o) => displayName({ name: o.name, mask: kind(o) === "venmo" ? null : o.mask })),
   }));
+}
+
+const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+/** "Coffee, Dec 3: Plaid sent 37.474327, which isn't whole cents. It's kept out of your totals." No ids, no account numbers. */
+function attentionWords(a: { merchant: string | null; day: string | null; why: string | null; raw: unknown }): string {
+  const when = a.day ? `, ${day.format(new Date(`${a.day}T00:00:00Z`))}` : "";
+  const amount = (a.raw as { amount?: unknown }).amount;
+  const what = a.why === "no currency" ? "Plaid sent it with no currency" : `Plaid sent ${typeof amount === "number" ? String(amount) : "an amount"}, which isn't whole cents`;
+  return `${a.merchant ?? "A row"}${when}: ${what}. It's kept out of your totals.`;
 }

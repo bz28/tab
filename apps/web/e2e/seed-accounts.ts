@@ -17,6 +17,8 @@ export async function seedAccounts(page: Page) {
   try {
     const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, me.email));
     if (!user) throw new Error("seedAccounts: no such user");
+    // The only rows e2e adds are bare ones (addRowNeedingAttention); they go with their accounts.
+    await db.delete(s.transactions).where(eq(s.transactions.userId, user.id));
     await db.delete(s.plaidItems).where(eq(s.plaidItems.userId, user.id));
     await withUser(db, user.id, async (tx) => {
       const token = encryptToken("access-sandbox-e2e-fake", E2E_TOKEN_KEY);
@@ -32,6 +34,35 @@ export async function seedAccounts(page: Page) {
         { userId: user.id, plaidItemId: chase!.id, plaidAccountId: `e2e-sapphire-${user.id}`, name: "Chase Sapphire", mask: "4821", type: "credit", subtype: "credit card", currency: "USD" },
         { userId: user.id, plaidItemId: venmo!.id, plaidAccountId: `e2e-venmo-${user.id}`, name: "Venmo", mask: "4442", type: "depository", subtype: "checking", currency: "USD" },
       ]);
+    });
+  } finally {
+    await close();
+  }
+}
+
+/** A Sapphire row Plaid sent with an amount that isn't whole cents (Plaid's dynamic sandbox does), stored as the sync would. */
+export async function addRowNeedingAttention(page: Page) {
+  const me = (await (await page.request.get("/api/me")).json()) as { email: string };
+  const { db, close } = createDb(process.env.DATABASE_URL ?? "");
+  try {
+    const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, me.email));
+    if (!user) throw new Error("addRowNeedingAttention: no such user");
+    await withUser(db, user.id, async (tx) => {
+      const [sapphire] = await tx.select({ id: s.accounts.id }).from(s.accounts).where(eq(s.accounts.name, "Chase Sapphire"));
+      await tx.insert(s.transactions).values({
+        userId: user.id,
+        accountId: sapphire!.id,
+        provider: "plaid",
+        providerTransactionId: `e2e-odd-${crypto.randomUUID()}`,
+        amountCents: null,
+        needsAttention: "amount isn't whole cents",
+        currency: "USD",
+        postedDate: "2026-12-03",
+        pending: false,
+        merchant: "Cleo AI",
+        raw: { amount: 37.474327, name: "Cleo AI" },
+        beforeTab: false,
+      });
     });
   } finally {
     await close();
