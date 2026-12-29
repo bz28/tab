@@ -159,7 +159,9 @@ log(`Auditing ${shards.length} shards (${shards.filter(s => s.kind === 'thematic
 const failedShards = []
 const perShard = await pipeline(
   shards,
-  s => agent(reviewPrompt(s), { label: `review:${s.key}`, phase: 'Review', schema: FINDINGS_SCHEMA }),
+  // A reviewer that throws counts the same as one that returned nothing.
+  s => agent(reviewPrompt(s), { label: `review:${s.key}`, phase: 'Review', schema: FINDINGS_SCHEMA })
+    .catch(e => { log(`Shard ${s.key}: the reviewer failed (${e && e.message}).`); return null }),
   (review, s) => {
     if (!review) { failedShards.push(s.key); log(`Shard ${s.key}: the reviewer returned no result, so it was not audited.`); return [] }
     return parallel((review.findings || []).map(f => () =>
@@ -191,6 +193,7 @@ if (!confirmed.length) {
 
 phase('Synthesize')
 const synth = await agent(synthPrompt(confirmed), { label: 'synthesize', phase: 'Synthesize', schema: SYNTH_SCHEMA })
+  .catch(e => { log(`The synthesizer failed (${e && e.message}).`); return null })
 const stats = { shards: shards.length, confirmed: confirmed.length }
 if (!synth) {
   // Never lose confirmed findings because the synthesizer failed: return them
