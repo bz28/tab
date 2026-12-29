@@ -48,6 +48,8 @@ export interface SourceRow extends Row {
   bankCategory: string | null;
   /** Dated before the day you connected: kept as the bank labeled it, not in To review. */
   beforeTab: boolean;
+  /** The merchant's logo the bank sent with the row (Plaid's logo_url), https only. Screens show it in place of an initial. */
+  logoUrl?: string;
 }
 
 /**

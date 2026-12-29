@@ -5,82 +5,102 @@
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 /*
- * Tab's design tokens.
- *   One accent (blue): the selected tab, the main button, links, "split".
- *   Neutral greys for everything else.
- *   Green, amber and red only where they mean good, needs attention, bad.
+ * Tab's design tokens: "Paper" (light) and "Night" (dark).
+ *   Warm paper and ink; the main button is ink. Money in is green, spending
+ *   stays neutral ink. Amber only where something needs you. Friends get a
+ *   color of their own (--friend-*), every one readable with white text.
+ *   Every text color on its background is at least 4.5:1 (J8 checks it).
  * Component names follow shadcn/ui so its components drop in unchanged.
  */
 :root {
-  --radius: 0.75rem;
+  --radius: 0.875rem;
 
-  --background: oklch(0.985 0.002 260);
-  --foreground: oklch(0.2 0.01 260);
-  --card: oklch(1 0 0);
+  --background: #f6f3ee;
+  --foreground: #1c1a17;
+  --card: #fffdf9;
   --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
+  --popover: #fffdf9;
   --popover-foreground: var(--foreground);
 
-  --primary: oklch(0.53 0.19 262);
-  --primary-foreground: oklch(0.99 0 0);
-  --primary-soft: oklch(0.95 0.03 262);
-  --primary-soft-foreground: oklch(0.45 0.17 262);
+  /* The main button and the selected tab: ink on paper. */
+  --primary: #1c1a17;
+  --primary-foreground: #f6f3ee;
+  --primary-soft: #ece6dc;
+  --primary-soft-foreground: #1c1a17;
 
-  --secondary: oklch(0.955 0.004 260);
-  --secondary-foreground: oklch(0.25 0.01 260);
-  --muted: oklch(0.955 0.004 260);
-  --muted-foreground: oklch(0.5 0.012 260);
-  --accent: oklch(0.955 0.004 260);
-  --accent-foreground: oklch(0.25 0.01 260);
+  --secondary: #ece6dc;
+  --secondary-foreground: #2b2823;
+  --muted: #ece6dc;
+  --muted-foreground: #665f56;
+  --accent: #efe9df;
+  --accent-foreground: #1c1a17;
 
-  --positive: oklch(0.52 0.13 155);
-  --positive-soft: oklch(0.95 0.04 155);
-  --attention: oklch(0.52 0.12 70);
-  --attention-soft: oklch(0.96 0.05 85);
-  --destructive: oklch(0.55 0.2 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --destructive-soft: oklch(0.96 0.03 27);
+  /* Links that sit in text: the money-in green, so they read as "tap me" next to ink. */
+  --link: #2f6b4f;
 
-  --border: oklch(0.92 0.004 260);
-  --input: oklch(0.9 0.004 260);
-  --ring: oklch(0.53 0.19 262 / 60%);
+  --positive: #2f6b4f;
+  --positive-soft: #e2ece5;
+  --attention: #7a4b07;
+  --attention-soft: #f5e6cc;
+  --destructive: #a8332a;
+  --destructive-foreground: #fffdf9;
+  --destructive-soft: #f6e2dd;
+
+  --border: #e9e3d9;
+  --input: #ddd5c8;
+  --ring: rgb(47 107 79 / 55%);
+  --scrim: rgb(28 26 23 / 45%);
+
+  --friend-1: #c54c24;
+  --friend-2: #237a51;
+  --friend-3: #2f5fd0;
+  --friend-4: #8e5d1f;
+  --friend-5: #7a4aa8;
+  --friend-6: #a23b5e;
+  --friend-7: #1f6f78;
+  --friend-8: #5b6b2e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.16 0.006 260);
-    --foreground: oklch(0.96 0.004 260);
-    --card: oklch(0.2 0.007 260);
-    --popover: oklch(0.23 0.008 260);
+    --background: #0e0f12;
+    --foreground: #ecedef;
+    --card: #17191e;
+    --popover: #1c1f25;
 
-    --primary: oklch(0.68 0.15 262);
-    --primary-foreground: oklch(0.16 0.006 260);
-    --primary-soft: oklch(0.3 0.06 262);
-    --primary-soft-foreground: oklch(0.85 0.08 262);
+    --primary: #ecedef;
+    --primary-foreground: #0e0f12;
+    --primary-soft: #262a31;
+    --primary-soft-foreground: #ecedef;
 
-    --secondary: oklch(0.26 0.008 260);
-    --secondary-foreground: oklch(0.96 0.004 260);
-    --muted: oklch(0.26 0.008 260);
-    --muted-foreground: oklch(0.7 0.01 260);
-    --accent: oklch(0.26 0.008 260);
-    --accent-foreground: oklch(0.96 0.004 260);
+    --secondary: #23262d;
+    --secondary-foreground: #ecedef;
+    --muted: #23262d;
+    --muted-foreground: #9fa3ac;
+    --accent: #1f2228;
+    --accent-foreground: #ecedef;
 
-    --positive: oklch(0.75 0.14 155);
-    --positive-soft: oklch(0.3 0.05 155);
-    --attention: oklch(0.8 0.13 80);
-    --attention-soft: oklch(0.31 0.05 75);
-    --destructive: oklch(0.72 0.17 25);
-    --destructive-foreground: oklch(0.16 0.006 260);
-    --destructive-soft: oklch(0.3 0.06 25);
+    --link: #6fcf9f;
 
-    --border: oklch(1 0 0 / 9%);
-    --input: oklch(1 0 0 / 14%);
-    --ring: oklch(0.68 0.15 262 / 60%);
+    --positive: #5fc795;
+    --positive-soft: #183326;
+    --attention: #ffc46b;
+    --attention-soft: #3a2c14;
+    --destructive: #ff8a80;
+    --destructive-foreground: #0e0f12;
+    --destructive-soft: #3a1a18;
+
+    --border: #23262d;
+    --input: #30343c;
+    --ring: rgb(95 199 149 / 55%);
+    --scrim: rgb(0 0 0 / 60%);
   }
 }
 
 @theme inline {
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+  /* Instrument Sans for the screens, Instrument Serif for the big numbers (next/font sets the variables). */
+  --font-sans: var(--font-instrument-sans), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
 
   /* Type scale: caption, body, title, heading, the big number on a screen. */
   --text-caption: 0.8125rem;
@@ -117,19 +137,21 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
+  --color-link: var(--link);
+  --color-scrim: var(--scrim);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  /* Category colors: dots and tags only, the same in light and dark. */
-  --color-cat-blue: oklch(0.62 0.15 255);
-  --color-cat-purple: oklch(0.6 0.16 300);
-  --color-cat-green: oklch(0.64 0.14 155);
-  --color-cat-amber: oklch(0.75 0.14 75);
-  --color-cat-red: oklch(0.62 0.18 25);
-  --color-cat-pink: oklch(0.66 0.16 350);
-  --color-cat-teal: oklch(0.65 0.11 195);
-  --color-cat-gray: oklch(0.62 0.01 260);
+  /* Category colors: dots and the Home bar only, the same in light and dark (warm, to sit on paper). */
+  --color-cat-blue: #4a78c9;
+  --color-cat-purple: #8a63b8;
+  --color-cat-green: #2f6b4f;
+  --color-cat-amber: #b7792a;
+  --color-cat-red: #a8483f;
+  --color-cat-pink: #c2668a;
+  --color-cat-teal: #6e8f7c;
+  --color-cat-gray: #a39a8c;
 
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
@@ -147,6 +169,36 @@
   body {
     @apply bg-background text-foreground text-body antialiased;
   }
+}
+
+/* Motion stays out of the way of anyone who asked for less. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A press gives a little: 0.97 for 160ms, eased out. Not on things used constantly (rows, the bar). */
+@utility press {
+  transition-property: transform, background-color, color, border-color, box-shadow, opacity;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+/* The big numbers: Instrument Serif, tight, tabular. */
+@utility hero {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /*

@@ -16,6 +16,9 @@ export const people: Person[] = [
   { id: "jordan", name: "Jordan Lee" },
 ];
 
+/** Made-up Venmo usernames, for "Request $X on Venmo". Jordan has none, so his card shows it without the button. */
+export const venmoHandles: Record<string, string> = { alex: "alex-chen-example", sam: "sam-park-example" };
+
 export const accounts: Account[] = [
   { id: "checking", name: "Chase Checking", mask: "0193", kind: "checking" },
   { id: "sapphire", name: "Chase Sapphire", mask: "4821", kind: "credit" },

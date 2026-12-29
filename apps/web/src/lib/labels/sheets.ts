@@ -43,6 +43,8 @@ export interface RowLine {
   account: string;
   pending: boolean;
   type: RowType;
+  /** The merchant's logo, when the bank sent one (https only, read by loadState). */
+  logoUrl?: string;
 }
 
 /** How a share was settled, one piece at a time. */
@@ -106,6 +108,7 @@ export function rowLine(state: TabState, row: SourceRow): RowLine {
     account: state.accounts.find((a) => a.id === row.accountId)?.name ?? "",
     pending: row.pending,
     type: effectiveLabels(state.ledger, row).type,
+    ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
   };
 }
 

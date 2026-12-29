@@ -79,7 +79,7 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
     }
 
     for (const p of december.people) {
-      const [row] = await tx.insert(s.people).values({ userId, name: p.name }).returning({ id: s.people.id });
+      const [row] = await tx.insert(s.people).values({ userId, name: p.name, venmoHandle: december.venmoHandles[p.id] ?? null }).returning({ id: s.people.id });
       if (row) ids.people[p.id] = row.id;
     }
 

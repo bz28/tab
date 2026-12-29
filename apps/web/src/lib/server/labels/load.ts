@@ -45,6 +45,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         bankCategory: s.transactions.bankCategory,
         namedAccount: s.transactions.namedAccount,
         beforeTab: s.transactions.beforeTab,
+        // One field of the bank's JSON, read in the database: the raw JSON itself is never selected.
+        logoUrl: sql<string | null>`${s.transactions.raw}->>'logo_url'`,
         createdAt: s.transactions.createdAt,
       })
       .from(s.transactions)
@@ -81,6 +83,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     bankCategory: t.bankCategory,
     ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
     beforeTab: t.beforeTab,
+    ...(logoUrl(t.logoUrl) ? { logoUrl: logoUrl(t.logoUrl)! } : {}),
   }));
   const rowIds = new Set(rows.map((r) => r.id));
 
@@ -169,4 +172,14 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   };
   // Ties are derived from the rest: what the pairing rules find now.
   return withTies(state);
+}
+
+/** A logo the screens may load: an https address, nothing else (no data:, no http:, no javascript:). */
+export function logoUrl(value: string | null): string | null {
+  if (!value || value.length > 2048) return null;
+  try {
+    return new URL(value).protocol === "https:" ? value : null;
+  } catch {
+    return null;
+  }
 }

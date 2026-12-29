@@ -3,6 +3,7 @@
 import { Clock } from "lucide-react";
 import { useState } from "react";
 
+import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
@@ -41,7 +42,7 @@ export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (me
     <section
       aria-labelledby={`pending-pick-${rowId}`}
       data-testid="pending-pick-card"
-      className="flex flex-col gap-4 rounded-xl border border-attention/30 bg-attention-soft/60 p-4"
+      className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4"
     >
       <div className="flex flex-col gap-1">
         <h2 id={`pending-pick-${rowId}`} className="flex items-center gap-2 font-semibold">
@@ -69,11 +70,12 @@ export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (me
               aria-checked={checked}
               onClick={() => setPick(id)}
               className={cn(
-                "flex min-h-11 items-center justify-between gap-3 rounded-xl border bg-card p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-                checked && "border-primary ring-1 ring-primary",
+                "press flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-transparent bg-card p-2 pr-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                checked && "border-positive ring-2 ring-positive",
               )}
             >
-              <span className="flex min-w-0 flex-col gap-1">
+              <MerchantTile name={view.row.name} logoUrl={view.row.logoUrl} size="sm" />
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate font-medium">{view.row.name}</span>
                 <span className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
                   pending · {formatDay(view.date)}

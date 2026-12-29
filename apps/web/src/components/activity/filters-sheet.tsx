@@ -181,8 +181,8 @@ export function Chip({
       aria-pressed={on}
       onClick={onClick}
       className={cn(
-        "tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-caption font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-        on ? "border-primary bg-primary-soft text-primary-soft-foreground" : "bg-card text-muted-foreground hover:text-foreground",
+        "tap inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-caption font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+        on ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent",
         className,
       )}
       {...rest}

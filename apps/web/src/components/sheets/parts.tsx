@@ -1,17 +1,20 @@
 import { AlertTriangle } from "lucide-react";
-import Link from "next/link";
 
+import { MerchantTile } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { formatDay } from "@/lib/dates";
 import type { LooseLine, RowLine } from "@/lib/labels/sheets";
 import { cn } from "@/lib/utils";
 
+import { SheetLink } from "./sheet-link";
+
 /** The row a sheet is about: who, how much, when and where. */
 export function RowSummary({ row, year }: { row: RowLine; year: string }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-xl border bg-card p-4">
-      <div className="flex min-w-0 flex-col gap-0.5">
+    <div className="flex items-center gap-3">
+      <MerchantTile name={row.name} logoUrl={row.logoUrl} />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate font-medium">{row.name}</span>
         <span className="text-caption text-muted-foreground">
           {formatDay(row.date, year)}
@@ -23,7 +26,7 @@ export function RowSummary({ row, year }: { row: RowLine; year: string }) {
           cents={row.amount}
           signed
           colorIn
-          className="text-title font-semibold"
+          className="text-title font-medium"
         />
         {row.pending && <RowBadge badge={{ kind: "pending" }} />}
       </div>
@@ -45,7 +48,7 @@ export function LooseCard({
     <div
       role="note"
       data-testid="loose"
-      className="flex flex-col gap-2 rounded-xl bg-attention-soft p-4"
+      className="flex flex-col gap-2 rounded-2xl bg-attention-soft p-4"
     >
       <p className="flex gap-2 font-medium text-attention">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -56,17 +59,17 @@ export function LooseCard({
       </p>
       <div className="flex flex-wrap gap-2">
         {item.relink && (
-          <Link
+          <SheetLink
             href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
-            className="tap inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
+            className="tap press inline-flex h-10 w-fit items-center rounded-full bg-primary px-4 font-semibold text-primary-foreground"
           >
             Relink it
-          </Link>
+          </SheetLink>
         )}
         <button
           type="button"
           onClick={() => onHandled(item)}
-          className="tap inline-flex h-10 w-fit items-center rounded-lg px-4 font-medium text-muted-foreground hover:bg-card"
+          className="tap press inline-flex h-10 w-fit items-center rounded-full px-4 font-medium text-attention hover:bg-card"
         >
           It&apos;s handled
         </button>
@@ -88,7 +91,7 @@ export function Section({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-2 px-1">
-        <h2 className="text-caption font-medium text-muted-foreground">
+        <h2 className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
           {title}
         </h2>
         {aside}
@@ -114,7 +117,7 @@ export function Segments<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-secondary p-1"
+      className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-secondary p-[3px]"
     >
       {options.map((o) => (
         <button
@@ -124,10 +127,10 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "tap h-10 rounded-lg px-2 text-caption font-medium transition-colors",
+            "tap h-10 rounded-[9px] px-2 text-caption transition-colors",
             value === o.value
-              ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:text-foreground",
+              ? "bg-card font-semibold text-foreground shadow-xs"
+              : "font-medium text-secondary-foreground hover:text-foreground",
           )}
         >
           {o.label}
@@ -184,7 +187,7 @@ export function SaveBar({
   action: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur md:bottom-0 md:mx-0 md:rounded-xl md:border">
+    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur in-data-sheet:bottom-0 in-data-sheet:-mx-5 in-data-sheet:px-5 md:bottom-0 md:mx-0 md:rounded-xl md:border lg:in-data-sheet:mx-0 lg:in-data-sheet:rounded-xl lg:in-data-sheet:border">
       <div className="min-w-0 text-caption">{children}</div>
       {action}
     </div>

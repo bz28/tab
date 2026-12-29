@@ -1,10 +1,10 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 
 import { Term } from "@/components/info-tip";
+import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
@@ -12,6 +12,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { OpenShare, RowSheet } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+
+import { SheetLink } from "./sheet-link";
 
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
 import { SaveNotice, usePreview, useSave } from "./use-change";
@@ -112,9 +114,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
     return (
       <p className="rounded-xl border bg-card p-4 text-muted-foreground">
         Only money that came in can be linked.{" "}
-        <Link href={`/activity/${paymentRowId}/split`} className="hit font-medium text-primary">
+        <SheetLink href={`/activity/${paymentRowId}/split`} className="hit font-medium text-link">
           Split this instead
-        </Link>
+        </SheetLink>
       </p>
     );
   }
@@ -131,9 +133,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
         {sheet.refundOf && (
           <>
             {" "}
-            <Link href={`/activity/${sheet.refundOf}/split`} className="hit font-medium text-primary">
+            <SheetLink href={`/activity/${sheet.refundOf}/split`} className="hit font-medium text-link">
               See the charge
-            </Link>
+            </SheetLink>
           </>
         )}
         </p>
@@ -162,9 +164,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
 
       {sheet.linkedTo.length > 0 && (
         <Section title="Linked to">
-          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          <ul className="divide-y border-y">
             {sheet.linkedTo.map((l) => (
-              <li key={keyOf(l.share)} data-testid="linked" className="flex min-h-14 items-center gap-3 px-4 py-2">
+              <li key={keyOf(l.share)} data-testid="linked" className="flex min-h-14 items-center gap-3 py-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">{l.name}</span>
                   <span className="truncate text-caption text-muted-foreground">{l.what}</span>
@@ -233,12 +235,15 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                       aria-pressed={chosen === p.person}
                       onClick={() => setPerson(p.person)}
                       className={cn(
-                        "flex h-12 flex-col items-start justify-center rounded-xl border px-3 text-left",
-                        chosen === p.person ? "border-primary bg-primary-soft text-primary-soft-foreground" : "bg-card",
+                        "press flex min-h-12 items-center gap-2.5 rounded-full border py-1.5 pr-4 pl-1.5 text-left",
+                        chosen === p.person ? "border-positive bg-positive-soft ring-1 ring-positive" : "border-transparent bg-card",
                       )}
                     >
-                      <span className="font-medium">{p.name}</span>
-                      <span className="text-caption text-muted-foreground">owes {formatCents(p.owes)}</span>
+                      <Avatar name={p.name} size="sm" />
+                      <span className="flex flex-col">
+                        <span className="font-medium">{p.name}</span>
+                        <span className="text-caption text-muted-foreground">owes {formatCents(p.owes)}</span>
+                      </span>
                     </button>
                   ))}
                 </div>
@@ -250,9 +255,9 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                   {partText !== null && <AmountInput label="How much to link" value={partText} onChange={setPartText} />}
                 </div>
                 {pieces.length > 0 && (
-                  <ul aria-label="Pieces" className="divide-y overflow-hidden rounded-xl border bg-card">
+                  <ul aria-label="Pieces" className="divide-y border-y">
                     {pieces.map((p) => (
-                      <li key={keyOf(p.share)} data-testid="piece" className="flex min-h-14 items-center gap-3 px-4 py-2">
+                      <li key={keyOf(p.share)} data-testid="piece" className="flex min-h-14 items-center gap-3 py-2">
                         <div className="flex min-w-0 flex-1 flex-col">
                           <span className="font-medium">{p.what}</span>
                           <span className="text-caption text-muted-foreground">{p.name}</span>
@@ -263,7 +268,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                   </ul>
                 )}
                 {pieces.length > 0 && (
-                  <Button variant="ghost" className="w-fit text-primary" onClick={editPieces}>
+                  <Button variant="ghost" className="w-fit text-link" onClick={editPieces}>
                     <Pencil aria-hidden />
                     Change an amount
                   </Button>
@@ -277,12 +282,12 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
             ) : (
               people.map((p) => (
                 <Section key={p.person} title={p.name} aside={<span className="text-caption text-muted-foreground">owes {formatCents(p.owes)}</span>}>
-                  <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                  <ul className="divide-y border-y">
                     {p.shares.map((s) => {
                       const picked = picks.find((x) => keyOf(x.share) === keyOf(s.share));
                       const filled = pieceFor(s.share);
                       return (
-                        <li key={keyOf(s.share)} data-testid="open-share" className="flex min-h-14 items-center gap-3 px-4 py-2">
+                        <li key={keyOf(s.share)} data-testid="open-share" className="flex min-h-14 items-center gap-3 py-2">
                           <label className="tap flex min-w-0 flex-1 items-center gap-3">
                             <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={!!picked} onChange={() => tick(s.share)} />
                             <span className="flex min-w-0 flex-col">

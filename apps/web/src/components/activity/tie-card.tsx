@@ -3,6 +3,7 @@
 import { GitCompareArrows } from "lucide-react";
 import { useState } from "react";
 
+import { Avatar } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,7 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
     <section
       aria-labelledby={`tie-${rowId}`}
       data-testid="tie-card"
-      className="flex flex-col gap-4 rounded-xl border border-attention/30 bg-attention-soft/60 p-4"
+      className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4"
     >
       <div className="flex flex-col gap-1">
         <h2 id={`tie-${rowId}`} className="flex items-center gap-2 font-semibold">
@@ -69,11 +70,12 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
               aria-checked={checked}
               onClick={() => setPick(id)}
               className={cn(
-                "flex items-center justify-between gap-3 rounded-xl border bg-card p-3 text-left transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-                checked && "border-primary ring-1 ring-primary",
+                "press flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-transparent bg-card p-2 pr-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                checked && "border-positive ring-2 ring-positive",
               )}
             >
-              <span className="flex min-w-0 flex-col">
+              <Avatar name={candidate.name} size="sm" />
+              <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{candidate.name}</span>
                 <span className="text-caption text-muted-foreground">
                   {accountLabel(view.account)} · {formatDay(view.date)}
