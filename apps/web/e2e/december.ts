@@ -18,6 +18,13 @@ export interface DecemberIds {
 
 const app = fileURLToPath(new URL("..", import.meta.url));
 
+/** Runs scripts/e2e-december.ts for one test account: loads a fresh December, or with `--wipe-only` leaves it with nothing at all. */
+export const runDecember = (email: string, ...args: string[]) =>
+  promisify(execFile)("node_modules/.bin/tsx", ["--conditions=react-server", "scripts/e2e-december.ts", email, ...args], {
+    cwd: app,
+    env: process.env,
+  });
+
 /**
  * Screens that show your money start from a fresh made-up December, loaded
  * into the worker's signed-in account before each test (scripts/e2e-december.ts
@@ -29,11 +36,7 @@ export const test = base.extend<{ december: DecemberIds }>({
   // so no test sees an empty account or what the last one left, in any order.
   december: [
     async ({ workerEmail, workerAccount, page }, provide) => {
-      const run = (...args: string[]) =>
-        promisify(execFile)("node_modules/.bin/tsx", ["--conditions=react-server", "scripts/e2e-december.ts", workerEmail, ...args], {
-          cwd: app,
-          env: process.env,
-        });
+      const run = (...args: string[]) => runDecember(workerEmail, ...args);
       const { stdout } = await run();
       await provide(JSON.parse(stdout) as DecemberIds);
       // Hand the account back as other screen tests expect it: no rows, the three seeded accounts.

@@ -1,0 +1,216 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, expectFitsWidth, runDecember, screenshot, test } from "./december";
+
+const DECEMBER = "/?p=month&from=2026-12-01";
+
+/** Opens a screen and waits for React to take over (clicks before that are lost). */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+}
+
+/** "$2,340", "−$12.50" → integer cents, so Home's whole dollars and Activity's cents compare exactly. */
+async function cents(locator: Locator): Promise<number> {
+  const text = (await locator.innerText()).trim();
+  const match = /^([−-])?\$([\d,]+)(?:\.(\d{2}))?$/.exec(text);
+  if (!match) throw new Error(`not an amount: ${text}`);
+  const value = Number(match[2]!.replace(/,/g, "")) * 100 + Number(match[3] ?? 0);
+  return match[1] ? -value : value;
+}
+
+const yourSpend = (page: Page) => page.getByTestId("your-spend");
+const listYourSpend = (page: Page) => page.getByTestId("list-your-spend");
+const activityRows = (page: Page) => page.getByTestId("activity-row");
+
+/** Taps a link on Home, lands on Activity, and returns to Home. */
+async function tapThrough(page: Page, link: Locator, home: string) {
+  await link.click();
+  await page.waitForURL((url) => url.pathname.startsWith("/activity"));
+  await expect(page.getByRole("heading", { level: 1, name: "Activity" })).toBeVisible();
+  const url = new URL(page.url());
+  return {
+    url,
+    back: async () => {
+      await open(page, home);
+    },
+  };
+}
+
+test("J7 every number on Home matches what's behind it when tapped", async ({ page }) => {
+  // It taps through to a dozen lists and back.
+  test.setTimeout(90_000);
+  await open(page, DECEMBER);
+  await expect(page.getByTestId("period")).toHaveText("December 2026");
+  const spend = await cents(yourSpend(page));
+  const totalPaid = await cents(page.getByTestId("total-paid"));
+  const paidForOthers = await cents(page.getByTestId("paid-for-others"));
+  expect(spend).toBeGreaterThan(0);
+  expect(paidForOthers).toBeGreaterThan(0);
+  expect(spend + paidForOthers, "total paid = your spend + paid for others").toBe(totalPaid);
+
+  // Your spend and total paid: Activity for December adds its rows up to the same.
+  let to = await tapThrough(page, yourSpend(page), DECEMBER);
+  expect(Object.fromEntries(to.url.searchParams)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
+  expect(await cents(listYourSpend(page))).toBe(spend);
+  expect(await cents(page.getByTestId("list-total-paid"))).toBe(totalPaid);
+  await to.back();
+
+  // Each category: Activity filtered to it and December shows the same your spend; Other is the rest.
+  const categories = page.getByTestId("category");
+  const count = await categories.count();
+  expect(count).toBeGreaterThanOrEqual(3);
+  let added = 0;
+  for (let i = 0; i < count; i++) {
+    const item = categories.nth(i);
+    const name = (await item.getAttribute("data-category")) ?? "";
+    const amount = await cents(item.locator('[data-slot="money"]'));
+    added += amount;
+    const link = item.getByRole("link");
+    if ((await link.count()) === 0) continue; // Other, and No category, have no list of their own
+    to = await tapThrough(page, link, DECEMBER);
+    expect(to.url.searchParams.get("category"), name).toBeTruthy();
+    expect(to.url.searchParams.get("from")).toBe("2026-12-01");
+    expect(to.url.searchParams.get("to")).toBe("2026-12-31");
+    expect(await cents(listYourSpend(page)), name).toBe(amount);
+    await to.back();
+  }
+  expect(added, "the categories add up to your spend").toBe(spend);
+
+  // To review: the count is the To review list's length.
+  const toReview = Number(await page.getByTestId("to-review").innerText());
+  to = await tapThrough(page, page.getByTestId("to-review"), DECEMBER);
+  expect(to.url.searchParams.get("view")).toBe("review");
+  await expect(activityRows(page)).toHaveCount(toReview);
+  await to.back();
+
+  // "$X left": the count is the "$X left" list's length.
+  const left = page.getByTestId("money-left");
+  if ((await left.count()) > 0) {
+    const n = Number((await left.innerText()).replace(/\D/g, ""));
+    to = await tapThrough(page, left, DECEMBER);
+    expect(to.url.searchParams.get("view")).toBe("left");
+    await expect(activityRows(page)).toHaveCount(n);
+    await to.back();
+  }
+
+  // Recent rows open their own screen; See all opens December's rows.
+  const first = page.getByRole("list", { name: "Recent rows" }).getByTestId("activity-row").first();
+  const rowId = await first.getAttribute("data-row-id");
+  await first.getByRole("link").click();
+  await page.waitForURL((url) => url.pathname === `/activity/${rowId}`);
+  await open(page, DECEMBER);
+  to = await tapThrough(page, page.getByRole("link", { name: "See all" }), DECEMBER);
+  expect(await cents(listYourSpend(page))).toBe(spend);
+
+  // Owed to you opens People (its per-person cards arrive with PR 9).
+  await open(page, DECEMBER);
+  await page.getByTestId("owed-to-you").click();
+  await page.waitForURL((url) => url.pathname === "/people");
+  await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+});
+
+test("H2 owed to you shows today's balance whatever the period", async ({ page }) => {
+  await open(page, DECEMBER);
+  const today = await cents(page.getByTestId("owed-to-you"));
+  expect(today).toBeGreaterThan(0);
+  // December's paid for others is a different number: owed to you is all time, less what's been paid back.
+  expect(await cents(page.getByTestId("paid-for-others"))).not.toBe(today);
+  for (const period of ["/?p=month&from=2026-11-01", "/?p=month&from=2027-01-01", "/?p=quarter&from=2026-10-01", "/?p=year&from=2026-01-01", "/?p=custom&from=2026-12-10&to=2026-12-12"]) {
+    await open(page, period);
+    expect(await cents(page.getByTestId("owed-to-you")), period).toBe(today);
+  }
+});
+
+test("H4 an 11:30pm Dec 31 charge posted Jan 2 counts in December", async ({ page, december }) => {
+  await open(page, "/?p=month&from=2027-01-01");
+  await expect(page.getByTestId("period")).toHaveText("January 2027");
+  expect(await cents(yourSpend(page))).toBe(0);
+  await open(page, DECEMBER);
+  await expect(page.getByRole("list", { name: "Recent rows" }).locator(`[data-row-id="${december.rows["nye-bar"]}"]`)).toBeVisible();
+});
+
+test("H5 a custom date range equals its months added up", async ({ page }) => {
+  const read = async (path: string) => {
+    await open(page, path);
+    return {
+      yourSpend: await cents(yourSpend(page)),
+      totalPaid: await cents(page.getByTestId("total-paid")),
+      paidForOthers: await cents(page.getByTestId("paid-for-others")),
+    };
+  };
+  const nov = await read("/?p=month&from=2026-11-01");
+  const dec = await read(DECEMBER);
+  const both = await read("/?p=custom&from=2026-11-01&to=2026-12-31");
+  expect(both).toEqual({
+    yourSpend: nov.yourSpend + dec.yourSpend,
+    totalPaid: nov.totalPaid + dec.totalPaid,
+    paidForOthers: nov.paidForOthers + dec.paidForOthers,
+  });
+  await expect(page.getByTestId("period")).toHaveText("Nov 1 – Dec 31, 2026");
+});
+
+test("H1 total paid leaves out transfers between your accounts and counts pending, marked", async ({ page }) => {
+  await open(page, DECEMBER);
+  // The $1,500 card payment and the $200 Venmo transfer are paired, so they're nowhere in December's total paid.
+  const totalPaid = await cents(page.getByTestId("total-paid"));
+  expect(totalPaid).toBeLessThan(150000);
+  // Lilia is still pending: counted in your spend, and said so.
+  await expect(page.getByTestId("pending")).toContainText("pending");
+});
+
+test("Home moves through periods with the arrows and the picker", async ({ page }) => {
+  await open(page, DECEMBER);
+  await page.getByRole("link", { name: "Previous month" }).click();
+  await expect(page.getByTestId("period")).toHaveText("November 2026");
+  await page.getByRole("link", { name: "Next month" }).click();
+  await expect(page.getByTestId("period")).toHaveText("December 2026");
+  const picker = page.getByRole("navigation", { name: "Period" });
+  await picker.getByRole("link", { name: "Quarter" }).click();
+  await expect(page.getByTestId("period")).toHaveText("Oct – Dec 2026");
+  await expect(picker.getByRole("link", { name: "Quarter" })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Next quarter" }).click();
+  await expect(page.getByTestId("period")).toHaveText("Jan – Mar 2027");
+  await picker.getByRole("link", { name: "Year" }).click();
+  await expect(page.getByTestId("period")).toHaveText("2027");
+  await page.getByRole("link", { name: "Previous year" }).click();
+  await expect(page.getByTestId("period")).toHaveText("2026");
+
+  // Custom: pick the days, then the arrows move by the same number of days.
+  await picker.getByRole("link", { name: "Custom" }).click();
+  await page.getByLabel("From", { exact: true }).fill("2026-12-10");
+  await page.getByLabel("To", { exact: true }).fill("2026-12-16");
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page.getByTestId("period")).toHaveText("Dec 10 – Dec 16, 2026");
+  await page.getByRole("link", { name: "Next range" }).click();
+  await expect(page.getByTestId("period")).toHaveText("Dec 17 – Dec 23, 2026");
+});
+
+test("Before Tab: months before you connected say they're as the bank labeled them", async ({ page }) => {
+  await open(page, "/?p=month&from=2026-11-01");
+  await expect(page.getByTestId("before-tab-note")).toContainText("as the bank labeled it");
+  await open(page, "/?p=custom&from=2026-11-01&to=2026-12-31");
+  await expect(page.getByTestId("before-tab-note")).toContainText("Some of this");
+  await expect(page.getByTestId("before-tab-note")).toContainText("as is");
+  await open(page, DECEMBER);
+  await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
+});
+
+test("Home with no bank connected says what to do next", async ({ page, workerEmail }, testInfo) => {
+  await runDecember(workerEmail, "--wipe-only");
+  await open(page, "/");
+  await expect(page.getByText("Connect a bank to see your month")).toBeVisible();
+  await page.getByRole("link", { name: "Connect a bank" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+  await screenshot(page, testInfo, "home-empty");
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`J8 Home on the made-up December fits the screen, ${colorScheme}`, async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme });
+    await open(page, DECEMBER);
+    await expect(page.getByTestId("category").first()).toBeVisible();
+    await expectFitsWidth(page);
+    await screenshot(page, testInfo, colorScheme === "light" ? "home-december" : "home-december-dark");
+  });
+}
