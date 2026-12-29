@@ -7,8 +7,8 @@
  */
 import { check, effectiveLabels, findRow, type Instant } from "@tab/ledger";
 
-import { plan, type Change, type PlanContext, type Planned } from "./changes";
-import { deepEqual, diff, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
+import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
@@ -150,7 +150,8 @@ export interface ApplyContext extends PlanContext {
 export function applyChange(state: TabState, change: Change, ctx: ApplyContext): Outcome {
   const planned: Planned | string = plan(state, change, ctx);
   if (typeof planned === "string") return { ok: false, error: planned };
-  const next = stamp(planned.next, ctx.at);
+  // Ties are derived (never a patch): recomputed from scratch on the result, so no change can leave one stale.
+  const next = stamp(withTies(planned.next), ctx.at);
   const patches = diff(state, next);
   if (patches.length === 0) return { ok: true, state, entry: null, loose: [] };
   const problem = refusal(state, next);
@@ -164,12 +165,23 @@ export function canUndo(state: TabState, patches: Patch[]): boolean {
   return patches.length > 0 && patches.every((p) => deepEqual(readSlot(state, p.slot), p.after));
 }
 
-/** Puts back exactly what `entry` changed, as a new entry of its own (checked like any change). */
-export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches">): Outcome {
+/**
+ * Puts back exactly what `entry` changed, as a new entry of its own (checked
+ * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
+ * unpairing it by hand: the two rows are also kept apart, so the next sync
+ * doesn't pair them again (D7).
+ */
+export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches">, madeByTab = false): Outcome {
   if (entry.patches.length === 0) return { ok: false, error: "There's nothing to undo" };
   if (!canUndo(state, entry.patches)) return { ok: false, error: "This changed again since: undo the newer change first" };
   let next = state;
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
+  if (madeByTab) {
+    for (const p of entry.patches) {
+      if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
+    }
+  }
+  next = withTies(next);
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;

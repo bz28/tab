@@ -1,6 +1,6 @@
 /**
  * Loads the made-up December into one fake user, with a few rows already
- * split, linked, refunded and paired through the write path (so they have
+ * split, linked, refunded and paired (by the sync's pairing run) through the write path (so they have
  * history), for the screens and the demo. Fake data only.
  *
  *   DATABASE_URL=... pnpm --filter @tab/web seed:december

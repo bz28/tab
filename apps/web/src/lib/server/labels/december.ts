@@ -10,7 +10,7 @@ import type { Change } from "@/lib/labels/changes";
 
 import type { CategoryColor } from "@/lib/labels/state";
 
-import { change } from "./write-path";
+import { change, runPairing } from "./write-path";
 
 /**
  * Loads the made-up December (packages/fixtures) into one fake user's
@@ -100,6 +100,7 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
           pending: r.pending,
           merchant: r.name,
           bankCategory: r.bankCategoryId ? bankWords(r.bankCategoryId) : null,
+          namedAccount: r.namedAccount ?? null,
           raw: { fixture: true, name: r.name },
           beforeTab: purchaseDate(r, NEW_YORK) < december.START_DATE,
         })
@@ -132,12 +133,11 @@ export async function labelDecember(db: Db, userId: string, ids: DecemberIds): P
     { kind: "splitEven", rowId: row("carbone"), people: [ME, person("sam")] },
     { kind: "refund", rowId: row("carbone-refund"), of: row("carbone") },
     { kind: "splitEven", rowId: row("lilia-pending"), people: [ME, person("jordan")] },
-    { kind: "pairTransfer", hiddenRowId: row("chase-venmo-sushi"), countedRowId: row("venmo-sam-sushi") },
-    { kind: "pairTransfer", hiddenRowId: row("card-payment-out"), countedRowId: row("card-payment-in") },
-    { kind: "pairTransfer", hiddenRowId: row("chase-venmo-transfer-in"), countedRowId: row("venmo-transfer-out") },
     { kind: "notPayback", paymentRowId: row("venmo-jordan-gift") },
     { kind: "review", rowId: row("whole-foods") },
   ];
+  // Transfer pairing, as the sync runs it: the sushi Venmo, the card payment and the Venmo transfer pair; the two $32 Venmos are a tie to pick.
+  await runPairing(db, userId);
   for (const c of changes) {
     const result = await change(db, userId, "user", c);
     if (!result.ok) throw new Error(`labelDecember: ${c.kind} refused: ${result.error}`);

@@ -13,7 +13,7 @@ import { ownerDb } from "@/lib/server/db";
 import { authedAction, type SignedInUser } from "@/lib/server/session";
 
 import { readTab as read } from "./read";
-import { change, history as historyOf, preview as previewOf, undo as undoOf } from "./write-path";
+import { change, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -47,6 +47,9 @@ export const notPayback = authedAction(act("notPayback"));
 // The same money in two places
 export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
+export const pickTie = authedAction(act("pickTie"));
+/** Runs transfer pairing now (the sync runs it after rows arrive), as Tab's own rule: who is "sync". */
+export const findPairs = authedAction((user) => runPairing(ownerDb(), user.id));
 // Categories
 export const createCategory = authedAction(act("createCategory"));
 export const renameCategory = authedAction(act("renameCategory"));

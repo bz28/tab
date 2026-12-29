@@ -1,0 +1,28 @@
+# Transfer pairing
+
+The same money often shows up twice: a Venmo to Sam and the Chase row that paid for it, a card payment out of checking and into the card. Transfer pairing finds those by exact rules (rule 5) so each counts once. It never guesses: when two rows could match, you pick. Why the rules are what they are: [the decision](decisions/2026-12-29_transfer_pairing.md).
+
+```mermaid
+flowchart LR
+  S["syncItem: rows written<br/>(or findPairs, on demand)"] --> R["runPairingIn / runPairing<br/>in the sync's transaction, as you"]
+  R --> F["findTransfers<br/>(@tab/ledger, pure)"]
+  F -->|"exactly one match each"| P["pairTransfer, who: sync<br/>one history entry per pair"]
+  F -->|"two or more"| T["a tie: derived, never stored<br/>(recomputed on every load and change)"]
+  T --> C["Tie card (PR 8):<br/>pickTie(row, pick or neither)"]
+  P --> V["hidden row: Transfer, out of totals<br/>and out of To review (G9)"]
+  U["Unpair, neither,<br/>or undo of Tab's pair"] --> A["kept apart:<br/>never paired again on its own (D7)"]
+```
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| `findTransfers`, `possibleMatches`, `namedAccount` | `packages/ledger/src/pairing.ts` | The rules: every possible match, then pairs (one match each) and ties (more) |
+| `runPairingIn`, `runPairing` | `apps/web/src/lib/server/labels/write-path.ts` | The sync's run (`syncItem` calls `runPairingIn` in its own transaction, right after the rows): each pair through the write path; returns the ties left; running it twice changes nothing |
+| `pickTie`, `unpair`, `pairTransfer` | `apps/web/src/lib/labels/changes.ts` | Your side: pick a tie's match (or neither), unpair, pair by hand |
+| `findPairs`, `pickTie` | `apps/web/src/lib/server/labels/actions.ts` | The server actions the screens call |
+| `transactions.named_account`, `labels.apart` | `packages/db` | The account a Venmo row names (as the provider sent it), rows kept apart |
+
+What the screens read: each row's `tie` (its possible matches) and `pairedWith` in `readTab`; a row with a tie can't be marked ✓ until you pick.
+
+Performance: the rules index rows by size and day; on made-up data, 3,000 rows take about 14 ms and 6,000 about 50 ms (they run on every load and change).
+
+Tests: D1–D8 in `packages/ledger/test/pairing.test.ts` (the rules) and `apps/web/src/lib/server/labels/pairing.test.ts` (real Postgres, the made-up December, with G9).

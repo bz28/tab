@@ -29,8 +29,10 @@ export interface RowView {
   reviewed: boolean;
   toReview: boolean;
   note: string | null;
-  /** Hidden as the same money as this row (a transfer pair). */
+  /** The other row of its transfer pair (the same money in two places). */
   pairedWith: string | null;
+  /** Two or more rows could be the same money as this one: pick one (`pickTie`), or neither. */
+  tie: string[] | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** What came loose from it and waits for you. */
@@ -47,15 +49,20 @@ export interface TabView {
   personCards: PersonCard[];
   moneyLeft: { rowId: string; left: Cents }[];
   toReview: string[];
+  /** A row with more than one possible match for the same money: row → its matches. You pick (`pickTie`), never guessed. */
+  ties: Record<string, string[]>;
 }
 
 /**
- * To review: new rows you haven't checked. Not rows from before Tab, not rows
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab, not rows
  * the bank dropped, and not transfers that paired up (the hidden side, or a
  * side that's a transfer itself).
  */
 function needsReview(state: TabState, row: SourceRow): boolean {
-  if (state.reviewed[row.id] || row.beforeTab || row.removed) return false;
+  if (row.beforeTab || row.removed) return false;
+  // A tie waits for your pick, whatever marked the row reviewed.
+  if (state.ties[row.id]) return true;
+  if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   const counted = Object.values(state.pairs).includes(row.id);
   return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");
@@ -68,7 +75,9 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
-  const state = await withUser(db, userId, (tx) => loadState(tx, userId));
+  const loaded = await withUser(db, userId, (tx) => loadState(tx, userId));
+  // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
+  const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
   const rows = ledger.rows.map(
@@ -80,6 +89,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       toReview: needsReview(state, row),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
+      tie: state.ties[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id) : null,
       loose: state.loose[row.id] ?? [],
     }),
@@ -92,5 +102,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     personCards: ledger.people.map((p) => personCard(ledger, p.id)),
     moneyLeft: withMoneyLeft(ledger),
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
+    ties: state.ties,
   };
 }

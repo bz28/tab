@@ -76,6 +76,13 @@ export interface TabState {
   notes: Record<RowId, string>;
   /** The same money in two places: hidden row → the row that counts. */
   pairs: Record<RowId, RowId>;
+  /** Rows you said aren't the same money (you unpaired them, or picked "neither"): row → rows Tab never pairs it with on its own. Kept on both rows. */
+  apart: Record<RowId, RowId[]>;
+  /**
+   * Two or more rows could be the same money as this one: row → its possible matches. Tab won't guess; you pick.
+   * Derived, never stored or patched: always exactly what the pairing rules find on the rest of the state.
+   */
+  ties: Record<RowId, RowId[]>;
   loose: Record<RowId, Loose[]>;
   /** When each settlement was made (by `settlementKey`): it orders them, and newest come loose first. */
   settledAt: Record<string, Instant>;
@@ -87,6 +94,7 @@ export type Slot =
   | { k: "reviewed"; rowId: RowId }
   | { k: "note"; rowId: RowId }
   | { k: "pair"; rowId: RowId }
+  | { k: "apart"; rowId: RowId }
   | { k: "loose"; rowId: RowId }
   | { k: "category"; id: CategoryId }
   | { k: "bankMap"; name: string }
@@ -156,6 +164,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.notes[slot.rowId];
     case "pair":
       return state.pairs[slot.rowId];
+    case "apart":
+      return state.apart[slot.rowId];
     case "loose":
       return state.loose[slot.rowId];
     case "category":
@@ -185,6 +195,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       return { ...state, notes: setKey(state.notes, slot.rowId, value as string | undefined) };
     case "pair":
       return { ...state, pairs: setKey(state.pairs, slot.rowId, value as RowId | undefined) };
+    case "apart":
+      return { ...state, apart: setKey(state.apart, slot.rowId, value as RowId[] | undefined) };
     case "loose":
       return { ...state, loose: setKey(state.loose, slot.rowId, value as Loose[] | undefined) };
     case "category":
@@ -213,6 +225,12 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
   }
 }
 
+/** You said `a` and `b` aren't the same money: Tab never pairs them on its own (kept on both rows). */
+export function keepApart(state: TabState, a: RowId, b: RowId): TabState {
+  const add = (apart: Record<RowId, RowId[]>, x: RowId, y: RowId) => ((apart[x] ?? []).includes(y) ? apart : { ...apart, [x]: [...(apart[x] ?? []), y] });
+  return { ...state, apart: add(add(state.apart, a, b), b, a) };
+}
+
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
@@ -230,6 +248,7 @@ function slotsOf(state: TabState): Slot[] {
     ...Object.keys(state.reviewed).map((rowId): Slot => ({ k: "reviewed", rowId })),
     ...Object.keys(state.notes).map((rowId): Slot => ({ k: "note", rowId })),
     ...Object.keys(state.pairs).map((rowId): Slot => ({ k: "pair", rowId })),
+    ...Object.keys(state.apart).map((rowId): Slot => ({ k: "apart", rowId })),
     ...Object.keys(state.loose).map((rowId): Slot => ({ k: "loose", rowId })),
     ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
     ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
@@ -266,6 +285,7 @@ export function rowsOfSlot(slot: Slot): RowId[] {
     case "reviewed":
     case "note":
     case "pair":
+    case "apart":
     case "loose":
       return [slot.rowId];
     case "settlement":

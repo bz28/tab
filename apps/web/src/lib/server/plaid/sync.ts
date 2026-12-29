@@ -3,6 +3,7 @@ import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/
 import { and, eq, inArray, isNotNull, isNull, type SQLWrapper, sql } from "drizzle-orm";
 
 import { TIME_ZONE } from "@/lib/dates";
+import { runPairingIn } from "@/lib/server/labels/write-path";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage, VENMO_INSTITUTION } from "./api";
 import { type CarryLabels, carryLabels } from "./carry";
 import { ensureFeesMapping, FEES, isVenmoFee } from "./fees";
@@ -20,7 +21,7 @@ export interface SyncDeps {
 }
 
 export type SyncResult =
-  | { status: "ok"; added: number; modified: number; removed: number; unchanged: number; carried: number }
+  | { status: "ok"; added: number; modified: number; removed: number; unchanged: number; carried: number; paired: number }
   | { status: "login_required" | "disconnected" };
 
 const RESTARTS = 3;
@@ -54,8 +55,12 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
     throw error;
   }
 
-  const result = await withUser(deps.db, item.userId, (tx) => applyPages(tx, deps.carry ?? carryLabels, item, pages));
-  // TODO(PR 6): pair transfers on the new rows here, once it merges: `await runPairing(deps.db, item.userId)` (apps/web/src/lib/server/labels/write-path.ts).
+  const result = await withUser(deps.db, item.userId, async (tx) => {
+    const counts = await applyPages(tx, deps.carry ?? carryLabels, item, pages);
+    // Then transfer pairing (rule 5), in the same transaction: the new rows and their pairs land together.
+    const pairing = await runPairingIn(tx, item.userId);
+    return { ...counts, paired: pairing.paired.length };
+  });
   log("sync.done", { item: item.id, ...result });
   return { status: "ok", ...result };
 }
@@ -191,13 +196,14 @@ async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, ac
 
 /**
  * Whether anything you decided mentions row `id`: its label, shares or note,
- * links from it, a refund of it, or a transfer pair it's in. A labels row the
+ * links from it, a refund of it, a transfer pair it's in, or rows kept apart
+ * from it (kept on both rows, so its own labels row says so). A labels row the
  * write path emptied (labels that moved away leave it, all nulls) doesn't count. Only then is
  * there anything to carry (the write path's carryOver would find nothing
  * else), so the sync skips a full load for every untouched row.
  */
 export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id}
-    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null))
+    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null or l.apart is not null))
   or exists (select 1 from labels r where r.refund_of_transaction_id = ${id})
   or exists (select 1 from shares sh where sh.transaction_id = ${id})
   or exists (select 1 from links k where k.incoming_transaction_id = ${id})
