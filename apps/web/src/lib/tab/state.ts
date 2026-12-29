@@ -216,7 +216,7 @@ function brokenRule(before: TabState, after: TabState): string | null {
 }
 
 /** What must hold after every change, an undo included. */
-function invalid(state: TabState): string | null {
+function invalid(state: TabState, before: TabState): string | null {
   const ids = new Set(state.categories.map((c) => c.id));
   for (const c of state.categories) {
     if (c.mergedInto && !ids.has(c.mergedInto)) return `${c.name} is merged into a category that's gone`;
@@ -225,7 +225,13 @@ function invalid(state: TabState): string | null {
       if (!parent || parent.mergedInto) return `${c.name}'s parent is gone`;
       if (parent.parentId) return "Categories nest one level deep";
       // A live category sits under a live parent, or it would be in neither list.
-      if (!c.archived && !c.mergedInto && parent.archived) return `${parent.name} is archived. Bring it back first`;
+      if (!c.archived && !c.mergedInto && parent.archived) {
+        // Say what to do about the change that was made: archiving the parent, or bringing back the child.
+        const parentWasLive = !findCategory(before, parent.id)?.archived;
+        return parentWasLive
+          ? `Move or archive the categories under ${parent.name} first`
+          : `${parent.name} is archived. Bring it back first`;
+      }
     }
   }
   for (const row of state.ledger.rows) {
@@ -401,9 +407,6 @@ function plan(state: TabState, change: Change): Plan | string {
     case "archiveCategory": {
       const category = categoryOf(change.id);
       if (!category) return "That category isn't here";
-      if (change.archived && activeCategories(state).some((c) => c.parentId === category.id && !c.archived)) {
-        return `Move or archive the categories under ${category.name} first`;
-      }
       return {
         what: change.archived ? "Archived" : "Brought back",
         before: category.name,
@@ -462,7 +465,7 @@ function commit(state: TabState, entry: Omit<HistoryEntry, "patches">, writes: P
   }
   // Nothing changed: no history.
   if (patches.length === 0) return { ok: true, state, entry: null };
-  const problem = invalid(next) ?? brokenRule(state, next);
+  const problem = invalid(next, state) ?? brokenRule(state, next);
   if (problem) return { ok: false, error: problem };
   const full: HistoryEntry = { ...entry, patches };
   return { ok: true, state: { ...next, history: [...next.history, full] }, entry: full };

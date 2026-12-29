@@ -303,7 +303,10 @@ describe("a live category never sits under an archived one", () => {
     expect(undo(state, groceriesArchived, meta())).toMatchObject({ ok: false });
     // Bring the parent back first, and then the child can come back.
     state = apply(state, { kind: "archiveCategory", id: "food", archived: false });
-    expect(applyChange(state, { kind: "archiveCategory", id: "groceries", archived: false }, meta()).ok).toBe(true);
+    const broughtBack = state.history.at(-1)!.id;
+    state = apply(state, { kind: "archiveCategory", id: "groceries", archived: false });
+    // Undoing the parent's return would archive it over a live child: the message says so.
+    expect(undo(state, broughtBack, meta())).toEqual({ ok: false, error: "Move or archive the categories under Food & drink first" });
   });
 });
 

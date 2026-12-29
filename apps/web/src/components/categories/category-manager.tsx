@@ -40,6 +40,7 @@ export function CategoryManager() {
   const state = useTabState();
   const store = useTabStore();
   const [editing, setEditing] = useState<Category | "new" | null>(null);
+  const [error, setError] = useState("");
   const { own, total: counts } = rowCounts(state);
   const active = activeCategories(state);
   const live = active.filter((c) => !c.archived);
@@ -85,13 +86,21 @@ export function CategoryManager() {
           <h2 id="archived" className="px-1 text-caption font-medium text-muted-foreground">
             Archived: kept on old rows, gone from the picker
           </h2>
+          {error && (
+            <p role="alert" className="px-1 text-caption text-destructive">
+              {error}
+            </p>
+          )}
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {archived.map((c) => (
               <li key={c.id} className="flex min-h-12 items-center gap-3 py-2 pr-2 pl-4">
                 <CategoryDot color={c.color} className="size-2.5" />
                 <span className="flex-1 truncate text-muted-foreground">{c.name}</span>
                 <span className="text-caption text-muted-foreground tabular-nums">{rowsWord(counts[c.id] ?? 0)}</span>
-                <Button variant="ghost" size="sm" onClick={() => store.change({ kind: "archiveCategory", id: c.id, archived: false })}>
+                <Button variant="ghost" size="sm" onClick={() => {
+                    const outcome = store.change({ kind: "archiveCategory", id: c.id, archived: false });
+                    setError(outcome.ok ? "" : outcome.error);
+                  }}>
                   Bring back
                 </Button>
               </li>
