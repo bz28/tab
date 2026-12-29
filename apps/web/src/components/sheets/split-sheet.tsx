@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
-import * as actions from "@/lib/server/labels/actions";
 import { cn } from "@/lib/utils";
 
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
@@ -140,7 +139,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     setDraft({ ...base, amounts: { ...base.amounts, [person]: text } });
   };
   const createPerson = async () => {
-    const result = await save(() => actions.createPerson({ name: newName }), `Added ${newName.trim()}`);
+    const result = await save({ kind: "createPerson", name: newName }, `Added ${newName.trim()}`);
     const slot = result?.ok ? result.entry?.patches[0]?.slot : undefined;
     if (slot?.k === "person") {
       setNewName("");
@@ -152,17 +151,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const canSave = !busy && !checking && !error && !!preview?.ok && preview.changed && typeof asked !== "string";
   const onSave = () => {
     if (typeof asked === "string") return;
-    const { kind, ...input } = asked;
-    const send = {
-      removePerson: () => actions.removePerson(input as never),
-      justMe: () => actions.justMe(input as never),
-      notMine: () => actions.notMine(input as never),
-      splitEven: () => actions.splitEven(input as never),
-      splitCustom: () => actions.splitCustom(input as never),
-    }[kind as "removePerson" | "justMe" | "notMine" | "splitEven" | "splitCustom"];
-    const words = kind === "removePerson" ? `Removed ${names[(asked as { person: string }).person] ?? "them"}` : "Split saved";
+    const words = asked.kind === "removePerson" ? `Removed ${names[asked.person] ?? "them"}` : "Split saved";
     // The server sends the saved split back (router.refresh), and the next draft starts from it.
-    void save(send, words);
+    void save(asked, words);
   };
 
 

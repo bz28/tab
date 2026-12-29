@@ -20,7 +20,7 @@ export default async function SharePage({
   const { rowId, personId } = await params;
   const sheet = await shareScreen(rowId, personId);
   if (!sheet) notFound();
-  const back = backHref((await searchParams).back, `/activity/${rowId}/split`);
+  const back = backHref((await searchParams).back, `/activity/${rowId}`);
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
   return (

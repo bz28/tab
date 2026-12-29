@@ -14,7 +14,7 @@ export default async function SplitPage({ params, searchParams }: { params: Prom
   const { rowId } = await params;
   const screen = await splitScreen(rowId);
   if (!screen) notFound();
-  const back = backHref((await searchParams).back, "/activity");
+  const back = backHref((await searchParams).back, `/activity/${rowId}`);
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
   return (

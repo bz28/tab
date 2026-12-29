@@ -231,3 +231,40 @@ test("a refund and a transfer say why there's nothing to link or split", async (
   await expect(page.getByTestId("split-transfer")).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
 });
+
+test("G11 a row from before Tab, split from its own screen: counts as reviewed, and the row shows the split", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["nov-dinner"]}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Via Carota" })).toBeVisible();
+  await expect(page.getByTestId("before-tab-note")).toBeVisible();
+  await page.getByRole("link", { name: "Split" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("radio", { name: "Even" }).click();
+  await addSomeone(page, "Alex Chen");
+  await expect(line(page, "Alex Chen")).toContainText("$60.00");
+  await bar(page).click();
+  await saved(page, "Split saved");
+
+  // Back on the row: edited, so no longer "as the bank labeled it", and its shares are the split.
+  await page.getByRole("main").getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Via Carota" })).toBeVisible();
+  await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
+  await expect(page.locator("#shares")).toContainText("Alex Chen");
+  await expect(page.locator("#shares")).toContainText("$60.00");
+  // Each share opens its own sheet.
+  await page.locator("#shares").getByRole("link", { name: "Alex Chen" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Alex Chen's share" })).toBeVisible({ timeout: 20_000 });
+});
+
+test("money in opens the Link sheet from its row, and comes back to it linked", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
+  await page.getByRole("main").getByRole("link", { name: "Link", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await expect(page.getByTestId("link-left")).toContainText("$70.00 left");
+  await bar(page).click();
+  await saved(page, "Linked");
+  await page.getByRole("main").getByRole("link", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Alex Chen" })).toBeVisible();
+  // The row's own screen, read through the app's store, shows the new links.
+  await expect(page.getByRole("link", { name: "Los Tacos No. 1" })).toBeVisible();
+});

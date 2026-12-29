@@ -25,7 +25,7 @@ export default async function LinkPage({
   const year = yearIn(new Date());
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Link" back={{ href: backHref(query.back, "/activity"), label: "Back" }} />
+      <PageHeader title="Link" back={{ href: backHref(query.back, `/activity/${rowId}`), label: "Back" }} />
       <RowSummary row={screen.sheet.row} year={year} />
       <LinkSheet year={year} sheet={screen.sheet} owing={screen.owing} focus={typeof query.person === "string" ? query.person : null} />
     </div>

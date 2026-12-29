@@ -20,7 +20,7 @@ flowchart LR
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
 - **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
 
-Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half comes with Split in PR 9), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
+Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half is in `split-link.spec.ts`), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
 
 | | Phone | Laptop |
 | --- | --- | --- |
@@ -55,7 +55,7 @@ flowchart LR
 
 A row's screen opens them: **Split** on its shares, each share to its own sheet, and **Link** on money in; People and the loose flags open them too.
 
-Tests: J4, J5 and the screen parts of B1, B2, B4, B5, C6, C10, C12–C16, H3 in `apps/web/e2e/split-link.spec.ts`; what the sheets read and the preview in `apps/web/src/lib/server/labels/sheets.test.ts`.
+Tests: J4, J5, the split half of G11 (a row from before Tab split from its own screen) and the screen parts of B1, B2, B4, B5, C6, C9, C10, C12–C16, H3 in `apps/web/e2e/split-link.spec.ts`; what the sheets read and the preview in `apps/web/src/lib/server/labels/sheets.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |

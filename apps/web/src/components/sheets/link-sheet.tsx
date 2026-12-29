@@ -11,7 +11,6 @@ import { formatDay } from "@/lib/dates";
 import type { Change } from "@/lib/labels/changes";
 import type { OpenShare, RowSheet } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
-import * as actions from "@/lib/server/labels/actions";
 import { cn } from "@/lib/utils";
 
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
@@ -106,10 +105,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
   const canSave = !busy && !checking && !error && !!asked && typeof asked !== "string" && !!preview?.ok && preview.changed;
   const onSave = () => {
     if (!asked || typeof asked === "string") return;
-    const { kind, ...input } = asked;
-    if (kind === "notPayback") return void save(() => actions.notPayback(input as never), "Counted as income");
-    if (kind === "linkToPerson") return void save(() => actions.linkToPerson(input as never), "Linked");
-    return void save(() => actions.link(input as never), "Linked");
+    void save(asked, asked.kind === "notPayback" ? "Counted as income" : "Linked");
   };
 
   if (sheet.row.amount <= 0) {
@@ -175,7 +171,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => void save(() => actions.unlink({ paymentRowId, share: l.share }), `Unlinked ${l.name}`)}
+                  onClick={() => void save({ kind: "unlink", paymentRowId, share: l.share }, `Unlinked ${l.name}`)}
                   disabled={busy}
                 >
                   Unlink
@@ -194,7 +190,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
                   const on = e.target.checked;
                   setRestIsIncome(on);
                   void save(
-                    () => actions.setRestIsIncome({ paymentRowId, restIsIncome: on }),
+                    { kind: "setRestIsIncome", paymentRowId, restIsIncome: on },
                     on ? `The ${formatCents(left)} left counts as income` : `The ${formatCents(left)} left waits to be linked`,
                   ).then((result) => {
                     if (!result?.ok) setRestIsIncome(!on);

@@ -8,6 +8,7 @@ import type { Change } from "@/lib/labels/changes";
 import type { Preview } from "@/lib/labels/sheets";
 import * as actions from "@/lib/server/labels/actions";
 import type { ChangeResult } from "@/lib/server/labels/write-path";
+import { useTabStore } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -46,8 +47,9 @@ export interface Notice {
 }
 
 /**
- * Saves a change through its server action (the one write path), then reads
- * the screen again from the server. Every save says what it did, with Undo.
+ * Saves a change through the app's store (its server action, the one write
+ * path; the store reads everything again after), then reads this page again
+ * from the server. Every save says what it did, with Undo.
  */
 export function useSave() {
   const router = useRouter();
@@ -57,10 +59,11 @@ export function useSave() {
   const [reading, startReading] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const save = async (send: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
+  const store = useTabStore();
+  const send = async (run: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
     setSaving(true);
     try {
-      const result = await send();
+      const result = await run();
       if (!result.ok) setNotice({ text: result.error, error: true });
       else {
         setNotice({ text: words, ...(result.entry ? { undo: result.entry.id } : {}) });
@@ -75,7 +78,8 @@ export function useSave() {
     }
   };
 
-  const undo = (entryId: string) => save(() => actions.undo(entryId), "Undone");
+  const save = (change: Change, words: string) => send(() => store.change(change), words);
+  const undo = (entryId: string) => send(() => store.undo(entryId), "Undone");
 
   return { busy: saving || reading, notice, save, undo };
 }

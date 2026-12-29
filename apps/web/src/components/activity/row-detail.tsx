@@ -198,12 +198,17 @@ function NoteField({ initial, onSave }: { initial: string; onSave: (note: string
 function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
   const state = tab.state;
   const { labels, row } = view;
-  const [soon, setSoon] = useState(false);
   if (labels.type !== "Spending" && labels.type !== "Refund") return null;
+  const here = `/activity/${encodeURIComponent(row.id)}`;
+  const back = `?back=${encodeURIComponent(here)}`;
+  // A refund is split the way its charge is: Split opens the charge's.
+  const splitOf = labels.refundOf ?? row.id;
   const splitButton = (
-    <Button variant="ghost" size="sm" onClick={() => setSoon(true)} className="-mr-2 h-8 text-primary">
-      <Split aria-hidden />
-      Split
+    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-primary">
+      <Link href={`/activity/${encodeURIComponent(splitOf)}/split${back}`}>
+        <Split aria-hidden />
+        Split
+      </Link>
     </Button>
   );
   return (
@@ -216,7 +221,13 @@ function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
           return (
             <li key={share.person} className="flex items-center justify-between gap-3 px-4 py-3">
               <span className="flex flex-col">
-                <span className="font-medium">{personName(state, share.person)}</span>
+                {share.person !== ME && owed > 0 && labels.type === "Spending" ? (
+                  <Link href={`${here}/share/${encodeURIComponent(share.person)}${back}`} className="font-medium text-primary">
+                    {personName(state, share.person)}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{personName(state, share.person)}</span>
+                )}
                 {share.person !== ME && owed > 0 && (
                   <span className={cn("text-caption", open === 0 ? "text-positive" : "text-muted-foreground")}>
                     {open === 0 ? "Paid back" : open === owed ? <>Owes <Money cents={open} /></> : <>Paid back <Money cents={owed - open} />, owes <Money cents={open} /></>}
@@ -228,11 +239,6 @@ function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
           );
         })}
       </ul>
-      {soon && (
-        <p role="status" className="text-caption text-muted-foreground">
-          Splitting with people comes in the next update. For now every row is just you unless it was split before.
-        </p>
-      )}
     </Section>
   );
 }
@@ -244,9 +250,21 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
   const toThis = state.ledger.settlements.filter((s) => "rowId" in s.share && s.share.rowId === row.id);
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
-  if (fromThis.length === 0 && toThis.length === 0 && left <= 0) return null;
+  // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
+  const linkable = row.amount > 0 && !row.removed && (view.labels.type === "Payback" || view.labels.type === "Income") && !view.pairedWith;
+  const here = `/activity/${encodeURIComponent(row.id)}`;
+  const linkHref = `${here}/link?back=${encodeURIComponent(here)}`;
+  if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
+  const linkButton = linkable ? (
+    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-primary">
+      <Link href={linkHref}>Link</Link>
+    </Button>
+  ) : undefined;
   return (
-    <Section title={<Term name="link" label="Links" />}>
+    <Section title={<Term name="link" label="Links" />} action={linkButton}>
+      {fromThis.length + toThis.length === 0 && left <= 0 ? (
+        <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
+      ) : (
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {fromThis.map((s, i) => {
           const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
@@ -290,12 +308,15 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           <li className="flex items-center justify-between gap-3 px-4 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
-              <span className="text-caption text-muted-foreground">Linking money in comes in the next update.</span>
+              <Link href={linkHref} className="text-caption text-primary">
+                Link it to what someone owes
+              </Link>
             </span>
             <RowBadge badge={{ kind: "left", cents: left, currency: row.currency }} />
           </li>
         )}
       </ul>
+      )}
     </Section>
   );
 }

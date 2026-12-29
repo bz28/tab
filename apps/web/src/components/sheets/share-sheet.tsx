@@ -10,7 +10,6 @@ import { formatDay } from "@/lib/dates";
 import type { Change } from "@/lib/labels/changes";
 import type { ShareSheet as Sheet } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
-import * as actions from "@/lib/server/labels/actions";
 import { cn } from "@/lib/utils";
 
 import { SaveBar, Section } from "./parts";
@@ -46,10 +45,8 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
 
   const onSave = () => {
     if (!asked) return;
-    const { kind, ...input } = asked;
-    if (kind === "link") return void save(() => actions.link(input as never), `Linked to ${share.name}'s share`);
-    if (kind === "paidInCash") return void save(() => actions.paidInCash(input as never), "Marked paid in cash");
-    return void save(() => actions.onMe(input as never), `${share.name}'s share is on you`);
+    const words = asked.kind === "link" ? `Linked to ${share.name}'s share` : asked.kind === "paidInCash" ? "Marked paid in cash" : `${share.name}'s share is on you`;
+    void save(asked, words);
   };
 
   return (
@@ -99,10 +96,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                   disabled={busy}
                   onClick={() =>
                     void save(
-                      () =>
-                        s.kind === "link"
-                          ? actions.unlink({ paymentRowId: s.payment.id, share: ref })
-                          : actions.unsettle({ settlement: s.kind, share: ref }),
+                      s.kind === "link" ? { kind: "unlink", paymentRowId: s.payment.id, share: ref } : { kind: "unsettle", settlement: s.kind, share: ref },
                       s.kind === "link" ? "Unlinked" : s.kind === "cash" ? "No longer paid in cash" : "No longer on you",
                     )
                   }
