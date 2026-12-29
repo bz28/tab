@@ -1,0 +1,70 @@
+import { createHash } from "node:crypto";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { beforeAll, describe, expect, test } from "vitest";
+
+import type { WebhookKey } from "./api";
+import { isFromPlaid, webhookAction } from "./webhook";
+
+/** F3: only pings signed by Plaid start anything. Plaid's signing is played by a key made here. */
+
+const NOW = 1_798_500_000; // a fixed moment, Dec 2026
+const body = JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "SYNC_UPDATES_AVAILABLE", item_id: "fake-item-1" });
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+let plaidKey: CryptoKey;
+let otherKey: CryptoKey;
+let jwk: WebhookKey;
+const getKey = async (kid: string) => {
+  if (kid !== "kid-1") throw new Error("unknown key");
+  return jwk;
+};
+const sign = (claims: Record<string, unknown>, key = plaidKey, iat = NOW) =>
+  new SignJWT(claims).setProtectedHeader({ alg: "ES256", kid: "kid-1", typ: "JWT" }).setIssuedAt(iat).sign(key);
+
+beforeAll(async () => {
+  const pair = await generateKeyPair("ES256");
+  plaidKey = pair.privateKey;
+  otherKey = (await generateKeyPair("ES256")).privateKey;
+  const pub = await exportJWK(pair.publicKey);
+  jwk = { alg: "ES256", crv: pub.crv!, kid: "kid-1", kty: pub.kty!, use: "sig", x: pub.x!, y: pub.y!, expired_at: null };
+});
+
+describe("F3 a fake new-data ping that didn't come from Plaid is ignored", () => {
+  test("F3 a ping Plaid signed, for exactly this body, is accepted", async () => {
+    expect(await isFromPlaid(body, await sign({ request_body_sha256: sha(body) }), getKey, NOW + 10)).toBe(true);
+  });
+
+  test("F3 no signature, garbage, or the wrong algorithm: ignored", async () => {
+    expect(await isFromPlaid(body, null, getKey, NOW)).toBe(false);
+    expect(await isFromPlaid(body, "not-a-jwt", getKey, NOW)).toBe(false);
+    const unsigned = `${Buffer.from(JSON.stringify({ alg: "none", kid: "kid-1" })).toString("base64url")}.${Buffer.from(JSON.stringify({ iat: NOW, request_body_sha256: sha(body) })).toString("base64url")}.`;
+    expect(await isFromPlaid(body, unsigned, getKey, NOW)).toBe(false);
+    const hmac = await new SignJWT({ request_body_sha256: sha(body) }).setProtectedHeader({ alg: "HS256", kid: "kid-1" }).setIssuedAt(NOW).sign(new TextEncoder().encode("x".repeat(32)));
+    expect(await isFromPlaid(body, hmac, getKey, NOW)).toBe(false);
+  });
+
+  test("F3 signed by someone else's key: ignored", async () => {
+    expect(await isFromPlaid(body, await sign({ request_body_sha256: sha(body) }, otherKey), getKey, NOW)).toBe(false);
+  });
+
+  test("F3 a real signature over a different body: ignored", async () => {
+    const forged = body.replace("fake-item-1", "fake-item-2");
+    expect(await isFromPlaid(forged, await sign({ request_body_sha256: sha(body) }), getKey, NOW)).toBe(false);
+    expect(await isFromPlaid(body, await sign({}), getKey, NOW)).toBe(false);
+  });
+
+  test("F3 an old signature (a replay) or a rotated-out key: ignored", async () => {
+    const header = await sign({ request_body_sha256: sha(body) });
+    expect(await isFromPlaid(body, header, getKey, NOW + 5 * 60 + 1)).toBe(false);
+    const expired = { ...jwk, expired_at: NOW - 1 };
+    expect(await isFromPlaid(body, header, async () => expired, NOW)).toBe(false);
+  });
+
+  test("F3 what a verified ping asks for: a sync, a sign-in again (E9), or nothing", () => {
+    expect(webhookAction(body)).toEqual({ kind: "sync", plaidItemId: "fake-item-1" });
+    expect(webhookAction(JSON.stringify({ webhook_type: "ITEM", webhook_code: "ERROR", item_id: "i", error: { error_code: "ITEM_LOGIN_REQUIRED" } }))).toEqual({ kind: "login_required", plaidItemId: "i" });
+    expect(webhookAction(JSON.stringify({ webhook_type: "ITEM", webhook_code: "LOGIN_REPAIRED", item_id: "i" }))).toEqual({ kind: "sync", plaidItemId: "i" });
+    expect(webhookAction(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "DEFAULT_UPDATE", item_id: "i" }))).toEqual({ kind: "none" });
+    expect(webhookAction("not json")).toEqual({ kind: "none" });
+  });
+});

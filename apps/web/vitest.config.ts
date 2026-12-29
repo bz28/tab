@@ -20,6 +20,12 @@ export default defineConfig({
       AUTH_URL: "http://localhost:3000",
       SIGNUP_CODE: "fake-invite-code-0123456789",
       DATABASE_URL: process.env.DATABASE_URL ?? "postgres://nobody@127.0.0.1:1/none",
+      // Fake Plaid settings: no test here calls the real Plaid (the live sandbox test reads .env.local itself).
+      PLAID_CLIENT_ID: "fake-client-id",
+      PLAID_SECRET: "fake-secret",
+      PLAID_ENV: "sandbox",
+      PLAID_TOKEN_KEY: Buffer.alloc(32, 3).toString("base64"),
+      CRON_SECRET: "fake-cron-secret-0123456789",
     },
   },
 });

@@ -1,0 +1,1860 @@
+{
+  "recordedOn": "2026-12-29",
+  "banks": [
+    {
+      "institution": "ins_56",
+      "pages": [
+        {
+          "accounts": [
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "apy": null,
+              "balances": {
+                "available": 5000,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": null,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "0193",
+              "name": "Chase Checking",
+              "official_name": "Plaid checking",
+              "persistent_account_id": "0a8c0fd790d58a9d42ce6771721ed2cff3a8578c53ea523cd5b75be9",
+              "subtype": "checking",
+              "type": "depository"
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "apy": null,
+              "balances": {
+                "available": 10700,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": 15700,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "4821",
+              "name": "Chase Sapphire",
+              "official_name": "Plaid credit card",
+              "persistent_account_id": "ae59dce2c201a0c1dadb4e71adba7f3afceec6c7d8edff44e6e3b8c9",
+              "subtype": "credit card",
+              "type": "credit"
+            }
+          ],
+          "added": [
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": 32,
+              "authorized_date": "2026-12-13",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Third Party",
+                "Venmo"
+              ],
+              "category_id": "21010001",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "8VRm0p98Ydk05nn1kVd1o4Zgop4n1V9DdveE6",
+                  "logo_url": "https://plaid-counterparty-logos.plaid.com/venmo_74.png",
+                  "name": "Venmo",
+                  "phone_number": null,
+                  "type": "payment_app",
+                  "website": "venmo.com"
+                }
+              ],
+              "date": "2026-12-13",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Venmo",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": "Braintree",
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "5qa7EGwLQEC91vxB8gldhqpbBmDdjMf5woQEo",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": -110,
+              "authorized_date": "2026-12-14",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "zQ64DmD0mdD4r6QrYndzZWLwJn7DyJEYdwLYp",
+                  "logo_url": "https://plaid-counterparty-logos.plaid.com/zelle_73.png",
+                  "name": "Zelle",
+                  "phone_number": null,
+                  "type": "payment_app",
+                  "website": "zellepay.com"
+                }
+              ],
+              "date": "2026-12-14",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Zelle from Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "TRANSFER_IN_TRANSFER_IN_FROM_APPS",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "JoWkeRG1reCbRoX73BxySAKk3BJjQ6sB4EeGA",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": -500,
+              "authorized_date": "2026-12-18",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Deposit"
+              ],
+              "category_id": "21007000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-18",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Mobile deposit",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "kgow5jeJK5SnbNzVXpAvuQR74baG31iLQB13j",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": 32,
+              "authorized_date": "2026-12-21",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Third Party",
+                "Venmo"
+              ],
+              "category_id": "21010001",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "8VRm0p98Ydk05nn1kVd1o4Zgop4n1V9DdveE6",
+                  "logo_url": "https://plaid-counterparty-logos.plaid.com/venmo_74.png",
+                  "name": "Venmo",
+                  "phone_number": null,
+                  "type": "payment_app",
+                  "website": "venmo.com"
+                }
+              ],
+              "date": "2026-12-21",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Venmo",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": "Braintree",
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "nW94V1XBkVcJBlnL5A6vUGL9pBojXbcAedMXe",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": 1500,
+              "authorized_date": "2026-12-22",
+              "authorized_datetime": null,
+              "category": [
+                "Payment",
+                "Credit Card"
+              ],
+              "category_id": "16001000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "o2Ry34bq605MvmEed3yjqjkYWwqRQYpnkjd0O",
+                  "logo_url": null,
+                  "name": "Chase Bank",
+                  "phone_number": null,
+                  "type": "financial_institution",
+                  "website": "chase.com"
+                }
+              ],
+              "date": "2026-12-22",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Payment to Chase card ending 4821",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+                "primary": "LOAN_PAYMENTS",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_LOAN_PAYMENTS.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "b7opVQa8AVF8MKwd5b3VtxkWzD4Zo7Fmx56JL",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "QnAzoge94ohmGLwBjlDXS9kEggkwAjTkXB7Kg",
+              "account_owner": null,
+              "amount": -200,
+              "authorized_date": "2026-12-24",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Third Party",
+                "Venmo"
+              ],
+              "category_id": "21010001",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "8VRm0p98Ydk05nn1kVd1o4Zgop4n1V9DdveE6",
+                  "logo_url": "https://plaid-counterparty-logos.plaid.com/venmo_74.png",
+                  "name": "Venmo",
+                  "phone_number": null,
+                  "type": "payment_app",
+                  "website": "venmo.com"
+                }
+              ],
+              "date": "2026-12-24",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Venmo",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": "Braintree",
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "TRANSFER_IN_TRANSFER_IN_FROM_APPS",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "mEwJVZerzVIj5RP1rXDvU6g8W51DlEtgmbQlN",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 200,
+              "authorized_date": "2026-12-02",
+              "authorized_datetime": null,
+              "category": [
+                "Recreation",
+                "Arts and Entertainment"
+              ],
+              "category_id": "17001000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "MvWV6Y45JMz6qg4WwWk8YXM6dZyyAa2MrW4z1",
+                  "logo_url": "https://plaid-merchant-logos.plaid.com/ticketmaster_1016.png",
+                  "name": "Ticketmaster",
+                  "phone_number": null,
+                  "type": "merchant",
+                  "website": "ticketmaster.com"
+                }
+              ],
+              "date": "2026-12-03",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": "https://plaid-merchant-logos.plaid.com/ticketmaster_1016.png",
+              "merchant_category_code": null,
+              "merchant_entity_id": "MvWV6Y45JMz6qg4WwWk8YXM6dZyyAa2MrW4z1",
+              "merchant_name": "Ticketmaster",
+              "name": "Ticketmaster",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "HIGH",
+                "detailed": "ENTERTAINMENT_SPORTING_EVENTS_AMUSEMENT_PARKS_AND_MUSEUMS",
+                "primary": "ENTERTAINMENT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_ENTERTAINMENT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "yBRdlzaAQlSrZNlb8qXwCPmoKQxzJZF4398ZB",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": "ticketmaster.com"
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 100,
+              "authorized_date": "2026-12-06",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-06",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Carbone",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE",
+                "primary": "GENERAL_MERCHANDISE",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_GENERAL_MERCHANDISE.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "9BjknNvGLnSZErdxzwnPUAMqkwmyajs4GL933",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 86.4,
+              "authorized_date": "2026-12-08",
+              "authorized_datetime": null,
+              "category": [
+                "Shops",
+                "Supermarkets and Groceries"
+              ],
+              "category_id": "19047000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "Y0BVyRYwZgNLpDw6Lrvy7yJX38YQWEXBEEoAW",
+                  "logo_url": "https://plaid-merchant-logos.plaid.com/whole_foods_1122.png",
+                  "name": "Whole Foods",
+                  "phone_number": null,
+                  "type": "merchant",
+                  "website": "wholefoods.com"
+                }
+              ],
+              "date": "2026-12-08",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": "https://plaid-merchant-logos.plaid.com/whole_foods_1122.png",
+              "merchant_category_code": null,
+              "merchant_entity_id": "Y0BVyRYwZgNLpDw6Lrvy7yJX38YQWEXBEEoAW",
+              "merchant_name": "Whole Foods",
+              "name": "Whole Foods",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "VERY_HIGH",
+                "detailed": "FOOD_AND_DRINK_GROCERIES",
+                "primary": "FOOD_AND_DRINK",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "vKJBV9rpjVI3DdLGgkXvSbBdWDNMPGfqzjZPG",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": "wholefoods.com"
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": -40,
+              "authorized_date": "2026-12-09",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-09",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Carbone refund",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "RbABgXeRNghZG1gn7a6oU5Lb7WqjPpHalKoL7",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            }
+          ],
+          "has_more": true,
+          "modified": [],
+          "next_cursor": "CAESJVJiQUJnWGVSTmdoWkcxZ243YTZvVTVMYjdXcWpQcEhhbEtvTDciDAibmc3ZBhDoqv2EAioMCJuZzdkGEOiq/YQC",
+          "removed": []
+        },
+        {
+          "accounts": [
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "apy": null,
+              "balances": {
+                "available": 10700,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": 15700,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "4821",
+              "name": "Chase Sapphire",
+              "official_name": "Plaid credit card",
+              "persistent_account_id": "ae59dce2c201a0c1dadb4e71adba7f3afceec6c7d8edff44e6e3b8c9",
+              "subtype": "credit card",
+              "type": "credit"
+            }
+          ],
+          "added": [
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 80,
+              "authorized_date": "2026-12-10",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-10",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Los Tacos No. 1",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "FOOD_AND_DRINK_RESTAURANT",
+                "primary": "FOOD_AND_DRINK",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "6K4XWNwoZWI1yoNMprPaUbrkeAR7KLf89WPqr",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 48,
+              "authorized_date": "2026-12-18",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-20",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Lilia",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "PERSONAL_CARE_HAIR_AND_BEAUTY",
+                "primary": "PERSONAL_CARE",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_PERSONAL_CARE.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "XkRonENzZnF3KgyaLndGS67LwNXg1etb64vrd",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": -1500,
+              "authorized_date": "2026-12-22",
+              "authorized_datetime": null,
+              "category": [
+                "Payment",
+                "Credit Card"
+              ],
+              "category_id": "16001000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-22",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Payment thank you",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "VERY_HIGH",
+                "detailed": "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+                "primary": "LOAN_PAYMENTS",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_LOAN_PAYMENTS.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "DQGoajrxmaIAaLyolBx4SvqXlBPeobt3wgLr3",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 86.4,
+              "authorized_date": "2026-11-20",
+              "authorized_datetime": null,
+              "category": [
+                "Shops",
+                "Supermarkets and Groceries"
+              ],
+              "category_id": "19047000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "Y0BVyRYwZgNLpDw6Lrvy7yJX38YQWEXBEEoAW",
+                  "logo_url": "https://plaid-merchant-logos.plaid.com/whole_foods_1122.png",
+                  "name": "Whole Foods",
+                  "phone_number": null,
+                  "type": "merchant",
+                  "website": "wholefoods.com"
+                }
+              ],
+              "date": "2026-11-20",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": "https://plaid-merchant-logos.plaid.com/whole_foods_1122.png",
+              "merchant_category_code": null,
+              "merchant_entity_id": "Y0BVyRYwZgNLpDw6Lrvy7yJX38YQWEXBEEoAW",
+              "merchant_name": "Whole Foods",
+              "name": "Whole Foods",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "VERY_HIGH",
+                "detailed": "FOOD_AND_DRINK_GROCERIES",
+                "primary": "FOOD_AND_DRINK",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "rboqVyLjaVhJqzv8KmoVUbkA1bPvWLC7PxkWZ",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": "wholefoods.com"
+            },
+            {
+              "account_id": "Z3AbVDxd1VcGJdjloPNVhRDl66Dnkgi8pWX7R",
+              "account_owner": null,
+              "amount": 120,
+              "authorized_date": "2026-11-22",
+              "authorized_datetime": null,
+              "category": [
+                "Travel",
+                "Car Service",
+                "Ride Share"
+              ],
+              "category_id": "22006001",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-11-22",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Via Carota",
+              "payment_channel": "online",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "FOOD_AND_DRINK_RESTAURANT",
+                "primary": "FOOD_AND_DRINK",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_FOOD_AND_DRINK.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "z31Jqx4nZqcloP3BELdQfewMreP1ZNUl79XZR",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            }
+          ],
+          "has_more": false,
+          "modified": [],
+          "next_cursor": "CAESJXozMUpxeDRuWnFjbG9QM0JFTGRRZmV3TXJlUDFaTlVsNzlYWlIaDAibmc3ZBhDoqv2EAiIMCJuZzdkGEOiq/YQCKgwIm5nN2QYQ6Kr9hAI=",
+          "removed": []
+        }
+      ]
+    },
+    {
+      "institution": "ins_132083",
+      "pages": [
+        {
+          "accounts": [
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "apy": null,
+              "balances": {
+                "available": 5000,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": null,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "4442",
+              "name": "Venmo",
+              "official_name": "Plaid checking",
+              "subtype": "checking",
+              "type": "depository"
+            }
+          ],
+          "added": [
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -70,
+              "authorized_date": "2026-12-04",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-04",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "EAnodmnZjjtbE5rEppNycypqKB65mBi4XQnr3",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 30,
+              "authorized_date": "2026-12-11",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-11",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Jordan Lee",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "NdMmZzMWooHeG5qGmmPXI7A4KZW5MZuyWZJoN",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -150,
+              "authorized_date": "2026-12-12",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-12",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "P4j913jG88Uo157188MzhloPqdM5Bdfo7dl8B",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 32,
+              "authorized_date": "2026-12-13",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-13",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Sam Park",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "jdk14ykojjHGrAXrJJDLsyxWBE1mMEi614gxN",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -160,
+              "authorized_date": "2026-12-15",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-15",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "7jLdnZLr66HlzErzWW7VH9PxorE8wrTdgQk67",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -120,
+              "authorized_date": "2026-12-16",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-16",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "ery7BAyZddsr6jm6KKdzsd1XE3eqG3urLDZJA",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -100,
+              "authorized_date": "2026-12-17",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-17",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "QN7vLx7nEEU7b5pbyyAoh9kjKoLDaoTwpoQZy",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -40,
+              "authorized_date": "2026-12-17",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-17",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "ZLprnQp3vvHzrKqrMMAmiRDgNLQpxLiegLyx7",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 32,
+              "authorized_date": "2026-12-19",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-19",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Jordan Lee",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "MxRbQrRkpps7d5RdxxNqhwva6xB8JxCL9xgm3",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 32,
+              "authorized_date": "2026-12-20",
+              "authorized_datetime": null,
+              "category": [
+                "Food and Drink",
+                "Restaurants"
+              ],
+              "category_id": "13005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-20",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Alex Chen",
+              "payment_channel": "in store",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "1xLKgNLnbbsr3qA3nnXpsXyrDjqgmjcp57dDB",
+              "transaction_type": "place",
+              "unofficial_currency_code": null,
+              "website": null
+            }
+          ],
+          "has_more": true,
+          "modified": [],
+          "next_cursor": "CAESJTF4TEtnTkxuYmJzcjNxQTNublhwc1h5ckRqcWdtamNwNTdkREIiDAigmc3ZBhCI5d64ASoMCKCZzdkGEIjl3rgB",
+          "removed": []
+        },
+        {
+          "accounts": [
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "apy": null,
+              "balances": {
+                "available": 5000,
+                "current": 5000,
+                "iso_currency_code": "USD",
+                "limit": null,
+                "unofficial_currency_code": null
+              },
+              "holder_category": "personal",
+              "mask": "4442",
+              "name": "Venmo",
+              "official_name": "Plaid checking",
+              "subtype": "checking",
+              "type": "depository"
+            }
+          ],
+          "added": [
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 200,
+              "authorized_date": "2026-12-23",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Debit"
+              ],
+              "category_id": "21006000",
+              "check_number": null,
+              "counterparties": [
+                {
+                  "confidence_level": "VERY_HIGH",
+                  "entity_id": "o2Ry34bq605MvmEed3yjqjkYWwqRQYpnkjd0O",
+                  "logo_url": null,
+                  "name": "Chase Bank",
+                  "phone_number": null,
+                  "type": "financial_institution",
+                  "website": "chase.com"
+                }
+              ],
+              "date": "2026-12-23",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Standard transfer to Chase",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_OUT_ACCOUNT_TRANSFER",
+                "primary": "TRANSFER_OUT",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_OUT.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "L3QneKQ8LLsya5oavvMlSkJdD8VgA8SkP8n3R",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": 1.75,
+              "authorized_date": "2026-12-23",
+              "authorized_datetime": null,
+              "category": [
+                "Bank Fees"
+              ],
+              "category_id": "10000000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-23",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Instant transfer fee",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "GENERAL_SERVICES_OTHER_GENERAL_SERVICES",
+                "primary": "GENERAL_SERVICES",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_GENERAL_SERVICES.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "p7lEQKlG11HG1za1NN3qsxk5QZ1LrZipLgMXN",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            },
+            {
+              "account_id": "mNaojRaEQQUNnqgn33kdT6gwWB4vy5c7jJxGX",
+              "account_owner": null,
+              "amount": -25,
+              "authorized_date": "2026-12-24",
+              "authorized_datetime": null,
+              "category": [
+                "Transfer",
+                "Credit"
+              ],
+              "category_id": "21005000",
+              "check_number": null,
+              "counterparties": [],
+              "date": "2026-12-24",
+              "datetime": null,
+              "iso_currency_code": "USD",
+              "location": {
+                "address": null,
+                "city": null,
+                "country": null,
+                "lat": null,
+                "lon": null,
+                "postal_code": null,
+                "region": null,
+                "store_number": null
+              },
+              "logo_url": null,
+              "merchant_category_code": null,
+              "merchant_entity_id": null,
+              "merchant_name": null,
+              "name": "Jordan Lee",
+              "payment_channel": "other",
+              "payment_meta": {
+                "by_order_of": null,
+                "payee": null,
+                "payer": null,
+                "payment_method": null,
+                "payment_processor": null,
+                "ppd_id": null,
+                "reason": null,
+                "reference_number": null
+              },
+              "pending": false,
+              "pending_transaction_id": null,
+              "personal_finance_category": {
+                "confidence_level": "LOW",
+                "detailed": "TRANSFER_IN_OTHER_TRANSFER_IN",
+                "primary": "TRANSFER_IN",
+                "version": "v2"
+              },
+              "personal_finance_category_icon_url": "https://plaid-category-icons.plaid.com/PFC_TRANSFER_IN.png",
+              "running_balance": null,
+              "transaction_code": null,
+              "transaction_id": "ojW8eqWAMMHjyrWyMMBlUbAN4daZMdcoR9ev8",
+              "transaction_type": "special",
+              "unofficial_currency_code": null,
+              "website": null
+            }
+          ],
+          "has_more": false,
+          "modified": [],
+          "next_cursor": "CAESJW9qVzhlcVdBTU1IanlyV3lNTUJsVWJBTjRkYVpNZGNvUjlldjgaDAigmc3ZBhCI5d64ASIMCKCZzdkGEIjl3rgBKgwIoJnN2QYQiOXeuAE=",
+          "removed": []
+        }
+      ]
+    }
+  ]
+}
