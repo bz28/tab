@@ -1,0 +1,79 @@
+import { schema as s, withUser, type Db } from "@tab/db";
+import { ME, openOn, type ShareRef } from "@tab/ledger";
+
+import type { Change } from "@/lib/labels/changes";
+import type { TabState } from "@/lib/labels/state";
+
+import { loadDecember, type DecemberIds } from "./december";
+import { readTab } from "./read";
+import { change, undo, type HistoryEntry } from "./write-path";
+
+/** A fresh fake user with the made-up December loaded, and short ways to change and read it. Tests only. */
+export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(0, 8)}`) {
+  const [user] = await db.insert(s.users).values({ name, email: `${name}@example.com` }).returning({ id: s.users.id });
+  if (!user) throw new Error("no user");
+  const ids = await loadDecember(db, user.id);
+  const row = (id: string) => need(ids.rows, id);
+  const person = (id: string) => (id === "me" ? ME : need(ids.people, id));
+  const category = (id: string) => need(ids.categories, id);
+  return {
+    userId: user.id,
+    ids,
+    row,
+    person,
+    category,
+    share: (rowId: string, personId: string): ShareRef => ({ rowId: row(rowId), person: person(personId) }),
+    /** Make a change that must work; returns its history entry. */
+    async ok(c: Change): Promise<HistoryEntry> {
+      const result = await change(db, user.id, "user", c);
+      if (!result.ok) throw new Error(`refused: ${result.error}`);
+      if (!result.entry) throw new Error("changed nothing");
+      return result.entry;
+    },
+    /** Make a change that must be refused; returns why. */
+    async refused(c: Change | unknown): Promise<string> {
+      const result = await change(db, user.id, "user", c);
+      if (result.ok) throw new Error("expected a refusal");
+      return result.error;
+    },
+    change: (c: Change | unknown) => change(db, user.id, "user", c),
+    undo: (entryId: string) => undo(db, user.id, "user", entryId),
+    view: (range: { from?: string; to?: string } = {}) => readTab(db, user.id, range),
+    state: async (): Promise<TabState> => (await readTab(db, user.id)).state,
+    open: async (ref: ShareRef) => openOn((await readTab(db, user.id)).state.ledger, ref),
+    december: () => readTab(db, user.id, { from: "2026-12-01", to: "2026-12-31" }),
+    /** A new row arriving as the sync would store it (tests G6, G7). */
+    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string }) {
+      return withUser(db, user.id, async (tx) => {
+        const [r] = await tx
+          .insert(s.transactions)
+          .values({
+            userId: user.id,
+            accountId: need(ids.accounts, "sapphire"),
+            provider: "fixture",
+            providerTransactionId: `arrived-${crypto.randomUUID()}`,
+            amountCents: fields.amount,
+            currency: "USD",
+            postedDate: fields.date,
+            pending: false,
+            merchant: fields.name,
+            bankCategory: fields.bankCategory,
+            raw: { fixture: true },
+            beforeTab: false,
+          })
+          .returning({ id: s.transactions.id });
+        if (!r) throw new Error("no row");
+        return r.id;
+      });
+    },
+  };
+}
+
+export type December = Awaited<ReturnType<typeof december>>;
+export type { DecemberIds };
+
+function need(map: Record<string, string>, key: string): string {
+  const v = map[key];
+  if (!v) throw new Error(`no fixture id ${key}`);
+  return v;
+}

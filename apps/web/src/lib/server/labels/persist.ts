@@ -1,0 +1,181 @@
+import "server-only";
+
+import { schema as s, type UserTx } from "@tab/db";
+import { ME, type Labels, type Person, type StartingBalance } from "@tab/ledger";
+import { and, eq, isNull, type SQL } from "drizzle-orm";
+
+import type { Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
+
+import { fromRowType } from "./load";
+
+/**
+ * Writes a change's patches to Postgres, inside the write path's transaction.
+ * Each slot maps to its table (labels and shares, links and on_me_marks,
+ * categories…). Order matters for the foreign keys, so patches go in phases:
+ * settlements are taken off first and put back last (they point at shares),
+ * new categories, people and starting balances come before the labels that use
+ * them, and removed ones go at the end, once nothing points at them.
+ */
+
+type Ctx = { tx: UserTx; userId: string; who: Who };
+
+const personCol = (person: string) => (person === ME ? null : person);
+
+async function ensureLabelsRow({ tx, userId }: Ctx, rowId: string) {
+  await tx.insert(s.labels).values({ userId, transactionId: rowId }).onConflictDoNothing({ target: [s.labels.userId, s.labels.transactionId] });
+}
+
+const labelsRow = ({ userId }: Ctx, rowId: string) => and(eq(s.labels.userId, userId), eq(s.labels.transactionId, rowId));
+
+async function writeLabels(ctx: Ctx, rowId: string, value: Labels | undefined) {
+  const { tx, userId } = ctx;
+  await ensureLabelsRow(ctx, rowId);
+  await tx
+    .update(s.labels)
+    .set({
+      type: value ? fromRowType(value.type) : null,
+      categoryId: value?.categoryId ?? null,
+      splitMode: value?.mode ?? null,
+      refundOfTransactionId: value?.refundOf ?? null,
+      restIsIncome: value?.restIsIncome ?? false,
+      toConfirm: value?.toConfirm ?? false,
+      updatedAt: new Date(),
+    })
+    .where(labelsRow(ctx, rowId));
+  // Shares keep their ids (links point at them): update in place, add new ones, drop the rest.
+  const existing = await tx.select().from(s.shares).where(and(eq(s.shares.userId, userId), eq(s.shares.transactionId, rowId)));
+  const wanted = value?.shares ?? [];
+  for (const [position, share] of wanted.entries()) {
+    const personId = personCol(share.person);
+    const found = existing.find((e) => e.personId === personId);
+    if (found) await tx.update(s.shares).set({ amountCents: share.amount, position }).where(eq(s.shares.id, found.id));
+    else await tx.insert(s.shares).values({ userId, transactionId: rowId, personId, amountCents: share.amount, position });
+  }
+  for (const e of existing) {
+    if (!wanted.some((w) => personCol(w.person) === e.personId)) await tx.delete(s.shares).where(eq(s.shares.id, e.id));
+  }
+}
+
+async function shareIdOf({ tx, userId }: Ctx, ref: { rowId: string; person: string }): Promise<string> {
+  const personId = personCol(ref.person);
+  const [found] = await tx
+    .select({ id: s.shares.id })
+    .from(s.shares)
+    .where(and(eq(s.shares.userId, userId), eq(s.shares.transactionId, ref.rowId), personId === null ? isNull(s.shares.personId) : eq(s.shares.personId, personId)));
+  if (!found) throw new Error("persist: a settlement points at a share that isn't stored");
+  return found.id;
+}
+
+type SettlementSlot = Extract<Slot, { k: "settlement" }>;
+
+async function takeOffSettlement(ctx: Ctx, slot: SettlementSlot) {
+  const { tx, userId } = ctx;
+  if (slot.kind === "onMe") {
+    if (!("rowId" in slot.share)) return;
+    const shareId = await shareIdOf(ctx, slot.share).catch(() => null);
+    if (shareId) await tx.delete(s.onMeMarks).where(and(eq(s.onMeMarks.userId, userId), eq(s.onMeMarks.shareId, shareId)));
+    return;
+  }
+  const target: SQL | undefined =
+    "rowId" in slot.share
+      ? await shareIdOf(ctx, slot.share).then(
+          (id) => eq(s.links.shareId, id),
+          () => undefined,
+        )
+      : eq(s.links.startingBalanceId, slot.share.startingBalanceId);
+  if (!target) return;
+  const payment = slot.kind === "link" && slot.paymentRowId ? eq(s.links.incomingTransactionId, slot.paymentRowId) : isNull(s.links.incomingTransactionId);
+  await tx.delete(s.links).where(and(eq(s.links.userId, userId), payment, target));
+}
+
+async function putSettlement(ctx: Ctx, slot: SettlementSlot, value: SettlementValue) {
+  const { tx, userId } = ctx;
+  const createdAt = new Date(value.at);
+  const shareId = "rowId" in slot.share ? await shareIdOf(ctx, slot.share) : null;
+  if (slot.kind === "onMe") {
+    if (!shareId) throw new Error("persist: on me needs a row's share");
+    await tx.insert(s.onMeMarks).values({ userId, shareId, amountCents: value.amount, createdAt });
+    return;
+  }
+  await tx.insert(s.links).values({
+    userId,
+    incomingTransactionId: slot.kind === "link" ? (slot.paymentRowId ?? null) : null,
+    shareId,
+    startingBalanceId: "startingBalanceId" in slot.share ? slot.share.startingBalanceId : null,
+    amountCents: value.amount,
+    createdAt,
+  });
+}
+
+async function writeCategory({ tx, userId }: Ctx, c: Category) {
+  const values = { name: c.name, parentId: c.parentId, color: c.color, archived: c.archived, mergedIntoId: c.mergedInto ?? null };
+  await tx.insert(s.categories).values({ id: c.id, userId, ...values }).onConflictDoUpdate({ target: s.categories.id, set: values });
+}
+
+async function writePerson({ tx, userId }: Ctx, p: Person) {
+  await tx.insert(s.people).values({ id: p.id, userId, name: p.name }).onConflictDoUpdate({ target: s.people.id, set: { name: p.name } });
+}
+
+async function writeStartingBalance({ tx, userId }: Ctx, b: StartingBalance) {
+  const values = { personId: b.person, amountCents: b.amount, currency: "USD", asOf: b.date };
+  await tx.insert(s.startingBalances).values({ id: b.id, userId, ...values }).onConflictDoUpdate({ target: s.startingBalances.id, set: values });
+}
+
+/** Slots whose patch removes a whole thing (category, person, starting balance): written last. */
+const removesThing = (p: Patch) => (p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance") && p.after === undefined;
+
+async function writeOne(ctx: Ctx, p: Patch) {
+  const { tx, userId } = ctx;
+  const slot = p.slot;
+  switch (slot.k) {
+    case "labels":
+      return writeLabels(ctx, slot.rowId, p.after as Labels | undefined);
+    case "reviewed":
+      await ensureLabelsRow(ctx, slot.rowId);
+      return tx.update(s.labels).set({ reviewed: p.after === true, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    case "note":
+      await ensureLabelsRow(ctx, slot.rowId);
+      return tx.update(s.labels).set({ note: (p.after as string | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    case "loose":
+      await ensureLabelsRow(ctx, slot.rowId);
+      return tx.update(s.labels).set({ loose: (p.after as Loose[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    case "pair":
+      await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.hiddenTransactionId, slot.rowId)));
+      if (typeof p.after === "string") {
+        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy: ctx.who === "rule" ? "rule" : "user" });
+      }
+      return;
+    case "bankMap":
+      if (p.after === undefined) {
+        return tx.delete(s.bankCategoryMappings).where(and(eq(s.bankCategoryMappings.userId, userId), eq(s.bankCategoryMappings.bankCategory, slot.name)));
+      }
+      return tx
+        .insert(s.bankCategoryMappings)
+        .values({ userId, bankCategory: slot.name, categoryId: p.after as string | null })
+        .onConflictDoUpdate({ target: [s.bankCategoryMappings.userId, s.bankCategoryMappings.bankCategory], set: { categoryId: p.after as string | null } });
+    case "category":
+      if (p.after === undefined) return tx.delete(s.categories).where(and(eq(s.categories.userId, userId), eq(s.categories.id, slot.id)));
+      return writeCategory(ctx, p.after as Category);
+    case "person":
+      if (p.after === undefined) return tx.delete(s.people).where(and(eq(s.people.userId, userId), eq(s.people.id, slot.id)));
+      return writePerson(ctx, p.after as Person);
+    case "startingBalance":
+      if (p.after === undefined) return tx.delete(s.startingBalances).where(and(eq(s.startingBalances.userId, userId), eq(s.startingBalances.id, slot.id)));
+      return writeStartingBalance(ctx, p.after as StartingBalance);
+    case "settlement":
+      if (p.after !== undefined) return putSettlement(ctx, slot, p.after as SettlementValue);
+      return;
+  }
+}
+
+export async function persist(tx: UserTx, userId: string, who: Who, patches: Patch[]) {
+  const ctx: Ctx = { tx, userId, who };
+  const settlements = patches.filter((p) => p.slot.k === "settlement");
+  const things = patches.filter((p) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance");
+  const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));
+  for (const p of settlements) if (p.before !== undefined) await takeOffSettlement(ctx, p.slot as SettlementSlot);
+  for (const p of things) if (!removesThing(p)) await writeOne(ctx, p);
+  for (const p of rest) await writeOne(ctx, p);
+  for (const p of settlements) await writeOne(ctx, p);
+  for (const p of things) if (removesThing(p)) await writeOne(ctx, p);
+}

@@ -47,6 +47,12 @@ importers:
       '@tab/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@tab/fixtures':
+        specifier: workspace:*
+        version: link:../../packages/fixtures
+      '@tab/ledger':
+        specifier: workspace:*
+        version: link:../../packages/ledger
       better-auth:
         specifier: ^1.7.32
         version: 1.7.32(@types/react@19.3.4)(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(kysely@0.29.10)(postgres@3.4.12))(next@16.5.3(@babel/core@7.29.21)(@playwright/test@1.66.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@types/node@22.20.8)(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)))
@@ -56,6 +62,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(kysely@0.29.10)(postgres@3.4.12)
       lucide-react:
         specifier: ^1.0.0
         version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
@@ -74,6 +83,9 @@ importers:
       tailwind-merge:
         specifier: ^3.4.0
         version: 3.7.3
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@playwright/test':
         specifier: ^1.66.1
@@ -96,6 +108,9 @@ importers:
       tailwindcss:
         specifier: ^4.3.0
         version: 4.3.5
+      tsx:
+        specifier: ^4.23.16
+        version: 4.23.16
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.5.0

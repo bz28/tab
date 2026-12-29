@@ -1,0 +1,116 @@
+import "server-only";
+
+import { randomBytes } from "node:crypto";
+
+import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
+import * as december from "@tab/fixtures";
+import { purchaseDate, NEW_YORK } from "@tab/ledger";
+
+import type { CategoryColor } from "@/lib/labels/state";
+
+import { change } from "./write-path";
+
+/**
+ * Loads the made-up December (packages/fixtures) into one fake user's
+ * database rows, so screens, the demo and the server tests all start from
+ * the same month. Rows go in as the bank would send them (provider
+ * "fixture", fake raw JSON, nothing labeled); the starting balance goes
+ * through the write path like any change. Returns each fixture id's new
+ * database id.
+ */
+
+export interface DecemberIds {
+  rows: Record<string, string>;
+  people: Record<string, string>;
+  categories: Record<string, string>;
+  accounts: Record<string, string>;
+  startingBalances: Record<string, string>;
+}
+
+/** The bank's category words for a fixture category (Plaid-style: "RESTAURANTS"). */
+export const bankWords = (categoryId: string) => categoryId.toUpperCase();
+
+const colors: CategoryColor[] = ["blue", "purple", "green", "amber", "red", "pink", "teal", "gray"];
+
+export async function loadDecember(db: Db, userId: string): Promise<DecemberIds> {
+  const ids: DecemberIds = { rows: {}, people: {}, categories: {}, accounts: {}, startingBalances: {} };
+  await withUser(db, userId, async (tx) => {
+    // A fake connection. Its token is fake and encrypted with a throwaway key, so it can never be used.
+    const [item] = await tx
+      .insert(s.plaidItems)
+      .values({
+        userId,
+        plaidItemId: `fixture-${randomBytes(6).toString("hex")}`,
+        institutionName: "Fake Bank (made-up December)",
+        accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
+        connectedAt: new Date(`${december.START_DATE}T05:00:00Z`),
+      })
+      .returning({ id: s.plaidItems.id });
+    if (!item) throw new Error("loadDecember: no plaid item");
+
+    for (const a of december.accounts) {
+      const [row] = await tx
+        .insert(s.accounts)
+        .values({
+          userId,
+          plaidItemId: item.id,
+          plaidAccountId: `fixture-${a.id}-${item.id}`,
+          name: a.name,
+          mask: a.mask,
+          type: a.kind === "credit" ? "credit" : "depository",
+          subtype: a.kind === "venmo" ? "venmo" : a.kind,
+          currency: "USD",
+        })
+        .returning({ id: s.accounts.id });
+      if (row) ids.accounts[a.id] = row.id;
+    }
+
+    for (const [i, c] of december.categories.entries()) {
+      const [row] = await tx
+        .insert(s.categories)
+        .values({ userId, name: c.name, color: colors[i % colors.length] ?? "gray" })
+        .returning({ id: s.categories.id });
+      if (!row) continue;
+      ids.categories[c.id] = row.id;
+      await tx.insert(s.bankCategoryMappings).values({ userId, bankCategory: bankWords(c.id), categoryId: row.id });
+    }
+
+    for (const p of december.people) {
+      const [row] = await tx.insert(s.people).values({ userId, name: p.name }).returning({ id: s.people.id });
+      if (row) ids.people[p.id] = row.id;
+    }
+
+    for (const r of december.rows) {
+      const accountId = ids.accounts[r.accountId];
+      if (!accountId) throw new Error(`loadDecember: no account ${r.accountId}`);
+      const [row] = await tx
+        .insert(s.transactions)
+        .values({
+          userId,
+          accountId,
+          provider: "fixture",
+          providerTransactionId: r.id,
+          amountCents: r.amount,
+          currency: r.currency,
+          authorizedDate: r.authorizedDate ?? null,
+          authorizedAt: r.authorizedAt ?? null,
+          postedDate: r.postedDate,
+          pending: r.pending,
+          merchant: r.name,
+          bankCategory: r.bankCategoryId ? bankWords(r.bankCategoryId) : null,
+          raw: { fixture: true, name: r.name },
+          beforeTab: purchaseDate(r, NEW_YORK) < december.START_DATE,
+        })
+        .returning({ id: s.transactions.id });
+      if (row) ids.rows[r.id] = row.id;
+    }
+  });
+
+  for (const b of december.startingBalances) {
+    const person = ids.people[b.person];
+    const result = await change(db, userId, "user", { kind: "setStartingBalance", person, amount: b.amount, date: b.date });
+    if (!result.ok || !result.entry) throw new Error(`loadDecember: starting balance refused: ${result.ok ? "no change" : result.error}`);
+    ids.startingBalances[b.id] = result.entry.patches[0]?.slot.k === "startingBalance" ? result.entry.patches[0].slot.id : "";
+  }
+  return ids;
+}

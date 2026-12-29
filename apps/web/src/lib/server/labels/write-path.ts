@@ -1,0 +1,127 @@
+import "server-only";
+
+import { randomUUID } from "node:crypto";
+
+import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
+import { and, asc, eq, sql } from "drizzle-orm";
+
+import { applyChange, undoEntry, type Entry } from "@/lib/labels/apply";
+import type { Change } from "@/lib/labels/changes";
+import { parseChange } from "@/lib/labels/schema";
+import { rowsOfSlot, type Loose, type Patch, type Slot, type Who } from "@/lib/labels/state";
+
+import { loadState } from "./load";
+import { persist } from "./persist";
+
+/**
+ * The one write path. Every change to labels, splits, links, categories,
+ * people and starting balances goes through `change` (and `undo`): in one
+ * transaction as the user, it loads their state, plans the change with the
+ * money math, runs every check, and only then writes the patches together
+ * with a history row. Anything refused writes nothing.
+ */
+
+/** A history entry, as the screens show it. */
+export interface HistoryEntry {
+  id: string;
+  at: string;
+  who: Who;
+  what: string;
+  before: string;
+  after: string;
+  patches: Patch[];
+  /** Rows it's about. */
+  rows: string[];
+  /** Set on an undo: the entry it put back. */
+  undoes?: string;
+}
+
+export type ChangeResult = { ok: true; entry: HistoryEntry | null; loose: Loose[] } | { ok: false; error: string };
+
+type StoredSlot = { slot: Slot; value?: unknown };
+
+/** One writer per user at a time, so two changes never both pass the checks on the same old state. */
+const lockUser = (tx: UserTx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
+
+function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
+  const before = (e.before as StoredSlot[] | null) ?? [];
+  const after = (e.after as StoredSlot[] | null) ?? [];
+  const patches: Patch[] = before.map((b, i) => ({ slot: b.slot, before: b.value, after: after[i]?.value }));
+  return {
+    id: e.id,
+    at: e.createdAt.toISOString(),
+    who: e.actor,
+    what: e.what,
+    before: e.beforeWords,
+    after: e.afterWords,
+    patches,
+    rows: [...new Set([...(e.transactionId ? [e.transactionId] : []), ...patches.flatMap((p) => rowsOfSlot(p.slot))])],
+    ...(e.undoesId ? { undoes: e.undoesId } : {}),
+  };
+}
+
+async function record(tx: UserTx, userId: string, who: Who, entity: string, entry: Entry, at: string, undoes?: string): Promise<HistoryEntry> {
+  const [row] = await tx
+    .insert(s.labelEvents)
+    .values({
+      userId,
+      actor: who,
+      entity,
+      entityId: entry.entityId,
+      transactionId: entry.rowId ?? null,
+      // JSON drops `undefined`: a slot with no value was "not set".
+      before: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.before })),
+      after: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.after })),
+      what: entry.what,
+      beforeWords: entry.before,
+      afterWords: entry.after,
+      undoesId: undoes ?? null,
+      createdAt: new Date(at),
+    })
+    .returning();
+  if (!row) throw new Error("write path: history row wasn't written");
+  return toEntry(row);
+}
+
+/** Make a change as `userId`. `input` is checked for shape; ids that aren't the user's are refused as "isn't here". */
+export async function change(db: Db, userId: string, who: Who, input: Change | unknown): Promise<ChangeResult> {
+  const parsed = parseChange(input);
+  if (!parsed) return { ok: false, error: "That change isn't one Tab knows" };
+  return withUser(db, userId, async (tx) => {
+    await lockUser(tx, userId);
+    const state = await loadState(tx, userId);
+    const at = new Date().toISOString();
+    const outcome = applyChange(state, parsed, { who, at, newId: randomUUID });
+    if (!outcome.ok) return outcome;
+    if (!outcome.entry) return { ok: true, entry: null, loose: [] };
+    await persist(tx, userId, who, outcome.entry.patches);
+    const entry = await record(tx, userId, who, parsed.kind, outcome.entry, at);
+    return { ok: true, entry, loose: outcome.loose };
+  });
+}
+
+/** Undo a history entry exactly, as a new entry of its own. */
+export async function undo(db: Db, userId: string, who: Who, entryId: unknown): Promise<ChangeResult> {
+  if (typeof entryId !== "string" || !/^[0-9a-f-]{36}$/i.test(entryId)) return { ok: false, error: "There's nothing to undo" };
+  return withUser(db, userId, async (tx) => {
+    await lockUser(tx, userId);
+    const [event] = await tx.select().from(s.labelEvents).where(and(eq(s.labelEvents.userId, userId), eq(s.labelEvents.id, entryId)));
+    if (!event) return { ok: false, error: "There's nothing to undo" };
+    const old = toEntry(event);
+    const state = await loadState(tx, userId);
+    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) });
+    if (!outcome.ok || !outcome.entry) return outcome.ok ? { ok: true, entry: null, loose: [] } : outcome;
+    await persist(tx, userId, who, outcome.entry.patches);
+    const entry = await record(tx, userId, who, "undo", outcome.entry, new Date().toISOString(), event.id);
+    return { ok: true, entry, loose: [] };
+  });
+}
+
+/** Every history entry, oldest first (or only those about one row). */
+export async function history(db: Db, userId: string, rowId?: string): Promise<HistoryEntry[]> {
+  const events = await withUser(db, userId, (tx) =>
+    tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id)),
+  );
+  const entries = events.map(toEntry);
+  return rowId ? entries.filter((e) => e.rows.includes(rowId)) : entries;
+}
