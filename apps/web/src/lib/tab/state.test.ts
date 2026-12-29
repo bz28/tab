@@ -144,7 +144,7 @@ describe("G11 edit a pre-Tab row", () => {
 
 describe("G13 any change", () => {
   const changes: Change[] = [
-    { kind: "setType", rowId: "tickets", type: "Refund" },
+    { kind: "setType", rowId: "whole-foods", type: "Refund" },
     { kind: "setCategory", rowId: "whole-foods", categoryId: "bars" },
     { kind: "setNote", rowId: "whole-foods", note: "  for the party " },
     { kind: "review", rowId: "deposit" },
@@ -238,5 +238,19 @@ describe("filters live in the address bar", () => {
     const filters = { ...noFilters, view: "review" as const, q: "tacos", type: "Spending" as const, from: "2026-12-01" };
     expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
     expect(filtersFrom(new URLSearchParams("view=nope&type=Bogus&from=yesterday"))).toEqual(noFilters);
+  });
+});
+
+describe("a change can't break the money math", () => {
+  test("a payment whose money is linked to shares can't stop being a Payback", () => {
+    const outcome = applyChange(sampleState(), { kind: "setType", rowId: "venmo-alex-tickets", type: "Income" }, meta());
+    expect(outcome).toEqual({ ok: false, error: "Money is linked to this row. Unlink it first, then change it" });
+  });
+  test("a purchase someone paid back can't stop being Spending", () => {
+    const outcome = applyChange(sampleState(), { kind: "setType", rowId: "tickets", type: "Transfer" }, meta());
+    expect(outcome).toMatchObject({ ok: false });
+  });
+  test("an unlinked payment can change freely", () => {
+    expect(applyChange(sampleState(), { kind: "setType", rowId: "venmo-jordan-gift", type: "Income" }, meta()).ok).toBe(true);
   });
 });

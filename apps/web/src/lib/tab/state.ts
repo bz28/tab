@@ -13,6 +13,7 @@
 import { formatCents } from "@/lib/money";
 
 import {
+  check,
   effectiveLabels,
   type Account,
   findRow,
@@ -197,6 +198,22 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 // ---------------------------------------------------------------- checks
+
+/** The money rules a change would break, in words (`check` from the ledger). */
+function brokenRule(before: TabState, after: TabState): string | null {
+  const had = new Set(check(before.ledger).map((p) => JSON.stringify(p)));
+  const added = check(after.ledger).find((p) => !had.has(JSON.stringify(p)));
+  if (!added) return null;
+  switch (added.code) {
+    case "link-from-non-payback":
+    case "share-over":
+      return "Money is linked to this row. Unlink it first, then change it";
+    case "refund-of-gone-charge":
+      return "A refund points at this row. Change the refund first";
+    default:
+      return "That change would break the money math, so it wasn't saved";
+  }
+}
 
 /** What must hold after every change, an undo included. */
 function invalid(state: TabState): string | null {
@@ -432,7 +449,7 @@ function commit(state: TabState, entry: Omit<HistoryEntry, "patches">, writes: P
   }
   // Nothing changed: no history.
   if (patches.length === 0) return { ok: true, state, entry: null };
-  const problem = invalid(next);
+  const problem = invalid(next) ?? brokenRule(state, next);
   if (problem) return { ok: false, error: problem };
   const full: HistoryEntry = { ...entry, patches };
   return { ok: true, state: { ...next, history: [...next.history, full] }, entry: full };
