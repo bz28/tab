@@ -166,31 +166,33 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   };
 
 
-  if (sheet.refundOf) {
+  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} />);
+  // Rows with nothing to split say why; what came loose stays in view either way.
+  const why = sheet.refundOf ? (
+    <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+      A refund is split the way its charge is.{" "}
+      <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-primary">
+        Split the charge instead
+      </Link>
+    </p>
+  ) : sheet.row.type === "Transfer" ? (
+    <p data-testid="split-transfer" className="rounded-xl border bg-card p-4 text-muted-foreground">
+      This is a transfer, money between your accounts, so there&apos;s nothing to split. Change its type on the row first.
+    </p>
+  ) : sheet.row.amount > 0 ? (
+    <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+      This is money in, so there&apos;s nothing to split.{" "}
+      <Link href={`/activity/${sheet.row.id}/link`} className="font-medium text-primary">
+        Link it to what people owe
+      </Link>
+    </p>
+  ) : null;
+  if (why) {
     return (
-      <p className="rounded-xl border bg-card p-4 text-muted-foreground">
-        A refund is split the way its charge is.{" "}
-        <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-primary">
-          Split the charge instead
-        </Link>
-      </p>
-    );
-  }
-  if (sheet.row.type === "Transfer") {
-    return (
-      <p data-testid="split-transfer" className="rounded-xl border bg-card p-4 text-muted-foreground">
-        This is a transfer, money between your accounts, so there&apos;s nothing to split. Change its type on the row first.
-      </p>
-    );
-  }
-  if (sheet.row.amount > 0) {
-    return (
-      <p className="rounded-xl border bg-card p-4 text-muted-foreground">
-        This is money in, so there&apos;s nothing to split.{" "}
-        <Link href={`/activity/${sheet.row.id}/link`} className="font-medium text-primary">
-          Link it to what people owe
-        </Link>
-      </p>
+      <div className="flex flex-col gap-6">
+        {flags}
+        {why}
+      </div>
     );
   }
 
@@ -200,9 +202,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
     <fieldset disabled={busy} className="flex min-w-0 flex-col gap-6">
-      {sheet.loose.map((item) => (
-        <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} />
-      ))}
+      {flags}
 
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">

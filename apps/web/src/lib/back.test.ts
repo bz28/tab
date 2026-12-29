@@ -10,7 +10,7 @@ test("Back goes to a page in Tab", () => {
 });
 
 test("Back never leaves Tab, however the address is dressed up", () => {
-  for (const back of ["//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", "/\r/evil.com", "https://evil.com", "javascript:alert(1)", "evil.com"]) {
+  for (const back of ["//evil.com", "/\\evil.com", "/\t/evil.com", "/\n/evil.com", "/\r/evil.com", "https://evil.com", "javascript:alert(1)", "evil.com", "/.//evil.com", "/..//evil.com", "/a/..//evil.com", "/%2e//evil.com", "/./\\evil.com"]) {
     expect(backHref(back, "/activity"), JSON.stringify(back)).toBe("/activity");
   }
 });

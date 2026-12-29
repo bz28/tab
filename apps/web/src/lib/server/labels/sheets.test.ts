@@ -92,12 +92,12 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await d.ok({ kind: "link", paymentRowId: d.row("venmo-jordan-gift"), picks: [{ share: d.share("whole-foods", "jordan") }] });
     const coming = await ask({ kind: "removePerson", rowId: d.row("whole-foods"), person: d.person("jordan") });
     if (!coming.ok) throw new Error(coming.error);
-    expect(coming.sheet?.loose.map((l) => l.paymentRowId)).toEqual([d.row("venmo-jordan-gift")]);
+    expect(coming.sheet?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("venmo-jordan-gift")}/link`]);
     await d.ok({ kind: "removePerson", rowId: d.row("whole-foods"), person: d.person("jordan") });
     const state = await d.state();
     const purchase = rowSheet(state, d.row("whole-foods"));
     expect(purchase?.loose).toEqual([
-      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", paymentRowId: d.row("venmo-jordan-gift") },
+      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link` },
     ]);
     expect(purchase?.shares.map((s) => s.amount)).toEqual([4320, 4320]);
     expect(rowSheet(state, d.row("venmo-jordan-gift"))?.loose).toHaveLength(1);
@@ -106,6 +106,19 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const after = await d.state();
     expect(rowSheet(after, d.row("whole-foods"))?.loose).toEqual([]);
     expect(rowSheet(after, d.row("venmo-jordan-gift"))?.loose).toEqual([]);
+  });
+
+  test("B3 a payback that came loose because its payment became a refund is relinked on the share, not the refund", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: d.share("tickets", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("carbone"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "refund", rowId: d.row("venmo-alex-40"), of: d.row("carbone") });
+    const state = await d.state();
+    const flag = rowSheet(state, d.row("tickets"))?.loose[0];
+    expect(flag?.relink).toBe(`/activity/${d.row("tickets")}/share/${d.person("alex")}`);
+    // And the refund's own sheet still carries the flag (the Link sheet shows it above "This is a refund").
+    expect(rowSheet(state, d.row("venmo-alex-40"))?.loose.map((l) => l.relink)).toEqual([`/activity/${d.row("tickets")}/share/${d.person("alex")}`]);
   });
 
   test("C11 any money in can pay a share: the person's own first, then newest first; transfers and refunds never", async () => {

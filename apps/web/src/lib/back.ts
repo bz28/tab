@@ -13,5 +13,7 @@ export function backHref(back: string | string[] | undefined, fallback: string):
   } catch {
     return fallback;
   }
-  return url.origin === here ? `${url.pathname}${url.search}${url.hash}` : fallback;
+  const out = `${url.pathname}${url.search}${url.hash}`;
+  // Resolving drops dot segments, which can leave "//host" ("/.//evil.com"): keep only what reads back as itself, here.
+  return url.origin === here && !out.startsWith("//") && new URL(out, here).href === url.href ? out : fallback;
 }

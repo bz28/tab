@@ -35,9 +35,9 @@ export function LooseCard({ item, back }: { item: LooseLine; back?: string }) {
         {item.words}
       </p>
       <p className="text-caption text-muted-foreground">No total changes on its own: relink it, or mark it as something else.</p>
-      {item.paymentRowId && (
+      {item.relink && (
         <Link
-          href={`/activity/${item.paymentRowId}/link${back ? `?back=${encodeURIComponent(back)}` : ""}`}
+          href={`${item.relink}${back ? `?back=${encodeURIComponent(back)}` : ""}`}
           className="inline-flex h-10 w-fit items-center rounded-lg bg-card px-4 font-medium text-primary shadow-xs"
         >
           Relink it

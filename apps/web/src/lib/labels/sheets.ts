@@ -67,8 +67,11 @@ export interface LooseLine {
   kind: Loose["kind"];
   /** "Jordan Lee's $21.60 payback is no longer linked". */
   words: string;
-  /** The payment to relink (for a link that came loose). */
-  paymentRowId?: RowId;
+  /**
+   * Where to relink it (a link that came loose): the payment's Link sheet while
+   * it can still pay shares back, or else the share's own sheet, to link other money.
+   */
+  relink?: string | undefined;
 }
 
 export interface RowSheet {
@@ -177,13 +180,21 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
     })),
     loose: loose.map((item) => ({
       ...looseWords(state, item),
-      ...(item.kind === "link" ? { paymentRowId: paymentOfLoose(state, item) ?? rowId } : {}),
+      ...(item.kind === "link" ? { relink: relinkPath(state, paymentOfLoose(state, item) ?? rowId, item.share) } : {}),
     })),
   };
 }
 
 function startingPerson(state: TabState, ref: ShareRef): PersonId | undefined {
   return "startingBalanceId" in ref ? state.ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.person : ref.person;
+}
+
+/** Where a loose link is relinked: from its payment, if that can still pay shares back; or on the share it left. */
+function relinkPath(state: TabState, paymentRowId: RowId, share: ShareRef): string | undefined {
+  const payment = findRow(state.ledger, paymentRowId);
+  const type = payment ? effectiveLabels(state.ledger, payment).type : null;
+  if (payment && !payment.removed && (type === "Payback" || type === "Income") && !state.pairs[paymentRowId]) return `/activity/${paymentRowId}/link`;
+  return "rowId" in share && findRow(state.ledger, share.rowId) ? `/activity/${share.rowId}/share/${share.person}` : undefined;
 }
 
 /** The payment a loose link is flagged on. */
