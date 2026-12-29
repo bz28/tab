@@ -43,6 +43,14 @@ describe("Home's period", () => {
     }
   });
 
+  test("a year below 1000 or 100 stays that year, four digits, and has a name (it never crashes Home)", () => {
+    expect(from("p=month&from=0100-01-01")).toEqual({ kind: "month", from: "0100-01-01", to: "0100-01-31" });
+    expect(from("p=quarter&from=0050-03-01")).toEqual({ kind: "quarter", from: "0050-01-01", to: "0050-03-31" });
+    expect(shiftPeriod(from("p=custom&from=0050-01-01&to=0050-01-10"), 1)).toEqual({ kind: "custom", from: "0050-01-11", to: "0050-01-20" });
+    expect(periodLabel(from("p=month&from=0100-01-01"))).toBe("January 100");
+    expect(periodLabel(from("p=quarter&from=0050-03-01"))).toBe("Jan – Mar 50");
+  });
+
   test("its name", () => {
     expect(periodLabel(from(""))).toBe("December 2026");
     expect(periodLabel(from("p=quarter&from=2026-10-01"))).toBe("Oct – Dec 2026");

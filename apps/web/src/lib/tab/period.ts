@@ -4,7 +4,7 @@
  * on the same numbers. Calendar days only (`YYYY-MM-DD`, New York time); no
  * money here.
  */
-import { isLocalDate, type LocalDate } from "@tab/ledger";
+import { daysBetween, isLocalDate, type LocalDate } from "@tab/ledger";
 
 export type PeriodKind = "month" | "quarter" | "year" | "custom";
 
@@ -24,30 +24,26 @@ export const periodKinds: { value: PeriodKind; label: string }[] = [
 ];
 
 const parts = (day: LocalDate) => day.split("-").map(Number) as [number, number, number];
-const pad = (n: number) => String(n).padStart(2, "0");
+const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 const ymd = (y: number, m: number, d: number) => {
-  // Date.UTC rolls months and days over (month 13 → January next year), with whole numbers only.
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+  // setUTCFullYear rolls months and days over (month 13 → January next year) and, unlike Date.UTC,
+  // never reads a year below 100 as the 1900s. Years are written with four digits, as LocalDate is.
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return `${pad(date.getUTCFullYear(), 4)}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
 };
 const lastDay = (y: number, m: number) => ymd(y, m + 1, 0);
 const addDays = (day: LocalDate, n: number) => {
   const [y, m, d] = parts(day);
   return ymd(y, m, d + n);
 };
-const daysBetween = (a: LocalDate, b: LocalDate) => {
-  const [ay, am, ad] = parts(a);
-  const [by, bm, bd] = parts(b);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-};
 
 /** The month, quarter or year that holds `day`. */
 export function periodAround(kind: Exclude<PeriodKind, "custom">, day: LocalDate): Period {
   const [y, m] = parts(day);
-  if (kind === "year") return { kind, from: `${y}-01-01`, to: `${y}-12-31` };
-  const first = kind === "quarter" ? Math.floor((m - 1) / 3) * 3 + 1 : m;
-  const last = kind === "quarter" ? first + 2 : m;
-  return { kind, from: `${y}-${pad(first)}-01`, to: lastDay(y, last) };
+  const first = kind === "year" ? 1 : kind === "quarter" ? Math.floor((m - 1) / 3) * 3 + 1 : m;
+  const last = kind === "year" ? 12 : kind === "quarter" ? first + 2 : m;
+  return { kind, from: ymd(y, first, 1), to: lastDay(y, last) };
 }
 
 const isDay = (value: string | null): value is LocalDate => value !== null && isLocalDate(value);
