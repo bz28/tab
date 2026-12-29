@@ -11,7 +11,8 @@ import { TieCard } from "@/components/activity/tie-card";
 import { CategoryDot } from "@/components/category-dot";
 import { HistoryList } from "@/components/history-list";
 import { Term } from "@/components/info-tip";
-import { Money } from "@/components/money";
+import { Avatar, MerchantTile } from "@/components/avatar";
+import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { RowBadge } from "@/components/row-badge";
 import { inputClass } from "@/components/sheet";
@@ -68,10 +69,10 @@ export function RowDetail({ rowId }: { rowId: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={row.name} back={{ href: backHref, label: "Activity" }} />
+      <PageHeader title={row.name} back={{ href: backHref, label: "Activity" }} leading={<MerchantTile name={row.name} logoUrl={row.logoUrl} size="lg" />} />
 
-      <div className="-mt-4 flex flex-col gap-2">
-        <Money cents={row.amount} currency={row.currency} signed colorIn className="text-display font-semibold tracking-tight" />
+      <div className="-mt-2 flex flex-col gap-2">
+        <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[4rem]" />
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
           <span>{accountLabel(view.account)}</span>
           <span aria-hidden>·</span>
@@ -97,7 +98,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
       {view.pendingPick && <PendingPickCard rowId={row.id} />}
 
       {view.toReview && !view.tie && !view.pendingPick && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-attention/30 bg-attention-soft/60 p-4">
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-attention-soft/70 p-4">
           <p className="text-caption">
             <span className="font-medium">In <Term name="toReview" />.</span> It already counts as yours, in the bank&apos;s
             category.
@@ -110,7 +111,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
       )}
 
       <Section title="Type">
-        <div role="radiogroup" aria-label="Type" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div role="radiogroup" aria-label="Type" className="flex flex-wrap gap-2">
           {typesFor(row).map((type) => (
             <button
               key={type}
@@ -119,10 +120,8 @@ export function RowDetail({ rowId }: { rowId: string }) {
               aria-checked={labels.type === type}
               onClick={() => change(store.change({ kind: "setType", rowId: row.id, type }))}
               className={cn(
-                "tap h-10 rounded-lg border px-2 text-caption font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
-                labels.type === type
-                  ? "border-primary bg-primary-soft text-primary-soft-foreground"
-                  : "bg-card text-muted-foreground hover:text-foreground",
+                "tap press h-10 rounded-full px-4 text-caption font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                labels.type === type ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground hover:bg-accent",
               )}
             >
               {type}
@@ -173,7 +172,7 @@ function Section({ title, id, children, action }: { title: React.ReactNode; id?:
   return (
     <section id={id} className="flex scroll-mt-6 flex-col gap-3">
       <div className="flex min-h-6 items-center justify-between gap-3">
-        <h2 className="text-caption font-medium text-muted-foreground">{title}</h2>
+        <h2 className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">{title}</h2>
         {action}
       </div>
       {children}
@@ -206,7 +205,7 @@ function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
   // A refund is split the way its charge is: Split opens the charge's.
   const splitOf = labels.refundOf ?? row.id;
   const splitButton = (
-    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-primary">
+    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={`/activity/${encodeURIComponent(splitOf)}/split${back}`}>
         <Split aria-hidden />
         Split
@@ -215,16 +214,17 @@ function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
   );
   return (
     <Section id="shares" title={<Term name="share" label="Shares" />} action={splitButton}>
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+      <ul className="divide-y border-y">
         {labels.shares.map((share) => {
           const ref = { rowId: row.id, person: share.person };
           const owed = owedOn(state.ledger, ref);
           const open = openOn(state.ledger, ref);
           return (
-            <li key={share.person} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="flex flex-col">
+            <li key={share.person} className="flex items-center gap-3 py-3">
+              <Avatar name={personName(state, share.person)} me={share.person === ME} size="sm" />
+              <span className="flex flex-1 flex-col">
                 {share.person !== ME && owed > 0 && labels.type === "Spending" ? (
-                  <Link href={`${here}/share/${encodeURIComponent(share.person)}${back}`} className="hit font-medium text-primary">
+                  <Link href={`${here}/share/${encodeURIComponent(share.person)}${back}`} className="hit font-medium text-link">
                     {personName(state, share.person)}
                   </Link>
                 ) : (
@@ -259,7 +259,7 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
   const linkHref = `${here}/link?back=${encodeURIComponent(here)}`;
   if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
   const linkButton = linkable ? (
-    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-primary">
+    <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={linkHref}>Link</Link>
     </Button>
   ) : undefined;
@@ -268,16 +268,16 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
       {fromThis.length + toThis.length === 0 && left <= 0 ? (
         <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
       ) : (
-      <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+      <ul className="divide-y border-y">
         {fromThis.map((s, i) => {
           const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
           const person = "rowId" in s.share ? personName(state, s.share.person) : "Starting balance";
           return (
-            <li key={`from-${i}`} className="flex items-center justify-between gap-3 px-4 py-3">
+            <li key={`from-${i}`} className="flex items-center justify-between gap-3 py-3">
               <span className="min-w-0">
                 <span className="font-medium">{person}&apos;s share</span>
                 {target && (
-                  <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block text-caption text-primary">
+                  <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block text-caption text-link">
                     <span className="block truncate">{target.name}</span>
                   </Link>
                 )}
@@ -292,13 +292,13 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           const from = fromView?.row;
           const how = s.kind === "cash" ? "paid in cash" : s.kind === "onMe" ? "on me" : "paid back";
           return (
-            <li key={`to-${i}`} className="flex items-center justify-between gap-3 px-4 py-3">
+            <li key={`to-${i}`} className="flex items-center justify-between gap-3 py-3">
               <span className="min-w-0">
                 <span className="font-medium">
                   {person}, {how}
                 </span>
                 {from && (
-                  <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-primary">
+                  <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
                     <span className="block truncate">
                       {from.name} · {accountLabel(fromView?.account)} · {formatDay(fromView?.date ?? "")}
                     </span>
@@ -310,13 +310,13 @@ function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
           );
         })}
         {left > 0 && (
-          <li className="flex items-center justify-between gap-3 px-4 py-3">
+          <li className="flex items-center justify-between gap-3 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
               {offer.left === "removed" ? (
                 <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
               ) : offer.left === "link" ? (
-                <Link href={linkHref} className="hit text-caption text-primary">
+                <Link href={linkHref} className="hit text-caption text-link">
                   Link it to what someone owes
                 </Link>
               ) : (
@@ -340,7 +340,7 @@ function PairSection({ view, tab, query }: { view: RowView; tab: TabView; query:
     <Section title="Same money">
       <Link
         href={`/activity/${encodeURIComponent(other.id)}${query ? `?${query}` : ""}`}
-        className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 transition-colors hover:bg-accent"
+        className="flex items-center justify-between gap-3 rounded-2xl border bg-card px-4 py-3 transition-colors hover:bg-accent"
       >
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{other.name}</span>
