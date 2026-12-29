@@ -52,3 +52,4 @@ The reason. If none was given, say so and state the evident reason briefly.
 
 Concrete fake numbers (Alex, Sam, Jordan), or for a process decision, a short concrete scenario.
 ```
+| [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |

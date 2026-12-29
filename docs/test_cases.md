@@ -148,3 +148,6 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J6 | Pick between two possible transfer matches |
 | J7 | Every number on People and Home matches what's behind it when tapped |
 | J8 | Every screen at phone size |
+| J9 | Review by swipe: right is Looks right, left opens Split; Undo for 5 seconds, and J/K/Enter/Z on a laptop |
+| J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
+| J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |

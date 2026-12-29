@@ -2,6 +2,42 @@
 
 Each screen, what it's for, and how you move through it. Screenshots come from the Playwright run (`UPDATE_DESIGN_SHOTS=1 pnpm --filter @tab/web test:e2e`), on the fake December.
 
+## The Paper look (redesign)
+
+Every screen in the approved "Paper + Friends" hybrid: warm paper and ink, Instrument Serif for the big numbers, friends as colored faces, money in green and spending in ink, amber only where something waits for you; "Night" in dark mode. Same routes, same actions, same rules; the screenshots in the sections below are all in the new look ([decision](decisions/2026-12-29_paper_redesign.md)).
+
+```mermaid
+flowchart LR
+  H["Home<br/>hero spend · category key<br/>Owed to you faces"] -->|a face| P["A person's card<br/>owes you $X · why<br/>Request $X on Venmo"]
+  H -->|To review| R["To review"]
+  R -->|swipe right / ✓ / Enter| D["Looks right<br/>(gone at once; Undo 5 s, Z)"]
+  R -->|swipe left / S| S["Split sheet over the list<br/>Who was this for? tap faces"]
+  Row["A row"] -->|Split · Link · a share| Sh["Sheet over the row<br/>bottom on a phone, side panel on a laptop"]
+  S & Sh -->|drag down · Esc · Back| Back["the screen you came from"]
+  R -->|zero left| C["All caught up"]
+```
+
+- **Sheets over the screen:** Split, Link and a share opened from a screen slide over it (a bottom sheet on a phone, a side panel on a laptop) and close back to it; opened by their address they're pages, as before.
+- **To review:** swipe right for Looks right, left for Split; the ✓ stays. Looks right shows at once and rolls back if the save fails; its notice and Undo stay 5 seconds. Laptop: J/K move, Enter looks right, S split, Z undo, and the selected row sits beside the list.
+- **Logos:** a row shows the merchant's logo when the bank sent one, else its initial on a tile.
+
+Tests: J9–J11 in `apps/web/e2e/redesign.spec.ts`, and every earlier screen test, unchanged in what it checks.
+
+| | Before (phone) | After (phone) | Before (laptop) | After (laptop) |
+| --- | --- | --- | --- | --- |
+| Home | ![](design/before-paper/home-december-phone.png) | ![](design/home-december-phone.png) | ![](design/before-paper/home-december-laptop.png) | ![](design/home-december-laptop.png) |
+| To review | ![](design/before-paper/activity-review-phone.png) | ![](design/activity-review-phone.png) | ![](design/before-paper/activity-review-laptop.png) | ![](design/activity-review-laptop.png) |
+| All caught up | | ![](design/review-caught-up-phone.png) | | ![](design/review-caught-up-laptop.png) |
+| A row | ![](design/before-paper/row-split-phone.png) | ![](design/row-split-phone.png) | ![](design/before-paper/row-split-laptop.png) | ![](design/row-split-laptop.png) |
+| Split, as a sheet | ![](design/before-paper/split-remove-phone.png) | ![](design/sheet-split-phone.png) | ![](design/before-paper/split-remove-laptop.png) | ![](design/sheet-split-laptop.png) |
+| Split, as a page | ![](design/before-paper/split-remove-phone.png) | ![](design/split-remove-phone.png) | ![](design/before-paper/split-remove-laptop.png) | ![](design/split-remove-laptop.png) |
+| Link | ![](design/before-paper/link-person-phone.png) | ![](design/link-person-phone.png) | ![](design/before-paper/link-person-laptop.png) | ![](design/link-person-laptop.png) |
+| A person | ![](design/before-paper/person-phone.png) | ![](design/person-phone.png) | ![](design/before-paper/person-laptop.png) | ![](design/person-laptop.png) |
+| People | ![](design/before-paper/people-owed-phone.png) | ![](design/people-owed-phone.png) | ![](design/before-paper/people-owed-laptop.png) | ![](design/people-owed-laptop.png) |
+| Categories | ![](design/before-paper/categories-mapping-phone.png) | ![](design/categories-mapping-phone.png) | ![](design/before-paper/categories-mapping-laptop.png) | ![](design/categories-mapping-laptop.png) |
+| Home, dark | ![](design/before-paper/home-december-dark-phone.png) | ![](design/home-december-dark-phone.png) | ![](design/before-paper/home-december-dark-laptop.png) | ![](design/home-december-dark-laptop.png) |
+| Activity, dark | ![](design/before-paper/activity-dark-phone.png) | ![](design/activity-dark-phone.png) | ![](design/before-paper/activity-dark-laptop.png) | ![](design/activity-dark-laptop.png) |
+
 ## Activity, a row, Categories (PR 8)
 
 Activity is every row, newest first, with To review as one of its views. A row's own screen changes its type, category and note and shows its shares, links and history; Categories is where you rename, nest, merge, archive and map the bank's categories. Everything shown is your saved data, and every change goes through the one write path.
@@ -16,7 +52,7 @@ flowchart LR
   R & C & A -->|every change| W["one write path → history → Undo"]
 ```
 
-- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and four views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter ✓ in To review (opens elsewhere), O opens, S goes to shares.
+- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and four views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter ✓ in To review (opens elsewhere), O opens, S opens Split, Z undoes the last Looks right.
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
 - **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
 
@@ -87,7 +123,7 @@ flowchart LR
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
 
-A row's screen opens them: **Split** on its shares, each share to its own sheet, and **Link** on money in; People and the loose flags open them too.
+A row's screen opens them: **Split** on its shares, each share to its own sheet, and **Link** on money in; People and the loose flags open them too. Opened from a screen, each is a sheet over it; opened by its address, a page.
 
 Tests: J4, J5, the split half of G11 (a row from before Tab split from its own screen) and the screen parts of B1, B2, B4, B5, C6, C9, C10, C12–C16, H3 in `apps/web/e2e/split-link.spec.ts`; what the sheets read and the preview in `apps/web/src/lib/server/labels/sheets.test.ts`.
 
