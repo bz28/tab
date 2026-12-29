@@ -1,0 +1,29 @@
+# Bank sync (Plaid)
+
+How your bank, card and Venmo rows get into Tab. Plaid connects to the bank (read-only); Tab keeps every row exactly as Plaid sent it (rule 1), adds a new version when the bank edits one, and moves your labels along when a pending charge posts. The access token Plaid hands out never leaves the server.
+
+```mermaid
+flowchart LR
+  B["Accounts screen"] -->|"link-token"| LT["Plaid's window opens"]
+  LT -->|"public token"| X["/api/plaid/exchange<br/>swap, encryptToken"] --> I[("plaid_items")]
+  P["Plaid ping (signed)"] --> WH["/api/plaid/webhook<br/>isFromPlaid"] --> S
+  D["Scheduler, daily"] --> DS["/api/plaid/daily-sync<br/>CRON_SECRET"] --> S
+  I --> S["syncItem<br/>/transactions/sync, every page"]
+  S -->|"as the user, one transaction"| R[("rows: added, new versions,<br/>removed")]
+  S --> C["carry labels<br/>pending → posted, old → new version"]
+```
+
+- `api.ts` — the Plaid calls Tab makes, behind `PlaidApi` (tests use a fake bank); errors carry only Plaid's error code.
+- `map.ts` — `plaidAmountToCents` (Plaid's dollars, money out positive → Tab's cents, money out negative, from the number's text, E10), `rowFromPlaid`, `accountFromPlaid` (last four digits only).
+- `sync.ts` — `syncItem`: pages until `has_more` is false and restarts from the first cursor if Plaid says the data changed mid-paging (E8); removals, then new rows and new versions, then pending → posted (E2, E3). Rows and the new cursor are written together as the user, so running it twice changes nothing (E1).
+- `pending-match.ts` — the fixed rule when the bank doesn't name the pending row: same account, same merchant, posted 0–5 days later, amount from the pending amount up to +35%, and a match unique both ways. Anything else is yours to pick (E4).
+- `carry.ts` — `carryLabels`, the one call that moves labels. **Until PR 4's write path merges it does nothing**; then it calls the write path as `sync` with the ledger's `carryOver`.
+- `questions.ts` — what's left for you, computed from the rows: `pendingToPick` and `pickPending` (E4), `flaggedLinks` (links touching a dropped row, E6).
+- `items.ts` — `connect` (F2), `linkToken`, `reconnected` (E9), `disconnect` (revoke at Plaid, then keep or delete the history, F4), `syncAll` (the daily safety sync).
+- `webhook.ts` — `isFromPlaid`: the `Plaid-Verification` JWT (ES256, Plaid's key by key id, under 5 minutes old, the body's SHA-256), else nothing happens (F3).
+- `accounts.ts` — the Accounts screen's list, read as you; never the token.
+- `log.ts` — the only log line: an event, Tab's ids and counts, Plaid's error codes (I2, I3).
+
+The made-up December lives in Plaid's sandbox too: `pnpm --filter @tab/web plaid:december` loads it as a custom sandbox login and records the replies to `recorded/december.json`, which `recorded.test.ts` replays with no network. `live-sandbox.test.ts` runs the real thing when sandbox keys are in `apps/web/.env.local` (never in CI).
+
+Tests: E1–E10, F2–F5 and I3 (`sync.test.ts`, `map.test.ts`, `pending-match.test.ts`), F3 (`webhook.test.ts`, and the route sweep), F1 (`live-sandbox.test.ts`), the December (`recorded.test.ts`), I2 (`e2e/accounts.spec.ts` and the log checks in `sync.test.ts`).

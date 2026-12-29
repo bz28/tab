@@ -15,5 +15,6 @@ flowchart LR
 - `signup-plugin.ts` — `POST /api/auth/sign-up/start`: checks the invite code (`SIGNUP_CODE`), keeps a 10-minute single-use ticket in a cookie.
 - `session.ts` — `withAuth` (API routes), `authedAction` (server actions), `requireUser` (pages).
 - `db.ts` — `asUser(userId, fn)`: queries as the signed-in user.
+- `plaid/` — connecting banks and the sync ([its README](plaid/README.md)).
 
 Tests: I5 (`src/app/api/route-sweep.test.ts`, `sign-up.test.ts`), sign-up rules (`signup.test.ts`, `signup-plugin.test.ts`).

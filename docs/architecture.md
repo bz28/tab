@@ -11,7 +11,7 @@ Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their 
 ```mermaid
 flowchart TB
   subgraph web["apps/web"]
-    S["Screens<br/>shell, sign-in, Accounts on sample data<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
+    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window)<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>(PR 4)"]:::planned
     Auth["Better Auth<br/>passkeys + invite code"]
@@ -20,7 +20,7 @@ flowchart TB
   F["packages/fixtures<br/>the made-up December"]
   DB["packages/db<br/>schema, withUser, token encryption"]
   PG[("Postgres<br/>row-level security")]
-  P["Plaid sync job<br/>(PR 5; transfer pairing PR 6)"]:::planned
+  P["Plaid sync<br/>webhook, daily sync, connect<br/>(transfer pairing PR 6)"]
   Plaid(["Plaid"])
 
   S --> A
@@ -31,14 +31,14 @@ flowchart TB
   S -. "sign in" .-> Auth --> DB
   DB --> PG
   Plaid --> P -->|"raw rows, as that user (withUser)"| DB
-  P -->|"carry labels"| L
+  P -. "carry labels, through<br/>the write path (PR 4)" .-> W
   F -->|"built on its types;<br/>its tests run the math"| L
-  F -. "December, through<br/>Plaid's sandbox (PR 5)" .-> Plaid
+  F -->|"December, through<br/>Plaid's sandbox"| Plaid
 
   classDef planned stroke-dasharray: 5 5
 ```
 
-Today the screens show sample data (`apps/web/src/lib/sample-data.ts`) and nothing in the app calls the ledger or fixtures yet; the only data route is `/api/me`.
+Accounts reads the database; the other screens still show sample data (`apps/web/src/lib/sample-data.ts`). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`).
 
 ## A tap's path: splitting a charge
 
@@ -77,23 +77,28 @@ Undo reads the history row and writes its "before" back through the same path.
 
 ## How bank data gets in
 
-Planned for PR 5 (sync) and PR 6 (pairing). The pieces they land on already exist: the `plaid_items` table, `encryptToken`, and the trigger that keeps rows unedited (PR 2).
+Built in PR 5 ([the sync's README](../apps/web/src/lib/server/plaid/README.md)); transfer pairing comes in PR 6, and labels move through the write path once PR 4 lands (dashed).
 
 ```mermaid
 flowchart TB
-  W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["Server swaps it<br/>for an access token"]
+  W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["/api/plaid/exchange:<br/>swap it for an access token"]
   X --> E["encryptToken<br/>→ plaid_items"]
-  H["Plaid's signed ping:<br/>new data"] --> J["Sync job: reads the token as owner,<br/>pulls changes"]
+  H["Plaid's signed ping<br/>(/api/plaid/webhook)"] --> J["syncItem: reads the token as owner,<br/>pulls every page"]
+  DS["Daily safety sync<br/>(/api/plaid/daily-sync)"] --> J
   E --> J
-  J --> R["Raw rows, written as that user:<br/>stored as they came,<br/>a change is a new version"]
+  J --> R["Raw rows, written as that user<br/>with the new cursor: stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
-  C --> T["Pair transfers<br/>(PR 6)"]
-  T --> V["To review"]
+  C -.-> PW["through the write path<br/>(PR 4)"]
+  R -.-> T["Pair transfers<br/>(PR 6)"]
+  T -.-> V["To review"]
+  classDef planned stroke-dasharray: 5 5
+  class PW,T,V planned
 ```
 
-- The access token never reaches the browser, and the app's own role can't read it back; only the sync job does (F2, I2).
-- A ping not signed by Plaid starts nothing (F3).
+- The access token never reaches the browser, and the app's own role can't read it back; only the sync and the connect routes do, as the owner, for the signed-in user's own item (F2, I2).
+- A ping not signed by Plaid starts nothing (F3). The daily sync needs `CRON_SECRET`.
 - Rows keep Plaid's JSON in `raw`; the database refuses any edit except marking a row removed or superseded by its next version ([decision](decisions/2026-12-28_modified_rows.md)).
+- Disconnect revokes Plaid's access first, then keeps the history (token cleared) or deletes it through `delete_plaid_item_history`, which runs as the owner but only for the signed-in user's own item ([decision](decisions/2026-12-29_plaid_sync.md)).
 
 ## How your data stays private
 
@@ -109,7 +114,7 @@ flowchart LR
 
 - **Sign-in:** passkeys only, no passwords. A new account needs the invite code (`SIGNUP_CODE`), checked in a POST body and never stored ([decision](decisions/2026-12-28_sign_in_and_walls.md)).
 - **Every door is checked:** signed-in screens sit under a layout that sends you to `/sign-in`; every `/api` route uses `withAuth` and every server action `authedAction`. The I5 sweep test fails if one doesn't. Public: `/sign-in`, Better Auth's `/api/auth/*`, and `/design` (made-up data only).
-- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and (PR 5) the sync job, only to list Plaid items and read a token. The sync job writes each user's rows through `withUser`, like everything else done for a user.
+- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and the Plaid sync, only to find a Plaid item and read its token. The sync job writes each user's rows through `withUser`, like everything else done for a user.
 - **Plaid tokens** are encrypted with AES-256-GCM (`PLAID_TOKEN_KEY`), and `tab_app` can't select the column.
 - **No secrets in the repo:** they come from env (`.env.example` lists names only), and gitleaks scans every push and PR, plus the whole history weekly (I4).
 
