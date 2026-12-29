@@ -49,6 +49,8 @@ export interface TabView {
   personCards: PersonCard[];
   moneyLeft: { rowId: string; left: Cents }[];
   toReview: string[];
+  /** A row with more than one possible match for the same money: row → its matches. You pick (`pickTie`), never guessed. */
+  ties: Record<string, string[]>;
 }
 
 /**
@@ -92,5 +94,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     personCards: ledger.people.map((p) => personCard(ledger, p.id)),
     moneyLeft: withMoneyLeft(ledger),
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
+    ties: state.ties,
   };
 }

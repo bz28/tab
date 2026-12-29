@@ -105,6 +105,7 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       const run = await d.pair();
       const tie = [d.row("venmo-jordan-32"), d.row("venmo-alex-32")];
       expect(run.ties).toEqual({ [d.row("chase-venmo-32")]: tie });
+      expect((await d.view()).ties).toEqual(run.ties);
       expect((await viewOf("chase-venmo-32"))?.tie).toEqual(tie);
       expect((await viewOf("chase-venmo-32"))?.pairedWith).toBeNull();
       // The tie is written by sync, with its own history line.
