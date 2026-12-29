@@ -1,0 +1,588 @@
+/**
+ * Every change a person (or the sync, or a rule) can make, and how each one
+ * is planned: as a new state, built with @tab/ledger's money math. Planning
+ * refuses what can't be saved, in plain words. `apply.ts` then checks every
+ * rule on the result and turns it into patches.
+ */
+import {
+  applyRefund,
+  addPerson,
+  effectiveLabels,
+  findRow,
+  isLocalDate,
+  justMe,
+  linkToPerson,
+  linkToShares,
+  ME,
+  NEW_YORK,
+  notMine,
+  notPayback,
+  onMe,
+  paidInCash,
+  removePerson,
+  retype,
+  sameRef,
+  setRestIsIncome,
+  splitCustom,
+  splitEven,
+  trimSettlements,
+  unlink,
+  unsettle,
+  type CategoryId,
+  type Cents,
+  type Ledger,
+  type LedgerError,
+  type LocalDate,
+  type PersonId,
+  type Pick,
+  type Result,
+  type RowId,
+  type RowType,
+  type Settlement,
+  type Share,
+  type ShareRef,
+} from "@tab/ledger";
+
+import type { Category, CategoryColor, Loose, TabState, Who } from "./state";
+import { ledgerErrorWords, money, signedMoney } from "./words";
+
+export type Change =
+  // A row's labels
+  | { kind: "setType"; rowId: RowId; type: RowType }
+  | { kind: "setCategory"; rowId: RowId; categoryId: CategoryId | null }
+  | { kind: "setNote"; rowId: RowId; note: string }
+  | { kind: "review"; rowId: RowId }
+  | { kind: "splitEven"; rowId: RowId; people: PersonId[] }
+  | { kind: "splitCustom"; rowId: RowId; shares: Share[] }
+  | { kind: "justMe"; rowId: RowId }
+  | { kind: "notMine"; rowId: RowId; people: PersonId[] }
+  | { kind: "addPerson"; rowId: RowId; person: PersonId }
+  | { kind: "removePerson"; rowId: RowId; person: PersonId }
+  | { kind: "refund"; rowId: RowId; of: RowId }
+  // Money in, and how shares end
+  | { kind: "link"; paymentRowId: RowId; picks: Pick[] }
+  | { kind: "linkToPerson"; paymentRowId: RowId; person: PersonId; amount?: Cents | undefined }
+  | { kind: "unlink"; paymentRowId: RowId; share: ShareRef }
+  | { kind: "paidInCash"; share: ShareRef; amount?: Cents | undefined }
+  | { kind: "onMe"; share: ShareRef; amount?: Cents | undefined }
+  | { kind: "unsettle"; settlement: "cash" | "onMe"; share: ShareRef }
+  | { kind: "setRestIsIncome"; paymentRowId: RowId; restIsIncome: boolean }
+  | { kind: "notPayback"; paymentRowId: RowId }
+  // The same money in two places
+  | { kind: "pairTransfer"; hiddenRowId: RowId; countedRowId: RowId }
+  | { kind: "unpair"; hiddenRowId: RowId }
+  // Categories
+  | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
+  | { kind: "renameCategory"; id: CategoryId; name: string }
+  | { kind: "setParent"; id: CategoryId; parentId: CategoryId | null }
+  | { kind: "setColor"; id: CategoryId; color: CategoryColor }
+  | { kind: "archiveCategory"; id: CategoryId; archived: boolean }
+  | { kind: "mergeCategory"; from: CategoryId; into: CategoryId }
+  | { kind: "mapBankCategory"; name: string; categoryId: CategoryId | null }
+  // People, and debts from before Tab
+  | { kind: "createPerson"; name: string }
+  | { kind: "renamePerson"; id: PersonId; name: string }
+  | { kind: "setStartingBalance"; id?: string | undefined; person: PersonId; amount: Cents; date: LocalDate }
+  | { kind: "removeStartingBalance"; id: string };
+
+export type ChangeKind = Change["kind"];
+
+/** What the planner may use besides the state: who's changing it, and fresh ids for new things. */
+export interface PlanContext {
+  who: Who;
+  newId: () => string;
+}
+
+/** A planned change: the state after it, what to call it, and what came loose. */
+export interface Planned {
+  next: TabState;
+  what: string;
+  before: string;
+  after: string;
+  /** The main thing it changed: a row, a category, a person or a starting balance. */
+  entityId: string;
+  /** The row it's about, when there is one. */
+  rowId?: RowId;
+  /** Things that came loose and are now flagged. */
+  loose: Loose[];
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** Rows never change: the ledger functions get them and hand them back as they were. */
+function withLedger(state: TabState, ledger: Ledger): TabState {
+  return { ...state, ledger: { ...ledger, rows: state.ledger.rows } };
+}
+
+export const categoryName = (state: TabState, id: CategoryId | null | undefined) =>
+  (id && state.categories.find((c) => c.id === id)?.name) || "No category";
+export const personName = (state: TabState, id: PersonId) =>
+  id === ME ? "you" : (state.ledger.people.find((p) => p.id === id)?.name ?? "someone");
+const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
+const liveCategory = (state: TabState, id: CategoryId) => activeCategories(state).find((c) => c.id === id);
+
+function refWords(state: TabState, ref: ShareRef): string {
+  if ("startingBalanceId" in ref) {
+    const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
+    return b ? `${personName(state, b.person)}'s starting balance` : "a starting balance";
+  }
+  const row = findRow(state.ledger, ref.rowId);
+  return `${personName(state, ref.person)}'s share of ${row?.name ?? "a row"}`;
+}
+
+function splitWords(state: TabState, rowId: RowId): string {
+  const row = findRow(state.ledger, rowId);
+  if (!row) return "none";
+  const labels = effectiveLabels(state.ledger, row);
+  if (labels.shares.length === 1 && labels.shares[0]?.person === ME) return "just you";
+  return labels.shares.map((s) => `${personName(state, s.person)} ${money(Math.abs(s.amount))}`).join(", ");
+}
+
+/** Flags what came loose: links on the payment they came from, cash and on-me on their purchase, refunds on themselves. */
+function flagLoose(state: TabState, settlements: Settlement[], refundRows: { rowId: RowId; of: RowId }[] = []): { state: TabState; loose: Loose[] } {
+  const loose = { ...state.loose };
+  const added: Loose[] = [];
+  const add = (rowId: RowId, item: Loose) => {
+    loose[rowId] = [...(loose[rowId] ?? []), item];
+    added.push(item);
+  };
+  for (const s of settlements) {
+    if (s.kind === "link") add(s.paymentRowId, { kind: "link", share: s.share, amount: s.amount });
+    else if ("rowId" in s.share) add(s.share.rowId, { kind: s.kind, share: s.share, amount: s.amount });
+  }
+  for (const r of refundRows) add(r.rowId, { kind: "refund", of: r.of });
+  return { state: { ...state, loose }, loose: added };
+}
+
+function clearLoose(state: TabState, rowId: RowId): TabState {
+  if (!state.loose[rowId]) return state;
+  const loose = { ...state.loose };
+  delete loose[rowId];
+  return { ...state, loose };
+}
+
+const markReviewed = (state: TabState, rowId: RowId): TabState => ({ ...state, reviewed: { ...state.reviewed, [rowId]: true } });
+
+/** A row you're changing the labels of: there, and not dropped by the bank. */
+function editableRow(state: TabState, rowId: RowId) {
+  const row = findRow(state.ledger, rowId);
+  if (!row) return "That row isn't here";
+  if (row.removed) return "The bank dropped that row, so it counts nowhere";
+  return row;
+}
+
+function nameProblem(name: string, taken: string[]): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return "Give it a name";
+  if (trimmed.length > 40) return "Keep the name under 40 characters";
+  return taken.some((t) => t.toLowerCase() === trimmed.toLowerCase()) ? `You already have ${trimmed}` : null;
+}
+
+const fail = (error: LedgerError) => ledgerErrorWords(error);
+
+/** Which types fit which way the money went: Spending is money out; Income, Payback and Refund are money in. */
+function typeFits(type: RowType, amount: Cents): boolean {
+  if (type === "Transfer") return true;
+  return type === "Spending" ? amount < 0 : amount > 0;
+}
+
+/**
+ * A row gets a new type. What no longer fits comes loose and is flagged:
+ * links from money in that's no longer a Payback, settlements on a purchase
+ * that's no longer Spending, and refunds of it. A refund that stops being one
+ * goes back to just you.
+ */
+function retypeRow(state: TabState, rowId: RowId, type: RowType): { state: TabState; loose: Loose[] } {
+  const ledger = state.ledger;
+  const row = findRow(ledger, rowId);
+  if (!row) return { state, loose: [] };
+  const labels = effectiveLabels(ledger, row);
+  let nextLabels = retype(labels, type);
+  if (labels.refundOf !== undefined && type !== "Refund") {
+    nextLabels = { ...nextLabels, mode: "even", shares: [{ person: ME, amount: row.amount }] };
+  }
+  let next: Ledger = { ...ledger, labels: { ...ledger.labels, [rowId]: nextLabels } };
+  const looseSettlements: Settlement[] = [];
+  const looseRefunds: { rowId: RowId; of: RowId }[] = [];
+  if (type !== "Payback") {
+    const isLink = (s: Settlement) => s.kind === "link" && s.paymentRowId === rowId;
+    looseSettlements.push(...next.settlements.filter(isLink));
+    next = { ...next, settlements: next.settlements.filter((s) => !isLink(s)) };
+  }
+  if (labels.type === "Spending" && type !== "Spending") {
+    const refunds = next.rows.filter((r) => next.labels[r.id]?.type === "Refund" && next.labels[r.id]?.refundOf === rowId);
+    const cleared = { ...next.labels };
+    for (const r of refunds) {
+      delete cleared[r.id];
+      looseRefunds.push({ rowId: r.id, of: rowId });
+    }
+    next = { ...next, labels: cleared };
+  }
+  const trimmed = trimSettlements(next, [rowId]);
+  looseSettlements.push(...trimmed.loose);
+  return flagLoose(withLedger(state, trimmed.ledger), looseSettlements, looseRefunds);
+}
+
+type Outcome = Planned | string;
+
+/** A change to one row's split, through the ledger: flags what came loose, and marks it reviewed. */
+function splitChange(
+  state: TabState,
+  rowId: RowId,
+  result: Result<{ ledger: Ledger; loose: Settlement[] }>,
+  what: string,
+): Outcome {
+  if (!result.ok) return fail(result.error);
+  const before = splitWords(state, rowId);
+  const flagged = flagLoose(withLedger(clearLoose(state, rowId), result.value.ledger), result.value.loose);
+  const next = markReviewed(flagged.state, rowId);
+  return { next, what, before, after: splitWords(next, rowId), entityId: rowId, rowId, loose: flagged.loose };
+}
+
+/** A change to how one share ended (cash, on me), through the ledger. */
+function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string): Outcome {
+  if (!result.ok) return fail(result.error);
+  const rowId = "rowId" in share ? share.rowId : undefined;
+  const entityId = "rowId" in share ? share.rowId : share.startingBalanceId;
+  return {
+    next: withLedger(state, result.value),
+    what,
+    before: refWords(state, share),
+    after,
+    entityId,
+    ...(rowId ? { rowId } : {}),
+    loose: [],
+  };
+}
+
+/** A share the caller named must be one Tab knows (on a row that's here, or a starting balance that's here). */
+function knownShare(state: TabState, share: ShareRef): string | null {
+  if ("startingBalanceId" in share) {
+    return state.ledger.startingBalances.some((b) => b.id === share.startingBalanceId) ? null : "That starting balance isn't here";
+  }
+  const row = findRow(state.ledger, share.rowId);
+  if (!row) return "That row isn't here";
+  return effectiveLabels(state.ledger, row).shares.some((s) => s.person === share.person) ? null : "That share isn't here";
+}
+
+// ---------------------------------------------------------------- the planner
+
+export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome {
+  const ledger = state.ledger;
+  switch (change.kind) {
+    case "setType": {
+      const row = editableRow(state, change.rowId);
+      if (typeof row === "string") return row;
+      if (!typeFits(change.type, row.amount)) {
+        return change.type === "Spending" ? "Spending is money out" : `${change.type} is money in`;
+      }
+      if (change.type === "Refund") return "Pick the charge it refunds";
+      const before = effectiveLabels(ledger, row).type;
+      const retyped = retypeRow(clearLoose(state, row.id), row.id, change.type);
+      return { next: markReviewed(retyped.state, row.id), what: "Type", before, after: change.type, entityId: row.id, rowId: row.id, loose: retyped.loose };
+    }
+    case "setCategory": {
+      const row = editableRow(state, change.rowId);
+      if (typeof row === "string") return row;
+      if (change.categoryId) {
+        const category = liveCategory(state, change.categoryId);
+        if (!category) return "That category isn't here";
+        if (category.archived) return `${category.name} is archived: bring it back to use it`;
+      }
+      const labels = effectiveLabels(ledger, row);
+      const next = withLedger(state, { ...ledger, labels: { ...ledger.labels, [row.id]: { ...labels, categoryId: change.categoryId } } });
+      return {
+        next: markReviewed(next, row.id),
+        what: "Category",
+        before: categoryName(state, labels.categoryId),
+        after: categoryName(state, change.categoryId),
+        entityId: row.id,
+        rowId: row.id,
+        loose: [],
+      };
+    }
+    case "setNote": {
+      if (!findRow(ledger, change.rowId)) return "That row isn't here";
+      const note = change.note.trim();
+      if (note.length > 500) return "Keep the note under 500 characters";
+      const notes = { ...state.notes };
+      if (note) notes[change.rowId] = note;
+      else delete notes[change.rowId];
+      return { next: { ...state, notes }, what: "Note", before: state.notes[change.rowId] ?? "none", after: note || "none", entityId: change.rowId, rowId: change.rowId, loose: [] };
+    }
+    case "review": {
+      if (!findRow(ledger, change.rowId)) return "That row isn't here";
+      const next = markReviewed(clearLoose(state, change.rowId), change.rowId);
+      return { next, what: "Review", before: "To review", after: "Looks right", entityId: change.rowId, rowId: change.rowId, loose: [] };
+    }
+    case "splitEven":
+    case "splitCustom":
+    case "justMe":
+    case "notMine":
+    case "addPerson":
+    case "removePerson": {
+      const row = editableRow(state, change.rowId);
+      if (typeof row === "string") return row;
+      switch (change.kind) {
+        case "splitEven":
+          return splitChange(state, row.id, splitEven(ledger, row.id, change.people), "Split");
+        case "splitCustom":
+          return splitChange(state, row.id, splitCustom(ledger, row.id, change.shares), "Split");
+        case "justMe":
+          return splitChange(state, row.id, justMe(ledger, row.id), "Split");
+        case "notMine":
+          return splitChange(state, row.id, notMine(ledger, row.id, change.people), "Split");
+        case "addPerson":
+          return splitChange(state, row.id, addPerson(ledger, row.id, change.person), `Added ${personName(state, change.person)}`);
+        case "removePerson":
+          return splitChange(state, row.id, removePerson(ledger, row.id, change.person), `Removed ${personName(state, change.person)}`);
+      }
+      break;
+    }
+    case "refund": {
+      const row = editableRow(state, change.rowId);
+      if (typeof row === "string") return row;
+      const charge = findRow(ledger, change.of);
+      if (!charge) return "That charge isn't here";
+      const result = applyRefund(ledger, row.id, change.of);
+      if (!result.ok) return fail(result.error);
+      const flagged = flagLoose(withLedger(clearLoose(state, row.id), result.value.ledger), result.value.loose);
+      return {
+        next: markReviewed(flagged.state, row.id),
+        what: "Refund",
+        before: effectiveLabels(ledger, row).type,
+        after: `Refund of ${charge.name} ${signedMoney(charge.amount)}`,
+        entityId: row.id,
+        rowId: row.id,
+        loose: flagged.loose,
+      };
+    }
+    case "link":
+    case "linkToPerson": {
+      const row = findRow(ledger, change.paymentRowId);
+      if (!row) return "That payment isn't here";
+      if (change.kind === "link") {
+        for (const pick of change.picks) {
+          const problem = knownShare(state, pick.share);
+          if (problem) return problem;
+        }
+      } else if (!ledger.people.some((p) => p.id === change.person)) {
+        return "That person isn't here";
+      }
+      const result =
+        change.kind === "link"
+          ? linkToShares(ledger, row.id, change.picks)
+          : linkToPerson(ledger, row.id, change.person, NEW_YORK, change.amount);
+      if (!result.ok) return fail(result.error);
+      if (result.value.links.length === 0) return "Nothing to link: pick a share that's still owed";
+      const next = markReviewed(withLedger(clearLoose(state, row.id), result.value.ledger), row.id);
+      const pieces = result.value.links.map((l) => `${refWords(state, l.share)} ${money(l.amount)}`).join(", ");
+      return { next, what: "Linked", before: `${signedMoney(row.amount)} from ${row.name}`, after: pieces, entityId: row.id, rowId: row.id, loose: [] };
+    }
+    case "unlink": {
+      const exists = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === change.paymentRowId && sameRef(s.share, change.share));
+      if (!exists) return "That link isn't here";
+      const next = withLedger(state, unlink(ledger, change.paymentRowId, change.share));
+      return { next, what: "Unlinked", before: refWords(state, change.share), after: "open again", entityId: change.paymentRowId, rowId: change.paymentRowId, loose: [] };
+    }
+    case "paidInCash":
+    case "onMe": {
+      const problem = knownShare(state, change.share);
+      if (problem) return problem;
+      return change.kind === "paidInCash"
+        ? settleChange(state, change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
+        : settleChange(state, change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
+    }
+    case "unsettle": {
+      const exists = ledger.settlements.some((s) => s.kind === change.settlement && sameRef(s.share, change.share));
+      if (!exists) return change.settlement === "cash" ? "That isn't marked paid in cash" : "That isn't on you";
+      return settleChange(state, change.share, { ok: true, value: unsettle(ledger, change.settlement, change.share) }, change.settlement === "cash" ? "Not paid in cash" : "Not on me", "open again");
+    }
+    case "setRestIsIncome": {
+      const row = editableRow(state, change.paymentRowId);
+      if (typeof row === "string") return row;
+      const result = setRestIsIncome(ledger, row.id, change.restIsIncome);
+      if (!result.ok) return fail(result.error);
+      const next = markReviewed(withLedger(clearLoose(state, row.id), result.value), row.id);
+      const words = (on: boolean) => (on ? "the rest is income" : "the rest waits to be linked");
+      return { next, what: "What's left", before: words(!change.restIsIncome), after: words(change.restIsIncome), entityId: row.id, rowId: row.id, loose: [] };
+    }
+    case "notPayback": {
+      const row = editableRow(state, change.paymentRowId);
+      if (typeof row === "string") return row;
+      const result = notPayback(ledger, row.id);
+      if (!result.ok) return fail(result.error);
+      const flagged = flagLoose(withLedger(clearLoose(state, row.id), result.value.ledger), result.value.loose);
+      return { next: markReviewed(flagged.state, row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: "Income", entityId: row.id, rowId: row.id, loose: flagged.loose };
+    }
+    case "pairTransfer": {
+      const hidden = editableRow(state, change.hiddenRowId);
+      if (typeof hidden === "string") return hidden;
+      const counted = editableRow(state, change.countedRowId);
+      if (typeof counted === "string") return counted;
+      if (hidden.id === counted.id) return "Pick two different rows";
+      if (Math.abs(hidden.amount) !== Math.abs(counted.amount)) return "Those rows aren't the same amount";
+      const paired = new Set([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
+      if (paired.has(hidden.id) || paired.has(counted.id)) return "One of those rows is paired already: unpair it first";
+      // Money moving between your accounts (opposite ways) is a transfer on both sides;
+      // the same payment seen twice (a Venmo and the bank row that funded it) hides only the bank row.
+      let retyped = retypeRow(state, hidden.id, "Transfer");
+      const loose = [...retyped.loose];
+      if (hidden.amount * counted.amount < 0) {
+        retyped = retypeRow(retyped.state, counted.id, "Transfer");
+        loose.push(...retyped.loose);
+      }
+      const next = { ...retyped.state, pairs: { ...retyped.state.pairs, [hidden.id]: counted.id } };
+      return { next, what: "Same money", before: "counted on its own", after: `paired with ${counted.name} ${signedMoney(counted.amount)}`, entityId: hidden.id, rowId: hidden.id, loose };
+    }
+    case "unpair": {
+      const countedId = state.pairs[change.hiddenRowId];
+      if (!countedId) return "That row isn't paired";
+      const pairs = { ...state.pairs };
+      delete pairs[change.hiddenRowId];
+      // Both count by type again: a side the pair made a transfer goes back to what it was before Tab touched it.
+      let next: TabState = { ...state, pairs };
+      for (const id of [change.hiddenRowId, countedId]) {
+        const row = findRow(ledger, id);
+        if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
+          next = retypeRow(next, id, row.amount < 0 ? "Spending" : "Payback").state;
+        }
+      }
+      return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "createCategory": {
+      const problem = nameProblem(change.name, activeCategories(state).map((c) => c.name));
+      if (problem) return problem;
+      if (change.parentId) {
+        const parent = liveCategory(state, change.parentId);
+        if (!parent || parent.parentId) return "Pick a top-level category to put it under";
+      }
+      const category: Category = { id: ctx.newId(), name: change.name.trim(), parentId: change.parentId, color: change.color, archived: false };
+      return { next: { ...state, categories: [...state.categories, category] }, what: "New category", before: "none", after: category.name, entityId: category.id, loose: [] };
+    }
+    case "renameCategory":
+    case "setParent":
+    case "setColor":
+    case "archiveCategory":
+      return planCategoryEdit(state, change);
+    case "mergeCategory":
+      return planMerge(state, change);
+    case "mapBankCategory": {
+      const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name);
+      if (!seen) return "Tab hasn't seen that bank category";
+      if (change.categoryId && !liveCategory(state, change.categoryId)) return "That category isn't here";
+      // Future rows arrive in the new category. Rows already here keep theirs: untouched ones get it written down.
+      const labels = { ...ledger.labels };
+      for (const row of ledger.rows) {
+        if (row.bankCategory === change.name && !labels[row.id]) labels[row.id] = effectiveLabels(ledger, row);
+      }
+      const next = withLedger({ ...state, bankMap: { ...state.bankMap, [change.name]: change.categoryId } }, { ...ledger, labels });
+      return { next, what: `Bank's ${change.name}`, before: categoryName(state, state.bankMap[change.name]), after: categoryName(state, change.categoryId), entityId: change.categoryId ?? ctx.newId(), loose: [] };
+    }
+    case "createPerson": {
+      const problem = nameProblem(change.name, ledger.people.map((p) => p.name));
+      if (problem) return problem;
+      const person = { id: ctx.newId(), name: change.name.trim() };
+      return { next: withLedger(state, { ...ledger, people: [...ledger.people, person] }), what: "New person", before: "none", after: person.name, entityId: person.id, loose: [] };
+    }
+    case "renamePerson": {
+      const person = ledger.people.find((p) => p.id === change.id);
+      if (!person) return "That person isn't here";
+      const problem = nameProblem(change.name, ledger.people.filter((p) => p.id !== person.id).map((p) => p.name));
+      if (problem) return problem;
+      const people = ledger.people.map((p) => (p.id === person.id ? { ...p, name: change.name.trim() } : p));
+      return { next: withLedger(state, { ...ledger, people }), what: "Renamed", before: person.name, after: change.name.trim(), entityId: person.id, loose: [] };
+    }
+    case "setStartingBalance": {
+      if (!ledger.people.some((p) => p.id === change.person)) return "That person isn't here";
+      if (!Number.isSafeInteger(change.amount) || change.amount <= 0) return "A starting balance is what they owe you: more than $0, in whole cents";
+      if (!isLocalDate(change.date)) return "Pick a real date";
+      const existing = change.id === undefined ? undefined : ledger.startingBalances.find((b) => b.id === change.id);
+      if (change.id !== undefined && !existing) return "That starting balance isn't here";
+      if (existing && existing.person !== change.person) return "A starting balance stays with its person: remove it and add a new one";
+      const balance = { id: existing?.id ?? ctx.newId(), person: change.person, amount: change.amount, date: change.date };
+      const startingBalances = existing
+        ? ledger.startingBalances.map((b) => (b.id === balance.id ? balance : b))
+        : [...ledger.startingBalances, balance];
+      return {
+        next: withLedger(state, { ...ledger, startingBalances }),
+        what: "Starting balance",
+        before: existing ? `${personName(state, existing.person)} owed ${money(existing.amount)}` : "none",
+        after: `${personName(state, balance.person)} owes ${money(balance.amount)}`,
+        entityId: balance.id,
+        loose: [],
+      };
+    }
+    case "removeStartingBalance": {
+      const existing = ledger.startingBalances.find((b) => b.id === change.id);
+      if (!existing) return "That starting balance isn't here";
+      const on = (s: Settlement) => "startingBalanceId" in s.share && s.share.startingBalanceId === existing.id;
+      const next = withLedger(state, {
+        ...ledger,
+        startingBalances: ledger.startingBalances.filter((b) => b.id !== existing.id),
+        settlements: ledger.settlements.filter((s) => !on(s)),
+      });
+      // Links that paid it come loose on their payments.
+      const flagged = flagLoose(next, ledger.settlements.filter((s) => on(s) && s.kind === "link"));
+      return { next: flagged.state, what: "Starting balance", before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
+    }
+  }
+  return "Tab doesn't know that change";
+}
+
+function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "renameCategory" | "setParent" | "setColor" | "archiveCategory" }>): Outcome {
+  const category = liveCategory(state, change.id);
+  if (!category) return "That category isn't here";
+  const save = (next: Category, what: string, before: string, after: string): Planned => ({
+    next: { ...state, categories: state.categories.map((c) => (c.id === next.id ? next : c)) },
+    what,
+    before,
+    after,
+    entityId: next.id,
+    loose: [],
+  });
+  switch (change.kind) {
+    case "renameCategory": {
+      const problem = nameProblem(change.name, activeCategories(state).filter((c) => c.id !== category.id).map((c) => c.name));
+      if (problem) return problem;
+      return save({ ...category, name: change.name.trim() }, "Renamed", category.name, change.name.trim());
+    }
+    case "setParent": {
+      if (change.parentId) {
+        const parent = liveCategory(state, change.parentId);
+        if (!parent || parent.id === category.id || parent.parentId) return "Pick a top-level category to put it under";
+        if (activeCategories(state).some((c) => c.parentId === category.id)) return `${category.name} has categories under it, so it stays at the top`;
+      }
+      const where = (id: CategoryId | null) => (id ? categoryName(state, id) : "the top level");
+      return save({ ...category, parentId: change.parentId }, `${category.name} sits under`, where(category.parentId), where(change.parentId));
+    }
+    case "setColor":
+      return save({ ...category, color: change.color }, `${category.name}'s color`, category.color, change.color);
+    case "archiveCategory":
+      return save({ ...category, archived: change.archived }, change.archived ? "Archived" : "Brought back", category.name, category.name);
+  }
+}
+
+/** Merge one category into another: its rows, bank mappings and children move; it's gone from every list. */
+function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCategory" }>): Outcome {
+  const ledger = state.ledger;
+  const from = liveCategory(state, change.from);
+  const into = liveCategory(state, change.into);
+  if (!from || !into) return "That category isn't here";
+  if (from.id === into.id) return "Pick a different category to merge into";
+  if (into.parentId === from.id) return `${into.name} sits under ${from.name}; move it out first`;
+  const labels = { ...ledger.labels };
+  for (const row of ledger.rows) {
+    const l = effectiveLabels(ledger, row);
+    if (l.categoryId === from.id) labels[row.id] = { ...l, categoryId: into.id };
+  }
+  const bankMap = Object.fromEntries(Object.entries(state.bankMap).map(([name, id]) => [name, id === from.id ? into.id : id]));
+  const newParent = into.parentId ? null : into.id;
+  const categories = state.categories.map((c) => {
+    if (c.id === from.id) return { ...c, mergedInto: into.id };
+    if (!c.mergedInto && c.parentId === from.id) return { ...c, parentId: newParent };
+    return c;
+  });
+  const next = withLedger({ ...state, bankMap, categories }, { ...ledger, labels });
+  return { next, what: "Merged", before: from.name, after: into.name, entityId: from.id, loose: [] };
+}
