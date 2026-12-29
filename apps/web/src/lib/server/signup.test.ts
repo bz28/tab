@@ -1,23 +1,31 @@
 import { describe, expect, test } from "vitest";
-import { allowedSignupEmails, parseNewAccount } from "./signup";
+import { parseNewAccount, signupCode } from "./signup";
 
-const allowed = allowedSignupEmails(" Demo@Example.com, second@example.com ,");
-const ctx = (v: unknown) => JSON.stringify(v);
+const CODE = "fake-invite-code-0123456789"; // a fake test code
+const form = (v: Record<string, unknown>) => JSON.stringify({ name: "Demo", email: "demo@example.com", code: CODE, ...v });
 
 describe("sign-up", () => {
-  test("only allowlisted emails can create an account, case-insensitively", () => {
-    expect(parseNewAccount(ctx({ name: " Demo ", email: "DEMO@example.com" }), allowed)).toEqual({ name: "Demo", email: "demo@example.com" });
-    expect(() => parseNewAccount(ctx({ name: "Alex", email: "alex@example.com" }), allowed)).toThrow(/closed/);
+  test("the right invite code creates an account", () => {
+    expect(parseNewAccount(form({ name: " Demo ", email: " DEMO@example.com" }), CODE)).toEqual({ name: "Demo", email: "demo@example.com" });
   });
 
-  test("an empty or missing allowlist closes sign-up", () => {
-    expect(allowedSignupEmails(undefined).size).toBe(0);
-    expect(() => parseNewAccount(ctx({ name: "Demo", email: "demo@example.com" }), allowedSignupEmails(""))).toThrow(/closed/);
+  test("knowing someone's email isn't enough: a missing or wrong code is refused", () => {
+    expect(() => parseNewAccount(form({ code: undefined }), CODE)).toThrow(/invite code/);
+    expect(() => parseNewAccount(form({ code: "fake-invite-code-0123456780" }), CODE)).toThrow(/invite code/);
+    expect(() => parseNewAccount(form({ code: 123 }), CODE)).toThrow(/invite code/);
+    expect(() => parseNewAccount("not json", CODE)).toThrow(/invite code/);
   });
 
-  test("a missing name, bad email or garbage context is refused", () => {
-    for (const bad of [null, "", "not json", ctx({ email: "demo@example.com" }), ctx({ name: "Demo", email: "nope" }), ctx({ name: " ", email: "demo@example.com" }), ctx([1])]) {
-      expect(() => parseNewAccount(bad, allowed)).toThrow(/name and email/);
+  test("no code set, or a short one, closes sign-up", () => {
+    expect(signupCode(undefined)).toBeNull();
+    expect(signupCode("short-code")).toBeNull();
+    expect(signupCode(` ${CODE} `)).toBe(CODE);
+    expect(() => parseNewAccount(form({}), signupCode(""))).toThrow(/closed/);
+  });
+
+  test("with the right code, a missing name or bad email is refused", () => {
+    for (const bad of [{ name: undefined }, { name: " " }, { email: "nope" }, { email: 5 }]) {
+      expect(() => parseNewAccount(form(bad), CODE)).toThrow(/name and email/);
     }
   });
 });

@@ -52,7 +52,7 @@ export function SignInForm() {
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
-        const context = JSON.stringify({ name: form.get("name"), email: form.get("email") });
+        const context = JSON.stringify({ name: form.get("name"), email: form.get("email"), code: form.get("code") });
         run(() => authClient.passkey.addPasskey({ context, createSession: true }));
       }}
     >
@@ -63,6 +63,10 @@ export function SignInForm() {
       <label className="flex flex-col gap-1 text-sm font-medium">
         Email
         <input name="email" type="email" required autoComplete="email webauthn" className={inputClass} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium">
+        Invite code
+        <input name="code" required autoComplete="off" className={inputClass} />
       </label>
       <Button type="submit" size="lg" className="h-11" disabled={busy}>
         Create account with a passkey

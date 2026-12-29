@@ -15,6 +15,7 @@ export default defineConfig({
       // Fake values: the sweep never reaches the database (signed out, nothing is queried).
       AUTH_SECRET: "test-secret-not-real-0123456789abcdef",
       AUTH_URL: "http://localhost:3000",
+      SIGNUP_CODE: "fake-invite-code-0123456789",
       DATABASE_URL: process.env.DATABASE_URL ?? "postgres://nobody@127.0.0.1:1/none",
     },
   },

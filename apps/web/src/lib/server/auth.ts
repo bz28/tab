@@ -5,7 +5,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError } from "better-auth/api";
 import { ownerDb } from "./db";
-import { allowedSignupEmails, parseNewAccount } from "./signup";
+import { parseNewAccount, signupCode } from "./signup";
 
 /**
  * Sign-in with passkeys only (Face ID, Touch ID, a security key), through
@@ -20,7 +20,7 @@ function createAuth() {
     throw new Error("AUTH_SECRET and AUTH_URL must be set (see .env.example)");
   }
   const db = ownerDb();
-  const signupEmails = allowedSignupEmails(process.env.SIGNUP_EMAILS);
+  const code = signupCode(process.env.SIGNUP_CODE);
 
   return betterAuth({
     appName: "Tab",
@@ -47,7 +47,7 @@ function createAuth() {
           // Signed out, a passkey can only be made for a brand-new account.
           requireSession: false,
           async resolveUser({ ctx, context }) {
-            const account = parseNewAccount(context, signupEmails);
+            const account = parseNewAccount(context, code);
             if (await ctx.context.internalAdapter.findUserByEmail(account.email)) {
               throw APIError.from("BAD_REQUEST", { code: "SIGNUP_TAKEN", message: "That email already has an account. Sign in with your passkey" });
             }
@@ -56,7 +56,7 @@ function createAuth() {
           async afterVerification({ ctx, user, context }) {
             // A signed-in user adding a passkey: it's theirs, no new account.
             if (ctx.context.session) return;
-            const account = parseNewAccount(context, signupEmails);
+            const account = parseNewAccount(context, code);
             const created = await ctx.context.internalAdapter.createUser(
               { id: user.id, name: account.name, email: account.email, emailVerified: false },
               { method: "passkey" },
