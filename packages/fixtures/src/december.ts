@@ -80,9 +80,9 @@ export const rows: Row[] = [
   row({ id: "venmo-to-jordan", accountId: "venmo", amount: -3000, name: "Jordan Lee", postedDate: "2026-12-11", bankCategoryId: null }),
 
   // Sushi with Sam: the Venmo, and the Chase row that funded it. Same money (D1).
-  row({ id: "venmo-sam-sushi", accountId: "venmo", amount: -3200, name: "Sam Park", postedDate: "2026-12-13", bankCategoryId: null }),
+  row({ id: "venmo-sam-sushi", accountId: "venmo", amount: -3200, name: "Sam Park", postedDate: "2026-12-13", bankCategoryId: null, namedAccount: "Chase Checking ··0193" }),
   row({ id: "chase-venmo-sushi", accountId: "checking", amount: -3200, name: "VENMO PAYMENT", postedDate: "2026-12-13", bankCategoryId: "transfer" }),
-  // Two $32 Venmos the same weekend, one Chase row: not paired, you pick (D4).
+  // Two $32 Venmos the same weekend, one Chase row: not paired, you pick (D4). Venmo didn't say which account paid.
   row({ id: "venmo-jordan-32", accountId: "venmo", amount: -3200, name: "Jordan Lee", postedDate: "2026-12-19", bankCategoryId: null }),
   row({ id: "venmo-alex-32", accountId: "venmo", amount: -3200, name: "Alex Chen", postedDate: "2026-12-20", bankCategoryId: null }),
   row({ id: "chase-venmo-32", accountId: "checking", amount: -3200, name: "VENMO PAYMENT", postedDate: "2026-12-21", bankCategoryId: "transfer" }),
@@ -91,7 +91,7 @@ export const rows: Row[] = [
   row({ id: "card-payment-out", accountId: "checking", amount: -150000, name: "Payment to Chase card ending 4821", postedDate: "2026-12-22", bankCategoryId: "transfer" }),
   row({ id: "card-payment-in", accountId: "sapphire", amount: 150000, name: "Payment thank you", postedDate: "2026-12-22", bankCategoryId: "transfer" }),
   // A Venmo transfer to Chase, and the deposit it makes. Between my accounts, not income (D2).
-  row({ id: "venmo-transfer-out", accountId: "venmo", amount: -20000, name: "Standard transfer to Chase", postedDate: "2026-12-23", bankCategoryId: "transfer" }),
+  row({ id: "venmo-transfer-out", accountId: "venmo", amount: -20000, name: "Standard transfer to Chase", postedDate: "2026-12-23", bankCategoryId: "transfer", namedAccount: "Chase Checking ··0193" }),
   row({ id: "chase-venmo-transfer-in", accountId: "checking", amount: 20000, name: "VENMO TRANSFER", postedDate: "2026-12-24", bankCategoryId: "transfer" }),
   // A $1.75 instant transfer fee: its own row, under Fees (F5).
   row({ id: "venmo-fee", accountId: "venmo", amount: -175, name: "Instant transfer fee", postedDate: "2026-12-23", bankCategoryId: "fees" }),

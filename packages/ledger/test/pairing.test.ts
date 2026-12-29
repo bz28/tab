@@ -1,0 +1,196 @@
+import { describe, expect, test } from "vitest";
+import { daysBetween, findTransfers, namedAccount, possibleMatches, type Account, type Labels, type PairingInput, type Row } from "../src";
+
+// A small made-up month: Chase Checking ··0193, Chase Sapphire ··4821, a second card ··7700, and Venmo.
+const accounts: Account[] = [
+  { id: "checking", name: "Chase Checking", mask: "0193", kind: "checking" },
+  { id: "sapphire", name: "Chase Sapphire", mask: "4821", kind: "credit" },
+  { id: "freedom", name: "Chase Freedom", mask: "7700", kind: "credit" },
+  { id: "venmo", name: "Venmo", mask: null, kind: "venmo" },
+];
+
+type Fields = Pick<Row, "id" | "accountId" | "amount" | "name" | "postedDate"> & Partial<Row>;
+const row = (r: Fields): Row => ({ currency: "USD", pending: false, bankCategoryId: null, ...r });
+const input = (rows: Row[], more: Partial<PairingInput> = {}): PairingInput => ({ rows, accounts, labels: {}, pairs: {}, apart: {}, ...more });
+
+const venmoSushi = (more: Partial<Row> = {}) => row({ id: "venmo-sushi", accountId: "venmo", amount: -3200, name: "Sam Park", postedDate: "2026-12-13", ...more });
+const chaseVenmo = (more: Partial<Row> = {}) => row({ id: "chase-venmo", accountId: "checking", amount: -3200, name: "VENMO PAYMENT", postedDate: "2026-12-13", ...more });
+const spending = (type: Labels["type"]): Labels => ({ type, categoryId: null, mode: "even", shares: [] });
+
+describe("D1 a Venmo paid from a bank account and that bank's row", () => {
+  test("D1 Venmo −$32 from Chase + Chase VENMO PAYMENT −$32: paired, the Chase row hidden", () => {
+    const found = findTransfers(input([venmoSushi({ namedAccount: "Chase Checking ··0193" }), chaseVenmo()]));
+    expect(found).toEqual({ pairs: [{ hidden: "chase-venmo", counted: "venmo-sushi", rule: "venmo" }], ties: {} });
+  });
+
+  test("D1 with no account named, a bank row that says Venmo is the evidence", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()])).pairs).toEqual([{ hidden: "chase-venmo", counted: "venmo-sushi", rule: "venmo" }]);
+  });
+
+  test("D1 a named account must match: Venmo says Sapphire, the row is on checking → no pair", () => {
+    expect(findTransfers(input([venmoSushi({ namedAccount: "Chase Sapphire ··4821" }), chaseVenmo()])).pairs).toEqual([]);
+  });
+
+  test("D1 a named account Tab doesn't have → no pair", () => {
+    expect(findTransfers(input([venmoSushi({ namedAccount: "Bank of Elsewhere ··5555" }), chaseVenmo()])).pairs).toEqual([]);
+  });
+
+  test("D1 a bank row that doesn't say Venmo is never a match", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ name: "Sushi Nakazawa" })])).pairs).toEqual([]);
+  });
+
+  test("D1 a Venmo funded by a card pairs with the card's Venmo row", () => {
+    const card = chaseVenmo({ id: "sapphire-venmo", accountId: "sapphire", name: "VENMO* SAM PARK" });
+    expect(findTransfers(input([venmoSushi({ namedAccount: "Sapphire 4821" }), card])).pairs).toEqual([{ hidden: "sapphire-venmo", counted: "venmo-sushi", rule: "venmo" }]);
+  });
+
+  test("D1 amounts must match to the cent", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ amount: -3201 })])).pairs).toEqual([]);
+  });
+
+  test("D1 both money in is never one movement", () => {
+    const venmoIn = venmoSushi({ amount: 3200 });
+    expect(findTransfers(input([venmoIn, chaseVenmo({ amount: 3200, name: "VENMO CASHOUT" })])).pairs).toEqual([]);
+  });
+
+  test("D1 the counted Venmo keeps a split you made; a hidden row you labeled yourself is left alone", () => {
+    const split: Labels = { type: "Spending", categoryId: null, mode: "even", shares: [{ person: "me", amount: -1600 }, { person: "sam", amount: -1600 }] };
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "venmo-sushi": split } })).pairs).toHaveLength(1);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": spending("Spending") } })).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { labels: { "chase-venmo": spending("Transfer") } })).pairs).toHaveLength(1);
+  });
+
+  test("D1 pending rows, dropped rows and rows already paired wait or stay out", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ pending: true })])).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ removed: true })])).pairs).toEqual([]);
+    const other = venmoSushi({ id: "venmo-other" });
+    expect(findTransfers(input([venmoSushi(), other, chaseVenmo()], { pairs: { "chase-venmo": "venmo-other" } }))).toEqual({ pairs: [], ties: {} });
+  });
+});
+
+describe("D2 a Venmo transfer to the bank and the deposit", () => {
+  const out = (more: Partial<Row> = {}) => row({ id: "venmo-out", accountId: "venmo", amount: -20000, name: "Standard transfer to Chase", postedDate: "2026-12-23", ...more });
+  const deposit = (more: Partial<Row> = {}) => row({ id: "chase-in", accountId: "checking", amount: 20000, name: "VENMO TRANSFER", postedDate: "2026-12-24", ...more });
+
+  test("D2 Venmo −$200 to Chase + Chase VENMO TRANSFER +$200: paired, between my accounts", () => {
+    expect(findTransfers(input([out({ namedAccount: "Chase Checking ··0193" }), deposit()])).pairs).toEqual([{ hidden: "chase-in", counted: "venmo-out", rule: "venmo" }]);
+    expect(findTransfers(input([out(), deposit()])).pairs).toHaveLength(1);
+  });
+
+  test("D2 the Venmo side is a transfer too, so a label you put on it stops the pair", () => {
+    expect(findTransfers(input([out(), deposit()], { labels: { "venmo-out": spending("Income") } })).pairs).toEqual([]);
+  });
+
+  test("D2 money added to Venmo from the bank pairs the same way", () => {
+    const topUp = out({ id: "venmo-in", amount: 5000, name: "Transfer from Chase" });
+    const bankOut = deposit({ id: "chase-out", amount: -5000, name: "VENMO ADDFUNDS" });
+    expect(findTransfers(input([topUp, bankOut])).pairs).toEqual([{ hidden: "chase-out", counted: "venmo-in", rule: "venmo" }]);
+  });
+});
+
+describe("D3 a card payment from checking", () => {
+  const paid = (more: Partial<Row> = {}) => row({ id: "card-in", accountId: "sapphire", amount: 150000, name: "Payment thank you", postedDate: "2026-12-22", ...more });
+  const out = (more: Partial<Row> = {}) => row({ id: "checking-out", accountId: "checking", amount: -150000, name: "Payment to Chase card ending 4821", postedDate: "2026-12-22", ...more });
+
+  test("D3 checking −$1,500 + Sapphire +$1,500 payment: paired, not spend", () => {
+    expect(findTransfers(input([out(), paid()])).pairs).toEqual([{ hidden: "checking-out", counted: "card-in", rule: "card" }]);
+  });
+
+  test("D3 a refund on the card is not a payment", () => {
+    expect(findTransfers(input([out(), paid({ name: "Carbone refund" })])).pairs).toEqual([]);
+  });
+
+  test("D3 a checking row that names another of your cards pays that card", () => {
+    expect(findTransfers(input([out({ name: "Payment to Chase card ending 7700" }), paid()])).pairs).toEqual([]);
+  });
+
+  test("D3 a checking row that doesn't look like a payment is no match", () => {
+    expect(findTransfers(input([out({ name: "Rent" }), paid()])).pairs).toEqual([]);
+  });
+
+  test("D3 two cards paid the same amount the same day, each naming its card: both pair", () => {
+    const freedomIn = paid({ id: "freedom-in", accountId: "freedom" });
+    const freedomOut = out({ id: "freedom-out", name: "Payment to Chase card ending 7700" });
+    expect(findTransfers(input([out(), paid(), freedomOut, freedomIn])).pairs).toEqual([
+      { hidden: "checking-out", counted: "card-in", rule: "card" },
+      { hidden: "freedom-out", counted: "freedom-in", rule: "card" },
+    ]);
+  });
+});
+
+describe("D4 two candidates are a tie, never a guess", () => {
+  const jordan = row({ id: "venmo-jordan", accountId: "venmo", amount: -3200, name: "Jordan Lee", postedDate: "2026-12-19" });
+  const alex = row({ id: "venmo-alex", accountId: "venmo", amount: -3200, name: "Alex Chen", postedDate: "2026-12-20" });
+  const chase = chaseVenmo({ id: "chase-32", postedDate: "2026-12-21" });
+
+  test("D4 two $32 Venmos the same weekend, one Chase row: not paired, the Chase row asks which", () => {
+    expect(findTransfers(input([jordan, alex, chase]))).toEqual({ pairs: [], ties: { "chase-32": ["venmo-jordan", "venmo-alex"] } });
+  });
+
+  test("D4 one Venmo, two Chase rows: the Venmo asks which", () => {
+    const chase2 = chaseVenmo({ id: "chase-32b", postedDate: "2026-12-19" });
+    expect(findTransfers(input([jordan, chase, chase2]))).toEqual({ pairs: [], ties: { "venmo-jordan": ["chase-32", "chase-32b"] } });
+  });
+
+  test("D4 a named account settles it: only the Venmo that names checking could be this row", () => {
+    const fromBalance = { ...alex, namedAccount: "Venmo balance" };
+    expect(findTransfers(input([jordan, fromBalance, chase])).pairs).toEqual([{ hidden: "chase-32", counted: "venmo-jordan", rule: "venmo" }]);
+  });
+
+  test("D4 a tie stays a tie whatever order the rows come in", () => {
+    expect(findTransfers(input([chase, alex, jordan])).ties).toEqual({ "chase-32": ["venmo-alex", "venmo-jordan"] });
+  });
+});
+
+describe("D5–D8", () => {
+  test("D5 the bank row arriving a day after the Venmo pairs when it arrives", () => {
+    const venmo = venmoSushi();
+    expect(findTransfers(input([venmo])).pairs).toEqual([]);
+    expect(findTransfers(input([venmo, chaseVenmo({ postedDate: "2026-12-14" })])).pairs).toHaveLength(1);
+  });
+
+  test("D6 same amount, 5 days apart: not paired; 3 days apart still pairs", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ postedDate: "2026-12-18" })])).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ postedDate: "2026-12-08" })])).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ postedDate: "2026-12-16" })])).pairs).toHaveLength(1);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ postedDate: "2026-12-17" })])).pairs).toEqual([]);
+  });
+
+  test("D7 rows you kept apart are never paired again, either way round", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { apart: { "chase-venmo": ["venmo-sushi"] } })).pairs).toEqual([]);
+    expect(findTransfers(input([venmoSushi(), chaseVenmo()], { apart: { "venmo-sushi": ["chase-venmo"] } })).pairs).toEqual([]);
+  });
+
+  test("D7 keeping one candidate apart from a tie leaves the other one a match, not a pair for the other row", () => {
+    const alex = row({ id: "venmo-alex", accountId: "venmo", amount: -3200, name: "Alex Chen", postedDate: "2026-12-13" });
+    const found = findTransfers(input([venmoSushi(), alex, chaseVenmo()], { apart: { "chase-venmo": ["venmo-sushi", "venmo-alex"] } }));
+    expect(found).toEqual({ pairs: [], ties: {} });
+  });
+
+  test("D8 a Venmo paid from your Venmo balance expects no bank row, even one that looks like it", () => {
+    expect(findTransfers(input([venmoSushi({ namedAccount: "Venmo balance" }), chaseVenmo()]))).toEqual({ pairs: [], ties: {} });
+  });
+});
+
+describe("the pieces", () => {
+  test("namedAccount reads the last four, else the whole name", () => {
+    expect(namedAccount("Chase Checking ··0193", accounts)).toEqual({ kind: "account", id: "checking" });
+    expect(namedAccount("bank account ending in 4821", accounts)).toEqual({ kind: "account", id: "sapphire" });
+    expect(namedAccount("chase freedom", accounts)).toEqual({ kind: "account", id: "freedom" });
+    expect(namedAccount("Chase", accounts)).toEqual({ kind: "unknown" });
+    expect(namedAccount("Venmo balance", accounts)).toEqual({ kind: "balance" });
+    expect(namedAccount("  ", accounts)).toEqual({ kind: "none" });
+    expect(namedAccount(undefined, accounts)).toEqual({ kind: "none" });
+  });
+
+  test("daysBetween counts calendar days across months and years", () => {
+    expect(daysBetween("2026-12-30", "2027-01-02")).toBe(3);
+    expect(daysBetween("2027-01-02", "2026-12-30")).toBe(-3);
+    expect(daysBetween("2024-02-28", "2024-03-01")).toBe(2);
+  });
+
+  test("possibleMatches lists every candidate before counting", () => {
+    const alex = row({ id: "venmo-alex", accountId: "venmo", amount: -3200, name: "Alex Chen", postedDate: "2026-12-13" });
+    expect(possibleMatches(input([venmoSushi(), alex, chaseVenmo()]))).toHaveLength(2);
+  });
+});
