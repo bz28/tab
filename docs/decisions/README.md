@@ -25,6 +25,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Modified rows](2026-12-28_modified_rows.md) | A Plaid modification is a new version of the row; the old one is marked superseded, never edited |
 | [The one write path](2026-12-29_one_write_path.md) | Changes saved as exact patches with history; undo writes them back; what no longer fits comes loose and is flagged |
 | [How the bank sync decides](2026-12-29_plaid_sync.md) | Pending pairs with posted only when the match is unique both ways; start date is your first connection; disconnect revokes at Plaid first, then keeps or deletes |
+| [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
 
 ## Adding a decision
 

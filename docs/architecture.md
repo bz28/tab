@@ -11,7 +11,7 @@ Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their 
 ```mermaid
 flowchart TB
   subgraph web["apps/web"]
-    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window)<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
+    S["Screens<br/>shell, sign-in, Accounts (real, with Plaid's window),<br/>Split, Link, a share, People (real)<br/>(Activity PR 8, Home PR 10)"]
     A["Server actions and /api routes<br/>behind withAuth / authedAction"]
     W["The one write path<br/>lib/server/labels"]
     Seed["seed:december<br/>(screens and the demo)"]
@@ -40,16 +40,16 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts reads the database; the other screens still show sample data until they swap their store for the write path's actions (PR 8 and PR 9). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
+Accounts, Split, Link, a share and People read the database; Split, Link and a share ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through its actions. The other screens still show sample data until they swap their store for the write path's actions (PR 8). Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies.
 
 ## A tap's path: splitting a charge
 
-You split Lilia's $48 dinner with Alex. The server side exists (PR 4); the screen comes in PR 9.
+You split Lilia's $48 dinner with Alex on the Split sheet (PR 9). As you choose, the sheet asks `preview` for the shares (the same planning and checks, nothing written); Save sends the change below.
 
 ```mermaid
 sequenceDiagram
   actor You
-  participant Screen as Split sheet (PR 9)
+  participant Screen as Split sheet
   participant Action as Server action (authedAction)
   participant Path as Write path
   participant Ledger as packages/ledger
