@@ -1,6 +1,9 @@
 import { expect, screenshot, test, textContrast } from "./fixtures";
+import { seedAccounts } from "./seed-accounts";
 
+// Each test starts from the same three accounts (disconnecting really changes the database).
 test.beforeEach(async ({ page }) => {
+  await seedAccounts(page);
   await page.goto("/accounts");
 });
 
@@ -20,15 +23,32 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
   await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toBeVisible();
 });
 
-test("J8 Connect a bank and Reconnect say Plaid isn't switched on yet", async ({ page }) => {
-  const status = page.getByRole("status");
-  await page.getByRole("button", { name: "Connect a bank" }).click();
-  await expect(status).toHaveText(/isn't switched on yet/);
+test.describe("when Plaid can't be reached", () => {
+  test.use({ expectedConsoleError: /status of 502/ });
 
-  await page.reload();
-  await expect(status).toHaveText("");
+  test("J8 Connect a bank and Reconnect ask the server for Plaid's window, and say so when Plaid is down", async ({ page }) => {
+    const asked: unknown[] = [];
+    await page.route("/api/plaid/link-token", async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ status: 502, json: { error: "Plaid is down" } });
+    });
+    const status = page.getByRole("status");
+    await page.getByRole("button", { name: "Connect a bank" }).click();
+    await expect(status).toHaveText("Couldn't reach Plaid. Nothing changed; try again.");
+
+    await page.getByRole("button", { name: "Reconnect Venmo" }).click();
+    await expect.poll(() => asked.length).toBe(2);
+    expect(asked[0]).toEqual({});
+    expect(asked[1]).toEqual({ itemId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+  });
+});
+
+test("I2 the page and the server's replies hold no Plaid token", async ({ page }) => {
+  const reply = page.waitForResponse("**/api/plaid/link-token");
   await page.getByRole("button", { name: "Reconnect Venmo" }).click();
-  await expect(status).toHaveText(/isn't switched on yet/);
+  const linkToken = await (await reply).text();
+  expect(linkToken).toContain("link-sandbox-e2e-fake"); // the one-time token for Plaid's window, from the e2e fake Plaid
+  for (const body of [linkToken, await page.content()]) expect(body).not.toMatch(/access-(sandbox|production)-|access_token|v1\.[\w-]{16}\./);
 });
 
 test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
@@ -36,13 +56,14 @@ test("J8 disconnecting and keeping history moves the account to No longer syncin
   await page.getByRole("menuitem", { name: "Disconnect…" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
+  await expect(dialog).toContainText("Chase Sapphire ··4821 is on the same bank login, so it disconnects too.");
   await expect(dialog.getByRole("radio", { name: /Keep its history/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
   const stopped = page.getByRole("region", { name: "No longer syncing" });
-  await expect(stopped.getByTestId("account-row")).toHaveText(/Chase Checking.*History kept/);
+  await expect(stopped.getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
   await expect(stopped.getByRole("button", { name: /More for/ })).toHaveCount(0);
 });
 
@@ -100,6 +121,12 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
   await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
   await expect(page.getByRole("button", { name: "Disconnect and delete" })).toBeVisible();
   await screenshot(page, testInfo, "disconnect", { fullPage: false });
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
+  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("on the same bank login");
+  await screenshot(page, testInfo, "disconnect-same-login", { fullPage: false });
 
   await page.keyboard.press("Escape");
   await page.emulateMedia({ colorScheme: "dark" });

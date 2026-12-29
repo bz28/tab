@@ -2,29 +2,21 @@ import { ChevronRight, Tags } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import type { AccountView } from "@/components/accounts/account";
 import { AccountList } from "@/components/accounts/account-list";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Term } from "@/components/info-tip";
-import { formatSyncTime } from "@/lib/dates";
-import { sampleAccounts } from "@/lib/sample-data";
+import { accountsFor } from "@/lib/server/plaid/accounts";
+import { requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Accounts · Tab" };
 
-export default function AccountsPage() {
-  // Times are formatted here, on the server, so the phone shows exactly what was rendered.
-  const accounts: AccountView[] = sampleAccounts.map((account) => ({
-    id: account.id,
-    name: account.name,
-    mask: account.mask,
-    kind: account.kind,
-    status: account.status,
-    lastSynced: formatSyncTime(account.lastSyncedAt),
-  }));
+export default async function AccountsPage() {
+  const user = await requireUser();
+  const accounts = await accountsFor(user.id);
 
   return (
     <div className="flex flex-col gap-6">
-      <AccountList initialAccounts={accounts} />
+      <AccountList accounts={accounts} />
 
       <Link
         href="/accounts/categories"

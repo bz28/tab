@@ -71,6 +71,8 @@ function DisconnectForm({
         <Dialog.Title className="text-title font-semibold">Disconnect {displayName(account)}?</Dialog.Title>
         <Dialog.Description className="text-muted-foreground">
           Tab stops syncing it and gives up its Plaid access. You can connect it again later.
+          {account.sameLogin.length > 0 &&
+            ` ${account.sameLogin.join(" and ")} ${account.sameLogin.length > 1 ? "are" : "is"} on the same bank login, so ${account.sameLogin.length > 1 ? "they disconnect" : "it disconnects"} too.`}
         </Dialog.Description>
       </div>
 

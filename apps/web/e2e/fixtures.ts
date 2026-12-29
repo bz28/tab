@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { seedAccounts } from "./seed-accounts";
 import { addVirtualAuthenticator } from "./virtual-authenticator";
 
 /**
@@ -33,7 +34,8 @@ export async function signUp(page: Page) {
 
 /**
  * Every e2e test gets a page signed in as a fake user (one account per worker,
- * made once with signUp; opt out with `test.use({ signedIn: false })`), and a
+ * made once with signUp, with the made-up December's three bank accounts;
+ * opt out with `test.use({ signedIn: false })`), and a
  * page that fails the test on any console error or uncaught exception (a
  * hydration mismatch included).
  */
@@ -45,7 +47,9 @@ export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsole
     async ({ browser }, provide, workerInfo) => {
       const file = join(workerInfo.project.outputDir, `.signed-in-${workerInfo.workerIndex}.json`);
       const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL ?? "" });
-      await signUp(await context.newPage());
+      const page = await context.newPage();
+      await signUp(page);
+      await seedAccounts(page);
       await context.storageState({ path: file });
       await context.close();
       await provide(file);
