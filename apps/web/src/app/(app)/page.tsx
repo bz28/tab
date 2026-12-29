@@ -1,28 +1,15 @@
-import Link from "next/link";
+import { localDate, NEW_YORK } from "@tab/ledger";
+import type { Metadata } from "next";
 
-import { Term } from "@/components/info-tip";
-import { PageHeader } from "@/components/page-header";
-import { EmptyState } from "@/components/states";
-import { Button } from "@/components/ui/button";
+import { HomeScreen } from "@/components/home/home-screen";
+import { periodFrom } from "@/lib/tab/period";
 
-// Placeholder: the month at a glance arrives with People and Home (PR 10).
-export default function HomePage() {
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title="Home" />
-      <EmptyState
-        title="Your month shows here"
-        action={
-          <Button asChild variant="outline">
-            <Link href="/accounts">Go to Accounts</Link>
-          </Button>
-        }
-      >
-        <p>
-          <Term name="yourSpend" />, <Term name="totalPaid" label="total paid" /> and{" "}
-          <Term name="owedToYou" label="owed to you" /> appear once your accounts sync.
-        </p>
-      </EmptyState>
-    </div>
-  );
+export const metadata: Metadata = { title: "Home · Tab" };
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(key, value);
+  // "This month" is New York's today, read once here so the page and the browser agree on it.
+  const today = localDate(new Date().toISOString(), NEW_YORK);
+  return <HomeScreen period={periodFrom(params, today)} today={today} />;
 }
