@@ -65,7 +65,9 @@ function needsReview(state: TabState, row: SourceRow): boolean {
 
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
-  const state = await withUser(db, userId, (tx) => loadState(tx, userId));
+  const loaded = await withUser(db, userId, (tx) => loadState(tx, userId));
+  // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
+  const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
   const rows = ledger.rows.map(

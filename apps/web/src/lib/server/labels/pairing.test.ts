@@ -81,6 +81,13 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect(toReview.has(d.row("chase-venmo-32"))).toBe(true);
     });
 
+    test("the account a Venmo row names stays on the server", async () => {
+      await fresh();
+      const view = await d.view();
+      expect(JSON.stringify(view)).not.toContain("Chase Checking ··0193");
+      expect(view.state.ledger.rows.some((r) => "namedAccount" in r)).toBe(false);
+    });
+
     test("running it twice changes nothing the second time", async () => {
       await fresh();
       await d.pair();
