@@ -9,7 +9,8 @@ import { addVirtualAuthenticator } from "./virtual-authenticator";
  * Makes a fresh fake account with a simulated Face ID (the J1 flow) and leaves
  * the page signed in on Home. Returns the authenticator holding its passkey.
  * Sign-up is rate-limited (3 tries per 10 seconds from one address), so when
- * parallel workers hit the limit it waits it out and tries again.
+ * parallel workers hit the limit it waits it out and tries again (a test that
+ * calls it on its own page expects `/status of 429/` console errors).
  */
 export async function signUp(page: Page) {
   const authenticator = await addVirtualAuthenticator(page);
@@ -55,9 +56,8 @@ export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsole
   page: async ({ page, expectedConsoleErrors }, provide) => {
     const errors: string[] = [];
     page.on("console", (message) => {
-      // A sign-up that hit the rate limit (signUp waits and retries) isn't a page error.
       const text = message.text();
-      const expected = text.includes("status of 429") || expectedConsoleErrors.some((pattern) => pattern.test(text));
+      const expected = expectedConsoleErrors.some((pattern) => pattern.test(text));
       if (message.type() === "error" && !expected) errors.push(text);
     });
     page.on("pageerror", (error) => errors.push(error.message));

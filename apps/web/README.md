@@ -1,6 +1,6 @@
 # @tab/web
 
-The Tab app: Next.js screens, the API routes, and passkey sign-in. Every screen and route sits behind sign-in, and anything that touches data runs as the signed-in user, so Postgres only ever shows that user's rows.
+The Tab app: Next.js screens, the API routes, and passkey sign-in. Every screen and API route sits behind sign-in (except `/sign-in`, Better Auth's `/api/auth/*`, and the `/design` showcase, which shows only made-up data), and anything that touches data runs as the signed-in user, so Postgres only ever shows that user's rows.
 
 ```mermaid
 flowchart LR

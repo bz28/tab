@@ -21,33 +21,38 @@ test("J8 sign-in shows one passkey button, and sign-up asks for an invite code",
   await expect(button).toBeVisible();
 });
 
-test("J1 sign in with a simulated Face ID", async ({ page }) => {
-  // Signed out, every app screen sends you to sign in.
-  await page.goto("/accounts");
-  await expect(page).toHaveURL(/\/sign-in$/);
+// J1 signs up on the watched page, so a rate-limited try (signUp retries) is expected.
+test.describe(() => {
+  test.use({ expectedConsoleErrors: [/status of 429/] });
 
-  const authenticator = await signUp(page);
-  expect(await authenticator.credentials()).toHaveLength(1);
-  await expect(page.getByRole("navigation").first()).toBeVisible();
+  test("J1 sign in with a simulated Face ID", async ({ page }) => {
+    // Signed out, every app screen sends you to sign in.
+    await page.goto("/accounts");
+    await expect(page).toHaveURL(/\/sign-in$/);
 
-  // Signed in, /sign-in goes straight Home.
-  await page.goto("/sign-in");
-  await page.waitForURL((url) => url.pathname === "/");
+    const authenticator = await signUp(page);
+    expect(await authenticator.credentials()).toHaveLength(1);
+    await expect(page.getByRole("navigation").first()).toBeVisible();
 
-  // Sign out, then back in with the same passkey.
-  await page.goto("/accounts");
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await page.waitForURL(/\/sign-in$/);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in$/);
-  await page.getByRole("button", { name: "Sign in with Face ID / Touch ID" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.goto("/accounts");
-  await expect(page).toHaveURL(/\/accounts$/);
+    // Signed in, /sign-in goes straight Home.
+    await page.goto("/sign-in");
+    await page.waitForURL((url) => url.pathname === "/");
+
+    // Sign out, then back in with the same passkey.
+    await page.goto("/accounts");
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL(/\/sign-in$/);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.getByRole("button", { name: "Sign in with Face ID / Touch ID" }).click();
+    await page.waitForURL((url) => url.pathname === "/");
+    await page.goto("/accounts");
+    await expect(page).toHaveURL(/\/accounts$/);
+  });
 });
 
 test.describe(() => {
-  test.use({ expectedConsoleErrors: [/status of 403/] });
+  test.use({ expectedConsoleErrors: [/status of 403/, /status of 429/] });
 
   test("J1 a wrong invite code makes no account", async ({ page }) => {
     await page.goto("/sign-in");
@@ -61,5 +66,28 @@ test.describe(() => {
       await expect(page.getByRole("status")).toHaveText("That invite code isn't right", { timeout: 2_000 });
     }).toPass({ intervals: [11_000], timeout: 40_000 });
     await expect(page).toHaveURL(/\/sign-in$/);
+  });
+});
+
+test.describe("signed in", () => {
+  test.use({ signedIn: true });
+
+  test.describe(() => {
+    test.use({ expectedConsoleErrors: [/status of 500/] });
+
+    test("J1 a sign-out that fails says so and stays signed in", async ({ page }) => {
+      await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "{}" }));
+      await page.goto("/accounts");
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Couldn't sign out" })).toBeVisible();
+      await expect(page).toHaveURL(/\/accounts$/);
+    });
+  });
+
+  // The fixture itself: a console error nobody expected fails the test.
+  test("an unexpected console error fails the test", async ({ page }) => {
+    test.fail();
+    await page.goto("/accounts");
+    await page.evaluate(() => console.error("Failed to load resource: the server responded with a status of 429"));
   });
 });

@@ -2,24 +2,36 @@
 
 import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
 
 export function SignOutButton() {
   const router = useRouter();
+  const [notice, setNotice] = useState("");
   return (
-    <Button
-      variant="ghost"
-      className="self-center text-muted-foreground"
-      onClick={async () => {
-        await authClient.signOut();
-        router.replace("/sign-in");
-        router.refresh();
-      }}
-    >
-      <LogOut aria-hidden />
-      Sign out
-    </Button>
+    <div className="flex flex-col items-center gap-1">
+      <Button
+        variant="ghost"
+        className="text-muted-foreground"
+        onClick={async () => {
+          setNotice("");
+          const result = await authClient.signOut().catch(() => ({ error: true }));
+          if (result.error) {
+            setNotice("Couldn't sign out. Try again.");
+            return;
+          }
+          router.replace("/sign-in");
+          router.refresh();
+        }}
+      >
+        <LogOut aria-hidden />
+        Sign out
+      </Button>
+      <p role="status" className={notice ? "text-caption text-attention" : "sr-only"}>
+        {notice}
+      </p>
+    </div>
   );
 }
