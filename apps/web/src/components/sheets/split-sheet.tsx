@@ -4,8 +4,9 @@ import { ChevronRight, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Term } from "@/components/info-tip";
-import { Money } from "@/components/money";
+import { InfoTip, Term } from "@/components/info-tip";
+import { Avatar } from "@/components/avatar";
+import { HeroMoney, Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
@@ -162,7 +163,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const why = sheet.refundOf ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
       A refund is split the way its charge is.{" "}
-      <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-primary">
+      <Link href={`/activity/${sheet.refundOf}/split`} className="font-medium text-link">
         Split the charge instead
       </Link>
     </p>
@@ -173,7 +174,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   ) : sheet.row.amount > 0 ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
       This is money in, so there&apos;s nothing to split.{" "}
-      <Link href={`/activity/${sheet.row.id}/link`} className="font-medium text-primary">
+      <Link href={`/activity/${sheet.row.id}/link`} className="font-medium text-link">
         Link it to what people owe
       </Link>
     </p>
@@ -196,22 +197,15 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
       {flags}
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">
-          <span className="text-caption text-muted-foreground">Your share</span>
-          <Money cents={shown.yourShare} className="text-title font-semibold" />
-          <span className="text-caption text-muted-foreground">
-            <Term name="yourSpend" label="your spend" />
-          </span>
-        </div>
-        <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">
-          <span className="text-caption text-muted-foreground">Others owe on this</span>
-          <Money cents={shown.owedOnRow} className="text-title font-semibold" />
-          <span className="text-caption text-muted-foreground">
-            <Term name="owedToYou" label="owed to you" />
-          </span>
-        </div>
-      </div>
+      <Faces
+        everyone={[{ id: ME, name: "You" }, ...people]}
+        members={members}
+        amountOf={(person) => lineOf(person)?.amount}
+        onToggle={(person) => {
+          if (person === ME) return setMode(members.includes(ME) ? "notMine" : mode === "notMine" ? "even" : mode);
+          return members.includes(person) ? remove(person) : add(person);
+        }}
+      />
 
       <Segments
         label="How it's split"
@@ -225,13 +219,28 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
         ]}
       />
 
+      <div className="flex items-end justify-between gap-3">
+        <span className="flex flex-col gap-0.5 text-caption text-muted-foreground">
+          Your share
+          <span>
+            Others owe on this <Money cents={shown.owedOnRow} className="font-medium text-foreground" />{" "}
+            <InfoTip name="owedToYou" />
+          </span>
+        </span>
+        <span className="flex flex-col items-end">
+          <HeroMoney cents={shown.yourShare} className="text-[2.5rem]" />
+          <Term name="yourSpend" label="your spend" className="text-caption text-muted-foreground" />
+        </span>
+      </div>
+
       <Section title={mode === "notMine" ? "Who it was for" : "Who's in it"}>
-        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+        <ul className="divide-y border-y">
           {members.map((person) => {
             const line = lineOf(person);
             const saved = sheet.shares.find((s) => s.person === person);
             return (
-              <li key={person} data-testid="split-line" data-person={person} className="flex min-h-14 items-center gap-3 px-4 py-2">
+              <li key={person} data-testid="split-line" data-person={person} className="flex min-h-14 items-center gap-3 py-2">
+                <Avatar name={names[person] ?? ""} me={person === ME} size="sm" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   {saved && person !== ME ? (
                     <Link href={`/activity/${sheet.row.id}/share/${person}`} className="hit flex min-w-0 items-center gap-1 font-medium">
@@ -257,9 +266,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
             );
           })}
           {mode !== "justMe" && (
-            <li className="flex flex-col gap-2 px-4 py-2">
+            <li className="flex flex-col gap-2 py-2">
               {!adding ? (
-                <Button variant="ghost" className="-ml-2 w-fit text-primary" onClick={() => setAdding(true)}>
+                <Button variant="ghost" className="-ml-3 w-fit text-link" onClick={() => setAdding(true)}>
                   <Plus aria-hidden />
                   Add someone
                 </Button>
@@ -341,4 +350,56 @@ function status(person: string, line: ShareLine | undefined): string {
   if (line.owed === 0) return "owes nothing";
   if (line.open === 0) return "settled";
   return line.settled.length ? `owes ${formatCents(line.open)} more` : `owes ${formatCents(line.open)}`;
+}
+
+/**
+ * "Who was this for?": everyone as a face. Tap one to put them in (an even
+ * split by default) or take them out; under each, their share or "not in".
+ * The lines below have the details (custom amounts, what each still owes).
+ */
+function Faces({
+  everyone,
+  members,
+  amountOf,
+  onToggle,
+}: {
+  everyone: PersonOption[];
+  members: string[];
+  amountOf: (person: string) => number | undefined;
+  onToggle: (person: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <h2 className="hero text-[1.875rem] leading-tight">Who was this for?</h2>
+      <ul className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5">
+        {everyone.map((p) => {
+          const on = members.includes(p.id);
+          const amount = amountOf(p.id);
+          return (
+            <li key={p.id}>
+              <button
+                type="button"
+                aria-pressed={on}
+                aria-label={`${p.name}: ${on ? "in it" : "not in it"}`}
+                onClick={() => onToggle(p.id)}
+                className="press flex w-full flex-col items-center gap-1 rounded-xl py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+              >
+                <Avatar
+                  name={p.name}
+                  me={p.id === ME}
+                  muted={!on}
+                  size="lg"
+                  className={cn(on && "ring-2 ring-positive ring-offset-[3px] ring-offset-background")}
+                />
+                <span className="max-w-full truncate text-caption font-semibold">{p.name.split(" ")[0]}</span>
+                <span className="text-[0.75rem] text-muted-foreground tabular-nums">
+                  {on && amount !== undefined ? <Money cents={Math.abs(amount)} /> : on ? "…" : "not in"}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
 }

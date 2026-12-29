@@ -1,0 +1,74 @@
+import "server-only";
+
+import { RowSummary } from "@/components/sheets/parts";
+import { LinkSheet } from "@/components/sheets/link-sheet";
+import { ShareSheet } from "@/components/sheets/share-sheet";
+import { SplitSheet } from "@/components/sheets/split-sheet";
+import { backHref } from "@/lib/back";
+import { yearIn } from "@/lib/dates";
+import { linkScreen, shareScreen, splitScreen } from "@/lib/server/labels/sheets";
+
+/**
+ * Split, Link and a share, read for the signed-in user: a title, where Back
+ * goes and the sheet itself. The same content shows as a page (opened by its
+ * address) or as a sheet over the screen you opened it from (bottom sheet on a
+ * phone, side panel on a laptop: `@sheet`, Next's intercepting routes).
+ */
+export interface SheetRouteContent {
+  title: string;
+  back: string;
+  body: React.ReactNode;
+}
+
+type Query = { back?: string | string[]; person?: string | string[] };
+
+// The clock, read once per request: days in this year show without it.
+const thisYear = () => yearIn(new Date());
+
+export async function splitRoute(rowId: string, query: Query): Promise<SheetRouteContent | null> {
+  const screen = await splitScreen(rowId);
+  if (!screen) return null;
+  const year = thisYear();
+  return {
+    title: "Split",
+    back: backHref(query.back, `/activity/${rowId}`),
+    body: (
+      <>
+        <RowSummary row={screen.sheet.row} year={year} />
+        <SplitSheet sheet={screen.sheet} people={screen.people} />
+      </>
+    ),
+  };
+}
+
+export async function linkRoute(rowId: string, query: Query): Promise<SheetRouteContent | null> {
+  const screen = await linkScreen(rowId);
+  if (!screen) return null;
+  const year = thisYear();
+  return {
+    title: "Link",
+    back: backHref(query.back, `/activity/${rowId}`),
+    body: (
+      <>
+        <RowSummary row={screen.sheet.row} year={year} />
+        <LinkSheet year={year} sheet={screen.sheet} owing={screen.owing} focus={typeof query.person === "string" ? query.person : null} />
+      </>
+    ),
+  };
+}
+
+export async function shareRoute(rowId: string, personId: string, query: Query): Promise<SheetRouteContent | null> {
+  const sheet = await shareScreen(rowId, personId);
+  if (!sheet) return null;
+  const year = thisYear();
+  return {
+    title: `${sheet.share.name}'s share`,
+    back: backHref(query.back, `/activity/${rowId}`),
+    body: (
+      <>
+        <RowSummary row={sheet.row} year={year} />
+        <ShareSheet year={year} sheet={sheet} />
+      </>
+    ),
+  };
+}
