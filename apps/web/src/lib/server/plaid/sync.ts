@@ -197,14 +197,13 @@ async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, ac
 /**
  * Whether anything you decided mentions row `id`: its label, shares or note,
  * links from it, a refund of it, a transfer pair it's in, or rows kept apart
- * from it (either side). A labels row the
+ * from it (kept on both rows, so its own labels row says so). A labels row the
  * write path emptied (labels that moved away leave it, all nulls) doesn't count. Only then is
  * there anything to carry (the write path's carryOver would find nothing
  * else), so the sync skips a full load for every untouched row.
  */
 export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id}
     and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null or l.apart is not null))
-  or exists (select 1 from labels a where a.apart @> jsonb_build_array(${id}::text))
   or exists (select 1 from labels r where r.refund_of_transaction_id = ${id})
   or exists (select 1 from shares sh where sh.transaction_id = ${id})
   or exists (select 1 from links k where k.incoming_transaction_id = ${id})
