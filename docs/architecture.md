@@ -30,10 +30,10 @@ flowchart TB
   W -->|"write + history, as the user"| DB
   S -. "sign in" .-> Auth --> DB
   DB --> PG
-  Plaid --> P -->|"raw rows, as the owner"| DB
+  Plaid --> P -->|"raw rows, as that user (withUser)"| DB
   P -->|"carry labels"| L
   F -->|"built on its types;<br/>its tests run the math"| L
-  F -. "seed (PR 4)" .-> DB
+  F -. "December, through<br/>Plaid's sandbox (PR 5)" .-> Plaid
 
   classDef planned stroke-dasharray: 5 5
 ```
@@ -57,14 +57,18 @@ sequenceDiagram
   Screen->>Action: splitEven(row, [Alex])
   Action->>Action: signed in? (no: refused)
   Action->>Path: change, for you
-  Path->>PG: load your ledger (withUser)
+  Note over Path,PG: one transaction, as you (withUser)
+  Path->>PG: load your ledger
   Path->>Ledger: splitEven, then check()
   alt check() finds a problem
-    Ledger-->>Screen: the reason, nothing saved
+    Ledger-->>Path: the problem
+    Path-->>Action: the reason, nothing saved
+    Action-->>Screen: the reason
   else sound
-    Path->>PG: one transaction: shares + history row
+    Path->>PG: write shares + history row
     Path->>Ledger: totals, owed to you
-    Path-->>Screen: new ledger + totals
+    Path-->>Action: new ledger + totals
+    Action-->>Screen: new ledger + totals
     Screen-->>You: you $24, Alex owes $24
   end
 ```
@@ -79,9 +83,9 @@ Planned for PR 5 (sync) and PR 6 (pairing). The pieces they land on already exis
 flowchart TB
   W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["Server swaps it<br/>for an access token"]
   X --> E["encryptToken<br/>→ plaid_items"]
-  H["Plaid's signed ping:<br/>new data"] --> J["Sync job (owner)<br/>decrypts, pulls changes"]
+  H["Plaid's signed ping:<br/>new data"] --> J["Sync job: reads the token as owner,<br/>pulls changes"]
   E --> J
-  J --> R["Raw rows: stored as they came,<br/>a change is a new version"]
+  J --> R["Raw rows, written as that user:<br/>stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
   C --> T["Pair transfers<br/>(PR 6)"]
   T --> V["To review"]
@@ -105,7 +109,7 @@ flowchart LR
 
 - **Sign-in:** passkeys only, no passwords. A new account needs the invite code (`SIGNUP_CODE`), checked in a POST body and never stored ([decision](decisions/2026-12-28_sign_in_and_walls.md)).
 - **Every door is checked:** signed-in screens sit under a layout that sends you to `/sign-in`; every `/api` route uses `withAuth` and every server action `authedAction`. The I5 sweep test fails if one doesn't. Public: `/sign-in`, Better Auth's `/api/auth/*`, and `/design` (made-up data only).
-- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and (PR 5) the sync job.
+- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and (PR 5) the sync job, only to list Plaid items and read a token. The sync job writes each user's rows through `withUser`, like everything else done for a user.
 - **Plaid tokens** are encrypted with AES-256-GCM (`PLAID_TOKEN_KEY`), and `tab_app` can't select the column.
 - **No secrets in the repo:** they come from env (`.env.example` lists names only), and gitleaks scans every push and PR, plus the whole history weekly (I4).
 
