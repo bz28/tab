@@ -5,7 +5,7 @@
 ## Decision
 
 - **Better Auth** with its passkey plugin, not Auth.js. Passkeys are the only way in: no passwords, no email links.
-- **Sign-up is one step and needs an invite code.** You type your name, email and the invite code (`SIGNUP_CODE`, at least 16 characters; unset means closed) and make a passkey. The account is created only once the passkey checks out.
+- **Sign-up needs an invite code.** You type your name, email and the invite code (`SIGNUP_CODE`, at least 16 characters; unset means closed) and make a passkey. The code is checked in a POST body and never stored or put in a URL (where request logs would keep it); what's kept is a 10-minute, single-use ticket in a signed cookie. The account is created only once the passkey checks out.
 - **The database enforces who sees what.** Everything done for a user runs as a limited role (`tab_app`) with the signed-in user set for that transaction only. Postgres row-level security then shows and accepts only that user's rows. The table owner isn't limited (it runs migrations, Better Auth, and the sync job's cross-user work), so the web app uses the owner connection only inside Better Auth. Tests run as a non-superuser owner, as in production, because a superuser would skip the policies.
 - **Plaid access tokens** are encrypted (AES-256-GCM, key `PLAID_TOKEN_KEY`), and the app's role can't even select the column. Only the sync job (PR 5), as the owner, reads one.
 - **Rows are never edited:** a database trigger refuses any change to a stored row except marking it removed, even by the owner, and the app's role can't delete rows. History (`label_events`) is append-only.
