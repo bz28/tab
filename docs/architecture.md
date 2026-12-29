@@ -1,0 +1,123 @@
+# How Tab fits together
+
+The system map: the parts, how a tap and a bank sync travel through them, and what keeps your data private. What each part does inside is in its README (linked at the bottom); what the app does for you is in [how_it_works.md](how_it_works.md).
+
+A PR that changes how the parts connect updates this page.
+
+## The map
+
+Solid boxes exist on `main` today. Dashed boxes are coming, labelled with their PR.
+
+```mermaid
+flowchart TB
+  subgraph web["apps/web"]
+    S["Screens<br/>shell, sign-in, Accounts on sample data<br/>(Activity PR 8, Split and Link PR 9, People and Home PR 10)"]
+    A["Server actions and /api routes<br/>behind withAuth / authedAction"]
+    W["The one write path<br/>(PR 4)"]:::planned
+    Auth["Better Auth<br/>passkeys + invite code"]
+  end
+  L["packages/ledger<br/>money math, pure"]
+  F["packages/fixtures<br/>the made-up December"]
+  DB["packages/db<br/>schema, withUser, token encryption"]
+  PG[("Postgres<br/>row-level security")]
+  P["Plaid sync job<br/>(PR 5; transfer pairing PR 6)"]:::planned
+  Plaid(["Plaid"])
+
+  S --> A
+  A -->|"a change"| W
+  A -->|"a read, as the user"| DB
+  W -->|"apply + check()"| L
+  W -->|"write + history, as the user"| DB
+  S -. "sign in" .-> Auth --> DB
+  DB --> PG
+  Plaid --> P -->|"raw rows, as the owner"| DB
+  P -->|"carry labels"| L
+  F -->|"built on its types;<br/>its tests run the math"| L
+  F -. "seed (PR 4)" .-> DB
+
+  classDef planned stroke-dasharray: 5 5
+```
+
+Today the screens show sample data (`apps/web/src/lib/sample-data.ts`) and nothing in the app calls the ledger or fixtures yet; the only data route is `/api/me`.
+
+## A tap's path: splitting a charge
+
+You split Lilia's $48 dinner with Alex. Planned for PR 4 (server) and PR 9 (screen); the walls it passes through exist today.
+
+```mermaid
+sequenceDiagram
+  actor You
+  participant Screen as Split sheet (PR 9)
+  participant Action as Server action (authedAction)
+  participant Path as Write path (PR 4)
+  participant Ledger as packages/ledger
+  participant PG as Postgres (as you, RLS)
+
+  You->>Screen: Split evenly with Alex
+  Screen->>Action: splitEven(row, [Alex])
+  Action->>Action: signed in? (no: refused)
+  Action->>Path: change, for you
+  Path->>PG: load your ledger (withUser)
+  Path->>Ledger: splitEven, then check()
+  alt check() finds a problem
+    Ledger-->>Screen: the reason, nothing saved
+  else sound
+    Path->>PG: one transaction: shares + history row
+    Path->>Ledger: totals, owed to you
+    Path-->>Screen: new ledger + totals
+    Screen-->>You: you $24, Alex owes $24
+  end
+```
+
+Undo reads the history row and writes its "before" back through the same path.
+
+## How bank data gets in
+
+Planned for PR 5 (sync) and PR 6 (pairing). The pieces they land on already exist: the `plaid_items` table, `encryptToken`, and the trigger that keeps rows unedited (PR 2).
+
+```mermaid
+flowchart TB
+  W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["Server swaps it<br/>for an access token"]
+  X --> E["encryptToken<br/>→ plaid_items"]
+  H["Plaid's signed ping:<br/>new data"] --> J["Sync job (owner)<br/>decrypts, pulls changes"]
+  E --> J
+  J --> R["Raw rows: stored as they came,<br/>a change is a new version"]
+  R --> C["Carry labels to the<br/>posted or new version"]
+  C --> T["Pair transfers<br/>(PR 6)"]
+  T --> V["To review"]
+```
+
+- The access token never reaches the browser, and the app's own role can't read it back; only the sync job does (F2, I2).
+- A ping not signed by Plaid starts nothing (F3).
+- Rows keep Plaid's JSON in `raw`; the database refuses any edit except marking a row removed or superseded by its next version ([decision](decisions/2026-12-28_modified_rows.md)).
+
+## How your data stays private
+
+```mermaid
+flowchart LR
+  B["Browser"] -->|"passkey<br/>(+ invite code to sign up)"| A["Better Auth"]
+  B --> G["Every screen: requireUser<br/>every route: withAuth<br/>every action: authedAction"]
+  G -->|"signed out"| N["/sign-in or 401"]
+  G -->|"signed in"| U["withUser: role tab_app,<br/>app.user_id = you"]
+  U --> PG[("Postgres RLS:<br/>only your rows")]
+  A -->|"owner connection,<br/>Better Auth only"| PG
+```
+
+- **Sign-in:** passkeys only, no passwords. A new account needs the invite code (`SIGNUP_CODE`), checked in a POST body and never stored ([decision](decisions/2026-12-28_sign_in_and_walls.md)).
+- **Every door is checked:** signed-in screens sit under a layout that sends you to `/sign-in`; every `/api` route uses `withAuth` and every server action `authedAction`. The I5 sweep test fails if one doesn't. Public: `/sign-in`, Better Auth's `/api/auth/*`, and `/design` (made-up data only).
+- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and (PR 5) the sync job.
+- **Plaid tokens** are encrypted with AES-256-GCM (`PLAID_TOKEN_KEY`), and `tab_app` can't select the column.
+- **No secrets in the repo:** they come from env (`.env.example` lists names only), and gitleaks scans every push and PR, plus the whole history weekly (I4).
+
+## Where to find things
+
+| Folder | What it is |
+| --- | --- |
+| [`apps/web`](../apps/web/README.md) | The app: screens, API routes, server actions |
+| [`apps/web/src/lib/server`](../apps/web/src/lib/server/README.md) | Sign-in and the wrappers every route and action goes through |
+| [`packages/ledger`](../packages/ledger/README.md) | Money math on whole cents, no I/O, clock or randomness |
+| [`packages/fixtures`](../packages/fixtures/README.md) | The made-up December every test and seed uses |
+| [`packages/db`](../packages/db/README.md) | Tables, migrations, row-level security, token encryption |
+| [`docs`](how_it_works.md) | How it works, [test cases](test_cases.md), [decisions](decisions/README.md) |
+| [`.claude`](../.claude/README.md) | `/review` and `/audit`, and the workflows they run |
+| `.github` | CI (draft checks, full suite), secret scan, Dependabot, PR template |
