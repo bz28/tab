@@ -54,6 +54,7 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
   }
 
   const result = await withUser(deps.db, item.userId, (tx) => applyPages(tx, deps.carry ?? carryLabels, item, pages));
+  // TODO(PR 6): pair transfers on the new rows here, once it merges: `await runPairing(deps.db, item.userId)` (apps/web/src/lib/server/pairing).
   log("sync.done", { item: item.id, ...result });
   return { status: "ok", ...result };
 }
@@ -103,8 +104,7 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
   };
   const move = async (fromRowId: string, toRowId: string) => {
     if (!(await hasLabels(tx, fromRowId))) return;
-    await carry(tx, { userId: item.userId, fromRowId, toRowId });
-    counts.carried++;
+    if (await carry(tx, { userId: item.userId, fromRowId, toRowId })) counts.carried++;
   };
 
   const newPosted: Current[] = [];
@@ -131,10 +131,11 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
       } else {
         const [next] = await tx.insert(s.transactions).values(values(t, old.version + 1)).returning();
         if (!next) throw new Error("sync: insert returned nothing");
+        // Labels move while both versions are current (the write path sees only current rows); then the old one steps down.
+        await move(old.id, next.id);
         await tx.update(s.transactions).set({ supersededById: next.id }).where(eq(s.transactions.id, old.id));
         current.set(t.transaction_id, next);
         counts.modified++;
-        await move(old.id, next.id);
       }
     }
     if (fresh.size) {

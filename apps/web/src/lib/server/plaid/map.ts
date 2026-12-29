@@ -37,6 +37,8 @@ export function rowFromPlaid(t: PlaidTransaction, startDay: string) {
     pendingTransactionId: t.pending_transaction_id ?? null,
     merchant: t.merchant_name ?? t.name ?? null,
     counterparty: t.counterparties?.[0]?.name ?? null,
+    bankCategory: bankCategory(t),
+    authorizedAt: t.authorized_datetime ?? null,
     raw: t,
     beforeTab: rowDay(t) < startDay,
   };

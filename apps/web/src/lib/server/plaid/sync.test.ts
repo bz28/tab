@@ -3,9 +3,12 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
+import { ME } from "@tab/ledger";
+
+import { readTab } from "@/lib/server/labels/read";
+import { change, history } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION } from "./api";
-import type { CarryLabels } from "./carry";
 import { connect, disconnect, linkToken, reconnected } from "./items";
 import { flaggedLinks, pendingToPick, pickPending } from "./questions";
 import { type SyncDeps, syncItem } from "./sync";
@@ -13,7 +16,8 @@ import { type SyncDeps, syncItem } from "./sync";
 /**
  * The sync against a real database and a fake Plaid bank: pending rows
  * posting, bank edits, removals, paging, expired logins, connecting and
- * disconnecting. Every id, name and token is made up.
+ * disconnecting. Labels are made and carried through the real write path.
+ * Every id, name and token is made up.
  */
 
 const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
@@ -24,7 +28,7 @@ describe.skipIf(!serverUrl)("sync", () => {
   let db: Db;
   let drop: () => Promise<void>;
   let bank: FakeBank;
-  let moves: { fromRowId: string; toRowId: string }[];
+  let alex: string;
   let deps: SyncDeps;
   let userId: string;
   let itemId: string;
@@ -39,9 +43,7 @@ describe.skipIf(!serverUrl)("sync", () => {
 
   beforeEach(async () => {
     bank = new FakeBank().account(SAPPHIRE, "Chase Sapphire", "4821", "credit", "credit card").account("acct-checking", "Chase Checking", "0193");
-    moves = [];
-    const carry: CarryLabels = async (_tx, move) => void moves.push({ fromRowId: move.fromRowId, toRowId: move.toRowId });
-    deps = { db, plaid: bank, tokenKey: KEY, carry };
+    deps = { db, plaid: bank, tokenKey: KEY };
     const [user] = await db.insert(s.users).values({ name: "Demo", email: `demo-${crypto.randomUUID()}@example.com` }).returning();
     userId = user!.id;
     const [item] = await withUser(db, userId, (tx) =>
@@ -51,6 +53,8 @@ describe.skipIf(!serverUrl)("sync", () => {
         .returning({ id: s.plaidItems.id }),
     );
     itemId = item!.id;
+    await change(db, userId, "user", { kind: "createPerson", name: "Alex" });
+    alex = (await readTab(db, userId)).state.ledger.people.find((p) => p.name === "Alex")!.id;
     logs = [];
     for (const method of ["log", "info", "warn", "error", "debug"] as const) {
       vi.spyOn(console, method).mockImplementation((...args: unknown[]) => void logs.push(args.map(String).join(" ")));
@@ -70,8 +74,18 @@ describe.skipIf(!serverUrl)("sync", () => {
   const rows = () =>
     withUser(db, userId, (tx) => tx.select().from(s.transactions).orderBy(s.transactions.providerTransactionId, s.transactions.version));
   const rowOf = async (providerId: string, version = 1) => (await rows()).find((r) => r.providerTransactionId === providerId && r.version === version)!;
-  /** Puts a label on a row (a share that's all yours), as the write path would. */
-  const label = (rowId: string, amountCents: number) => withUser(db, userId, (tx) => tx.insert(s.shares).values({ userId, transactionId: rowId, personId: null, amountCents }));
+  /** Splits a row evenly with Alex, through the write path. */
+  const split = async (rowId: string) => {
+    const result = await change(db, userId, "user", { kind: "splitEven", rowId, people: [ME, alex] });
+    if (!result.ok) throw new Error(result.error);
+  };
+  /** A row's shares as the ledger sees them (current rows only), e.g. { me: -2400, alex: -2400 }. */
+  const sharesOf = async (rowId: string) => {
+    const { state } = await readTab(db, userId);
+    const labels = state.ledger.labels[rowId];
+    return labels && { mode: labels.mode, toConfirm: labels.toConfirm ?? false, shares: Object.fromEntries(labels.shares.map((x) => [x.person === ME ? "me" : "alex", x.amount])) };
+  };
+  const carriedBySync = async () => (await history(db, userId)).filter((e) => e.who === "sync" && e.what === "Carried over");
   const sync = () => syncItem(deps, itemId);
 
   const lilia = (o: Partial<Parameters<typeof plaidTxn>[0]> = {}) => plaidTxn({ id: "pend-lilia", account: SAPPHIRE, amount: 40, name: "Lilia", date: "2026-12-18", pending: true, ...o });
@@ -97,76 +111,88 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await rows()).toEqual(before);
   });
 
-  test("E2 pending $40 posts as $48 and the bank names the pending row: labels carry over", async () => {
+  test("E2 pending $40 posts as $48 and the bank names the pending row: labels carry over, the even split re-splits", async () => {
     bank.add(lilia());
     await sync();
     const pending = await rowOf("pend-lilia");
-    await label(pending.id, -4000);
+    await split(pending.id);
 
     bank.remove("pend-lilia").add(plaidTxn({ id: "post-lilia", account: SAPPHIRE, amount: 48, name: "Lilia", date: "2026-12-20", authorizedDate: "2026-12-18", pendingId: "pend-lilia" }));
     expect(await sync()).toMatchObject({ removed: 1, added: 1, carried: 1 });
     const posted = await rowOf("post-lilia");
-    expect(moves).toEqual([{ fromRowId: pending.id, toRowId: posted.id }]);
-    expect((await rowOf("pend-lilia")).removed).toBe(true);
     expect(posted).toMatchObject({ amountCents: -4800, pending: false, pendingTransactionId: "pend-lilia" });
+    expect((await rowOf("pend-lilia")).removed).toBe(true);
+    expect(await sharesOf(posted.id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2400, alex: -2400 } });
+    expect(await sharesOf(pending.id)).toBeUndefined();
+    // Written to history as the sync, so it can be undone.
+    expect(await carriedBySync()).toHaveLength(1);
   });
 
   test("E3 the bank doesn't name the pending row: the rule finds the one match and labels carry over", async () => {
     bank.add(lilia(), plaidTxn({ id: "pend-other", account: SAPPHIRE, amount: 40, name: "Joe's Pizza", date: "2026-12-18", pending: true }));
     await sync();
     const pending = await rowOf("pend-lilia");
-    await label(pending.id, -4000);
-    await label((await rowOf("pend-other")).id, -4000);
+    await split(pending.id);
+    await split((await rowOf("pend-other")).id);
 
     bank.remove("pend-lilia").add(plaidTxn({ id: "post-lilia", account: SAPPHIRE, amount: 48, name: "LILIA ", date: "2026-12-20", authorizedDate: "2026-12-19" }));
-    await sync();
-    expect(moves).toEqual([{ fromRowId: pending.id, toRowId: (await rowOf("post-lilia")).id }]);
+    expect(await sync()).toMatchObject({ carried: 1 });
+    expect(await sharesOf((await rowOf("post-lilia")).id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2400, alex: -2400 } });
+    expect(await sharesOf((await rowOf("pend-other")).id)).toBeDefined();
   });
 
   test("E3 the rule's limits: more than 35% more, over 5 days, another account or merchant don't match", async () => {
     bank.add(lilia());
     await sync();
-    await label((await rowOf("pend-lilia")).id, -4000);
+    await split((await rowOf("pend-lilia")).id);
     bank.remove("pend-lilia").add(
       plaidTxn({ id: "post-tip-too-big", account: SAPPHIRE, amount: 54.01, name: "Lilia", date: "2026-12-20" }),
       plaidTxn({ id: "post-too-late", account: SAPPHIRE, amount: 48, name: "Lilia", date: "2026-12-24" }),
       plaidTxn({ id: "post-other-account", account: "acct-checking", amount: 48, name: "Lilia", date: "2026-12-20" }),
       plaidTxn({ id: "post-other-merchant", account: SAPPHIRE, amount: 48, name: "Carbone", date: "2026-12-20" }),
     );
-    await sync();
-    expect(moves).toEqual([]);
+    expect(await sync()).toMatchObject({ carried: 0 });
+    expect(await carriedBySync()).toEqual([]);
   });
 
   test("E4 two pending rows could match: nothing moves, you pick, then the labels move", async () => {
     bank.add(lilia(), lilia({ id: "pend-lilia-2", amount: 42 }));
     await sync();
     const [first, second] = [await rowOf("pend-lilia"), await rowOf("pend-lilia-2")];
-    await label(first.id, -4000);
-    await label(second.id, -4200);
+    await split(first.id);
+    await split(second.id);
 
     bank.remove("pend-lilia", "pend-lilia-2").add(plaidTxn({ id: "post-lilia", account: SAPPHIRE, amount: 48, name: "Lilia", date: "2026-12-20" }));
     expect(await sync()).toMatchObject({ carried: 0 });
-    expect(moves).toEqual([]);
     const posted = await rowOf("post-lilia");
+    expect(await sharesOf(posted.id)).toBeUndefined();
     const open = await withUser(db, userId, (tx) => pendingToPick(tx));
     expect(open).toEqual([{ postedRowId: posted.id, pendingRowIds: expect.arrayContaining([first.id, second.id]) }]);
 
-    const carry: CarryLabels = async (_tx, move) => void moves.push({ fromRowId: move.fromRowId, toRowId: move.toRowId });
-    const notAChoice = await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: posted.id }, carry));
-    expect(notAChoice).toBe(false);
-    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: second.id }, carry))).toBe(true);
-    expect(moves).toEqual([{ fromRowId: second.id, toRowId: posted.id }]);
+    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: posted.id }))).toBe(false);
+    expect(await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: posted.id, pendingRowId: second.id }))).toBe(true);
+    expect(await sharesOf(posted.id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2400, alex: -2400 } });
+    expect((await history(db, userId)).at(-1)).toMatchObject({ who: "user", what: "Carried over" });
+    expect(await withUser(db, userId, (tx) => pendingToPick(tx))).toEqual([]);
   });
 
-  test("E5 custom split, tip added: the labels go through the same carry, where the ledger spreads the tip and flags it", async () => {
-    // The tip's spread (in proportion, to confirm) is the ledger's carryOver, tested in packages/ledger (E5).
+  test("E4 only a pending row the bank dropped can hand its labels on when you ask", async () => {
+    bank.add(plaidTxn({ id: "t-a", account: SAPPHIRE, amount: 40, name: "Lilia", date: "2026-12-18" }), plaidTxn({ id: "t-b", account: SAPPHIRE, amount: 48, name: "Lilia", date: "2026-12-19" }));
+    await sync();
+    await split((await rowOf("t-a")).id);
+    const refused = await change(db, userId, "user", { kind: "carryOver", fromRowId: (await rowOf("t-a")).id, toRowId: (await rowOf("t-b")).id });
+    expect(refused).toEqual({ ok: false, error: "Only a pending row the bank swapped out can hand its labels on" });
+  });
+
+  test("E5 custom split, tip added: the tip is spread in proportion and flagged for you to confirm", async () => {
     bank.add(lilia());
     await sync();
     const pending = await rowOf("pend-lilia");
-    await label(pending.id, -4000);
+    const custom = await change(db, userId, "user", { kind: "splitCustom", rowId: pending.id, shares: [{ person: ME, amount: -1000 }, { person: alex, amount: -3000 }] });
+    expect(custom.ok).toBe(true);
     bank.remove("pend-lilia").add(plaidTxn({ id: "post-lilia", account: SAPPHIRE, amount: 50, name: "Lilia", date: "2026-12-20", pendingId: "pend-lilia" }));
     await sync();
-    expect(moves).toEqual([{ fromRowId: pending.id, toRowId: (await rowOf("post-lilia")).id }]);
+    expect(await sharesOf((await rowOf("post-lilia")).id)).toEqual({ mode: "custom", toConfirm: true, shares: { me: -1250, alex: -3750 } });
   });
 
   test("E6 the bank drops a pending charge: the row is marked removed and its links are flagged", async () => {
@@ -185,7 +211,6 @@ describe.skipIf(!serverUrl)("sync", () => {
     bank.remove("pend-lilia");
     await sync();
     expect((await rowOf("pend-lilia")).removed).toBe(true);
-    expect(moves).toEqual([]);
     expect(await withUser(db, userId, flaggedLinks)).toEqual([{ linkId: link.id }]);
   });
 
@@ -194,14 +219,15 @@ describe.skipIf(!serverUrl)("sync", () => {
     bank.add(v1);
     await sync();
     const old = await rowOf("t-wf");
-    await label(old.id, -8640);
+    await split(old.id);
 
     bank.modify(plaidTxn({ id: "t-wf", account: SAPPHIRE, amount: 86.4, name: "Whole Foods", date: "2026-12-08", category: "FOOD_AND_DRINK" }));
     expect(await sync()).toMatchObject({ modified: 1, carried: 1 });
     const [kept, next] = [await rowOf("t-wf", 1), await rowOf("t-wf", 2)];
     expect(kept).toMatchObject({ merchant: "WHOLEFDS #123", supersededById: next.id, raw: v1 });
     expect(next).toMatchObject({ merchant: "Whole Foods", supersededById: null, removed: false });
-    expect(moves).toEqual([{ fromRowId: old.id, toRowId: next.id }]);
+    expect(await sharesOf(next.id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -4320, alex: -4320 } });
+    expect((await readTab(db, userId)).state.ledger.rows.map((r) => r.id)).toEqual([next.id]);
 
     // The same edit again is no edit.
     bank.modify(plaidTxn({ id: "t-wf", account: SAPPHIRE, amount: 86.4, name: "Whole Foods", date: "2026-12-08", category: "FOOD_AND_DRINK" }));
@@ -283,7 +309,7 @@ describe.skipIf(!serverUrl)("sync", () => {
     await sync();
     bank.modify(plaidTxn({ id: "t-wf", account: SAPPHIRE, amount: 84.6, name: "Whole Foods", date: "2026-12-08" }));
     await sync();
-    await label((await rowOf("t-wf", 2)).id, -8460);
+    await split((await rowOf("t-wf", 2)).id);
     expect(await disconnect(deps, userId, itemId, "delete")).toBe(true);
     expect(bank.removedTokens).toHaveLength(1);
     expect(await rows()).toEqual([]);

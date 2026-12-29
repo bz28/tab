@@ -15,9 +15,9 @@ flowchart LR
 
 - `api.ts` — the Plaid calls Tab makes, behind `PlaidApi` (tests use a fake bank); errors carry only Plaid's error code.
 - `map.ts` — `plaidAmountToCents` (Plaid's dollars, money out positive → Tab's cents, money out negative, from the number's text, E10), `rowFromPlaid`, `accountFromPlaid` (last four digits only).
-- `sync.ts` — `syncItem`: pages until `has_more` is false and restarts from the first cursor if Plaid says the data changed mid-paging (E8); removals, then new rows and new versions, then pending → posted (E2, E3). Rows and the new cursor are written together as the user, so running it twice changes nothing (E1).
+- `sync.ts` — `syncItem`: pages until `has_more` is false and restarts from the first cursor if Plaid says the data changed mid-paging (E8); removals, then new rows and new versions, then pending → posted (E2, E3). A new version gets the old one's labels before the old one is marked superseded, since the write path sees current rows only (E7). Transfer pairing (PR 6) will run right after. Rows and the new cursor are written together as the user, so running it twice changes nothing (E1).
 - `pending-match.ts` — the fixed rule when the bank doesn't name the pending row: same account, same merchant, posted 0–5 days later, amount from the pending amount up to +35%, and a match unique both ways. Anything else is yours to pick (E4).
-- `carry.ts` — `carryLabels`, the one call that moves labels. **Until PR 4's write path merges it does nothing**; then it calls the write path as `sync` with the ledger's `carryOver`.
+- `carry.ts` — `carryLabels`: moves labels through the one write path (`changeIn`, a `carryOver` change, as `sync`; as `user` when you pick, E4), in the sync's own transaction, so it's checked, in history and undoable. A refusal moves nothing.
 - `questions.ts` — what's left for you, computed from the rows: `pendingToPick` and `pickPending` (E4), `flaggedLinks` (links touching a dropped row, E6).
 - `items.ts` — `connect` (F2), `linkToken`, `reconnected` (E9), `disconnect` (revoke at Plaid, then keep or delete the history, F4), `syncAll` (the daily safety sync).
 - `webhook.ts` — `isFromPlaid`: the `Plaid-Verification` JWT (ES256, Plaid's key by key id, under 5 minutes old, the body's SHA-256), else nothing happens (F3).

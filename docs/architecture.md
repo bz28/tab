@@ -32,7 +32,7 @@ flowchart TB
   S -. "sign in" .-> Auth --> DB
   DB --> PG
   Plaid --> P -->|"raw rows, as that user (withUser)"| DB
-  P -. "carry labels, through<br/>the write path (PR 4)" .-> W
+  P -->|"carry labels, as sync"| W
   F -->|"built on its types;<br/>its tests run the math"| L
   F --> Seed -->|"rows as the bank would send them;<br/>labels through the write path"| W
   F -->|"December, through<br/>Plaid's sandbox"| Plaid
@@ -80,7 +80,7 @@ Undo reads the history row and writes its "before" back through the same path, c
 
 ## How bank data gets in
 
-Built in PR 5 ([the sync's README](../apps/web/src/lib/server/plaid/README.md)); transfer pairing comes in PR 6, and labels move through the write path once PR 4 lands (dashed).
+Built in PR 5 ([the sync's README](../apps/web/src/lib/server/plaid/README.md)); transfer pairing comes in PR 6 (dashed).
 
 ```mermaid
 flowchart TB
@@ -91,11 +91,11 @@ flowchart TB
   E --> J
   J --> R["Raw rows, written as that user<br/>with the new cursor: stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
-  C -.-> PW["through the write path<br/>(PR 4)"]
+  C --> PW["through the write path,<br/>as sync, with history"]
   R -.-> T["Pair transfers<br/>(PR 6)"]
   T -.-> V["To review"]
   classDef planned stroke-dasharray: 5 5
-  class PW,T,V planned
+  class T,V planned
 ```
 
 - The access token never reaches the browser, and the app's own role can't read it back; only the sync and the connect routes do, as the owner, for the signed-in user's own item (F2, I2).
