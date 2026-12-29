@@ -1,0 +1,150 @@
+# Test cases
+
+Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Venmo; friends Alex, Sam, Jordan), loaded into Plaid's free fake bank.
+
+**How these map to code.** Each automated test is named with its case ID first, for example `test("C3 one payment covers several purchases", ...)`. So every line here maps to the code that proves it. To find the test for a case, search the repo for its ID (for example `C3 `).
+
+**Expected owner.** The build plan does not assign cases to PRs one by one. Reading its build list, the sections are expected to land roughly like this; the PR description is the final word on which cases a PR owns.
+
+| Section | Expected PR(s) |
+| --- | --- |
+| A. Money math | PR 3 (money math) |
+| B. People in a split | PR 3 (money math) |
+| C. Linking money in | PR 3 (math), PR 4 (labels and history), PR 9 (Split and Link screens) |
+| D. Same money twice | PR 6 (transfer pairing) |
+| E. Sync, pending and tips | PR 5 (Plaid sync) |
+| F. Connecting accounts | PR 5 (Plaid sync); F1 is checked first, in PR 5 |
+| G. Types, categories, review, history | PR 4 (labels and history), PR 8 (Activity, review, transaction, categories) |
+| H. Totals and dates | PR 3 (money math), PR 10 (People and Home) |
+| I. Privacy | PR 1 (secret scanning, I4), PR 2 (database and sign-in) |
+| J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
+
+**A. Money math**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| A1 | Split $100 evenly among 3 | $33.34 / $33.33 / $33.33, adding to exactly $100 |
+| A2 | A custom split adding to $190 on a $200 charge | Can't save; the $10 gap is shown |
+| A3 | A row you never touched | 100% yours, in the bank's category |
+| A4 | "Not mine": $50 for Alex | Your share $0; Alex owes $50 |
+| A5 | 10,000 random splits, links and removals | Shares always add up, links never exceed a payment, your spend + paid for others = total paid, owed to you = paid for others − paid back (linked or cash) |
+
+**B. People in a split**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| B1 | Remove Jordan from a 4-way $200 | $66.67 / $66.67 / $66.66 |
+| B2 | Custom (you $100, Alex $60, Sam $40); remove Sam | You $125, Alex $75 |
+| B3 | Remove Jordan after his payback was linked | His payment comes loose and is flagged; no total changes on its own |
+| B4 | Add a 4th person to an even split | Re-split 4 ways, to the cent |
+| B5 | Remove everyone but you | Becomes "just me" |
+
+**C. Linking money in**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| C1 | Tickets: you $60, Alex $70, Sam $70; Alex pays Dec 4, Sam pays Jan 2 | December spend $60, January $0; Sam owes until Jan 2 |
+| C2 | +$110 linked as Alex $50 + Sam $60 | Both settled |
+| C3 | +$150 covers tickets (Alex $50, Sam $60) and dinner (Alex $40) | All three settled |
+| C4 | Alex pays $40 of $70 | Owes $30 |
+| C5 | +$160 in, only $150 owed | $150 linked; "$10 left" stays on the payment, ready to link later or set to Income |
+| C6 | Pick $160 of shares for a +$150 payment | Save waits: "$10 over" |
+| C7 | Payback arrives while the charge is still pending | Links fine; the link survives the charge posting |
+| C8 | Alex's one payment covers his share and Sam's | Both settled; the share it covered for Sam doesn't count as extra credit for Alex |
+| C9 | Unlink | Balances return exactly |
+| C10 | Link +$120 to Alex as a person | Applied to his oldest open shares first; you can see each piece |
+| C11 | Link a Chase Zelle or deposit (not Venmo) | Works the same as a Venmo |
+| C12 | Mark Sam's share "Paid in cash" | Settled; no row; history says cash |
+| C13 | "On me" for Alex's $20 | Alex settled; your spend +$20 in that category |
+| C14 | A Venmo you received is "not a payback" | Becomes Income (a Gift category if you like); never touches balances |
+| C15 | Alex sends $100 for his and Sam's shares ($66.67 + $66.66) | Filled in tick order: Alex $66.67, Sam $33.33. You can edit either; Sam still owes $33.33 |
+| C16 | A payment with $10 left | "$10 left" badge, found by the filter; setting the rest to income moves only that $10 |
+
+**D. Same money twice**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| D1 | Venmo −$32 "from Chase" + Chase "VENMO PAYMENT −$32" | Paired; counted once |
+| D2 | Venmo transfer to Chase + the Chase deposit | Paired (between my accounts); not income |
+| D3 | Card payment from checking | Paired; not spend |
+| D4 | Two $32 Venmos the same weekend | Not paired; you pick |
+| D5 | The bank row arrives a day after the Venmo row | Pairs when it arrives |
+| D6 | Same amount, 5 days apart | Not paired |
+| D7 | Unpair by hand | Both count by type; history notes it |
+| D8 | Venmo paid from your Venmo balance | Counts as spend; no bank row expected |
+
+**E. Sync, pending and tips**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| E1 | Sync twice | Nothing changes |
+| E2 | Pending $40 posts as $48; the bank names the pending row | Labels carry over; even split re-splits |
+| E3 | Same, but the bank doesn't name it | The rule finds the one match; labels carry over |
+| E4 | Same, but two rows could match | You pick |
+| E5 | Custom split, tip added | Tip spread in proportion, flagged for you to confirm |
+| E6 | The bank drops a pending charge | Row marked removed; its links are flagged |
+| E7 | The bank renames a merchant or changes its category | Your labels stay; the bank's version is kept underneath |
+| E8 | First connect: 2 years of rows over many pages | Every row exactly once |
+| E9 | Plaid says your login expired | Reconnect shown; nothing lost |
+| E10 | Plaid's signs | Money out is always negative in Tab |
+
+**F. Connecting accounts**
+
+| # | Case | Expected |
+|---|---|---|
+| F1 | Look up Venmo in Plaid's list of supported institutions (checked first, in PR 5) | Venmo is listed with transactions. If not, I stop and tell you before building further |
+| F2 | Connect through Plaid's window | The key Plaid hands back is swapped on the server and stored encrypted; the browser never sees it |
+| F3 | A fake "new data" ping that didn't come from Plaid | Ignored; only pings signed by Plaid start a sync |
+| F4 | Disconnect an account | Plaid access is revoked; its history stays, or is deleted if you choose |
+| F5 | A $1.75 Venmo instant transfer fee | Its own row, under Fees |
+
+**G. Types, categories, review, history**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| G1 | Change a row's type to Transfer | Leaves every total |
+| G2 | +$40 refund on a $100 charge split 50/50 | Each share drops to $30 |
+| G3 | Rename a category | Every row shows the new name |
+| G4 | Merge Entertainment into Concerts | Rows move; history notes the merge |
+| G5 | Archive a category | Stays on old rows; gone from the picker |
+| G6 | Map the bank's "Entertainment" to your Concerts | Future rows arrive as Concerts |
+| G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
+| G8 | ✓ Looks right | Leaves To review; totals unchanged |
+| G9 | Paired transfers | Skip To review |
+| G10 | Rows before the day you connected | Not in To review, shown grey with a note, still editable |
+| G11 | Edit a pre-Tab row to a split | Counts as reviewed; that month's totals update |
+| G12 | Starting balance "Alex owes $40" | Shows on Alex; links can settle it |
+| G13 | Any change | History shows who, when, before and after; undo restores it exactly |
+
+**H. Totals and dates**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| H1 | Each month, all accounts together | Total paid = every purchase on your bank, card and Venmo, minus refunds, leaving out transfers between your accounts |
+| H2 | Look at December after Sam paid in January | Owed to you shows today's $0, not December's $70 |
+| H3 | Alex's person card | Paid for Alex − paid back = owes you, all time; On me shown separately and counted in your spend |
+| H4 | 11:30pm Dec 31 charge, posted Jan 2 | Counts in December (New York time) |
+| H5 | A custom date range | Equals its months added up |
+
+**I. Privacy** (the repo is public)
+
+| # | Case | Expected |
+| --- | --- | --- |
+| I1 | A second fake user reads the first user's data | Nothing, through the app or the database |
+| I2 | Search replies, logs and the browser for the Plaid key | Never found |
+| I3 | Search the logs for account numbers | None |
+| I4 | Commit a fake secret | CI blocks it |
+| I5 | Call every API route signed out | All refused |
+
+**J. Screens, clicked end to end**
+
+| # | Flow |
+| --- | --- |
+| J1 | Sign in with a simulated Face ID |
+| J2 | Connect the fake bank through Plaid's real window |
+| J3 | Clear To review |
+| J4 | Split, remove Jordan, relink his payment |
+| J5 | Link $150 to Alex as a person, then change one piece by hand |
+| J6 | Pick between two possible transfer matches |
+| J7 | Every number on People and Home matches what's behind it when tapped |
+| J8 | Every screen at phone size |
