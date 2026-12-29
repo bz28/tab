@@ -2,49 +2,69 @@
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { CreditCard, Landmark, MoreHorizontal, Plus, Wallet } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { displayName, type AccountView } from "@/components/accounts/account";
+import { type AccountKind, displayName, type AccountView } from "@/components/accounts/account";
 import { DisconnectDialog, type HistoryChoice } from "@/components/accounts/disconnect-dialog";
+import { usePlaidWindow } from "@/components/accounts/use-plaid-window";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import type { AccountKind } from "@/lib/sample-data";
 import { cn } from "@/lib/utils";
 
 const icons = { checking: Landmark, card: CreditCard, venmo: Wallet } satisfies Record<AccountKind, unknown>;
 
-// Connecting and reconnecting go through Plaid's own window, which arrives in PR 5.
-const PLAID_NOT_YET = "Connecting through Plaid isn't switched on yet. It comes in the next update.";
+/** POSTs to one of Tab's Plaid routes; false when it didn't work. */
+async function post(path: string, body: unknown): Promise<boolean> {
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  return res?.ok ?? false;
+}
 
 /**
  * Every connected account, with its last sync and whether it needs a fresh
- * sign-in. Disconnecting is UI only for now: nothing is saved yet.
+ * sign-in. Connect a bank and Reconnect open Plaid's own window; the server
+ * keeps what Plaid hands back, and the screen just refreshes.
  */
-export function AccountList({ initialAccounts }: { initialAccounts: AccountView[] }) {
-  const [accounts, setAccounts] = useState(initialAccounts);
+export function AccountList({ accounts }: { accounts: AccountView[] }) {
+  const router = useRouter();
   const [disconnecting, setDisconnecting] = useState<AccountView | null>(null);
   const [notice, setNotice] = useState("");
+  const plaid = usePlaidWindow({
+    onConnected: () => {
+      setNotice("Connected. Your rows are on their way.");
+      router.refresh();
+    },
+    onReconnected: (account) => {
+      setNotice(`${account.name} is syncing again. Nothing was lost.`);
+      router.refresh();
+    },
+    onError: setNotice,
+  });
 
   const syncing = accounts.filter((account) => account.status !== "disconnected");
   const stopped = accounts.filter((account) => account.status === "disconnected");
 
-  const disconnect = (account: AccountView, history: HistoryChoice) => {
-    setAccounts((all) =>
-      history === "delete"
-        ? all.filter((a) => a.id !== account.id)
-        : all.map((a) => (a.id === account.id ? { ...a, status: "disconnected" } : a)),
-    );
+  const disconnect = async (account: AccountView, history: HistoryChoice) => {
+    setDisconnecting(null);
+    if (!(await post("/api/plaid/disconnect", { itemId: account.itemId, history }))) {
+      // Plaid's access may be gone already even if deleting the history failed: show where things stand.
+      setNotice(`Couldn't finish for ${account.name}. Try again.`);
+      router.refresh();
+      return;
+    }
     setNotice(
-      history === "delete"
+      account.status === "disconnected"
+        ? `${account.name}'s history is deleted.`
+        : history === "delete"
         ? `${account.name} is disconnected and its history is deleted.`
         : `${account.name} is disconnected. Its history stays in Tab.`,
     );
-    setDisconnecting(null);
+    router.refresh();
   };
 
   const connectButton = (
-    <Button onClick={() => setNotice(PLAID_NOT_YET)}>
+    <Button onClick={() => plaid.connect()} disabled={plaid.busy}>
       <Plus aria-hidden />
       Connect a bank
     </Button>
@@ -70,7 +90,7 @@ export function AccountList({ initialAccounts }: { initialAccounts: AccountView[
                 <AccountRow
                   key={account.id}
                   account={account}
-                  onReconnect={() => setNotice(PLAID_NOT_YET)}
+                  onReconnect={() => plaid.reconnect(account)}
                   onDisconnect={() => setDisconnecting(account)}
                 />
               ))}
@@ -81,13 +101,15 @@ export function AccountList({ initialAccounts }: { initialAccounts: AccountView[
               <h2 id="not-syncing" className="px-1 text-caption font-medium text-muted-foreground">No longer syncing</h2>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">
                 {stopped.map((account) => (
-                  <AccountRow key={account.id} account={account} />
+                  <AccountRow key={account.id} account={account} onDisconnect={() => setDisconnecting(account)} />
                 ))}
               </ul>
             </section>
           )}
         </>
       )}
+
+      {plaid.window}
 
       <DisconnectDialog
         account={disconnecting}
@@ -130,6 +152,11 @@ function AccountRow({
           {account.mask && <span className="font-normal text-muted-foreground"> ··{account.mask}</span>}
         </span>
         <Status account={account} />
+        {account.attention.map((line) => (
+          <span key={line} role="note" className="mt-1 text-caption text-attention">
+            {line}
+          </span>
+        ))}
         {account.status === "reconnect" && (
           <Button
             variant="outline"
@@ -159,7 +186,7 @@ function AccountRow({
                 onSelect={onDisconnect}
                 className="flex h-10 cursor-default items-center rounded-md px-3 text-destructive outline-none select-none data-[highlighted]:bg-destructive-soft"
               >
-                Disconnect…
+                {account.status === "disconnected" ? "Delete history…" : "Disconnect…"}
               </DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>

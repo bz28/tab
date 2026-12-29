@@ -270,6 +270,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       before_tab: "not before_tab",
       created_at: "created_at - interval '1 day'",
       version: "version + 10",
+      needs_attention: "'other'",
     };
     const columns = Object.values(getTableColumns(s.transactions)).map((c) => c.name);
     expect(Object.keys(changes).sort()).toEqual(columns.filter((c) => c !== "removed" && c !== "superseded_by_id").sort());
@@ -304,7 +305,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     // Blake has a Plaid item too, from the collision test above.
     const rows = await db.select({ userId: s.plaidItems.userId, token: s.plaidItems.accessTokenEncrypted }).from(s.plaidItems);
     expect(new Set(rows.map((r) => r.userId))).toEqual(new Set([userA, userB]));
-    expect(rows.every((r) => r.token.startsWith("v1."))).toBe(true);
+    expect(rows.every((r) => r.token?.startsWith("v1."))).toBe(true);
   });
 
   test("every table with user data has user_id, row-level security and a policy", async () => {

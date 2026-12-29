@@ -1,8 +1,14 @@
-import type { AccountKind } from "@/lib/sample-data";
+export type AccountKind = "checking" | "card" | "venmo";
 
-/** An account as the Accounts screen shows it. */
+/** An account as the Accounts screen shows it. Nothing here is secret: no token, no Plaid id, only the last four digits. */
 export type AccountView = {
   id: string;
+  /** Tab's id for the bank login it's part of: disconnecting or reconnecting acts on the whole login. */
+  itemId: string;
+  /** Rows from this account Tab couldn't read (kept out of every total), each in a sentence. */
+  attention: string[];
+  /** The other accounts on the same login ("Chase Sapphire ··4821"), which disconnect with it. */
+  sameLogin: string[];
   name: string;
   mask: string | null;
   kind: AccountKind;

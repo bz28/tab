@@ -65,12 +65,36 @@ function DisconnectForm({
   onConfirm: (account: AccountView, history: HistoryChoice) => void;
 }) {
   const [history, setHistory] = useState<HistoryChoice>("keep");
+  // Already disconnected with its history kept: the one thing left is deleting that history.
+  if (account.status === "disconnected") {
+    return (
+      <>
+        <div className="flex flex-col gap-1.5">
+          <Dialog.Title className="text-title font-semibold">Delete {displayName(account)}&apos;s history?</Dialog.Title>
+          <Dialog.Description className="text-muted-foreground">
+            Its rows and everything on them leave Tab. This can&apos;t be undone.
+            {account.sameLogin.length > 0 && ` ${account.sameLogin.join(" and ")}'s history goes too: same bank login.`}
+          </Dialog.Description>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button variant="destructive" onClick={() => onConfirm(account, "delete")}>
+            Delete history
+          </Button>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="flex flex-col gap-1.5">
         <Dialog.Title className="text-title font-semibold">Disconnect {displayName(account)}?</Dialog.Title>
         <Dialog.Description className="text-muted-foreground">
           Tab stops syncing it and gives up its Plaid access. You can connect it again later.
+          {account.sameLogin.length > 0 &&
+            ` ${account.sameLogin.join(" and ")} ${account.sameLogin.length > 1 ? "are" : "is"} on the same bank login, so ${account.sameLogin.length > 1 ? "they disconnect" : "it disconnects"} too.`}
         </Dialog.Description>
       </div>
 

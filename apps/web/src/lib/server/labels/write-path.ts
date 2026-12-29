@@ -106,11 +106,18 @@ async function commit(tx: UserTx, userId: string, who: Who, state: TabState, c: 
 export async function change(db: Db, userId: string, who: Who, input: Change | unknown): Promise<ChangeResult> {
   const parsed = parseChange(input);
   if (!parsed) return { ok: false, error: "That change isn't one Tab knows" };
-  return withUser(db, userId, async (tx) => {
-    await lockUser(tx, userId);
-    const { state: _, ...result } = await commit(tx, userId, who, await loadState(tx, userId), parsed);
-    return result;
-  });
+  return withUser(db, userId, (tx) => changeIn(tx, userId, who, parsed));
+}
+
+/**
+ * The same, inside a transaction already open as `userId` (withUser): the
+ * bank sync's, so labels move in the same transaction as the rows they move to.
+ * A refusal writes nothing; the caller's other work stands.
+ */
+export async function changeIn(tx: UserTx, userId: string, who: Who, parsed: Change): Promise<ChangeResult> {
+  await lockUser(tx, userId);
+  const { state: _, ...result } = await commit(tx, userId, who, await loadState(tx, userId), parsed);
+  return result;
 }
 
 export interface PairingRun {
@@ -131,22 +138,25 @@ export interface PairingRun {
  * nothing the second time.
  */
 export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
-  return withUser(db, userId, async (tx) => {
-    await lockUser(tx, userId);
-    let state = await loadState(tx, userId);
-    const run: PairingRun = { paired: [], refused: [], ties: {} };
-    for (const m of findTransfers(pairingInput(state)).pairs) {
-      const result = await commit(tx, userId, "sync", state, { kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted });
-      if (!result.ok) {
-        run.refused.push({ hidden: m.hidden, counted: m.counted, error: result.error });
-        continue;
-      }
-      if (result.state) state = result.state;
-      if (result.entry) run.paired.push(result.entry);
+  return withUser(db, userId, (tx) => runPairingIn(tx, userId));
+}
+
+/** The same, inside a transaction already open as `userId`: the bank sync's, right after it writes the rows. */
+export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingRun> {
+  await lockUser(tx, userId);
+  let state = await loadState(tx, userId);
+  const run: PairingRun = { paired: [], refused: [], ties: {} };
+  for (const m of findTransfers(pairingInput(state)).pairs) {
+    const result = await commit(tx, userId, "sync", state, { kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted });
+    if (!result.ok) {
+      run.refused.push({ hidden: m.hidden, counted: m.counted, error: result.error });
+      continue;
     }
-    run.ties = state.ties;
-    return run;
-  });
+    if (result.state) state = result.state;
+    if (result.entry) run.paired.push(result.entry);
+  }
+  run.ties = state.ties;
+  return run;
 }
 
 /** Undo a history entry exactly, as a new entry of its own. */

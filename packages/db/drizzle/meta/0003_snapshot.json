@@ -1,5 +1,5 @@
 {
-  "id": "9d57ac61-31e2-45ea-972e-a3bf2ca76467",
+  "id": "418c52af-af20-4bc5-952f-f449c820ae83",
   "prevId": "06505370-c5eb-4aa7-ad34-5ee7b474eb2a",
   "version": "7",
   "dialect": "postgresql",
@@ -613,12 +613,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "apart": {
-          "name": "apart",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1100,7 +1094,7 @@
           "name": "access_token_encrypted",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "sync_cursor": {
           "name": "sync_cursor",
@@ -1122,6 +1116,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disconnected_at": {
+          "name": "disconnected_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1167,7 +1173,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "plaid_items_token_until_disconnected": {
+          "name": "plaid_items_token_until_disconnected",
+          "value": "(\"plaid_items\".\"access_token_encrypted\" is null) = (\"plaid_items\".\"disconnected_at\" is not null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.shares": {
@@ -1435,7 +1446,7 @@
           "name": "amount_cents",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "currency": {
           "name": "currency",
@@ -1485,12 +1496,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "named_account": {
-          "name": "named_account",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "authorized_at": {
           "name": "authorized_at",
           "type": "timestamp with time zone",
@@ -1528,6 +1533,12 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "needs_attention": {
+          "name": "needs_attention",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1628,6 +1639,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "transactions_amount_or_attention": {
+          "name": "transactions_amount_or_attention",
+          "value": "(\"transactions\".\"amount_cents\" is null) = (\"transactions\".\"needs_attention\" is not null)"
+        },
         "transactions_version_positive": {
           "name": "transactions_version_positive",
           "value": "\"transactions\".\"version\" >= 1"
