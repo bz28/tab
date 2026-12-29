@@ -59,7 +59,7 @@ export function RowItem({
                   <CategoryDot color={category?.color} />
                   <span className="truncate">
                     {category?.name ?? "No category"}
-                    {reviewing && !view.labeled && category ? "?" : ""}
+                    {reviewing && view.asIs && category ? "?" : ""}
                   </span>
                 </span>
               </>

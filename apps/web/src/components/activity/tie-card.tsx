@@ -6,30 +6,36 @@ import { useState } from "react";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
-import { useTabState, useTabStore } from "@/lib/tab/store";
-import { accountLabel, formatDay, rowById, rowView } from "@/lib/tab/views";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { accountLabel, formatDay, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
  * Two rows could be the same money as one bank row, so Tab won't guess: you
- * pick which one it paid for (or neither). Picking hides the bank row as a
- * transfer; the other row counts on its own.
+ * pick which one it paid for (or neither). Picking pairs them through the
+ * write path, hiding the bank row as a transfer; the other row counts on its
+ * own. The candidates come from the server (transfer pairing, PR 6).
  */
 export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: string) => void }) {
-  const state = useTabState();
+  const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const row = rowById(state, rowId);
-  const candidates = state.ties[rowId];
-  if (!row || !candidates) return null;
-  const bank = rowView(state, row);
+  const [saving, setSaving] = useState(false);
+  const bank = rowById(tab, rowId);
+  const candidates = tab.ties[rowId];
+  if (!bank || !candidates) return null;
+  const row = bank.row;
 
-  const save = (choice: string | null) => {
-    const outcome = store.change({ kind: "pickTie", rowId, pick: choice });
+  const save = async (choice: string | null) => {
+    setSaving(true);
+    const outcome = await store.change(
+      choice ? { kind: "pairTransfer", hiddenRowId: rowId, countedRowId: choice } : { kind: "review", rowId },
+    );
+    setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
-    const picked = choice ? rowById(state, choice) : undefined;
-    onDone?.(picked ? `Paired with ${picked.name}. The ${row.name} row is now a transfer.` : `${row.name} counts on its own.`);
+    const picked = choice ? rowById(tab, choice) : undefined;
+    onDone?.(picked ? `Paired with ${picked.row.name}. The ${row.name} row is now a transfer.` : `${row.name} counts on its own.`);
   };
 
   return (
@@ -52,9 +58,9 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
       </div>
       <div role="radiogroup" aria-label="Possible matches" className="flex flex-col gap-2">
         {candidates.map((id) => {
-          const candidate = rowById(state, id);
-          if (!candidate) return null;
-          const view = rowView(state, candidate);
+          const view = rowById(tab, id);
+          if (!view) return null;
+          const candidate = view.row;
           const checked = pick === id;
           return (
             <button
@@ -85,10 +91,10 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="ghost" onClick={() => save(null)}>
+        <Button variant="ghost" disabled={saving} onClick={() => save(null)}>
           Neither
         </Button>
-        <Button disabled={!pick} onClick={() => save(pick)}>
+        <Button disabled={!pick || saving} onClick={() => save(pick)}>
           Pair them
         </Button>
       </div>

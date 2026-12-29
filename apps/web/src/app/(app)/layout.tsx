@@ -1,4 +1,6 @@
 import { BottomBar, Sidebar } from "@/components/app-shell/nav";
+import { ownerDb } from "@/lib/server/db";
+import { readTab } from "@/lib/server/labels/read";
 import { requireUser } from "@/lib/server/session";
 import { TabProvider } from "@/lib/tab/store";
 
@@ -7,9 +9,11 @@ import { TabProvider } from "@/lib/tab/store";
  * a laptop. Signed out, every screen in here sends you to /sign-in.
  */
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  await requireUser();
+  const user = await requireUser();
+  // Everything the screens show, read as you (your rows only); changes go through the write path's actions.
+  const view = await readTab(ownerDb(), user.id);
   return (
-    <TabProvider>
+    <TabProvider initial={view}>
     <div className="flex min-h-dvh">
       <Sidebar />
       <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">

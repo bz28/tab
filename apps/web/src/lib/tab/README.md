@@ -1,18 +1,15 @@
-# lib/tab: what the screens know, and the one way to change it
+# lib/tab: the screens' window onto your saved data
 
-The screens read rows, labels, categories and history from here, and change them only through `applyChange`, which writes a history entry every time so any change can be undone exactly. Every amount comes from `@tab/ledger`; it lives in the browser until PR 4 puts the same shapes behind the database.
+The screens read what the server read for you (`readTab`: rows with labels, To review, every total from the ledger) and send each change through the write path's server actions, which check it, save it and write history. After every saved change the store reads everything again, so the screens always show what was saved.
 
 ```mermaid
 flowchart LR
-  S["Screen"] -->|change| St["store.change"] --> W["applyChange<br/>(checks, history)"] --> State["TabState"]
-  State -->|useTabState| V["views.ts<br/>rowView · filterRows"] --> S
-  L["@tab/ledger<br/>(the money math)"] --> V
-  F["@tab/fixtures<br/>(the fake December)"] --> State
+  L["(app)/layout<br/>readTab (as you)"] --> St["TabStore (store.tsx)"]
+  S["Screen"] -->|change / undo| A["server actions<br/>(lib/server/labels)"] --> W["the one write path"]
+  A -->|saved| St -->|useTabView| V["views.ts<br/>rowView · filterRows"] --> S
 ```
 
-- `state.ts`: `applyChange` (the write path), `undo`, `canUndo`, `receiveRows` (new bank rows land in To review), `historyOf`.
-- `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters (`filterRows`, kept in the address bar), To review's count.
-- `store.tsx`: the `TabStore` interface the screens use, kept in memory for now (PR 4 replaces it).
-- `sample.ts`: the fake December from `@tab/fixtures`, with a few rows already split, linked and paired.
+- `store.tsx`: `TabStore` (`change`, `undo`, `history`, and the latest view), `TabProvider`, `useTabView`.
+- `views.ts`: what a row shows (`rowView`, `badgesOf`), the filters kept in the address (`filterRows`), To review's count, and history's `canUndo` / `isUndone`.
 
-Tests: G1, G3–G10, G13, J6, and the "counts as reviewed" half of G11 (its split half comes with Split in PR 9) in `state.test.ts`; the screens in `apps/web/e2e/activity.spec.ts`.
+Tests: `views.test.ts`; the screens in `apps/web/e2e/activity.spec.ts` (G1, G3–G10, G13, J3, J8, the reviewed half of G11; J6 waits for PR 6's ties).

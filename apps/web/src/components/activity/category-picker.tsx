@@ -6,8 +6,9 @@ import { useState } from "react";
 
 import { CategoryDot } from "@/components/category-dot";
 import { inputClass } from "@/components/sheet";
-import { useTabState, useTabStore } from "@/lib/tab/store";
-import { activeCategories, findCategory, type Category } from "@/lib/tab/state";
+import type { Category } from "@/lib/labels/state";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { activeCategories, findCategory } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
@@ -23,7 +24,7 @@ export function CategoryPicker({
   onPick: (categoryId: string | null) => void;
   label?: string;
 }) {
-  const state = useTabState();
+  const { state } = useTabView();
   const store = useTabStore();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -45,17 +46,18 @@ export function CategoryPicker({
     setError("");
   };
 
-  const bringBack = (category: Category) => {
-    const outcome = store.change({ kind: "archiveCategory", id: category.id, archived: false });
+  const bringBack = async (category: Category) => {
+    const outcome = await store.change({ kind: "archiveCategory", id: category.id, archived: false });
     if (!outcome.ok) return setError(outcome.error);
     pick(category.id);
   };
 
-  const create = () => {
-    const id = store.newId("cat");
-    const outcome = store.change({ kind: "createCategory", id, name: q, parentId: null, color: "gray" });
+  const create = async () => {
+    const outcome = await store.change({ kind: "createCategory", name: q, parentId: null, color: "gray" });
     if (!outcome.ok) return setError(outcome.error);
-    pick(id);
+    // The server makes the new category's id; it's in the change's history entry.
+    const slot = outcome.entry?.patches.find((p) => p.slot.k === "category")?.slot;
+    if (slot?.k === "category") pick(slot.id);
   };
 
   const option = (c: Category, nested: boolean) => (

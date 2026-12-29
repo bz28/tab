@@ -6,8 +6,10 @@ import { useState } from "react";
 import { categoryColorClass } from "@/components/category-dot";
 import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { useTabState, useTabStore } from "@/lib/tab/store";
-import { activeCategories, categoryColors, type Category, type Change, type CategoryColor } from "@/lib/tab/state";
+import type { Change } from "@/lib/labels/changes";
+import { categoryColors, type Category, type CategoryColor } from "@/lib/labels/state";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { activeCategories } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /** Create a category, or change one: name, color, where it sits, merge, archive. */
@@ -31,7 +33,8 @@ export function CategorySheet({
 }
 
 function CategoryForm({ editing, counts, onClose }: { editing: Category | "new"; counts: Record<string, number>; onClose: () => void }) {
-  const state = useTabState();
+  const { state } = useTabView();
+  const [saving, setSaving] = useState(false);
   const store = useTabStore();
   const existing = editing === "new" ? null : editing;
   const [name, setName] = useState(existing?.name ?? "");
@@ -48,21 +51,23 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
   const target = mergeTargets.find((c) => c.id === mergeInto);
 
   /** Each change is its own history entry; stop at the first that can't be saved. */
-  const run = (changes: Change[]) => {
+  const run = async (changes: Change[]) => {
+    setSaving(true);
     for (const change of changes) {
-      const outcome = store.change(change);
+      const outcome = await store.change(change);
       if (!outcome.ok) {
+        setSaving(false);
         setError(outcome.error);
-        return false;
+        return;
       }
     }
+    setSaving(false);
     onClose();
-    return true;
   };
 
   const save = () => {
     if (!existing) {
-      return run([{ kind: "createCategory", id: store.newId("cat"), name, parentId, color }]);
+      return run([{ kind: "createCategory", name, parentId, color }]);
     }
     const changes: Change[] = [];
     if (name.trim() !== existing.name) changes.push({ kind: "renameCategory", id: existing.id, name });
@@ -129,7 +134,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit">{existing ? "Save" : "Create"}</Button>
+        <Button type="submit" disabled={saving}>{existing ? "Save" : "Create"}</Button>
       </div>
 
       {existing && (
@@ -155,7 +160,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
             <Button
               type="button"
               variant="secondary"
-              disabled={!target}
+              disabled={!target || saving}
               onClick={() => run([{ kind: "mergeCategory", from: existing.id, into: mergeInto }])}
             >
               {target ? `Merge into ${target.name}` : "Merge"}
@@ -163,7 +168,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
           </div>
           <div className="flex items-center justify-between gap-3">
             <p className="text-caption text-muted-foreground">Archive: it stays on old rows but leaves the picker.</p>
-            <Button type="button" variant="outline" onClick={() => run([{ kind: "archiveCategory", id: existing.id, archived: true }])}>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => run([{ kind: "archiveCategory", id: existing.id, archived: true }])}>
               Archive
             </Button>
           </div>

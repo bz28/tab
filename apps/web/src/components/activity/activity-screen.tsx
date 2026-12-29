@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -12,7 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useTabState, useTabStore } from "@/lib/tab/store";
+import { useTabStore, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
   byDay,
@@ -37,7 +38,7 @@ const isTyping = (target: EventTarget | null) =>
  * and S goes to its shares.
  */
 export function ActivityScreen() {
-  const state = useTabState();
+  const tab = useTabView();
   const store = useTabStore();
   const router = useRouter();
   const pathname = usePathname();
@@ -50,23 +51,21 @@ export function ActivityScreen() {
   // box tied to a transition loses its caret and fast keystrokes. It's set by hand when the
   // address changes from outside (the Activity tab, Back) or by Clear filters.
   const searchBox = useRef<HTMLInputElement | null>(null);
-  const written = useRef<string[]>([filters.q]);
+  /** The filters in the address right now (replaceState makes it exact at once, before React catches up). */
+  const liveFilters = () => filtersFrom(new URLSearchParams(window.location.search));
   useEffect(() => {
-    const last = written.current.at(-1);
-    if (filters.q === last) {
-      written.current = [filters.q];
-    } else if (!written.current.includes(filters.q)) {
-      if (searchBox.current) searchBox.current.value = filters.q;
-      written.current = [filters.q];
-    }
+    // Once React shows the newest address, the box shows its search: what was typed is already
+    // there, and a change from outside (the Activity tab, Back) replaces it.
+    const box = searchBox.current;
+    if (box && liveFilters().q === filters.q && box.value !== filters.q) box.value = filters.q;
   }, [filters.q]);
   const shown = filters;
   const query = filtersToQuery(shown);
-  const rows = useMemo(() => filterRows(state, shown), [state, shown]);
+  const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
   const groups = byDay(rows);
-  const reviewCount = toReviewCount(state);
+  const reviewCount = toReviewCount(tab);
   const reviewing = filters.view === "review";
-  const ties = filters.view === "all" || reviewing ? Object.keys(state.ties) : [];
+  const ties = filters.view === "all" || reviewing ? Object.keys(tab.ties) : [];
 
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -77,20 +76,25 @@ export function ActivityScreen() {
   const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
 
-  const go = (next: Filters, { typed = false } = {}) => {
+  /**
+   * Changes some filters, over the newest address and what's in the box (never a render's
+   * older copy, which can lag a keystroke behind). Writes the address at once.
+   */
+  const go = (patch: Partial<Filters>) => {
     setSelected(-1);
-    if (!typed && searchBox.current && searchBox.current.value !== next.q) searchBox.current.value = next.q;
-    written.current.push(next.q);
+    const box = searchBox.current;
+    const next: Filters = { ...liveFilters(), q: box?.value ?? filters.q, ...patch };
+    if (box && box.value !== next.q) box.value = next.q;
     window.history.replaceState(null, "", `${pathname}${filtersToQuery(next)}`);
   };
 
-  const onSearch = (q: string) => go({ ...filters, q }, { typed: true });
+  const onSearch = (q: string) => go({ q });
 
   const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
 
-  const looksRight = (rowId: string) => {
+  const looksRight = async (rowId: string) => {
     const row = rows.find((v) => v.row.id === rowId);
-    const outcome = store.change({ kind: "review", rowId });
+    const outcome = await store.change({ kind: "review", rowId });
     if (!outcome.ok) return setNotice({ text: outcome.error });
     setNotice({ text: `${row?.row.name ?? "Row"} looks right.`, undo: outcome.entry?.id });
   };
@@ -170,7 +174,7 @@ export function ActivityScreen() {
 
       <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
         {views.map((v) => (
-          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ ...shown, view: v.value })}>
+          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
             {v.value === "review" ? (
               <>
                 To review
@@ -197,7 +201,7 @@ export function ActivityScreen() {
             type="button"
             className="inline-flex h-8 items-center gap-1 rounded-md px-2 font-medium text-primary"
             onClick={() => {
-              go({ ...noFilters, view: filters.view });
+              go({ ...noFilters, view: liveFilters().view });
             }}
           >
             <X className="size-3.5" aria-hidden />
@@ -212,8 +216,8 @@ export function ActivityScreen() {
           <button
             type="button"
             className="h-8 rounded-md px-2 font-medium text-primary"
-            onClick={() => {
-              const outcome = store.undo(notice.undo!);
+            onClick={async () => {
+              const outcome = await store.undo(notice.undo!);
               setNotice({ text: outcome.ok ? "Undone." : outcome.error });
             }}
           >
@@ -249,7 +253,20 @@ export function ActivityScreen() {
         </p>
       )}
 
-      {rows.length === 0 ? (
+      {tab.rows.length === 0 ? (
+        <EmptyState
+          title="No rows yet"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/accounts">Go to Accounts</Link>
+            </Button>
+          }
+        >
+          <p>
+            Every <Term name="row" label="row" /> from your banks and Venmo lands here once an account is connected.
+          </p>
+        </EmptyState>
+      ) : rows.length === 0 ? (
         reviewing && !anyFilter ? (
           <EmptyState title="All caught up">
             <p>
@@ -264,12 +281,12 @@ export function ActivityScreen() {
       ) : (
         <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-5">
           {groups.map((group, g) => {
-            const firstBefore = group.rows[0]?.beforeTab && !groups[g - 1]?.rows[0]?.beforeTab;
+            const firstBefore = group.rows[0]?.row.beforeTab && !groups[g - 1]?.rows[0]?.row.beforeTab;
             return (
               <li key={group.date} className="flex flex-col gap-2">
                 {firstBefore && (
                   <p data-testid="before-tab-note" className="rounded-lg bg-secondary px-3 py-2 text-caption text-muted-foreground">
-                    Before you connected on {formatDay(state.startDate)}: shown as the bank labeled them. You can still
+                    Before you connected on {formatDay(tab.state.startDate)}: shown as the bank labeled them. You can still
                     open and change any of them.
                   </p>
                 )}
@@ -307,11 +324,12 @@ export function ActivityScreen() {
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         filters={shown}
-        state={state}
+        tab={tab}
         onApply={(next) => {
           setSheetOpen(false);
-          // What's typed in search counts, even if it hasn't reached the address yet.
-          go({ ...next, q: searchBox.current?.value ?? search });
+          // The sheet sets every filter but the view and the search, which stay as they are now.
+          const { view: _view, q: _q, ...rest } = next;
+          go(rest);
         }}
       />
     </div>

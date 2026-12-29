@@ -1,4 +1,4 @@
-import type { CategoryColor } from "@/lib/tab/state";
+import type { CategoryColor } from "@/lib/labels/state";
 import { cn } from "@/lib/utils";
 
 /** Full class names, so Tailwind sees each one. */

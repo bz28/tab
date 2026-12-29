@@ -8,8 +8,9 @@ import { HistoryList } from "@/components/history-list";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { effectiveLabels } from "@tab/ledger";
-import { useTabState, useTabStore } from "@/lib/tab/store";
-import { activeCategories, type Category, type TabState } from "@/lib/tab/state";
+import type { Category, TabState } from "@/lib/labels/state";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { activeCategories, bankWords } from "@/lib/tab/views";
 
 import { CategorySheet } from "./category-sheet";
 
@@ -37,7 +38,7 @@ const rowsWord = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
  * choose which of yours each of the bank's categories becomes.
  */
 export function CategoryManager() {
-  const state = useTabState();
+  const { state } = useTabView();
   const store = useTabStore();
   const [editing, setEditing] = useState<Category | "new" | null>(null);
   const [error, setError] = useState("");
@@ -46,7 +47,6 @@ export function CategoryManager() {
   const live = active.filter((c) => !c.archived);
   const archived = active.filter((c) => c.archived);
   const tops = live.filter((c) => !c.parentId);
-  const history = state.history.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap")).reverse().slice(0, 6);
 
   const item = (c: Category, nested: boolean) => (
     <li key={c.id}>
@@ -77,6 +77,12 @@ export function CategoryManager() {
         }
       />
 
+      {error && (
+        <p role="alert" className="px-1 text-caption text-destructive">
+          {error}
+        </p>
+      )}
+
       <ul aria-label="Your categories" className="divide-y overflow-hidden rounded-xl border bg-card">
         {tops.map((top) => [item(top, false), ...live.filter((c) => c.parentId === top.id).map((c) => item(c, true))])}
       </ul>
@@ -86,19 +92,14 @@ export function CategoryManager() {
           <h2 id="archived" className="px-1 text-caption font-medium text-muted-foreground">
             Archived: kept on old rows, gone from the picker
           </h2>
-          {error && (
-            <p role="alert" className="px-1 text-caption text-destructive">
-              {error}
-            </p>
-          )}
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {archived.map((c) => (
               <li key={c.id} className="flex min-h-12 items-center gap-3 py-2 pr-2 pl-4">
                 <CategoryDot color={c.color} className="size-2.5" />
                 <span className="flex-1 truncate text-muted-foreground">{c.name}</span>
                 <span className="text-caption text-muted-foreground tabular-nums">{rowsWord(counts[c.id] ?? 0)}</span>
-                <Button variant="ghost" size="sm" onClick={() => {
-                    const outcome = store.change({ kind: "archiveCategory", id: c.id, archived: false });
+                <Button variant="ghost" size="sm" onClick={async () => {
+                    const outcome = await store.change({ kind: "archiveCategory", id: c.id, archived: false });
                     setError(outcome.ok ? "" : outcome.error);
                   }}>
                   Bring back
@@ -122,14 +123,17 @@ export function CategoryManager() {
           {Object.entries(state.bankMap).map(([name, id]) => (
             <li key={name} data-testid="bank-mapping" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2">
               <span className="min-w-0 text-body">
-                <span className="text-muted-foreground">Bank&apos;s</span> {name}
+                <span className="text-muted-foreground">Bank&apos;s</span> {bankWords(name)}
               </span>
               <label className="flex items-center gap-2">
                 <span aria-hidden className="text-muted-foreground">→</span>
-                <span className="sr-only">Bank&apos;s {name} becomes</span>
+                <span className="sr-only">Bank&apos;s {bankWords(name)} becomes</span>
                 <select
                   value={id ?? ""}
-                  onChange={(e) => store.change({ kind: "mapBankCategory", name, categoryId: e.target.value || null })}
+                  onChange={async (e) => {
+                    const outcome = await store.change({ kind: "mapBankCategory", name, categoryId: e.target.value || null });
+                    setError(outcome.ok ? "" : outcome.error);
+                  }}
                   className="h-10 max-w-48 rounded-lg border border-input bg-card px-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   <option value="">No category</option>
@@ -149,7 +153,11 @@ export function CategoryManager() {
         <h2 id="category-history" className="px-1 text-caption font-medium text-muted-foreground">
           Recent changes
         </h2>
-        <HistoryList entries={history} empty="No changes to categories yet." />
+        <HistoryList
+          only={(e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap")}
+          limit={6}
+          empty="No changes to categories yet."
+        />
       </section>
 
       <CategorySheet

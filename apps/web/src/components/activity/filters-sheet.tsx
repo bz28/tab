@@ -5,8 +5,8 @@ import { useState } from "react";
 import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
-import { activeCategories, rowDate, type TabState } from "@/lib/tab/state";
-import { filterRows, type Filters } from "@/lib/tab/views";
+import type { TabView } from "@/lib/server/labels/read";
+import { activeCategories, filterRows, rowDate, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
@@ -34,27 +34,28 @@ export function FiltersSheet({
   open,
   onOpenChange,
   filters,
-  state,
+  tab,
   onApply,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   filters: Filters;
-  state: TabState;
+  tab: TabView;
   onApply: (filters: Filters) => void;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Filters">
       {/* Keyed so each opening starts from the filters on screen. */}
-      {open && <FiltersForm key="form" filters={filters} state={state} onApply={onApply} />}
+      {open && <FiltersForm key="form" filters={filters} tab={tab} onApply={onApply} />}
     </Sheet>
   );
 }
 
-function FiltersForm({ filters, state, onApply }: { filters: Filters; state: TabState; onApply: (f: Filters) => void }) {
+function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView; onApply: (f: Filters) => void }) {
+  const state = tab.state;
   const [draft, setDraft] = useState(filters);
   const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
-  const count = filterRows(state, draft).length;
+  const count = filterRows(tab, draft).length;
   const categories = activeCategories(state);
   const tops = categories.filter((c) => !c.parentId);
   const presets = datePresets(state.ledger.rows.filter((r) => !r.removed).map(rowDate).sort().at(-1));

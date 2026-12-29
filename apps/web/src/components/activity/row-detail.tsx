@@ -17,9 +17,9 @@ import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { ME, openOn, owedOn, type RowType } from "@tab/ledger";
-import { useTabState, useTabStore } from "@/lib/tab/store";
-import { categoryName, historyOf, typesFor, type TabState } from "@/lib/tab/state";
-import { accountLabel, badgesOf, formatDay, rowById, rowView, type RowView } from "@/lib/tab/views";
+import type { TabView } from "@/lib/server/labels/read";
+import { useTabStore, useTabView, type ChangeResult } from "@/lib/tab/store";
+import { accountLabel, badgesOf, categoryName, formatDay, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 function typeEffect(type: RowType, category: string | null): string {
@@ -37,19 +37,17 @@ function typeEffect(type: RowType, category: string | null): string {
   }
 }
 
-const personName = (state: TabState, id: string) =>
-  id === ME ? "You" : (state.ledger.people.find((p) => p.id === id)?.name ?? "Someone");
-
 /** One row: its type, category, note, shares, links and history, all editable here. */
 export function RowDetail({ rowId }: { rowId: string }) {
-  const state = useTabState();
+  const tab = useTabView();
+  const state = tab.state;
   const store = useTabStore();
   const params = useSearchParams();
   const [message, setMessage] = useState("");
   const backHref = `/activity${params.toString() ? `?${params.toString()}` : ""}`;
-  const row = rowById(state, rowId);
+  const view = rowById(tab, rowId);
 
-  if (!row) {
+  if (!view) {
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title="Row" back={{ href: backHref, label: "Activity" }} />
@@ -60,9 +58,11 @@ export function RowDetail({ rowId }: { rowId: string }) {
     );
   }
 
-  const view = rowView(state, row);
-  const { labels } = view;
-  const change = (outcome: ReturnType<typeof store.change>) => setMessage(outcome.ok ? "" : outcome.error);
+  const { labels, row } = view;
+  const change = async (outcome: Promise<ChangeResult>) => {
+    const result = await outcome;
+    setMessage(result.ok ? "" : result.error);
+  };
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
 
   return (
@@ -154,14 +154,14 @@ export function RowDetail({ rowId }: { rowId: string }) {
         <NoteField key={`${row.id}:${view.note ?? ""}`} initial={view.note ?? ""} onSave={(note) => change(store.change({ kind: "setNote", rowId: row.id, note }))} />
       </Section>
 
-      <SharesSection view={view} state={state} />
+      <SharesSection view={view} tab={tab} />
 
-      <LinksSection view={view} state={state} />
+      <LinksSection view={view} tab={tab} />
 
-      {view.pairedWith && <PairSection view={view} state={state} query={params.toString()} />}
+      {view.pairedWith && <PairSection view={view} tab={tab} query={params.toString()} />}
 
       <Section title="History">
-        <HistoryList entries={historyOf(state, row.id)} empty="Nothing changed yet. It's as the bank sent it." />
+        <HistoryList rowId={row.id} empty="Nothing changed yet. It's as the bank sent it." />
       </Section>
     </div>
   );
@@ -195,7 +195,8 @@ function NoteField({ initial, onSave }: { initial: string; onSave: (note: string
   );
 }
 
-function SharesSection({ view, state }: { view: RowView; state: TabState }) {
+function SharesSection({ view, tab }: { view: RowView; tab: TabView }) {
+  const state = tab.state;
   const { labels, row } = view;
   const [soon, setSoon] = useState(false);
   if (labels.type !== "Spending" && labels.type !== "Refund") return null;
@@ -236,16 +237,19 @@ function SharesSection({ view, state }: { view: RowView; state: TabState }) {
   );
 }
 
-function LinksSection({ view, state }: { view: RowView; state: TabState }) {
+function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
+  const state = tab.state;
   const { row } = view;
   const fromThis = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === row.id);
   const toThis = state.ledger.settlements.filter((s) => "rowId" in s.share && s.share.rowId === row.id);
-  if (fromThis.length === 0 && toThis.length === 0 && view.left <= 0) return null;
+  // "$X left" is on money in that's still a payback (not set to Income).
+  const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
+  if (fromThis.length === 0 && toThis.length === 0 && left <= 0) return null;
   return (
     <Section title={<Term name="link" label="Links" />}>
       <ul className="divide-y overflow-hidden rounded-xl border bg-card">
         {fromThis.map((s, i) => {
-          const target = "rowId" in s.share ? rowById(state, s.share.rowId) : undefined;
+          const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
           const person = "rowId" in s.share ? personName(state, s.share.person) : "Starting balance";
           return (
             <li key={`from-${i}`} className="flex items-center justify-between gap-3 px-4 py-3">
@@ -263,7 +267,8 @@ function LinksSection({ view, state }: { view: RowView; state: TabState }) {
         })}
         {toThis.map((s, i) => {
           const person = "rowId" in s.share ? personName(state, s.share.person) : "";
-          const from = s.kind === "link" ? rowById(state, s.paymentRowId) : undefined;
+          const fromView = s.kind === "link" ? rowById(tab, s.paymentRowId) : undefined;
+          const from = fromView?.row;
           const how = s.kind === "cash" ? "paid in cash" : s.kind === "onMe" ? "on me" : "paid back";
           return (
             <li key={`to-${i}`} className="flex items-center justify-between gap-3 px-4 py-3">
@@ -273,7 +278,7 @@ function LinksSection({ view, state }: { view: RowView; state: TabState }) {
                 </span>
                 {from && (
                   <Link href={`/activity/${encodeURIComponent(from.id)}`} className="block truncate text-caption text-primary">
-                    {from.name} · {accountLabel(rowView(state, from).account)} · {formatDay(rowView(state, from).date)}
+                    {from.name} · {accountLabel(fromView?.account)} · {formatDay(fromView?.date ?? "")}
                   </Link>
                 )}
               </span>
@@ -281,13 +286,13 @@ function LinksSection({ view, state }: { view: RowView; state: TabState }) {
             </li>
           );
         })}
-        {view.left > 0 && (
+        {left > 0 && (
           <li className="flex items-center justify-between gap-3 px-4 py-3">
             <span className="flex flex-col">
               <Term name="xLeft" label="Not linked yet" className="font-medium" />
               <span className="text-caption text-muted-foreground">Linking money in comes in the next update.</span>
             </span>
-            <RowBadge badge={{ kind: "left", cents: view.left, currency: row.currency }} />
+            <RowBadge badge={{ kind: "left", cents: left, currency: row.currency }} />
           </li>
         )}
       </ul>
@@ -295,10 +300,10 @@ function LinksSection({ view, state }: { view: RowView; state: TabState }) {
   );
 }
 
-function PairSection({ view, state, query }: { view: RowView; state: TabState; query: string }) {
-  const other = view.pairedWith ? rowById(state, view.pairedWith) : undefined;
+function PairSection({ view, tab, query }: { view: RowView; tab: TabView; query: string }) {
+  const otherView = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
+  const other = otherView?.row;
   if (!other) return null;
-  const otherView = rowView(state, other);
   return (
     <Section title="Same money">
       <Link
