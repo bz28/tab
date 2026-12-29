@@ -1,0 +1,132 @@
+import { proportionalParts, sum } from "./money";
+import { ME, type Cents, type Labels, type Ledger, type Row, type RowId, type Settlement, type Share, type ShareRef } from "./types";
+
+/**
+ * Shared lookups. A share is identified by its row and person (one share per
+ * person per row), or by a starting balance's id.
+ */
+
+export function findRow(ledger: Ledger, rowId: RowId): Row | undefined {
+  return ledger.rows.find((r) => r.id === rowId);
+}
+
+/**
+ * A row's labels, or the "as is" labels of a row you never touched: 100%
+ * yours, in the bank's category, Spending for money out and Income for money in.
+ */
+export function effectiveLabels(ledger: Ledger, row: Row): Labels {
+  return (
+    ledger.labels[row.id] ?? {
+      type: row.amount < 0 ? "Spending" : "Income",
+      categoryId: row.bankCategoryId,
+      mode: "even",
+      shares: [{ person: ME, amount: row.amount }],
+    }
+  );
+}
+
+export function sameRef(a: ShareRef, b: ShareRef): boolean {
+  if ("startingBalanceId" in a) return "startingBalanceId" in b && a.startingBalanceId === b.startingBalanceId;
+  return "rowId" in b && a.rowId === b.rowId && a.person === b.person;
+}
+
+export function refPerson(ledger: Ledger, ref: ShareRef): string | undefined {
+  if ("rowId" in ref) return ref.person;
+  return ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.person;
+}
+
+/** Refund rows that shrink `rowId`'s shares, in ledger order. */
+function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
+  return ledger.rows.filter((r) => !r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf === rowId);
+}
+
+/**
+ * What a share has someone owing you, before any settlement: their part of a
+ * Spending row (as positive cents) less their part of its refunds, or a
+ * starting balance. A Refund of no particular row lowers what they owe by
+ * their part of it (a negative amount); a Refund of a row is already folded
+ * into that row's shares. Your own shares and other rows owe nothing.
+ */
+export function owedOn(ledger: Ledger, ref: ShareRef): Cents {
+  if ("startingBalanceId" in ref) {
+    return ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.amount ?? 0;
+  }
+  if (ref.person === ME) return 0;
+  const row = findRow(ledger, ref.rowId);
+  if (!row || row.removed) return 0;
+  const labels = effectiveLabels(ledger, row);
+  const share = labels.shares.find((s) => s.person === ref.person);
+  if (!share) return 0;
+  if (labels.type === "Refund" && labels.refundOf === undefined) return -share.amount;
+  if (labels.type !== "Spending") return 0;
+  const refunded = sum(
+    refundsOf(ledger, row.id).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0),
+  );
+  return -share.amount - refunded;
+}
+
+export function settledOn(ledger: Ledger, ref: ShareRef): Cents {
+  return sum(ledger.settlements.filter((s) => sameRef(s.share, ref)).map((s) => s.amount));
+}
+
+/** What's still open on a share: owed, less what's been linked, paid in cash or put on you. */
+export function openOn(ledger: Ledger, ref: ShareRef): Cents {
+  return owedOn(ledger, ref) - settledOn(ledger, ref);
+}
+
+/** Every share ref that can owe you: other people's shares on rows, and starting balances. */
+export function allRefs(ledger: Ledger): ShareRef[] {
+  const rowRefs = ledger.rows.flatMap((row) =>
+    effectiveLabels(ledger, row)
+      .shares.filter((s) => s.person !== ME)
+      .map((s): ShareRef => ({ rowId: row.id, person: s.person })),
+  );
+  return [...rowRefs, ...ledger.startingBalances.map((b): ShareRef => ({ startingBalanceId: b.id }))];
+}
+
+/**
+ * Recomputes the shares of every refund of `rowId` after its shares changed:
+ * each refund, in ledger order, shrinks what's left of each share in
+ * proportion. A refund never takes a share below zero.
+ */
+export function reapplyRefunds(ledger: Ledger, rowId: RowId): Ledger {
+  const row = findRow(ledger, rowId);
+  if (!row) return ledger;
+  const refunds = refundsOf(ledger, rowId);
+  if (refunds.length === 0) return ledger;
+  const base = effectiveLabels(ledger, row).shares;
+  const net = base.map((s) => -s.amount);
+  const labels = { ...ledger.labels };
+  for (const refund of refunds) {
+    const parts = proportionalParts(refund.amount, net);
+    parts.forEach((p, i) => (net[i] = (net[i] ?? 0) - p));
+    const shares: Share[] = base.map((s, i) => ({ person: s.person, amount: parts[i] ?? 0 }));
+    const existing = labels[refund.id];
+    if (existing) labels[refund.id] = { ...existing, mode: "custom", shares };
+  }
+  return { ...ledger, labels };
+}
+
+/**
+ * After shares on `rowIds` changed, any share now holding more settlements
+ * than it owes lets go of whole settlements, newest first, until it fits.
+ * They come loose and are returned, never silently re-applied elsewhere.
+ */
+export function trimSettlements(ledger: Ledger, rowIds: readonly RowId[]): { ledger: Ledger; loose: Settlement[] } {
+  const loose = new Set<Settlement>();
+  for (const ref of new Set(ledger.settlements.map((s) => s.share))) {
+    if (!("rowId" in ref) || !rowIds.includes(ref.rowId)) continue;
+    const onShare = ledger.settlements.filter((s) => sameRef(s.share, ref) && !loose.has(s));
+    let settled = sum(onShare.map((s) => s.amount));
+    const owed = owedOn(ledger, ref);
+    for (const s of onShare.reverse()) {
+      if (settled <= owed) break;
+      loose.add(s);
+      settled -= s.amount;
+    }
+  }
+  return {
+    ledger: { ...ledger, settlements: ledger.settlements.filter((s) => !loose.has(s)) },
+    loose: ledger.settlements.filter((s) => loose.has(s)),
+  };
+}

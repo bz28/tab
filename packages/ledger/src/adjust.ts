@@ -1,0 +1,76 @@
+import { effectiveLabels, findRow, reapplyRefunds, trimSettlements } from "./ledger";
+import { evenParts, proportionalParts, sum } from "./money";
+import type { Changed } from "./split";
+import { fail, ok, type Ledger, type Result, type RowId, type Settlement, type ShareRef } from "./types";
+
+/**
+ * Mark money in as a Refund of a Spending row. Its shares are the refund
+ * spread across what's left of the row's shares, in proportion, so each
+ * share shrinks: +$40 back on a $100 dinner split 50/50 leaves $30 each.
+ * A settlement that no longer fits its smaller share comes loose.
+ */
+export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: RowId): Result<Changed> {
+  const refund = findRow(ledger, refundRowId);
+  const original = findRow(ledger, originalRowId);
+  if (!refund || refund.removed) return fail({ code: "not-found", what: `row ${refundRowId}` });
+  if (!original || original.removed) return fail({ code: "not-found", what: `row ${originalRowId}` });
+  if (refund.amount <= 0) return fail({ code: "not-money-in", rowId: refundRowId });
+  const originalLabels = effectiveLabels(ledger, original);
+  if (originalLabels.type !== "Spending") return fail({ code: "not-found", what: `Spending row ${originalRowId}` });
+  const otherRefunds = ledger.rows.filter(
+    (r) => r.id !== refundRowId && !r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf === originalRowId,
+  );
+  const refundable = -original.amount - sum(otherRefunds.map((r) => r.amount));
+  if (refund.amount > refundable) return fail({ code: "refund-too-big", over: refund.amount - refundable });
+  const labels = {
+    ...effectiveLabels(ledger, refund),
+    type: "Refund" as const,
+    categoryId: originalLabels.categoryId,
+    mode: "custom" as const,
+    refundOf: originalRowId,
+  };
+  delete labels.restIsIncome;
+  // reapplyRefunds fills in the shares, so every refund of the row is spread the same way.
+  const next = reapplyRefunds({ ...ledger, labels: { ...ledger.labels, [refundRowId]: labels } }, originalRowId);
+  return ok(trimSettlements(next, [originalRowId]));
+}
+
+const moveRef = (ref: ShareRef, from: RowId, to: RowId): ShareRef =>
+  "rowId" in ref && ref.rowId === from ? { rowId: to, person: ref.person } : ref;
+
+/**
+ * The bank swapped a pending row for a posted one, usually with a tip. Your
+ * labels move to the posted row, and settlements and refunds follow them.
+ * An even split re-splits the new amount; a custom split gets the difference
+ * spread in proportion and is flagged for you to confirm. Marking the
+ * pending row `removed` is the sync's job (it comes from the bank).
+ */
+export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowId): Result<Changed> {
+  const pending = findRow(ledger, pendingRowId);
+  const posted = findRow(ledger, postedRowId);
+  if (!pending) return fail({ code: "not-found", what: `row ${pendingRowId}` });
+  if (!posted) return fail({ code: "not-found", what: `row ${postedRowId}` });
+  const old = effectiveLabels(ledger, pending);
+  let shares = old.shares;
+  let toConfirm = old.toConfirm;
+  if (old.mode === "even") {
+    const parts = evenParts(posted.amount, shares.length);
+    shares = shares.map((s, i) => ({ person: s.person, amount: parts[i] ?? 0 }));
+  } else if (posted.amount !== pending.amount) {
+    const spread = proportionalParts(
+      posted.amount - pending.amount,
+      shares.map((s) => s.amount),
+    );
+    shares = shares.map((s, i) => ({ person: s.person, amount: s.amount + (spread[i] ?? 0) }));
+    toConfirm = true;
+  }
+  const labels = Object.fromEntries(
+    Object.entries(ledger.labels)
+      .filter(([id]) => id !== pendingRowId)
+      .map(([id, l]) => [id, l.refundOf === pendingRowId ? { ...l, refundOf: postedRowId } : l]),
+  );
+  labels[postedRowId] = { ...old, shares, ...(toConfirm ? { toConfirm } : {}) };
+  const settlements = ledger.settlements.map((s): Settlement => ({ ...s, share: moveRef(s.share, pendingRowId, postedRowId) }));
+  const next = reapplyRefunds({ ...ledger, labels, settlements }, postedRowId);
+  return ok(trimSettlements(next, [postedRowId]));
+}

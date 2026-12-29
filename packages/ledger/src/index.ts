@@ -1,13 +1,14 @@
 /**
  * Tab's money math. Every amount is an integer number of cents, money out is
  * negative, and nothing here reads the clock, the network, or randomness.
- * The real functions (splits, links, totals) arrive in PR 3.
+ * Every function takes a `Ledger` and returns a new one; nothing is mutated.
  */
-
-/** An amount of money in integer cents. Money out is negative. */
-export type Cents = number;
-
-/** True when `value` is a safe integer, the only valid shape for cents. */
-export function isCents(value: unknown): value is Cents {
-  return typeof value === "number" && Number.isSafeInteger(value);
-}
+export * from "./types";
+export * from "./money";
+export * from "./dates";
+export { effectiveLabels, findRow, openOn, owedOn, settledOn, sameRef } from "./ledger";
+export * from "./split";
+export * from "./links";
+export * from "./adjust";
+export * from "./totals";
+export * from "./check";

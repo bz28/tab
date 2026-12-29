@@ -1,0 +1,155 @@
+/**
+ * Tab's domain types: the app's source of truth for money. The database maps
+ * to these later. Every amount is integer cents, money out is negative.
+ */
+
+/** An amount of money in integer cents. Money out is negative. */
+export type Cents = number;
+
+/** A calendar day, `YYYY-MM-DD`, in the user's time zone. */
+export type LocalDate = string;
+
+/** A moment in time, ISO 8601 with `Z` or an offset (`2026-12-31T23:30:00-05:00`). */
+export type Instant = string;
+
+export type RowId = string;
+export type PersonId = string;
+export type CategoryId = string;
+export type AccountId = string;
+
+/** You. Your own share of a row is the share whose person is `ME`. */
+export const ME: PersonId = "me";
+
+export type RowType = "Spending" | "Income" | "Transfer" | "Payback" | "Refund";
+
+export interface Person {
+  id: PersonId;
+  name: string;
+}
+
+export interface Category {
+  id: CategoryId;
+  name: string;
+  archived?: boolean;
+}
+
+export interface Account {
+  id: AccountId;
+  name: string;
+  /** Last four digits only, as the bank shows it (none for Venmo). Never the full number. */
+  mask: string | null;
+  kind: "checking" | "credit" | "venmo";
+}
+
+/**
+ * One transaction, exactly as the bank or Venmo sent it. Never edited:
+ * everything you decide about it lives in its `Labels`.
+ */
+export interface Row {
+  id: RowId;
+  accountId: AccountId;
+  /** Integer cents; money out is negative. */
+  amount: Cents;
+  currency: "USD";
+  name: string;
+  /** The day the bank posted it. */
+  postedDate: LocalDate;
+  /** When you made the purchase, if the bank says; this is what dates a row. */
+  authorizedAt?: Instant;
+  /** The purchase day, if the bank gives a day but no time. */
+  authorizedDate?: LocalDate;
+  pending: boolean;
+  /** The bank dropped this row or replaced it (a pending charge that posted). It counts nowhere. */
+  removed?: boolean;
+  /** The bank's category, already mapped to one of yours. */
+  bankCategoryId: CategoryId | null;
+}
+
+/** The part of a row that's one person's. Same sign as the row. */
+export interface Share {
+  person: PersonId;
+  amount: Cents;
+}
+
+/**
+ * How a row's shares were made. Even shares re-split when the row's amount or
+ * people change; custom shares keep their proportions. "Just me" is an even
+ * split with only you, and "not mine" an even split without you.
+ */
+export type SplitMode = "even" | "custom";
+
+/** What you decided about a row. Rows you never touched have none (see `effectiveLabels`). */
+export interface Labels {
+  type: RowType;
+  categoryId: CategoryId | null;
+  mode: SplitMode;
+  /** Always adds up exactly to the row's amount. */
+  shares: Share[];
+  /** For a Refund: the Spending row it refunds. Its shares shrink that row's shares. */
+  refundOf?: RowId;
+  /** For a Payback: the part not linked to any share ("$X left") counts as Income. */
+  restIsIncome?: boolean;
+  /** Set when Tab changed the shares on its own (a tip on a custom split) and you should confirm. */
+  toConfirm?: boolean;
+}
+
+/** One share of a row, or a starting balance: something a person can owe you. */
+export type ShareRef = { rowId: RowId; person: PersonId } | { startingBalanceId: string };
+
+/** A debt from before Tab: "Alex owes $40". Links and cash can settle it like a share. */
+export interface StartingBalance {
+  id: string;
+  person: PersonId;
+  /** What they owe you, positive cents. */
+  amount: Cents;
+  date: LocalDate;
+}
+
+/**
+ * How (part of) a share was settled. Amounts are positive cents.
+ * - link: money in (`paymentRowId`) linked to the share, whoever sent it.
+ * - cash: paid in cash; nothing to link.
+ * - onMe: you decided they don't owe it; it becomes your spend.
+ * At most one of each per share (and per payment, for links).
+ */
+export type Settlement =
+  | { kind: "link"; paymentRowId: RowId; share: ShareRef; amount: Cents }
+  | { kind: "cash"; share: ShareRef; amount: Cents }
+  | { kind: "onMe"; share: ShareRef; amount: Cents };
+
+/** Everything the math needs. Pure data; every function returns a new one. */
+export interface Ledger {
+  rows: Row[];
+  /** Labels by row id. A row without labels is "as is": just you, the bank's category. */
+  labels: Record<RowId, Labels>;
+  people: Person[];
+  startingBalances: StartingBalance[];
+  settlements: Settlement[];
+}
+
+export type Result<T, E = LedgerError> = { ok: true; value: T } | { ok: false; error: E };
+
+/** Why an operation can't be saved. Amounts are positive cents. */
+export type LedgerError =
+  | { code: "not-found"; what: string }
+  | { code: "no-people" }
+  | { code: "duplicate-person"; person: PersonId }
+  | { code: "not-cents"; value: unknown }
+  /** Custom shares don't add up to the row; `gap` is row minus shares (signed like the row). */
+  | { code: "custom-gap"; gap: Cents }
+  /** Linking more than the payment holds: "$X over". */
+  | { code: "payment-over"; over: Cents }
+  /** Settling more than a share has open. */
+  | { code: "share-over"; share: ShareRef; over: Cents }
+  | { code: "not-money-in"; rowId: RowId }
+  | { code: "not-owed"; share: ShareRef }
+  | { code: "refund-too-big"; over: Cents }
+  | { code: "same-person-twice"; person: PersonId }
+  | { code: "last-person" }
+  /** A refund of a charge is split the way that charge is; change the charge (`rowId`) instead. */
+  | { code: "refund-follows-charge"; rowId: RowId }
+  /** "On me" needs a purchase to count in; a starting balance has none. */
+  | { code: "starting-balance-not-on-me" };
+
+export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
+export const fail = (error: LedgerError): Result<never> => ({ ok: false, error });
