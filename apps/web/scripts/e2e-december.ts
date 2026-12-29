@@ -5,7 +5,9 @@
  * does. Prints the fixture id → database id maps as JSON, so a test can find
  * "tickets" by its fixture name. Fake data only.
  *
- *   DATABASE_URL=... tsx --conditions=react-server scripts/e2e-december.ts <email>
+ *   DATABASE_URL=... tsx --conditions=react-server scripts/e2e-december.ts <email> [--wipe-only]
+ *
+ * `--wipe-only` leaves the account empty (a test hands it back that way).
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
@@ -36,9 +38,11 @@ try {
   await db.transaction(async (tx) => {
     for (const t of tables) await tx.delete(t).where(eq(t.userId, user.id));
   });
-  const ids = await loadDecember(db, user.id);
-  await labelDecember(db, user.id, ids);
-  process.stdout.write(JSON.stringify(ids));
+  if (!process.argv.includes("--wipe-only")) {
+    const ids = await loadDecember(db, user.id);
+    await labelDecember(db, user.id, ids);
+    process.stdout.write(JSON.stringify(ids));
+  }
 } finally {
   await close();
 }
