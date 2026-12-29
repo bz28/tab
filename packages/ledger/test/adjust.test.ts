@@ -6,6 +6,7 @@ import {
   leftOnPayment,
   linkToShares,
   ME,
+  notPayback,
   openOn,
   owedOn,
   personCard,
@@ -221,19 +222,48 @@ describe("Carrying a pending row over (round 2 fixes)", () => {
   });
 });
 
-describe("Carrying a pending row over (round 3 fix)", () => {
-  test("a refund of an untouched pending charge keeps the posted row's own split", () => {
-    const rows = [row({ id: "p", amount: -4000, pending: true }), row({ id: "posted", amount: -4000 }), row({ id: "r", amount: 1000 }), row({ id: "pay", amount: 1000 })];
+describe("Carrying a pending row over: the posted row takes the pending row's place (rounds 3 and 4)", () => {
+  const markRemoved = (l: Ledger, id: string): Ledger => ({ ...l, rows: l.rows.map((r) => (r.id === id ? { ...r, removed: true } : r)) });
+
+  test("a posted row that already has decisions of its own is never overwritten: you choose", () => {
+    const rows = [row({ id: "p", amount: -4000, pending: true }), row({ id: "posted", amount: -4000 }), row({ id: "r", amount: 1000 })];
     let l0 = must(applyRefund(ledgerOf(rows), "r", "p")).ledger;
     l0 = must(splitEven(l0, "posted", [ME, "alex"])).ledger;
-    l0 = must(linkToShares(l0, "pay", [{ share: { rowId: "posted", person: "alex" } }])).ledger;
-    const { ledger, loose } = must(carryOver(l0, "p", "posted"));
-    expect(loose).toEqual([]);
-    expect(labelsOf(ledger, "posted").shares).toEqual([{ person: ME, amount: -2000 }, { person: "alex", amount: -2000 }]);
-    expect(labelsOf(ledger, "r")).toMatchObject({ refundOf: "posted", shares: [{ person: ME, amount: 500 }, { person: "alex", amount: 500 }] });
-    // Alex's $20 share less his $5 of the refund; his $10 link still fits.
-    expect(owedOn(ledger, { rowId: "posted", person: "alex" })).toBe(1500);
-    expect(ledger.settlements).toEqual(l0.settlements);
-    expect(check(ledger)).toEqual([]);
+    expect(carryOver(l0, "p", "posted")).toEqual({ ok: false, error: { code: "posted-already-labeled", rowId: "posted" } });
+  });
+
+  test("links from an untouched pending payment never land on a posted row that is Income", () => {
+    const rows = [row({ id: "d", amount: -2000 }), row({ id: "p", amount: 1000, pending: true }), row({ id: "posted", amount: 1000 })];
+    let l0 = must(splitEven(ledgerOf(rows), "d", [ME, "alex"])).ledger;
+    l0 = must(linkToShares(l0, "p", [{ share: { rowId: "d", person: "alex" } }])).ledger;
+    expect(l0.labels.p).toBeUndefined();
+    const income = must(notPayback(l0, "posted")).ledger;
+    expect(carryOver(income, "p", "posted")).toMatchObject({ ok: false, error: { code: "posted-already-labeled" } });
+    // With the posted row untouched, the links move and it's a Payback like the pending one was.
+    const l = markRemoved(must(carryOver(l0, "p", "posted")).ledger, "p");
+    expect(l.settlements).toEqual([{ kind: "link", paymentRowId: "posted", share: { rowId: "d", person: "alex" }, amount: 1000 }]);
+    expect(labelsOf(l, "posted").type).toBe("Payback");
+    expect(totals(l, { tz: UTC }).income).toBe(0);
+    expect(check(l)).toEqual([]);
+  });
+
+  test("refunds of an untouched pending charge never land on a posted row that isn't a charge", () => {
+    const rows = [row({ id: "p", amount: -4000, pending: true }), row({ id: "posted", amount: -4000 }), row({ id: "r", amount: 1000 })];
+    const l0 = must(applyRefund(ledgerOf(rows), "r", "p")).ledger;
+    const transfer = { ...l0, labels: { ...l0.labels, posted: { type: "Transfer" as const, categoryId: null, mode: "even" as const, shares: [{ person: ME, amount: -4000 }] } } };
+    expect(carryOver(transfer, "p", "posted")).toMatchObject({ ok: false, error: { code: "posted-already-labeled" } });
+  });
+
+  test("a posted row that went the other way isn't the same purchase", () => {
+    const l0 = must(splitEven(ledgerOf([row({ id: "p", amount: -4000, pending: true }), row({ id: "posted", amount: 4000 })]), "p", [ME, "alex"])).ledger;
+    expect(carryOver(l0, "p", "posted")).toEqual({ ok: false, error: { code: "sign-changed", rowId: "posted" } });
+  });
+
+  test("check() reports a link from money in that isn't a Payback", () => {
+    const rows = [row({ id: "d", amount: -2000 }), row({ id: "v", amount: 1000 })];
+    let l0 = must(splitEven(ledgerOf(rows), "d", [ME, "alex"])).ledger;
+    l0 = must(linkToShares(l0, "v", [{ share: { rowId: "d", person: "alex" } }])).ledger;
+    const bad = { ...l0, labels: { ...l0.labels, v: { ...labelsOf(l0, "v"), type: "Income" as const } } };
+    expect(check(bad)).toEqual([{ code: "link-from-non-payback", paymentRowId: "v" }]);
   });
 });

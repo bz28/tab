@@ -13,12 +13,13 @@ export type Problem =
   | { code: "wrong-sign"; rowId: RowId; person: string }
   | { code: "link-from-gone-payment"; paymentRowId: RowId }
   | { code: "refund-of-gone-charge"; rowId: RowId }
-  | { code: "refund-over"; rowId: RowId; over: number };
+  | { code: "refund-over"; rowId: RowId; over: number }
+  | { code: "link-from-non-payback"; paymentRowId: RowId };
 
 /**
  * Every rule the math promises, checked on a whole ledger: amounts are whole
  * cents, shares add up exactly to their row with its sign, links never
- * exceed their payment and come from a payment that's still there, refunds
+ * exceed their payment and come from a Payback that's still there, refunds
  * belong to a live charge and never exceed it, and no share is settled past
  * what it owes. Empty means sound.
  */
@@ -54,9 +55,11 @@ export function check(ledger: Ledger): Problem[] {
   }
   for (const s of ledger.settlements) {
     if (!isCents(s.amount) || s.amount <= 0) problems.push({ code: "not-cents", where: `settlement of ${s.kind}` });
-    if (s.kind === "link" && !ledger.rows.some((r) => r.id === s.paymentRowId && !r.removed)) {
-      problems.push({ code: "link-from-gone-payment", paymentRowId: s.paymentRowId });
-    }
+    if (s.kind !== "link") continue;
+    const payment = ledger.rows.find((r) => r.id === s.paymentRowId);
+    if (!payment || payment.removed) problems.push({ code: "link-from-gone-payment", paymentRowId: s.paymentRowId });
+    // Money in is one thing at a time: only a Payback's money pays shares back (never Income's or a Refund's too).
+    else if (effectiveLabels(ledger, payment).type !== "Payback") problems.push({ code: "link-from-non-payback", paymentRowId: s.paymentRowId });
   }
   for (const ref of allRefs(ledger)) {
     const over = settledOn(ledger, ref) - Math.max(0, owedOn(ledger, ref));

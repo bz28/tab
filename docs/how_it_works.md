@@ -40,7 +40,7 @@ The app has four tabs at the bottom: Home, Activity, People, Accounts.
 | **Paid back** | Money a friend returned: linked to their share, or marked "paid in cash" |
 | **On me** | You decide a friend doesn't owe their share; it becomes your spend |
 | **Link** | Attaching money that came in to the share(s) it pays back |
-| **Payback** | Money in that's linked to shares, or waiting to be ("$X left"). Money in you haven't sorted yet waits like this; it's never income until you say so |
+| **Payback** | Money in that's linked to shares, or waiting to be ("$X left") |
 | **Transfer** ("between my accounts") | Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted |
 | **Pending** | A charge your bank shows but hasn't finished. Counted, and marked |
 | **To review** | New rows waiting for you to check them |

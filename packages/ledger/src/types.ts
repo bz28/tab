@@ -148,6 +148,10 @@ export type LedgerError =
   | { code: "refund-too-big"; over: Cents }
   | { code: "same-person-twice"; person: PersonId }
   | { code: "last-person" }
+  /** carryOver: the posted row already has decisions of its own; you choose, Tab doesn't merge them. */
+  | { code: "posted-already-labeled"; rowId: RowId }
+  /** carryOver: the posted row went the other way (money in vs out); it isn't the same purchase. */
+  | { code: "sign-changed"; rowId: RowId }
   /** A refund of a charge is split the way that charge is; change the charge (`rowId`) instead. */
   | { code: "refund-follows-charge"; rowId: RowId }
   /** "On me" needs a purchase to count in; a starting balance has none. */
