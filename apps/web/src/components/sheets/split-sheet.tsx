@@ -3,9 +3,8 @@
 import { ChevronRight, Plus, X } from "lucide-react";
 import { useState } from "react";
 
-import { InfoTip, Term } from "@/components/info-tip";
 import { Avatar } from "@/components/avatar";
-import { HeroMoney, Money } from "@/components/money";
+import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
@@ -84,6 +83,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const { busy, notice, save, undo } = useSave();
+  // An amount still to type only shows as a problem once you've tried to save (never before you've typed anything).
+  const [tried, setTried] = useState(false);
   // After a save the server sends the new split; start the next draft from it.
   // (By content: a save elsewhere, like adding someone new, leaves the draft alone.)
   const sheetKey = JSON.stringify(sheet);
@@ -91,6 +92,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   if (seen !== sheetKey) {
     setSeen(sheetKey);
     setDraft(savedDraft(sheet));
+    setTried(false);
   }
   const names: Record<string, string> = { [ME]: "You", ...Object.fromEntries(people.map((p) => [p.id, p.name])) };
 
@@ -149,10 +151,13 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     }
   };
 
-  const error = typeof asked === "string" ? asked : preview && !preview.ok ? preview.error : null;
-  const canSave = !busy && !checking && !error && !!preview?.ok && preview.changed && typeof asked !== "string";
+  // What you typed that can't be saved (amounts with a gap) shows as you type; what's still missing waits for Save.
+  const error = typeof asked === "string" ? (tried ? asked : null) : preview && !preview.ok ? preview.error : null;
   const onSave = () => {
-    if (typeof asked === "string") return;
+    setTried(true);
+    // Missing amounts and a gap are on screen now; nothing changed, nothing to save. While the preview is
+    // still checking, save anyway: the write path checks the change itself and says why if it can't.
+    if (busy || typeof asked === "string" || (!checking && preview && (!preview.ok || !preview.changed))) return;
     const words = asked.kind === "removePerson" ? `Removed ${names[asked.person] ?? "them"}` : "Split saved";
     // The server sends the saved split back (router.refresh), and the next draft starts from it.
     void save(asked, words);
@@ -201,7 +206,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
       <Faces
         everyone={[{ id: ME, name: "You" }, ...people]}
         members={members}
-        amountOf={(person) => lineOf(person)?.amount}
         onToggle={(person) => {
           if (person === ME) return setMode(members.includes(ME) ? "notMine" : mode === "notMine" ? "even" : mode);
           return members.includes(person) ? remove(person) : add(person);
@@ -219,20 +223,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
           { value: "notMine", label: "Not mine" },
         ]}
       />
-
-      <div className="flex items-end justify-between gap-3">
-        <span className="flex flex-col gap-0.5 text-caption text-muted-foreground">
-          Your share
-          <span>
-            Others owe on this <Money cents={shown.owedOnRow} className="font-medium text-foreground" />{" "}
-            <InfoTip name="owedToYou" />
-          </span>
-        </span>
-        <span className="flex flex-col items-end">
-          <HeroMoney cents={shown.yourShare} className="text-[2.5rem]" />
-          <Term name="yourSpend" label="your spend" className="text-caption text-muted-foreground" />
-        </span>
-      </div>
 
       <Section title={mode === "notMine" ? "Who it was for" : "Who's in it"}>
         <ul className="divide-y border-y">
@@ -310,6 +300,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
             {names[draft.person]}&apos;s share spreads across everyone left, you included, in proportion.
           </p>
         )}
+        {mode === "even" && <OddCent row={sheet.row.amount} shares={shown.shares} names={names} />}
       </Section>
 
       {coming.map((item) => (
@@ -322,8 +313,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
 
       <SaveBar
         action={
-          <Button onClick={onSave} disabled={!canSave}>
-            Save
+          // Never greyed out: tapping it with something missing says what (busy only while a save is on its way).
+          <Button size="lg" onClick={onSave} disabled={busy}>
+            Save split
           </Button>
         }
       >
@@ -331,15 +323,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
           <span data-testid="split-problem" className="font-medium text-destructive">
             {error}
           </span>
-        ) : checking ? (
-          <span className="text-muted-foreground">Checking…</span>
-        ) : preview?.ok && !preview.changed ? (
+        ) : preview?.ok && !preview.changed && !checking ? (
           <span className="text-muted-foreground">No changes</span>
-        ) : (
-          <span>
-            Adds up to <Money cents={Math.abs(sheet.row.amount)} />
-          </span>
-        )}
+        ) : null}
       </SaveBar>
     </fieldset>
   );
@@ -347,26 +333,52 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
 
 function status(person: string, line: ShareLine | undefined): string {
   if (!line) return "not in it yet";
-  if (person === ME) return "your share";
+  if (person === ME) return "your spend";
   if (line.owed === 0) return "owes nothing";
   if (line.open === 0) return "settled";
-  return line.settled.length ? `owes ${formatCents(line.open)} more` : `owes ${formatCents(line.open)}`;
+  return line.settled.length ? `owes ${formatCents(line.open)} more` : "owes you";
+}
+
+const counts = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+/**
+ * An even split that doesn't go evenly, said out loud: "$200.00 doesn't split
+ * into three evenly, so Sam's share is a cent less." The shares (from the
+ * server's preview) already hand out every cent; this only names who got the
+ * odd one.
+ */
+export function OddCent({ row, shares, names }: { row: number; shares: ShareLine[]; names: Record<string, string> }) {
+  const amounts = shares.map((s) => Math.abs(s.amount));
+  const high = Math.max(...amounts);
+  const low = Math.min(...amounts);
+  if (shares.length < 2 || high === low) return null;
+  const lows = shares.filter((s) => Math.abs(s.amount) === low);
+  const highs = shares.filter((s) => Math.abs(s.amount) === high);
+  // Name the smaller group: "Sam's share is a cent less" rather than "You and Alex's shares are a cent more".
+  const [named, word] = lows.length <= highs.length ? [lows, "less"] : [highs, "more"];
+  const who = named.map((s) => (s.person === ME ? "your" : `${(names[s.person] ?? "").split(" ")[0]}'s`));
+  const list = who.length === 1 ? who[0] : `${who.slice(0, -1).join(", ")} and ${who.at(-1)}`;
+  const shareWord = named.length === 1 ? "share is" : "shares are";
+  const sentence = `${formatCents(Math.abs(row))} doesn't split into ${counts[shares.length] ?? shares.length} evenly, so ${list} ${shareWord} a cent ${word}.`;
+  return (
+    <p data-testid="odd-cent" className="rounded-xl border border-dashed bg-card px-3 py-2.5 text-caption text-pretty text-muted-foreground">
+      {sentence.charAt(0).toUpperCase() + sentence.slice(1)}
+    </p>
+  );
 }
 
 /**
  * "Who was this for?": everyone as a face. Tap one to put them in (an even
- * split by default) or take them out; under each, their share or "not in".
+ * split by default) or take them out. Not in: greyed.
  * The lines below have the details (custom amounts, what each still owes).
  */
 function Faces({
   everyone,
   members,
-  amountOf,
   onToggle,
 }: {
   everyone: PersonOption[];
   members: string[];
-  amountOf: (person: string) => number | undefined;
   onToggle: (person: string) => void;
 }) {
   return (
@@ -375,7 +387,6 @@ function Faces({
       <ul className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5">
         {everyone.map((p) => {
           const on = members.includes(p.id);
-          const amount = amountOf(p.id);
           return (
             <li key={p.id}>
               <button
@@ -392,10 +403,7 @@ function Faces({
                   size="lg"
                   className={cn(on && "ring-2 ring-positive ring-offset-[3px] ring-offset-background")}
                 />
-                <span className="max-w-full truncate text-caption font-semibold">{p.name.split(" ")[0]}</span>
-                <span className="text-[0.75rem] text-muted-foreground tabular-nums">
-                  {on && amount !== undefined ? <Money cents={Math.abs(amount)} /> : on ? "…" : "not in"}
-                </span>
+                <span className={cn("max-w-full truncate text-caption", on ? "font-semibold" : "text-muted-foreground")}>{p.name.split(" ")[0]}</span>
               </button>
             </li>
           );

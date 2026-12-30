@@ -17,8 +17,11 @@ async function open(page: Page, path: string) {
   await page.waitForLoadState("networkidle");
 }
 
-const line = (page: Page, name: string) => page.getByTestId("split-line").filter({ hasText: name });
-const bar = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
+/** A person's line ("You" is yours: other lines say "owes you"). */
+const line = (page: Page, name: string) =>
+  name === "You" ? page.locator('[data-testid="split-line"][data-person="me"]') : page.getByTestId("split-line").filter({ hasText: name });
+/** The sheet's Save: "Save split" on Split, "Save" on Link and a share. */
+const bar = (page: Page) => page.getByRole("button", { name: /^Save( split)?$/ });
 /**
  * Waits for a save to finish: its notice shows only once the saved sheet is back from the server
  * (a busy dev server can take a while, so this waits on that state, not on a clock).
@@ -143,16 +146,35 @@ test("B1 B4 add a 4th person to an even split, then remove him: shares to the ce
   ]);
 });
 
+test("B forms: nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Jordan Lee: not in it" }).click();
+  await expect(line(page, "Jordan Lee")).toBeVisible();
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toHaveText("Type an amount for Jordan Lee");
+  // Even fills everyone in: the problem goes, and the odd cent is said out loud.
+  await page.getByRole("radio", { name: "Even" }).click();
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(page.getByTestId("odd-cent")).toHaveCount(0); // $200.00 in four is $50.00 each
+  await page.getByRole("button", { name: "Remove Jordan Lee" }).click();
+  await expect(page.getByTestId("odd-cent")).toHaveText("$200.00 doesn't split into three evenly, so Sam's share is a cent less.");
+});
+
 test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
   await page.getByLabel("You's share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
-  // Save waits until the amounts add up, and shows the gap.
+  // Amounts that don't add up show the gap, and Save (never greyed out) saves nothing until they do.
   await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
-  await expect(bar(page)).toBeDisabled();
-  await page.getByLabel("Sam Park's share").fill("40");
   await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
+  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
+  await page.getByLabel("Sam Park's share").fill("40");
   await bar(page).click();
   await saved(page, "Split saved");
   await expect(page.getByText("No changes")).toBeVisible();
