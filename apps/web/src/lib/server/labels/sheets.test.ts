@@ -5,6 +5,11 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
+import { NEW_YORK, totals } from "@tab/ledger";
+
+import { homeView } from "@/lib/tab/home";
+import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
+
 import { readTab } from "./read";
 import { history, preview } from "./write-path";
 
@@ -36,6 +41,23 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(venmoHandles[d.person("alex")]).toBe("alex-chen-example");
     expect(d.person("jordan") in venmoHandles, "no username saved, no entry").toBe(false);
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
+  });
+
+  test("H2 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
+    await fresh();
+    const december = { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" };
+    const uncategorized = filterRows(await d.view(), { ...noFilters, ...december, category: NO_CATEGORY });
+    const row = uncategorized.find((v) => v.labels.type === "Spending")!.row.id;
+    // Not mine (all Alex's), then Alex's share put on you: your spend, with no share of yours.
+    await d.ok({ kind: "notMine", rowId: row, people: [d.person("alex")] });
+    await d.ok({ kind: "onMe", share: { rowId: row, person: d.person("alex") } });
+    const tab = await d.view();
+    const home = homeView(tab, december, "2026-12-29");
+    const listed = filterRows(tab, { ...noFilters, ...december, category: NO_CATEGORY });
+    expect(listed.map((v) => v.row.id)).toContain(row);
+    expect(home.needCategory.payments).toBe(listed.length);
+    const listedSpend = totals(tab.state.ledger, { ...december, tz: NEW_YORK, rows: new Set(listed.map((v) => v.row.id)) }).yourSpend;
+    expect(listedSpend).toBe(home.needCategory.cents);
   });
 
   test("a preview plans and checks a change exactly as saving would, and writes nothing", async () => {

@@ -180,6 +180,17 @@ function matches(view: RowView, q: string): boolean {
   return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
 }
 
+/**
+ * Whether a row counts toward your spend the way the ledger's totals count it:
+ * spending or a refund with a share of yours, or a friend's share put on you.
+ * The No category filter lists exactly these, so its list adds up to Home's line.
+ */
+function addsToYourSpend(tab: TabView, v: RowView): boolean {
+  if (v.labels.type !== "Spending" && v.labels.type !== "Refund") return false;
+  if (v.labels.shares.some((s) => s.person === ME && s.amount !== 0)) return true;
+  return tab.state.ledger.settlements.some((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === v.row.id && s.amount !== 0);
+}
+
 /** Rows newest first, filtered. Rows the bank removed never show. */
 export function filterRows(tab: TabView, filters: Filters): RowView[] {
   const { state } = tab;
@@ -194,9 +205,7 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
       if (filters.category === NO_CATEGORY) {
-        // Spending you have a share in, with no category: what Home's "No category" adds up.
-        const spend = (v.labels.type === "Spending" || v.labels.type === "Refund") && v.labels.shares.some((s) => s.person === ME);
-        if (!spend || v.category) return false;
+        if (v.category || !addsToYourSpend(tab, v)) return false;
       } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
         return false;
       }

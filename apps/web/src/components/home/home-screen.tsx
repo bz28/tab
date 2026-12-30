@@ -252,13 +252,15 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             <Link
               href="/activity?view=left"
               data-testid="money-left"
-              aria-label={`Not linked yet: ${formatCents(home.moneyLeft.cents)} on ${home.moneyLeft.payments} ${home.moneyLeft.payments === 1 ? "payment" : "payments"}`}
               className="flex min-h-12 items-center gap-3 transition-colors lg:mt-1 lg:border-t"
             >
               <span className="flex-1 lg:font-semibold">Not linked yet</span>
               <span className="tabular-nums">
                 <Money cents={home.moneyLeft.cents} />
-                <span data-testid="money-left-payments"> · {home.moneyLeft.payments}</span>
+                <span data-testid="money-left-payments">
+                  {" "}
+                  · {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}
+                </span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
             </Link>
