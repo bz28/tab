@@ -6,7 +6,7 @@ import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/server/labels/read";
-import { activeCategories, filterRows, rowDate, type Filters } from "@/lib/tab/views";
+import { activeCategories, filterRows, NO_CATEGORY, rowDate, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
@@ -120,6 +120,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
         <Field label="Category">
           <select className={inputClass} value={draft.category ?? ""} onChange={(e) => set({ category: e.target.value || null })}>
             <option value="">Any category</option>
+            <option value={NO_CATEGORY}>No category</option>
             {tops.map((top) => {
               const kids = categories.filter((c) => c.parentId === top.id);
               return kids.length === 0 ? (
