@@ -20,9 +20,10 @@ flowchart LR
 | `pickTie`, `unpair`, `pairTransfer` | `apps/web/src/lib/labels/changes.ts` | Your side: pick a tie's match (or neither), unpair, pair by hand |
 | `findPairs`, `pickTie` | `apps/web/src/lib/server/labels/actions.ts` | The server actions the screens call |
 | `transactions.named_account`, `labels.apart` | `packages/db` | The account a Venmo row names (as the provider sent it), rows kept apart |
+| `accountKind` | `apps/web/src/lib/server/plaid/kind.ts` | Which account is Venmo: by its login's Plaid institution (`ins_132083`), since Plaid sends Venmo as depository / checking. The ledger's loader and the Accounts screen both read it |
 
 What the screens read: each row's `tie` (its possible matches) and `pairedWith` in `readTab`; a row with a tie can't be marked ✓ until you pick.
 
 Performance: the rules index rows by size and day; on made-up data, 3,000 rows take about 14 ms and 6,000 about 50 ms (they run on every load and change).
 
-Tests: D1–D8 in `packages/ledger/test/pairing.test.ts` (the rules) and `apps/web/src/lib/server/labels/pairing.test.ts` (real Postgres, the made-up December, with G9).
+Tests: D1–D8 in `packages/ledger/test/pairing.test.ts` (the rules) and `apps/web/src/lib/server/labels/pairing.test.ts` (real Postgres, the made-up December, with G9); D10 in `apps/web/src/lib/server/plaid/venmo-kind.test.ts` (Venmo as Plaid really sends it, through the sync).

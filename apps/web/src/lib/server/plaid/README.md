@@ -23,6 +23,7 @@ flowchart LR
 - `questions.ts` — what's left for you, computed from the rows: `pendingToPick` (which posted rows two or more dropped pending rows could have become; `readTab` shows them as `pendingPicks`) and `pickPending` (your pick, E4: refused unless it's one of the offered rows, then a `carryOver` as `user`, through the `pickPending` server action), `flaggedLinks` (links touching a dropped row, E6).
 - `items.ts` — `connect` (F2), `linkToken`, `reconnected` (E9), `disconnect` (revoke at Plaid, then keep or delete the history, F4), `syncAll` (the daily safety sync).
 - `webhook.ts` — `webhookAction`: SYNC_UPDATES_AVAILABLE starts a sync (Plaid's older INITIAL_UPDATE, HISTORICAL_UPDATE and DEFAULT_UPDATE come alongside it, so they don't, or each update would sync twice); `isFromPlaid`: the `Plaid-Verification` JWT (ES256, Plaid's key by key id, under 5 minutes old, the body's SHA-256), else nothing happens (F3).
+- `kind.ts` — `accountKind`, the one place an account's kind is worked out: Venmo by its login's Plaid institution (`VENMO_INSTITUTION`, `ins_132083`; Plaid sends Venmo as depository / checking), a card by its type, else checking. The ledger's loader (`../labels/load.ts`), Accounts and the sync all use it (D10).
 - `accounts.ts` — the Accounts screen's list, read as you; never the token.
 - `log.ts` — the only log line: an event, Tab's ids and counts, Plaid's error codes (I2, I3).
 
@@ -30,4 +31,4 @@ The made-up December lives in Plaid's sandbox too: `pnpm --filter @tab/web plaid
 
 The daily sync's route answers Vercel Cron's GET (and POST) behind exactly `Bearer <CRON_SECRET>` (K2). Going live: [deploy.md](../../../../../../docs/deploy.md).
 
-Tests: L1–L6, D9, G10 and G14 on a month shaped like real Chase data (`first-real-data.test.ts`, and L1 L2 end to end in `e2e/live.spec.ts`), K2 (`app/api/plaid/daily-sync/route.test.ts`), K3 (`api.test.ts`, `e2e/accounts.spec.ts`), E1–E10, F2–F5 and I3 (`sync.test.ts`, `map.test.ts`, `pending-match.test.ts`), F3 (`webhook.test.ts`, and the route sweep), F1 (`live-sandbox.test.ts`), the December (`recorded.test.ts`), I2 (`e2e/accounts.spec.ts` and the log checks in `sync.test.ts`).
+Tests: D10 (`venmo-kind.test.ts`: Venmo as Plaid sends it pairs, and rows already there pair at the next sync), L1–L6, D9, G10 and G14 on a month shaped like real Chase data (`first-real-data.test.ts`, and L1 L2 end to end in `e2e/live.spec.ts`), K2 (`app/api/plaid/daily-sync/route.test.ts`), K3 (`api.test.ts`, `e2e/accounts.spec.ts`), E1–E10, F2–F5 and I3 (`sync.test.ts`, `map.test.ts`, `pending-match.test.ts`), F3 (`webhook.test.ts`, and the route sweep), F1 (`live-sandbox.test.ts`), the December (`recorded.test.ts`), I2 (`e2e/accounts.spec.ts` and the log checks in `sync.test.ts`).
