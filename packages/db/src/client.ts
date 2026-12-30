@@ -13,11 +13,12 @@ import * as schema from "./schema";
  * job's cross-user work use it directly; everything done for a user goes
  * through withUser, where row-level security applies.
  */
-export function createDb(databaseUrl: string) {
+export function createDb(databaseUrl: string, options: { onQuery?: () => void } = {}) {
   if (!databaseUrl) {
     throw new Error("createDb: DATABASE_URL is empty");
   }
-  const client = postgres(driverUrl(databaseUrl), { max: 5, onnotice: () => {} });
+  // `onQuery` (tests only) is told of every statement sent: how a test counts a sync's round trips.
+  const client = postgres(driverUrl(databaseUrl), { max: 5, onnotice: () => {}, ...(options.onQuery ? { debug: options.onQuery } : {}) });
   return { db: drizzle(client, { schema }), close: () => client.end() };
 }
 
