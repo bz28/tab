@@ -1,4 +1,5 @@
 import { accounts, rows, START_DATE } from "@tab/fixtures";
+import { VENMO_INSTITUTION } from "../lib/server/plaid/kind";
 
 /**
  * The made-up December as Plaid sandbox users (Plaid's "user_custom" login with
@@ -11,7 +12,7 @@ import { accounts, rows, START_DATE } from "@tab/fixtures";
  */
 
 export const CHASE = "ins_56";
-export const VENMO = "ins_132083";
+export const VENMO = VENMO_INSTITUTION;
 
 /** Plaid's dollars from Tab's cents: money out is positive at Plaid. Built from text, never float math. */
 export function dollarsForPlaid(cents: number): number {

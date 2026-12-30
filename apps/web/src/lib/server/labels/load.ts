@@ -1,11 +1,12 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Account, type Labels, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
+import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Labels, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { withTies } from "@/lib/labels/changes";
+import { accountKind } from "@/lib/server/plaid/kind";
 import { bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
@@ -20,16 +21,17 @@ export const fromRowType = (t: RowType) => t.toLowerCase() as (typeof s.rowType.
 
 const asColor = (c: string | null): CategoryColor => (categoryColors as readonly string[]).includes(c ?? "") ? (c as CategoryColor) : "gray";
 
-function accountKind(a: { type: string; subtype: string | null }): Account["kind"] {
-  if (a.type === "credit") return "credit";
-  return a.subtype === "venmo" ? "venmo" : "checking";
-}
-
 export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const mine = (t: { userId: AnyPgColumn }) => eq(t.userId, userId);
   const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs] = await Promise.all([
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
-    tx.select({ id: s.accounts.id, name: s.accounts.name, mask: s.accounts.mask, type: s.accounts.type, subtype: s.accounts.subtype }).from(s.accounts).where(mine(s.accounts)).orderBy(asc(s.accounts.createdAt), asc(s.accounts.id)),
+    // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
+    tx
+      .select({ id: s.accounts.id, name: s.accounts.name, mask: s.accounts.mask, type: s.accounts.type, institutionId: s.plaidItems.institutionId })
+      .from(s.accounts)
+      .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
+      .where(mine(s.accounts))
+      .orderBy(asc(s.accounts.createdAt), asc(s.accounts.id)),
     tx
       .select({
         id: s.transactions.id,

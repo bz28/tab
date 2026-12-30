@@ -4,7 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { type AccountKind, type AccountView, displayName } from "@/components/accounts/account";
 import { formatSyncTime } from "@/lib/dates";
-import { VENMO_INSTITUTION } from "./api";
+import { accountKind } from "./kind";
 import { labelsLeftBehind } from "./questions";
 import { rowsPerAccount } from "./status";
 
@@ -41,7 +41,10 @@ export async function accountsFor(db: Db, userId: string): Promise<AccountView[]
       rowsPerAccount(tx, userId),
     ]),
   );
-  const kind = (r: (typeof rows)[number]): AccountKind => (r.institutionId === VENMO_INSTITUTION ? "venmo" : r.type === "credit" ? "card" : "checking");
+  const kind = (r: (typeof rows)[number]): AccountKind => {
+    const k = accountKind(r);
+    return k === "credit" ? "card" : k;
+  };
   return rows.map((r) => ({
     id: r.id,
     itemId: r.itemId,

@@ -4,10 +4,11 @@ import { and, eq, inArray, isNotNull, isNull, type SQLWrapper, sql } from "drizz
 
 import { ensureDefaultCategories } from "@/lib/server/labels/defaults";
 import { runPairingIn } from "@/lib/server/labels/write-path";
-import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage, VENMO_INSTITUTION } from "./api";
+import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
 import { type CarryLabels, carryLabels } from "./carry";
 import { ensureFeesMapping, FEES, isVenmoFee } from "./fees";
 import { sameJson } from "./json";
+import { VENMO_INSTITUTION } from "./kind";
 import { log } from "./log";
 import { accountFromPlaid, rowDay, rowFromPlaid } from "./map";
 import { matchPending, type MatchRow } from "./pending-match";
