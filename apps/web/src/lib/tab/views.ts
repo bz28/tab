@@ -86,10 +86,9 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
 
 // ---------------------------------------------------------------- filters
 
-export type View = "all" | "review" | "transfers" | "left";
+export type View = "all" | "transfers" | "left";
 export const views: { value: View; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "review", label: "To review" },
   { value: "transfers", label: "Transfers" },
   { value: "left", label: "Not linked" },
 ];
@@ -199,7 +198,6 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
     .map((r) => rowView(tab, r))
     .filter((v) => {
       if (filters.view === "all" && v.hidden) return false;
-      if (filters.view === "review" && !v.toReview) return false;
       if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
@@ -232,7 +230,7 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
   return groups;
 }
 
-/** To review's count, as the server works it out (an open tie counts until you pick). */
+/** To review's count, as the server works it out (an open tie counts until you pick); the cards themselves are /review. */
 export const toReviewCount = (tab: TabView) => tab.toReview.length;
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });

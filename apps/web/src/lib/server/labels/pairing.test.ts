@@ -110,7 +110,7 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       expect((await viewOf("chase-venmo-32"))?.pairedWith).toBeNull();
       // A tie is derived from the rows, not a change: nothing in history until you pick.
       expect(await history(testDb.db, d.userId, d.row("chase-venmo-32"))).toEqual([]);
-      // ✓ Looks right waits for the pick.
+      // Marking it reviewed waits for the pick.
       expect(await d.refused({ kind: "review", rowId: d.row("chase-venmo-32") })).toBe("Pick its match first");
     });
 

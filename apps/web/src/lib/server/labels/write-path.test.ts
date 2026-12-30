@@ -300,7 +300,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(r?.labels).toMatchObject({ type: "Spending", categoryId: d.category("restaurants"), shares: [{ person: ME, amount: -1250 }] });
     });
 
-    test("G8 Looks right: leaves To review, totals unchanged", async () => {
+    test("G8 just me on a row that is already just yours: leaves To review, totals unchanged", async () => {
       await fresh();
       const before = await d.december();
       expect(before.toReview).toContain(d.row("whole-foods"));

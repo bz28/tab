@@ -10,7 +10,7 @@ import type { Category } from "@/lib/labels/state";
 import type { TabView } from "@/lib/server/labels/read";
 
 import { beforeTab, type Period } from "./period";
-import { filterRows, findCategory, NO_CATEGORY, noFilters, toReviewCount, type Filters, type RowView } from "./views";
+import { filterRows, findCategory, NO_CATEGORY, noFilters, type Filters, type RowView } from "./views";
 
 /** The category bar shows this many categories; the rest go in Other. */
 export const TOP_CATEGORIES = 5;
@@ -29,7 +29,6 @@ export interface HomeView {
   groups: HomeGroup[];
   /** Your spend in every other category (it can be below $0 when refunds outweigh it). */
   other: Cents;
-  toReview: number;
   /** Today's balance, all time: the same whatever the period. */
   owedToYou: Cents;
   /** "$X left": what's not linked yet across every payment (all time, like owed to you), and how many payments it's on. */
@@ -82,7 +81,6 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
       category: g.categoryId === UNCATEGORIZED ? undefined : findCategory(state, g.categoryId),
     })),
     other,
-    toReview: toReviewCount(tab),
     owedToYou: tab.owedToYou.total,
     moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
     recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),

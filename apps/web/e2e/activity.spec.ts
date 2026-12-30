@@ -11,7 +11,6 @@ async function open(page: Page, path: string) {
 
 const rows = (page: Page) => page.getByTestId("activity-row");
 const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="${id}"]`);
-const reviewChip = (page: Page) => page.getByRole("button", { name: /^To review/ });
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search payments" });
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const history = (page: Page) => page.getByTestId("history-entry");
@@ -21,79 +20,56 @@ async function openRow(page: Page, id: string | undefined, name: string) {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
-test("J3 clear To review", async ({ page, december }, testInfo) => {
-  await open(page, "/activity?view=review");
-  await expect(reviewChip(page)).toHaveAttribute("aria-pressed", "true");
-  const count = await rows(page).count();
+test("J3 clear To review, one card at a time: ties and pending picks are cards in the queue", async ({ page, december }, testInfo) => {
+  test.setTimeout(90_000);
+  await open(page, "/review");
+  const progress = page.getByTestId("review-progress");
+  const count = Number((await progress.innerText()).replace(/^.*of /s, ""));
   expect(count).toBeGreaterThan(5);
-  await expect(reviewChip(page)).toContainText(String(count));
-  // Paired transfers and rows from before Tab aren't here (G9, G10).
-  await expect(row(page, december.rows["chase-venmo-sushi"])).toHaveCount(0);
-  await expect(row(page, december.rows["nov-dinner"])).toHaveCount(0);
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "activity-review");
 
-  // The tie is yours to pick: its ✓ waits until then.
-  const tieRow = row(page, december.rows["chase-venmo-32"]);
-  await expect(tieRow.getByRole("button", { name: /looks right/ })).toBeDisabled();
+  // The tie is yours to pick, in its own card.
+  await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("radio", { name: /Alex/ }).click();
   await tie.getByRole("button", { name: "Pair them" }).click();
-  await expect(tie).toHaveCount(0);
-  await expect(tieRow).toHaveCount(0);
-  // So is the pending charge a posted row replaced (E4): its ✓ waits too. The pick brings that charge's labels,
-  // already reviewed, so the row leaves To review with it.
-  const postedRow = row(page, december.rows["bar-tab-posted"]);
-  await expect(postedRow.getByRole("button", { name: /looks right/ })).toBeDisabled();
+  await expect(page.getByTestId("undo-bar")).toContainText("Paired with");
+  // So is the pending charge a posted row replaced (E4).
+  await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   const pick = page.getByTestId("pending-pick-card");
   await pick.getByRole("radio").first().click();
   await pick.getByRole("button", { name: "Move its labels" }).click();
-  await expect(pick).toHaveCount(0);
-  await expect(postedRow).toHaveCount(0);
-  const left = await rows(page).count();
-  expect(left).toBe(count - 2);
+  await expect(page.getByTestId("undo-bar")).toContainText("your labels moved");
 
-  if (isPhone(testInfo)) {
-    for (let n = left; n > 0; n--) {
-      await rows(page).first().getByRole("button", { name: /looks right/ }).click();
-      await expect(rows(page)).toHaveCount(n - 1);
-    }
-  } else {
-    // J to pick the first row, then Enter clears each in turn.
-    await page.keyboard.press("j");
-    await expect(rows(page).first()).toHaveAttribute("data-selected", "true");
-    for (let n = left; n > 0; n--) {
-      await page.keyboard.press("Enter");
-      await expect(rows(page)).toHaveCount(n - 1);
-    }
+  // Every other card: its main button (just you, not a payback, a link), until All caught up.
+  const done = page.getByTestId("all-caught-up");
+  const slot = page.getByTestId("card-slot");
+  for (let i = 0; i < 40 && !(await done.isVisible()); i++) {
+    const rowId = await slot.getAttribute("data-row-id");
+    if (isPhone(testInfo)) await page.getByTestId("main-action").click();
+    else await page.keyboard.press("Enter");
+    // The card, or the end once there is no card (a quick read: the card may go while it looks).
+    await expect.poll(async () => ((await done.isVisible()) ? "done" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone")), { timeout: 15_000 }).not.toBe(rowId);
   }
-  await expect(page.getByText("All caught up")).toBeVisible();
-  await expect(reviewChip(page)).toHaveText("To review");
-  // Each row leaves at once (optimistic); wait until every save has landed before reloading.
-  await expect(page.getByTestId("saving")).toHaveCount(0);
-  // Saved: a reload still shows nothing to review.
-  await open(page, "/activity?view=review");
-  await expect(page.getByText("All caught up")).toBeVisible();
-  await screenshot(page, testInfo, "review-caught-up");
-  // What it says friends still owe is Home's Owed to you, the same number.
-  const owed = await page.getByTestId("caught-up-owed").innerText();
-  await open(page, "/");
-  await expect(page.getByTestId("owed-to-you")).toHaveText(owed);
-});
-
-test("G8 ✓ Looks right can be undone from the list", async ({ page, december }) => {
-  await open(page, "/activity?view=review");
-  const fee = row(page, december.rows["venmo-fee"]);
-  await fee.getByRole("button", { name: /looks right/ }).click();
-  await expect(fee).toHaveCount(0);
-  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(fee).toHaveCount(1);
+  await expect(done).toContainText("All caught up");
+  await expect(done).toContainText(/reviewed in \d+ minutes?\./);
+  // Saved: a reload keeps the summary until you leave it; then nothing waits, and the sidebar's count is gone.
+  await open(page, "/review");
+  await expect(done).toContainText("All caught up");
+  await page.getByRole("link", { name: "Back to Home" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.getByTestId("review-bar")).toHaveCount(0);
+  await open(page, "/review");
+  await expect(done).toContainText("Nothing waits for you");
+  await expect(page.getByTestId("nav-review-count")).toHaveCount(0);
 });
 
 test("J6 pick between two possible transfer matches", async ({ page, december }, testInfo) => {
   await open(page, "/activity");
-  // In the full list, a short card points to the pick.
-  await page.getByRole("button", { name: /you to pick its match/ }).click();
+  // In the full list, a short card points to the pick, which waits in To review.
+  await page.getByRole("link", { name: /you to pick its match/ }).click();
+  await page.waitForURL((url) => url.pathname === "/review");
   const tie = page.getByTestId("tie-card");
   await expect(tie).toContainText("VENMO PAYMENT");
   await expect(tie.getByRole("radio")).toHaveCount(2);
@@ -102,10 +78,10 @@ test("J6 pick between two possible transfer matches", async ({ page, december },
 
   await tie.getByRole("radio", { name: /Jordan/ }).click();
   await tie.getByRole("button", { name: "Pair them" }).click();
-  await expect(page.getByRole("status")).toContainText("Paired with Jordan");
+  await expect(page.getByTestId("undo-bar")).toContainText("Paired with Jordan");
 
   // The bank row leaves the main list; it's under Transfers, paired, with the pick in its history.
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await open(page, "/activity");
   await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
   await page.getByRole("button", { name: "Transfers" }).click();
   await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
@@ -118,18 +94,20 @@ test("J6 pick between two possible transfer matches", async ({ page, december },
 });
 
 test("J6 Neither: both rows count on their own, and the question doesn't come back", async ({ page, december }) => {
-  await open(page, "/activity?view=review");
+  await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("button", { name: "Neither" }).click();
-  await expect(page.getByRole("status")).toContainText("counts on its own");
+  await expect(page.getByTestId("undo-bar")).toContainText("counts on its own");
   await expect(tie).toHaveCount(0);
-  await open(page, "/activity?view=review");
+  await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
-  await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
+  // Only the pending pick still waits.
+  await open(page, "/activity");
+  await expect(page.getByTestId("asks-banner")).toContainText("1 row needs you to pick its match");
 });
 
 test("E4 two pending charges could have become this row: you pick, and that one's split moves over", async ({ page, december }, testInfo) => {
-  await open(page, "/activity?view=review");
+  await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   const pick = page.getByTestId("pending-pick-card");
   await expect(pick).toContainText("Death & Co");
   await expect(pick.getByRole("radio")).toHaveCount(2);
@@ -139,10 +117,8 @@ test("E4 two pending charges could have become this row: you pick, and that one'
 
   await pick.getByRole("radio", { name: /34\.00/ }).click();
   await pick.getByRole("button", { name: "Move its labels" }).click();
-  await expect(page.getByRole("status")).toContainText("your labels moved");
+  await expect(page.getByTestId("undo-bar")).toContainText("your labels moved");
   await expect(pick).toHaveCount(0);
-  // The labels came reviewed, so the row leaves To review.
-  await expect(row(page, december.rows["bar-tab-posted"])).toHaveCount(0);
 
   // The $36 row now carries the $34 tab's even split with Sam, re-split to the cent, and its history says so.
   await open(page, `/activity/${december.rows["bar-tab-posted"]}`);
@@ -152,17 +128,16 @@ test("E4 two pending charges could have become this row: you pick, and that one'
   await expect(shares).toContainText("Sam");
   await expect(shares).toContainText("$18.00");
   await expect(history(page).first()).toContainText("Carried over");
-  // Saved: a reload asks nothing more.
-  await open(page, "/activity?view=review");
+  // Saved, and reviewed with the labels it came with: a reload asks nothing more.
+  await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
 test("E4 Neither: the posted row keeps its own labels, and the question doesn't come back", async ({ page, december }) => {
-  await open(page, "/activity?view=review");
+  await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await page.getByTestId("pending-pick-card").getByRole("button", { name: "Neither" }).click();
-  await expect(page.getByRole("status")).toContainText("keeps its own labels");
-  await expect(row(page, december.rows["bar-tab-posted"])).toHaveCount(0);
-  await open(page, "/activity?view=review");
+  await expect(page.getByTestId("undo-bar")).toContainText("keeps its own labels");
+  await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
@@ -288,27 +263,32 @@ test("G10 G11 rows before Tab are grey with a note, and still editable", async (
 });
 
 test("G14 To review opens with a one-time note on your start week; closed, it stays closed", async ({ page }, testInfo) => {
-  await open(page, "/activity?view=review");
+  await open(page, "/review");
   const note = page.getByTestId("review-intro");
   await expect(note).toContainText("Everything from Dec 1 on is here to review (the week before you connected, and since), so you can try Tab right away.");
   await expect(note).toContainText("Older history is shown as your bank labeled it.");
   await screenshot(page, testInfo, "review-intro", { fullPage: false });
   await note.getByRole("button", { name: "Got it, hide this note" }).click();
   await expect(note).toHaveCount(0);
-  await open(page, "/activity?view=review");
-  await expect(page.getByRole("list", { name: "Rows" })).toBeVisible();
+  await open(page, "/review");
+  await expect(page.getByTestId("card-slot")).toHaveCount(1);
   await expect(note).toHaveCount(0);
 });
 
 test("G10 a tie on rows from before Tab isn't asked in To review, and is picked on its own row", async ({ page }) => {
+  const cards = async () => {
+    await open(page, "/review");
+    return Number((await page.getByTestId("review-progress").innerText()).replace(/^.*of /s, ""));
+  };
+  const before = await cards();
   // November: one $29 Venmo to Jordan, and two Chase VENMO PAYMENT rows that could each be it.
   await addRows(page, [
     { account: "Venmo", amount: -2900, name: "Jordan Lee", date: "2026-11-20" },
     { account: "Chase Checking", amount: -2900, name: "VENMO PAYMENT", date: "2026-11-20" },
     { account: "Chase Checking", amount: -2900, name: "VENMO PAYMENT", date: "2026-11-21" },
   ]);
-  await open(page, "/activity?view=review");
-  await expect(page.getByTestId("tie-card").filter({ hasText: "$29.00" })).toHaveCount(0);
+  // Not in To review: the queue holds no more cards than before.
+  expect(await cards()).toBe(before);
   await open(page, "/activity?q=Jordan%20Lee");
   await page.getByTestId("activity-row").filter({ hasText: "$29.00" }).first().click();
   const card = page.getByTestId("tie-card");
@@ -344,18 +324,6 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
   await expect(row(page, december.rows["whole-foods"])).toHaveCount(0);
   await open(page, "/activity?view=left");
   await expect(row(page, december.rows["venmo-alex-160"])).toContainText("$160.00 left");
-});
-
-test("J3 Enter on a button of its own does that button's job, not ✓ on the selected row", async ({ page }, testInfo) => {
-  test.skip(isPhone(testInfo), "keys are for the laptop");
-  await open(page, "/activity?view=review");
-  await page.keyboard.press("j");
-  await expect(rows(page).first()).toHaveAttribute("data-selected", "true");
-  const count = await rows(page).count();
-  await page.getByRole("button", { name: /^Filters/ }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
-  await expect(rows(page)).toHaveCount(count);
 });
 
 test("a view picked right after typing keeps the search", async ({ page }) => {
@@ -471,9 +439,9 @@ test.describe("signed out mid-session", () => {
   test.use({ expectedConsoleError: /Server Components render|Sign in first|digest|500/ });
 
   test("a change says to sign in again, not to try again", async ({ page, december }) => {
-    await open(page, "/activity?view=review");
+    await open(page, `/review?row=${december.rows["venmo-fee"]}`);
     await page.context().clearCookies();
-    await row(page, december.rows["venmo-fee"]).getByRole("button", { name: /looks right/ }).click();
-    await expect(page.getByRole("status")).toContainText("Sign in again to save that");
+    await page.getByTestId("main-action").click();
+    await expect(page.getByTestId("undo-bar")).toContainText("Sign in again to save that");
   });
 });

@@ -10,11 +10,15 @@
  * `--wipe-only` leaves the account empty (a test hands it back that way).
  * `--long-names` gives Alex, Entertainment and the Sapphire card long names.
  * `--no-rows` keeps December's accounts but no rows (connected, nothing synced yet).
+ * `--split-history` adds Los Tacos twice more: Nov 25, split with Alex (so with Dec 10's
+ * split, twice), and Dec 2, new: To review's first card, with Alex pre-ticked (M5).
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
 
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
+import { change } from "@/lib/server/labels/write-path";
+import { ME } from "@tab/ledger";
 
 const email = process.argv[2] ?? "";
 const LONG = {
@@ -57,6 +61,25 @@ try {
       await db.update(s.people).set({ name: LONG.person }).where(eq(s.people.id, ids.people["alex"] ?? ""));
       await db.update(s.categories).set({ name: LONG.category }).where(eq(s.categories.id, ids.categories["entertainment"] ?? ""));
       await db.update(s.accounts).set({ name: LONG.account }).where(eq(s.accounts.id, ids.accounts["sapphire"] ?? ""));
+    }
+    if (process.argv.includes("--split-history")) {
+      const tacos = (id: string, postedDate: string) => ({
+        userId: user.id,
+        accountId: ids.accounts["sapphire"] ?? "",
+        provider: "fixture",
+        providerTransactionId: id,
+        amountCents: -9000,
+        currency: "USD",
+        postedDate,
+        pending: false,
+        merchant: "Los Tacos No. 1",
+        bankCategory: "Restaurants",
+        raw: { fixture: true, name: "Los Tacos No. 1" },
+      });
+      const added = await db.insert(s.transactions).values([tacos("tacos-nov", "2026-11-25"), tacos("tacos-new", "2026-12-02")]).returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
+      for (const r of added) ids.rows[r.key] = r.id;
+      const split = await change(db, user.id, "user", { kind: "splitEven", rowId: ids.rows["tacos-nov"] ?? "", people: [ME, ids.people["alex"] ?? ""] });
+      if (!split.ok) throw new Error(`e2e-december: ${split.error}`);
     }
     if (process.argv.includes("--no-rows")) {
       // Everything that hangs off rows, then the rows: the accounts stay, as right after connecting.

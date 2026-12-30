@@ -7,7 +7,8 @@ import { ConnectFirst } from "@/components/accounts/connect-first";
 import { RowItem } from "@/components/activity/row-item";
 import { categoryColorClass, CategoryDot } from "@/components/category-dot";
 import { Term } from "@/components/info-tip";
-import { Avatar, MerchantTile } from "@/components/avatar";
+import { Avatar } from "@/components/avatar";
+import { ReviewBar } from "@/components/home/review-bar";
 import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/tab/period";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
-import { filterRows, filtersToQuery, formatDay, NO_CATEGORY, noFilters, startWords } from "@/lib/tab/views";
+import { filtersToQuery, formatDay, NO_CATEGORY, startWords } from "@/lib/tab/views";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +58,6 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
 
   const { totals } = home;
   const spent = home.groups.length > 0 || home.other !== 0;
-  const waiting = filterRows(tab, { ...noFilters, view: "review" }).slice(0, 3);
 
   return (
     <div className="grid gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -101,6 +101,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             )}
           </p>
         </section>
+
+        <ReviewBar />
 
         <section aria-labelledby="by-category" className="flex flex-col gap-3">
           <h2 id="by-category" className="sr-only">
@@ -213,47 +215,9 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           )}
         </section>
 
-        <section aria-label="Waiting for you" className="flex flex-col lg:rounded-[18px] lg:border lg:bg-card lg:p-4">
-          <Link href="/activity?view=review" className="flex min-h-12 items-center gap-3 border-b transition-colors hover:text-foreground lg:border-0">
-            <span className="flex-1 lg:font-semibold">To review</span>
-            <span
-              data-testid="to-review"
-              className={cn(
-                "rounded-full px-2 py-0.5 text-caption tabular-nums",
-                home.toReview > 0 ? "bg-attention-soft text-attention" : "bg-secondary text-muted-foreground",
-              )}
-            >
-              {home.toReview}
-            </span>
-            <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-          </Link>
-          {waiting.length > 0 && (
-            <ul aria-label="Waiting rows" className="hidden flex-col lg:flex">
-              {waiting.map((view) => (
-                <li key={view.row.id}>
-                  <Link
-                    href={`/activity/${encodeURIComponent(view.row.id)}`}
-                    className="flex items-center gap-3 border-b py-2.5 transition-colors hover:bg-accent"
-                  >
-                    <MerchantTile name={view.row.name} logoUrl={view.row.logoUrl} size="sm" />
-                    <span className="min-w-0 flex-1 truncate">{view.row.name}</span>
-                    <Money cents={view.row.amount} currency={view.row.currency} signed colorIn className="font-medium" />
-                  </Link>
-                </li>
-              ))}
-              <li>
-                <Link href="/activity?view=review" className="press inline-flex min-h-11 items-center font-semibold">
-                  Review all ›
-                </Link>
-              </li>
-            </ul>
-          )}
-          {home.moneyLeft.payments > 0 && (
-            <Link
-              href="/activity?view=left"
-              data-testid="money-left"
-              className="flex min-h-12 items-center gap-3 transition-colors lg:mt-1 lg:border-t"
-            >
+        {home.moneyLeft.payments > 0 && (
+          <section aria-label="Waiting for you" className="flex flex-col lg:rounded-[18px] lg:border lg:bg-card lg:px-4 lg:py-1">
+            <Link href="/activity?view=left" data-testid="money-left" className="flex min-h-12 items-center gap-3 transition-colors">
               <span className="flex-1 lg:font-semibold">Not linked yet</span>
               <span className="tabular-nums">
                 <Money cents={home.moneyLeft.cents} />
@@ -264,8 +228,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
             </Link>
-          )}
-        </section>
+          </section>
+        )}
       </div>
 
       <section aria-labelledby="recent" className="flex min-w-0 flex-col gap-1 lg:col-start-1">
@@ -284,9 +248,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                 key={view.row.id}
                 view={view}
                 href={`/activity/${encodeURIComponent(view.row.id)}`}
-                reviewing={false}
                 selected={false}
-                onLooksRight={() => {}}
               />
             ))}
           </ul>

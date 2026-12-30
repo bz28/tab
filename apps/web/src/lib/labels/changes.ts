@@ -361,7 +361,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (!findRow(ledger, change.rowId)) return "That row isn't here";
       if (state.ties[change.rowId]) return "Pick its match first";
       const next = markReviewed(clearLoose(state, change.rowId), change.rowId);
-      return { next, what: "Review", before: "To review", after: "Looks right", entityId: change.rowId, rowId: change.rowId, loose: [] };
+      return { next, what: "Review", before: "To review", after: "Reviewed", entityId: change.rowId, rowId: change.rowId, loose: [] };
     }
     case "splitEven":
     case "splitCustom":

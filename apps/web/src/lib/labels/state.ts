@@ -74,7 +74,7 @@ export interface TabState {
   categories: Category[];
   /** The bank's category words → yours (null: seen, not mapped). Untouched rows take their category from here. */
   bankMap: Record<string, CategoryId | null>;
-  /** Rows you've checked (✓ Looks right, or any edit). */
+  /** Rows you've checked (a card in To review, or any edit). */
   reviewed: Record<RowId, true>;
   notes: Record<RowId, string>;
   /** The same money in two places: hidden row → the row that counts. */

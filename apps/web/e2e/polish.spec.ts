@@ -15,7 +15,7 @@ import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, te
 const screens = (d: DecemberIds): [string, string][] => [
   ["Home", "/"],
   ["Activity", "/activity"],
-  ["To review", "/activity?view=review"],
+  ["To review", "/review"],
   ["a row", `/activity/${d.rows["tickets"]}`],
   ["money in", `/activity/${d.rows["venmo-alex-150"]}`],
   ["Split", `/activity/${d.rows["tickets"]}/split`],

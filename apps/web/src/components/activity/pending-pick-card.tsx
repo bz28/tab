@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
  * write path, with history). Neither keeps the posted row as it is and marks
  * it reviewed. The choices are worked out on every load, never stored.
  */
-export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (message: string) => void }) {
+export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (message: string, entryId: string | null) => void }) {
   const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (me
     const outcome = choice ? await store.pickPending({ postedRowId: rowId, pendingRowId: choice }) : await store.change({ kind: "review", rowId });
     setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
-    onDone?.(choice ? `${row.name}: your labels moved from the pending charge.` : `${row.name} keeps its own labels.`);
+    onDone?.(choice ? `${row.name}: your labels moved from the pending charge.` : `${row.name} keeps its own labels.`, outcome.entry?.id ?? null);
   };
 
   return (

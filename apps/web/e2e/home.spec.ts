@@ -80,12 +80,12 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   }
   expect(added, "the categories add up to your spend").toBe(spend);
 
-  // To review: the count is the To review list's length.
+  // To review: the bar's count is how many cards the queue holds.
   const toReview = Number(await page.getByTestId("to-review").innerText());
-  to = await tapThrough(page, page.getByTestId("to-review"), DECEMBER);
-  expect(to.url.searchParams.get("view")).toBe("review");
-  await expect(activityRows(page)).toHaveCount(toReview);
-  await to.back();
+  await page.getByTestId("review-bar").getByRole("link", { name: "Start" }).click();
+  await page.waitForURL((url) => url.pathname === "/review");
+  await expect(page.getByTestId("review-progress")).toContainText(`1 of ${toReview}`);
+  await open(page, DECEMBER);
 
   // "$X left": the amount is the "$X left" list's badges added up, on as many payments as the list has.
   const left = page.getByTestId("money-left");

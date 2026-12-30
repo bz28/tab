@@ -23,6 +23,8 @@ export function isCurrent(href: string, pathname: string) {
 /** The phone's bottom bar. */
 export function BottomBar() {
   const pathname = usePathname();
+  // To review is one card at a time, full screen: Close takes you back.
+  if (isCurrent("/review", pathname)) return null;
   return (
     <nav
       aria-label="Main"
@@ -97,11 +99,11 @@ export function Sidebar() {
   );
 }
 
-/** Home and Activity use a laptop's width (two columns); every other screen keeps a comfortable reading width. */
+/** Home, Activity and To review use a laptop's width (two columns); every other screen keeps a comfortable reading width. */
 export function PageWidth({ children }: { children: React.ReactNode }) {
   // The screen's own segments, not the address: with a sheet open over Activity the address is the sheet's,
   // but the screen underneath is still Activity and keeps its width.
   const segments = useSelectedLayoutSegments();
-  const wide = segments.length === 0 || (segments.length === 1 && segments[0] === "activity");
+  const wide = segments.length === 0 || (segments.length === 1 && (segments[0] === "activity" || segments[0] === "review"));
   return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
 }
