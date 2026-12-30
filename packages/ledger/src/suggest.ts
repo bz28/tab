@@ -1,5 +1,5 @@
 import { purchaseDate, type TimeZone } from "./dates";
-import { effectiveLabels, findRow, openOn } from "./ledger";
+import { effectiveLabels, indexLedger, owedOn, type LedgerIndex } from "./ledger";
 import { leftOnPayment, openSharesOf, type Pick } from "./links";
 import { ME, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId, type ShareRef } from "./types";
 
@@ -45,37 +45,53 @@ function splits(ledger: Ledger, tz: TimeZone): Split[] {
 
 /**
  * The suggestions for each money-out row asked about, from one pass over
- * your splits. A row never counts toward its own suggestion.
+ * your splits: per person, how many rows you split with them, at which
+ * merchant, and their two latest days, so each row's suggestion takes its
+ * own split out without reading the ledger again (linear in the ledger, as
+ * `indexLedger` is). A row never counts toward its own suggestion.
  */
 export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone): Record<RowId, SplitSuggestion> {
+  const at = indexLedger(ledger);
   const all = splits(ledger, tz);
   const friends = ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
+  const listed = new Map(friends.map((p, i) => [p, i]));
+  const times = new Map<PersonId, number>();
+  const here = new Map<string, number>(); // `${merchant}\u0000${person}` → rows
+  const latest = new Map<PersonId, { date: LocalDate; rowId: RowId }[]>(); // the two latest, newest first
+  const own = new Map<RowId, Split>();
+  for (const s of all) {
+    own.set(s.rowId, s);
+    for (const p of s.people) {
+      if (!listed.has(p)) continue;
+      times.set(p, (times.get(p) ?? 0) + 1);
+      const key = `${s.merchant}\u0000${p}`;
+      here.set(key, (here.get(key) ?? 0) + 1);
+      const top = [...(latest.get(p) ?? []), { date: s.date, rowId: s.rowId }].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1)).slice(0, 2);
+      latest.set(p, top);
+    }
+  }
   const out: Record<RowId, SplitSuggestion> = {};
   for (const rowId of rowIds) {
-    const row = findRow(ledger, rowId);
+    const row = at.row(rowId);
     if (!row || row.amount >= 0) continue;
     const merchant = normalize(row.name);
-    const others = all.filter((s) => s.rowId !== rowId);
-    const stats = new Map<PersonId, { times: number; here: number; last: LocalDate }>(friends.map((p) => [p, { times: 0, here: 0, last: "" }]));
-    for (const s of others) {
-      for (const p of s.people) {
-        const stat = stats.get(p);
-        if (!stat) continue;
-        stat.times += 1;
-        if (s.merchant === merchant) stat.here += 1;
-        if (s.date > stat.last) stat.last = s.date;
-      }
-    }
-    const ticked = friends.flatMap((p) => {
-      const here = stats.get(p)?.here ?? 0;
-      return here >= PRETICK_TIMES ? [{ person: p, times: here }] : [];
+    // This row's own split, if it has one, isn't evidence for itself.
+    const mine = own.get(rowId);
+    const self = (p: PersonId) => (mine?.people.includes(p) ? 1 : 0);
+    const rank = (p: PersonId) => ({
+      times: (times.get(p) ?? 0) - self(p),
+      here: (here.get(`${merchant}\u0000${p}`) ?? 0) - (mine && mine.merchant === merchant ? self(p) : 0),
+      last: (latest.get(p) ?? []).find((x) => x.rowId !== rowId)?.date ?? "",
     });
-    ticked.sort((a, b) => b.times - a.times || friends.indexOf(a.person) - friends.indexOf(b.person));
+    const ranks = new Map(friends.map((p) => [p, rank(p)]));
+    const r = (p: PersonId) => ranks.get(p) ?? { times: 0, here: 0, last: "" };
+    const order = (p: PersonId) => listed.get(p) ?? 0;
+    const ticked = friends.flatMap((p) => (r(p).here >= PRETICK_TIMES ? [{ person: p, times: r(p).here }] : []));
+    ticked.sort((a, b) => b.times - a.times || order(a.person) - order(b.person));
     const isTicked = new Set(ticked.map((t) => t.person));
-    const rank = (p: PersonId) => stats.get(p) ?? { times: 0, here: 0, last: "" };
     const rest = friends
       .filter((p) => !isTicked.has(p))
-      .sort((a, b) => rank(b).times - rank(a).times || (rank(a).last === rank(b).last ? friends.indexOf(a) - friends.indexOf(b) : rank(a).last < rank(b).last ? 1 : -1));
+      .sort((a, b) => r(b).times - r(a).times || (r(a).last === r(b).last ? order(a) - order(b) : r(a).last < r(b).last ? 1 : -1));
     out[rowId] = { ticked, order: [...ticked.map((t) => t.person), ...rest] };
   }
   return out;
@@ -143,12 +159,16 @@ export interface PaybackSuggestion {
  * (you picked who it's from).
  */
 export function suggestPayback(ledger: Ledger, paymentRowId: RowId, tz: TimeZone, person?: PersonId): PaybackSuggestion | null {
-  const row = findRow(ledger, paymentRowId);
+  const at = indexLedger(ledger);
+  const row = at.row(paymentRowId);
   if (!row || row.amount <= 0 || row.removed) return null;
   const who = person ?? senderOf(ledger, row);
-  const budget = leftOnPayment(ledger, paymentRowId);
+  const budget = leftOnPayment(ledger, paymentRowId, at);
   if (!who) return { person: null, shares: [], ticked: [], budget };
-  const shares = openSharesOf(ledger, who, tz).map((share) => ({ share, open: openOn(ledger, share) }));
+  const shares = openSharesOf(ledger, who, tz).map((share) => ({ share, open: openWith(ledger, at, share) }));
   const ticked = fillShares(shares, () => true, budget).picks.map((p) => p.share);
   return { person: who, shares, ticked, budget };
 }
+
+/** What's still open on a share, read through one index. */
+const openWith = (ledger: Ledger, at: LedgerIndex, share: ShareRef): Cents => owedOn(ledger, share, at) - at.settledOn(share);
