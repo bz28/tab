@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import { cardsLeft, finish, progress, reopen, reviewOrder, skip, splitSuggestions, tally, withServer, type DoneCard } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { rowById } from "@/lib/tab/views";
+import { categoryName, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 import { isTyping, Kbd, plainKey } from "./parts";
@@ -37,7 +37,7 @@ export function ReviewScreen() {
   const store = useTabStore();
   const router = useRouter();
   const [stored, update] = useReviewRun();
-  // The card you jumped to (laptop queue, Undo), or one that left To review while you were on it (a category saved): it stays until you finish it.
+  // The card you jumped to (laptop queue, Undo), or the one you're on after saving its category (done, and still there to say who it was for).
   // "Review it" on a row's own screen opens its card first (?row=).
   const asked = useSearchParams().get("row");
   const [focus, setFocus] = useState<string | null>(() => (asked && tab.toReview.includes(asked) ? asked : null));
@@ -46,15 +46,21 @@ export function ReviewScreen() {
   const order = useMemo(() => reviewOrder(tab), [tab]);
   // The server wins: a card whose change was undone elsewhere is back in To review, so it's back in the line.
   const run = withServer(stored, order);
-  // A save that couldn't be read back leaves the screen behind the server: no card is worked out from it (StaleNotice offers Reload).
+  // ...and the run is kept that way, so a card undone elsewhere never comes back later with its old words and entry.
+  useEffect(() => {
+    if (run !== stored) update((r) => withServer(r, order));
+  }, [run, stored, order, update]);
+  // A save that couldn't be read back leaves the screen behind the server: no card is worked out from it (the app's StaleNotice offers Reload).
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   const suggestions = useMemo(() => splitSuggestions(tab), [tab]);
   const waiting = cardsLeft(order, run);
-  const pinned = focus && !run.done.some((d) => d.rowId === focus) && rowById(tab, focus) ? focus : null;
-  const left = pinned && !waiting.includes(pinned) ? [pinned, ...waiting] : waiting;
+  const pinned = focus && rowById(tab, focus) ? focus : null;
+  // A pinned card can already be done (its category saved): it's counted there, not in the line.
+  const pinnedDone = pinned ? run.done.findIndex((d) => d.rowId === pinned) : -1;
+  const left = pinned && pinnedDone < 0 && !waiting.includes(pinned) ? [pinned, ...waiting] : waiting;
   const current = pinned ?? left[0] ?? null;
   const view = current ? rowById(tab, current) : undefined;
-  const { at, of } = progress(run, left, current);
+  const { at, of } = pinnedDone >= 0 ? { at: pinnedDone + 1, of: run.done.length + left.length } : progress(run, left, current);
 
   // The notice (and its Undo) stays 5 seconds.
   useEffect(() => {
@@ -158,10 +164,10 @@ export function ReviewScreen() {
 
   if (stale) {
     return (
-      <div data-testid="review-stale" role="status" className="flex flex-col items-center gap-4 py-20 text-center">
+      // The app's notice says "Saved. Reload to see it." with Reload; this only says why no card shows.
+      <div data-testid="review-stale" className="flex flex-col items-center gap-4 py-20 text-center">
         <p className="hero text-[2rem] leading-tight">Saved</p>
-        <p className="max-w-80 text-muted-foreground">Tab couldn&apos;t read your payments back just now. Reload to see the next card.</p>
-        <Button onClick={() => window.location.reload()}>Reload</Button>
+        <p className="max-w-80 text-muted-foreground">Tab couldn&apos;t read your payments back just now, so the next card waits for a reload.</p>
       </div>
     );
   }
@@ -180,8 +186,15 @@ export function ReviewScreen() {
       setFocus(view.row.id);
       void exclusive(
         () => store.change({ kind: "setCategory", rowId: view.row.id, categoryId }),
-        (result) =>
-          setNotice(result.ok ? { words: `${view.row.name}: category saved`, entryId: result.entry?.id ?? null, rowId: view.row.id } : { words: result.error, entryId: null, rowId: view.row.id, error: true }),
+        (result) => {
+          if (!result.ok) return setNotice({ words: result.error, entryId: null, rowId: view.row.id, error: true });
+          // Saving a category checks the row (it leaves To review), so the card counts as done, and stays on screen
+          // to say who it was for (a later button there replaces this as the card's change; Skip moves on with it done).
+          const words = `${view.row.name}: ${categoryName(store.getView().state, categoryId)}`;
+          const entryId = result.entry?.id ?? null;
+          update((r) => finish(r, { rowId: view.row.id, entryId, kind: "other", words, at: Date.now() }));
+          setNotice({ words, entryId, rowId: view.row.id });
+        },
       );
     };
     if (view.row.amount > 0) {

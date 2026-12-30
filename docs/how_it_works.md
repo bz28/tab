@@ -115,7 +115,7 @@ Who Tab suggests is worked out from what you already decided, the same way every
 - A face is **pre-ticked** only when you split this same merchant with that person on 2 or more other rows, and the card says so ("you split Lilia with them 3 times"). The other faces are ordered by how often, then how recently, you split with them.
 - For money in, the sender is the one person whose name is exactly the row's (Venmo names who paid). No exact match (a Zelle "from Alex Chen", two people named Alex Chen), and the card asks who sent it. It never guesses.
 
-After each save a bar names the change ("Lilia split 3 ways · Alex and Sam owe $32.00 each") with **Undo** for 5 seconds (⌘Z too), which undoes that history entry. Close and Skip keep your place: coming back starts at the first card left, and skipped cards come round again at the end. At the end, **All caught up** says how many you reviewed, splits saved and paybacks linked.
+After each save a bar names the change ("Lilia split 3 ways · Alex and Sam owe $32.00 each") with **Undo** for 5 seconds (⌘Z too), which undoes that history entry. Close and Skip keep your place: coming back starts at the first card left, and skipped cards come round again at the end. Picking a category on a card saves it (that checks the row, so the card counts as done) and keeps the card on screen to say who it was for. At the end, **All caught up** says how many you reviewed, splits saved and paybacks linked.
 
 ```mermaid
 flowchart LR

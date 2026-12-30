@@ -217,6 +217,49 @@ test("M7 the next card shows only once the last save is read back; presses meanw
   await expect(main(page)).toHaveText(/Not a payback · Next/);
 });
 
+test("M3 saving a card's category counts it done and keeps it on screen; Skip then moves on without losing it", async ({ page, workerEmail }) => {
+  await withSplitHistory(page, workerEmail);
+  await open(page, "/review");
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  const count = Number((await progress(page).innerText()).replace(/^.*of /s, ""));
+  await page.getByRole("button", { name: "Category: No category" }).click();
+  await page.getByRole("option", { name: /Bars/ }).click();
+  await expect(undoBar(page)).toContainText("Los Tacos No. 1: Bars");
+  // Still the card, to say who it was for; counted done.
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  await expect(progress(page)).toContainText(`1 of ${count}`);
+  await page.getByRole("button", { name: /^Skip/ }).click();
+  await expect(card(page)).toContainText("Jordan Lee");
+  await expect(progress(page)).toContainText(`2 of ${count}`);
+  // Close and come back: it's done, not lost and not asked again; the run still counts it.
+  await open(page, "/review");
+  await expect(card(page)).toContainText("Jordan Lee");
+  await expect(progress(page)).toContainText(`2 of ${count}`);
+});
+
+test("M3 a card undone elsewhere leaves the run for good: once its row is reviewed another way, its old words don't come back", async ({ page, workerEmail }, testInfo) => {
+  test.skip(isPhone(testInfo), "the laptop's queue lists what's done");
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, "/review");
+  await main(page).click();
+  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 2 ways");
+  // Undo it from the row's own history, then label it there (which reviews it again).
+  await open(page, `/activity/${ids.rows["tacos-new"]}`);
+  await page.getByTestId("history-entry").first().getByRole("button", { name: /Undo/ }).click();
+  await expect(page.getByRole("link", { name: "Review it" })).toBeVisible();
+  await open(page, "/review");
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  await open(page, `/activity/${ids.rows["tacos-new"]}`);
+  await page.getByRole("button", { name: "Category: No category" }).click();
+  await page.getByRole("option", { name: /Bars/ }).click();
+  await expect(page.getByRole("link", { name: "Review it" })).toHaveCount(0);
+  // Back in the queue: Los Tacos is neither a card nor a ✓ with its old "split" words.
+  await open(page, "/review");
+  const queue = page.getByRole("complementary", { name: "Queue" });
+  await expect(queue.getByRole("link", { name: /Los Tacos/ })).toHaveCount(0);
+  await expect(card(page)).not.toContainText("Los Tacos No. 1");
+});
+
 test.describe("read-back failing", () => {
   test.use({ expectedConsoleError: /Failed to fetch|net::ERR_FAILED|Server Components|digest/ });
 
@@ -230,10 +273,12 @@ test.describe("read-back failing", () => {
     await route.continue();
   });
   await main(page).click();
-  await expect(page.getByTestId("review-stale")).toContainText("Reload to see the next card.");
+  await expect(page.getByTestId("review-stale")).toContainText("the next card waits for a reload.");
   await expect(card(page)).toHaveCount(0);
   await page.unrouteAll({ behavior: "wait" });
-  await page.getByTestId("review-stale").getByRole("button", { name: "Reload" }).click();
+  // One notice says so, with Reload (the app's): the queue itself only says why no card shows.
+  await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(1);
+  await page.getByTestId("stale-notice").getByRole("button", { name: "Reload" }).click();
   await expect(card(page)).toBeVisible();
   await expect(card(page)).not.toContainText("+$150.00");
 });
