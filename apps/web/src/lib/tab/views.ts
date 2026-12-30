@@ -91,7 +91,7 @@ export const views: { value: View; label: string }[] = [
   { value: "all", label: "All" },
   { value: "review", label: "To review" },
   { value: "transfers", label: "Transfers" },
-  { value: "left", label: "$X left" },
+  { value: "left", label: "Not linked" },
 ];
 
 export interface Filters {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
-import { bankWords, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor } from "./views";
+import { bankWords, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -64,5 +64,12 @@ describe("what a row's links section offers for money in", () => {
     for (const v of [view({ type: "Refund" }), view({ type: "Transfer" }), view({ amount: -2500 }), view({ pairedWith: "x" })]) {
       expect(linkOffer(v)).toEqual({ linkable: false, left: "waiting" });
     }
+  });
+});
+
+describe("the Activity chips say real things", () => {
+  test("no chip shows a glossary placeholder: the money-in view is called Not linked", () => {
+    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Transfers", "Not linked"]);
+    for (const v of views) expect(v.label).not.toMatch(/\$X/);
   });
 });
