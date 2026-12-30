@@ -17,16 +17,16 @@ flowchart LR
 ## 1. Vercel project
 
 - **Root Directory:** `apps/web`. Framework: Next.js. Keep "Include files outside the root directory in the Build Step" on (the default): the app builds the workspace packages in `packages/`.
-- **Install, build and cron** come from `apps/web/vercel.json`; leave the dashboard's overrides off. Install is `pnpm install --frozen-lockfile` (pnpm finds the workspace root itself), build is `pnpm --filter @tab/db db:deploy && pnpm build`.
+- **Install, build and cron** come from `apps/web/vercel.json`; leave the dashboard's overrides off. Install is `pnpm install --frozen-lockfile` (pnpm finds the workspace root itself), build is `pnpm --filter @tab/db db:deploy --vercel && pnpm build`.
 - **Node.js:** 22.x or newer (Settings → Build and Deployment).
-- **Production branch:** `main`. Only production builds migrate (section 2).
-- **System environment variables:** keep "Automatically expose System Environment Variables" on (the default). The migration step reads `VERCEL_ENV` to tell production from a preview, and refuses to run without it.
+- **Production branch:** `main`. **Only production deploys at all:** `vercel.json`'s `ignoreCommand` (`[ "$VERCEL_ENV" != "production" ]`) skips every other build, since Vercel skips a build when that command exits 0. The Neon integration puts the database variables on Preview too, so a branch preview would otherwise run unreviewed code (the repo is public) against the production database. A pull request shows Vercel's check as skipped ("Ignored Build Step"); that's expected. Only production builds migrate (section 2).
+- **System environment variables:** keep "Automatically expose System Environment Variables" on (the default). The migration step reads `VERCEL_ENV` to tell production from a preview (`--vercel` tells it it is on Vercel), and refuses to run without it; the `ignoreCommand` above also skips any build without it.
 
 ## 2. Database (Neon)
 
 Create it under **Storage → Create → Neon**, connected to the project. It injects `DATABASE_URL` (pooled), `DATABASE_URL_UNPOOLED` (direct) and more (`PGUSER`, `POSTGRES_URL_NON_POOLING`…); Tab reads only the first two. Use no env prefix.
 
-- **Migrations run on deploy.** `db:deploy` runs before `next build`: on a production build it applies any migration not yet applied, through `DATABASE_URL_UNPOOLED` (migrations are one long transaction; the pooler isn't for that), and running it again changes nothing. No database URL in production fails the build, so code never ships ahead of its tables. A preview build skips it, so a branch's unmerged migration never touches the production database. Don't give previews the production database: they'd run new code on old tables. Either leave the Neon variables off Preview, or let Neon make a branch per preview and accept that previews don't migrate it.
+- **Migrations run on deploy.** `db:deploy` runs before `next build`: on a production build it applies any migration not yet applied, through `DATABASE_URL_UNPOOLED` (migrations are one long transaction; the pooler isn't for that), and running it again changes nothing. No database URL in production fails the build, so code never ships ahead of its tables. A preview build skips it too, a second wall behind the `ignoreCommand` above (which stops previews from building at all), so a branch's unmerged migration never touches the production database.
 - **Row-level security on Neon:** nothing to do by hand. Neon's owner (`neondb_owner`) is not a superuser, but it can make roles, and, unlike plain Postgres, **it bypasses row-level security**. That's fine, because Tab never relies on the owner being limited: the first migration makes the `tab_app` role (`NOLOGIN NOBYPASSRLS`, owns nothing) and lets the owner switch to it, and every request for a user runs `SET LOCAL ROLE tab_app` plus that user's id, inside its transaction ([`withUser`](../packages/db/src/client.ts)). Postgres applies the policies to `tab_app`, whatever the owner may do. Every test runs this way, as an owner with `BYPASSRLS` (K5, I1). No second login role or extra password is needed.
 - **The pooled URL at runtime** is safe: the role and user id are set with `SET LOCAL` inside a transaction, which the pooler (transaction mode) keeps on one connection and clears at commit, so nothing reaches the next request.
 - Neon's connection strings end in `channel_binding=require`, which the driver (postgres.js) would send to Postgres as a setting it refuses; `createDb` drops it. TLS still comes from `sslmode=require`.
@@ -48,7 +48,7 @@ Set these for **Production** (Settings → Environment Variables), then redeploy
 | `PLAID_WEBHOOK_URL` | Where Plaid pings new data: `AUTH_URL` + `/api/plaid/webhook` | Typed by you |
 | `PLAID_TOKEN_KEY` | Encrypts Plaid access tokens at rest: exactly 32 bytes, base64. **Never change it** once a bank is connected (the stored tokens can't be read without it) | `openssl rand -base64 32` |
 | `CRON_SECRET` | Vercel Cron sends it as `Authorization: Bearer <it>` to the daily sync | `openssl rand -hex 32` |
-| `AUTH_TRUSTED_ORIGINS` | Optional, empty by default. Comma-separated exact origins (`https://host`) Better Auth accepts besides `AUTH_URL`'s, needed only behind a proxy that rewrites the `Origin` header (a preview tunnel). A malformed entry makes every sign-in request fail | Leave unset on Vercel |
+| `AUTH_TRUSTED_ORIGINS` | Optional, empty by default. Comma-separated exact origins (`https://host`) Better Auth accepts besides `AUTH_URL`'s, needed only behind a proxy that rewrites the `Origin` header (a preview tunnel). A malformed entry makes every signed-in page and API call fail (Better Auth is built on first use) | Leave unset on Vercel |
 
 Nothing here is ever logged or sent to the browser. `.env.example` lists the same names, without values.
 

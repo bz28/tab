@@ -107,7 +107,7 @@ flowchart TB
 
 ## Where it runs
 
-Vercel builds `apps/web` from the workspace and serves it; Neon is the Postgres. A production build migrates first, through Neon's direct URL; previews never migrate. At runtime the app uses Neon's pooled URL. The whole setup, every env variable and the checks after a deploy: [deploy.md](deploy.md).
+Vercel builds `apps/web` from the workspace and serves it; Neon is the Postgres. Only production builds deploy (`ignoreCommand` skips previews, which would otherwise reach the production database); a production build migrates first, through Neon's direct URL. At runtime the app uses Neon's pooled URL. The whole setup, every env variable and the checks after a deploy: [deploy.md](deploy.md).
 
 ```mermaid
 flowchart LR

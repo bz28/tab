@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { driverUrl } from "./client";
 import { deployMigration } from "./deploy";
@@ -31,8 +32,16 @@ describe("deployMigration: the build's migration step", () => {
     }
   });
 
-  test("K1 on Vercel without VERCEL_ENV it refuses, rather than risk a preview migrating production", () => {
-    expect(() => deployMigration({ VERCEL: "1", DATABASE_URL: POOLED, DATABASE_URL_UNPOOLED: DIRECT })).toThrow(/VERCEL_ENV is missing/);
+  test("K1 on Vercel without VERCEL_ENV it refuses, even with no other Vercel variable, rather than risk a preview migrating production", () => {
+    // System variables off: VERCEL and VERCEL_ENV are both gone, only the database's are left.
+    expect(() => deployMigration({ DATABASE_URL: POOLED, DATABASE_URL_UNPOOLED: DIRECT }, true)).toThrow(/VERCEL_ENV is missing/);
+    expect(() => deployMigration({ VERCEL_ENV: "", DATABASE_URL: POOLED }, true)).toThrow(/VERCEL_ENV is missing/);
+    expect(deployMigration({ VERCEL_ENV: "production", DATABASE_URL_UNPOOLED: DIRECT }, true)).toMatchObject({ run: true });
+  });
+
+  test("K1 Vercel's build command tells db:deploy it's on Vercel", () => {
+    const vercel = JSON.parse(readFileSync(new URL("../../../apps/web/vercel.json", import.meta.url), "utf8")) as { buildCommand: string };
+    expect(vercel.buildCommand).toMatch(/^pnpm --filter @tab\/db db:deploy --vercel && /);
   });
 
   test("K1 off Vercel it migrates, like db:migrate", () => {

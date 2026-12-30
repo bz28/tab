@@ -157,8 +157,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 
 | # | Case | Expected |
 | --- | --- | --- |
-| K1 | A production build, then a preview build | Production migrates before `next build`, through Neon's direct URL; a preview never migrates; production with no database fails the build |
+| K1 | A production build, then a preview build | Only production builds at all (a preview build is skipped); production migrates before `next build`, through Neon's direct URL; a preview never migrates; production with no database fails the build |
 | K2 | Vercel Cron's daily call, and a call without the secret | GET with exactly `Bearer <CRON_SECRET>` runs the sync; anything else is refused and syncs nothing |
 | K3 | Connect Chase (an OAuth bank), which sends you back to Tab | Plaid's window reopens with the same one-time token and finishes; back with nothing saved, or for an account that's gone, Tab says so and opens nothing |
-| K4 | Behind a proxy that rewrites Origin | Only origins listed in `AUTH_TRUSTED_ORIGINS` are trusted besides AUTH_URL; a malformed entry makes every sign-in request fail |
+| K4 | Behind a proxy that rewrites Origin | Only origins listed in `AUTH_TRUSTED_ORIGINS` are trusted besides AUTH_URL; a malformed entry makes every signed-in page and API call fail (Better Auth is built on first use) |
 | K5 | Neon's connection strings and owner role | A URL ending in `channel_binding=require` connects; the owner bypasses RLS, yet user work as `tab_app` still sees only its own rows (I1) |

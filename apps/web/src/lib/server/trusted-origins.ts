@@ -3,8 +3,9 @@
  * AUTH_TRUSTED_ORIGINS (comma-separated, empty by default). Needed only behind
  * a proxy that rewrites the Origin header, like a preview tunnel; a normal
  * deploy leaves it empty. Each entry must be an exact origin (`https://host`,
- * no path, no wildcard): a mistyped one makes every sign-in request fail (Better
- * Auth is built on its first use) instead of quietly trusting something else.
+ * no path, no wildcard): a mistyped one makes every signed-in page and API call
+ * fail (Better Auth is built on first use) instead of quietly trusting
+ * something else.
  */
 export function trustedOrigins(raw: string | undefined): string[] {
   const entries = (raw ?? "").split(",").map((s) => s.trim()).filter(Boolean);

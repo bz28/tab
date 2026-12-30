@@ -8,17 +8,20 @@
  *   ships code ahead of its tables.
  * - A Vercel preview or development build doesn't: a branch's unmerged
  *   migration must never reach the production database (docs/deploy.md).
- * - Off Vercel (VERCEL_ENV unset) it migrates, like `db:migrate`.
+ * - Vercel's build command passes `--vercel` (onVercel), so there it migrates
+ *   only when VERCEL_ENV is exactly `production`: with VERCEL_ENV missing
+ *   (system variables not exposed) it refuses, never guesses.
+ * - Elsewhere (no `--vercel`) it migrates, like `db:migrate`.
  *
  * Running it again changes nothing: Drizzle applies only migrations it hasn't
  * recorded in `drizzle.__drizzle_migrations`.
  */
 export type DeployMigration = { run: true; url: string; from: "DATABASE_URL_UNPOOLED" | "DATABASE_URL" } | { run: false; why: string };
 
-export function deployMigration(env: Record<string, string | undefined>): DeployMigration {
+export function deployMigration(env: Record<string, string | undefined>, onVercel = false): DeployMigration {
   const target = env.VERCEL_ENV;
   // On Vercel without VERCEL_ENV, a preview can't be told from production: refuse rather than guess.
-  if (env.VERCEL && !target) throw new Error("db:deploy: VERCEL_ENV is missing; turn on Automatically expose System Environment Variables (docs/deploy.md)");
+  if (onVercel && !target) throw new Error("db:deploy: VERCEL_ENV is missing; turn on Automatically expose System Environment Variables (docs/deploy.md)");
   if (target && target !== "production") return { run: false, why: `a Vercel ${target} build doesn't migrate; only production does` };
   if (env.DATABASE_URL_UNPOOLED) return { run: true, url: env.DATABASE_URL_UNPOOLED, from: "DATABASE_URL_UNPOOLED" };
   if (env.DATABASE_URL) return { run: true, url: env.DATABASE_URL, from: "DATABASE_URL" };

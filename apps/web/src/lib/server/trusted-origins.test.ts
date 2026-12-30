@@ -12,7 +12,7 @@ describe("AUTH_TRUSTED_ORIGINS", () => {
     expect(trustedOrigins(" https://preview.example.com , http://localhost:3100/")).toEqual(["https://preview.example.com", "http://localhost:3100"]);
   });
 
-  test("K4 anything that isn't exactly an origin fails at start-up, rather than trusting the wrong thing", () => {
+  test("K4 anything that isn't exactly an origin is refused (throws), rather than trusting the wrong thing", () => {
     for (const bad of ["preview.example.com", "https://preview.example.com/accounts", "https://*.example.com", "*", "ftp://example.com", "https://a.example.com?x=1", "javascript:alert(1)"]) {
       expect(() => trustedOrigins(bad), bad).toThrow(/AUTH_TRUSTED_ORIGINS/);
     }
@@ -45,7 +45,7 @@ describe("Better Auth gets AUTH_TRUSTED_ORIGINS", () => {
     }
   });
 
-  test("K4 a bad entry stops sign-in from starting at all", async () => {
+  test("K4 a bad entry stops Better Auth from being built, so every signed-in page and API call fails", async () => {
     vi.stubEnv("AUTH_TRUSTED_ORIGINS", "https://*.example.com");
     try {
       await expect(trustedBy()).rejects.toThrow(/AUTH_TRUSTED_ORIGINS/);
