@@ -2,6 +2,39 @@
 
 Each screen, what it's for, and how you move through it. Screenshots come from the Playwright run (`UPDATE_DESIGN_SHOTS=1 pnpm --filter @tab/web test:e2e`), on the fake December.
 
+## First polish pass
+
+The six screens from the "Tab: UI polish ideas" design, plus the three bugs the audit found ([decision](decisions/2026-12-29_ui_polish.md)). Every amount now shows its cents, terms are dotted words you tap, and forms never grey out Save.
+
+```mermaid
+flowchart LR
+  H["Home<br/>Owed to you: a row per friend<br/>what for · $80.00 · Remind"] -->|Remind| V["Venmo request, prefilled<br/>(you send it)"]
+  H -->|a friend| P["Their card"]
+  H -->|"4 payments ($126.00) need a category → Sort"| N["Activity · No category"]
+  E["Empty Home / Activity"] -->|Connect a bank| PL["Plaid's window, right there"]
+  S["Split: tap faces"] -->|Even by default| O["$66.67 · $66.67 · $66.66<br/>Sam's share is a cent less"]
+  L["Link Alex's $150.00"] -->|balance hits $0.00| AS["All square with Alex<br/>$80.00 → $0.00 counts down, once"]
+```
+
+- **Home:** "Owed to you" lists each friend with what it's for, the exact amount and Remind (when you saved their Venmo username), and the oldest open share. Totals are one sentence of dotted terms. Categories sit in a column with cents. Payments with no category get a nudge that opens exactly them.
+- **Activity:** the chips say "Not linked", and "To review" shows no count at zero. The search says "Search payments". With nothing connected it says "Your spending lands here", with Connect a bank right there.
+- **Split:** no error before you try. Save is never greyed out. Each line says "your spend" or "owes you". An even split that doesn't divide says who got the cent less.
+- **A person:** at $0.00 after a payback, "All square with Alex", what the payment covered, and its history.
+- **Sign up:** says what Tab does first, with an example. The button says "Continue with passkey" and fits on a phone.
+
+Tests: J8 (every screen: amounts with cents, no label past its button's edge, `polish.spec.ts` and `fixtures.ts`), J11 (Owed to you rows and Remind, `redesign.spec.ts`), H2 (the nudge, `home.spec.ts`), B (no error before you try, the odd cent) and C10 (all square) in `split-link.spec.ts`, and Home and Activity with no bank (`home.spec.ts`).
+
+| | Before (phone) | After (phone) | After (laptop) |
+| --- | --- | --- | --- |
+| Home | ![](design/before-polish/home-december-phone.png) | ![](design/home-december-phone.png) | ![](design/home-december-laptop.png) |
+| Home, dark | ![](design/before-polish/home-december-dark-phone.png) | ![](design/home-december-dark-phone.png) | ![](design/home-december-dark-laptop.png) |
+| Home, nothing connected | ![](design/before-polish/home-empty-phone.png) | ![](design/home-empty-phone.png) | ![](design/home-empty-laptop.png) |
+| Activity, nothing connected | | ![](design/activity-empty-phone.png) | ![](design/activity-empty-laptop.png) |
+| To review | ![](design/before-polish/activity-review-phone.png) | ![](design/activity-review-phone.png) | ![](design/activity-review-laptop.png) |
+| Split | ![](design/before-polish/split-remove-phone.png) | ![](design/split-remove-phone.png) | ![](design/split-remove-laptop.png) |
+| All square | ![](design/before-polish/person-phone.png) | ![](design/person-all-square-phone.png) | ![](design/person-all-square-laptop.png) |
+| Sign up | ![](design/before-polish/sign-up-phone.png) | ![](design/sign-up-phone.png) | ![](design/sign-up-laptop.png) |
+
 ## The Paper look (redesign)
 
 Every screen in the approved "Paper + Friends" hybrid: warm paper and ink, Instrument Serif for the big numbers, friends as colored faces, money in green and spending in ink, amber only where something waits for you; "Night" in dark mode. Same routes, same actions, same rules; the screenshots in the sections below are all in the new look ([decision](decisions/2026-12-29_paper_redesign.md)).

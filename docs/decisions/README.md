@@ -30,6 +30,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
 | [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |
 | [UI quality kit](2026-12-29_ui_quality_kit.md) | `DESIGN.md` is the brief for every UI change; Vercel's, Emil Kowalski's and shadcn's skills vendored with their licenses; the review loop checks UI diffs against a UI checklist |
+| [UI polish](2026-12-29_ui_polish.md) | One money format with cents; dotted terms; Save never greyed out; Owed to you rows with Remind; "Not linked"; the No category nudge; settling up shows |
 
 ## Adding a decision
 
