@@ -17,6 +17,8 @@ export type DeployMigration = { run: true; url: string; from: "DATABASE_URL_UNPO
 
 export function deployMigration(env: Record<string, string | undefined>): DeployMigration {
   const target = env.VERCEL_ENV;
+  // On Vercel without VERCEL_ENV, a preview can't be told from production: refuse rather than guess.
+  if (env.VERCEL && !target) throw new Error("db:deploy: VERCEL_ENV is missing; turn on Automatically expose System Environment Variables (docs/deploy.md)");
   if (target && target !== "production") return { run: false, why: `a Vercel ${target} build doesn't migrate; only production does` };
   if (env.DATABASE_URL_UNPOOLED) return { run: true, url: env.DATABASE_URL_UNPOOLED, from: "DATABASE_URL_UNPOOLED" };
   if (env.DATABASE_URL) return { run: true, url: env.DATABASE_URL, from: "DATABASE_URL" };

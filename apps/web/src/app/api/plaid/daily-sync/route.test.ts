@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // The sync itself is tested in lib/server/plaid; here only the door is.
@@ -6,6 +8,7 @@ vi.mock("@/lib/server/plaid/items", () => ({ syncAll }));
 vi.mock("@/lib/server/plaid/deps", () => ({ plaidDeps: () => ({}) }));
 
 const { GET, POST, maxDuration } = await import("./route");
+const vercel = JSON.parse(readFileSync(new URL("../../../../../vercel.json", import.meta.url), "utf8")) as { fluid?: boolean; crons?: { path: string; schedule: string }[] };
 const SECRET = process.env.CRON_SECRET ?? ""; // the fake one in vitest.config.ts
 
 const call = (handler: typeof GET, authorization?: string) =>
@@ -20,6 +23,10 @@ describe("the daily sync's door (Vercel Cron)", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ items: 0 });
     expect(syncAll).toHaveBeenCalledOnce();
+  });
+
+  test("K2 vercel.json schedules exactly this route, once a day", () => {
+    expect(vercel.crons).toEqual([{ path: "/api/plaid/daily-sync", schedule: "0 11 * * *" }]);
   });
 
   test("K2 another scheduler may POST the same", async () => {
@@ -46,7 +53,8 @@ describe("the daily sync's door (Vercel Cron)", () => {
     expect(syncAll).not.toHaveBeenCalled();
   });
 
-  test("K2 it may run as long as Hobby allows (60 seconds)", () => {
-    expect(maxDuration).toBe(60);
+  test("K2 it may run as long as Hobby allows with Fluid compute (300 seconds), which vercel.json turns on", () => {
+    expect(maxDuration).toBe(300);
+    expect(vercel.fluid).toBe(true);
   });
 });

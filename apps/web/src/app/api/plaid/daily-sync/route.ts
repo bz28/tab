@@ -3,8 +3,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { plaidDeps } from "@/lib/server/plaid/deps";
 import { syncAll } from "@/lib/server/plaid/items";
 
-/** Vercel's Hobby plan caps a function at 60 seconds; the sync gets all of it. */
-export const maxDuration = 60;
+/** Hobby's most with Fluid compute (on in vercel.json): 300 seconds, as every login syncs in turn. */
+export const maxDuration = 300;
 
 /**
  * The daily safety sync, in case a ping was missed. Vercel Cron calls it once a

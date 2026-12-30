@@ -8,16 +8,20 @@
  */
 export const SAVED_KEY = "tab.plaid-window";
 
-/** What the open window was for: a new bank, or signing in again to one (itemId). */
-export type SavedWindow = { token: string; itemId?: string };
+/** What the open window was for: a new bank, or signing in again for the account you tapped Reconnect on. */
+export type SavedWindow = { token: string; accountId?: string };
 
-export type Resume = { kind: "none" } | { kind: "lost" } | { kind: "resume"; token: string; itemId?: string; receivedRedirectUri: string };
+export type Resume = { kind: "none" } | { kind: "lost" } | { kind: "resume"; token: string; accountId?: string; receivedRedirectUri: string };
 
-/** Whether this visit to Accounts is a bank sending you back, and with what. */
-export function oauthResume(href: string, saved: string | null): Resume {
+/**
+ * Whether this visit to Accounts is a bank sending you back, and with what.
+ * A reconnect whose account is gone (deleted in another tab meanwhile) is
+ * lost too: it must never finish as a brand-new bank.
+ */
+export function oauthResume(href: string, saved: string | null, accountIds: string[]): Resume {
   if (!new URL(href).searchParams.get("oauth_state_id")) return { kind: "none" };
   const window = parseSaved(saved);
-  if (!window) return { kind: "lost" };
+  if (!window || (window.accountId !== undefined && !accountIds.includes(window.accountId))) return { kind: "lost" };
   return { kind: "resume", ...window, receivedRedirectUri: href };
 }
 
@@ -25,7 +29,8 @@ function parseSaved(saved: string | null): SavedWindow | null {
   try {
     const v = JSON.parse(saved ?? "") as Partial<SavedWindow> | null;
     if (!v || typeof v.token !== "string" || !v.token) return null;
-    return typeof v.itemId === "string" ? { token: v.token, itemId: v.itemId } : { token: v.token };
+    if (v.accountId === undefined) return { token: v.token };
+    return typeof v.accountId === "string" ? { token: v.token, accountId: v.accountId } : null;
   } catch {
     return null;
   }

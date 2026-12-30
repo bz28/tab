@@ -31,6 +31,10 @@ describe("deployMigration: the build's migration step", () => {
     }
   });
 
+  test("K1 on Vercel without VERCEL_ENV it refuses, rather than risk a preview migrating production", () => {
+    expect(() => deployMigration({ VERCEL: "1", DATABASE_URL: POOLED, DATABASE_URL_UNPOOLED: DIRECT })).toThrow(/VERCEL_ENV is missing/);
+  });
+
   test("K1 off Vercel it migrates, like db:migrate", () => {
     expect(deployMigration({ DATABASE_URL: DIRECT })).toEqual({ run: true, url: DIRECT, from: "DATABASE_URL" });
   });

@@ -43,11 +43,18 @@ export function usePlaidWindow({
 
   // Back from an OAuth bank: reopen the same window, then tidy the address.
   useEffect(() => {
-    const resume = oauthResume(window.location.href, storage()?.getItem(SAVED_KEY) ?? null);
+    const resume = oauthResume(
+      window.location.href,
+      storage()?.getItem(SAVED_KEY) ?? null,
+      accounts.map((a) => a.id),
+    );
     if (resume.kind === "none") return;
     window.history.replaceState(null, "", window.location.pathname);
-    if (resume.kind === "lost") return onError(LOST);
-    const account = resume.itemId ? accounts.find((a) => a.itemId === resume.itemId) : undefined;
+    if (resume.kind === "lost") {
+      storage()?.removeItem(SAVED_KEY);
+      return onError(LOST);
+    }
+    const account = accounts.find((a) => a.id === resume.accountId);
     // The saved token is in this browser only, so it can't be initial state (the server renders first).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSession({ token: resume.token, account, receivedRedirectUri: resume.receivedRedirectUri });
@@ -71,7 +78,7 @@ export function usePlaidWindow({
       const body = res?.ok ? ((await res.json()) as { linkToken?: string }) : null;
       setBusy(false);
       if (!body?.linkToken) return onError(TRY_AGAIN);
-      const saved: SavedWindow = account ? { token: body.linkToken, itemId: account.itemId } : { token: body.linkToken };
+      const saved: SavedWindow = account ? { token: body.linkToken, accountId: account.id } : { token: body.linkToken };
       storage()?.setItem(SAVED_KEY, JSON.stringify(saved));
       setSession({ token: body.linkToken, account });
     },

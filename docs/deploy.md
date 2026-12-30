@@ -20,6 +20,7 @@ flowchart LR
 - **Install, build and cron** come from `apps/web/vercel.json`; leave the dashboard's overrides off. Install is `pnpm install --frozen-lockfile` (pnpm finds the workspace root itself), build is `pnpm --filter @tab/db db:deploy && pnpm build`.
 - **Node.js:** 22.x or newer (Settings → Build and Deployment).
 - **Production branch:** `main`. Only production builds migrate (section 2).
+- **System environment variables:** keep "Automatically expose System Environment Variables" on (the default). The migration step reads `VERCEL_ENV` to tell production from a preview, and refuses to run without it.
 
 ## 2. Database (Neon)
 
@@ -47,13 +48,13 @@ Set these for **Production** (Settings → Environment Variables), then redeploy
 | `PLAID_WEBHOOK_URL` | Where Plaid pings new data: `AUTH_URL` + `/api/plaid/webhook` | Typed by you |
 | `PLAID_TOKEN_KEY` | Encrypts Plaid access tokens at rest: exactly 32 bytes, base64. **Never change it** once a bank is connected (the stored tokens can't be read without it) | `openssl rand -base64 32` |
 | `CRON_SECRET` | Vercel Cron sends it as `Authorization: Bearer <it>` to the daily sync | `openssl rand -hex 32` |
-| `AUTH_TRUSTED_ORIGINS` | Optional, empty by default. Comma-separated exact origins (`https://host`) Better Auth accepts besides `AUTH_URL`'s, needed only behind a proxy that rewrites the `Origin` header (a preview tunnel). A malformed entry stops sign-in from starting | Leave unset on Vercel |
+| `AUTH_TRUSTED_ORIGINS` | Optional, empty by default. Comma-separated exact origins (`https://host`) Better Auth accepts besides `AUTH_URL`'s, needed only behind a proxy that rewrites the `Origin` header (a preview tunnel). A malformed entry makes every sign-in request fail | Leave unset on Vercel |
 
 Nothing here is ever logged or sent to the browser. `.env.example` lists the same names, without values.
 
 ## 4. The daily sync (Vercel Cron)
 
-`vercel.json` schedules `GET /api/plaid/daily-sync` daily at 11:00 UTC (6am in New York; on Hobby it runs some time in that hour). Vercel sends `Authorization: Bearer $CRON_SECRET` on its own once `CRON_SECRET` is set; the route takes exactly that and refuses everything else (K2). It's the safety net: Plaid's pings do the real-time work.
+`vercel.json` turns on Fluid compute (so a function may run 300 seconds on Hobby, the sync's limit) and schedules `GET /api/plaid/daily-sync` daily at 11:00 UTC (6am in New York; on Hobby it runs some time in that hour). Vercel sends `Authorization: Bearer $CRON_SECRET` on its own once `CRON_SECRET` is set; the route takes exactly that and refuses everything else (K2). It's the safety net: Plaid's pings do the real-time work.
 
 ## 5. Plaid
 

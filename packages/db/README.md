@@ -17,7 +17,7 @@ flowchart LR
 - `0003_plaid_sync.sql` — a Plaid item's last sync and disconnect time (its token cleared on disconnect), a row's `needs_attention` (then it has no amount), and `delete_plaid_item_history(item)`: "disconnect and delete" for the signed-in user's own item only (F4).
 - `0004_transfer_pairing.sql` — the account a Venmo row names (`transactions.named_account`, as sent) and, on labels, the rows you kept apart (ties are derived, not stored).
 - `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
-- `pnpm db:deploy` — the deploy's migration step (`deploy.ts`): production migrates through `DATABASE_URL_UNPOOLED` (else `DATABASE_URL`), a Vercel preview skips, no URL fails ([deploy.md](../../docs/deploy.md)).
+- `pnpm db:deploy` — the deploy's migration step (`deploy.ts`): production migrates through `DATABASE_URL_UNPOOLED` (else `DATABASE_URL`), a Vercel preview skips, no URL (or no `VERCEL_ENV` on Vercel) fails ([deploy.md](../../docs/deploy.md)).
 - `createDb` drops `channel_binding` from the URL: Neon's strings carry it, and Postgres would refuse it from postgres.js.
 - On Neon the owner login bypasses row-level security; the wall doesn't depend on it, since user work runs as `tab_app`. The tests' owner bypasses it too, so they prove that.
 

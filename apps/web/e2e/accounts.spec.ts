@@ -84,8 +84,12 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
   test("K3 E9 back from an OAuth bank, the window reopens with the same token and finishes signing in again", async ({ page }) => {
     await page.getByRole("button", { name: "Reconnect Venmo" }).click();
     await expect.poll(async () => (await plaidWindow(page))?.opened).toBe(1);
-    const { itemId } = JSON.parse((await saved(page)) ?? "{}") as { itemId?: string };
-    expect(itemId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(JSON.parse((await saved(page)) ?? "{}")).toEqual({ token: "link-sandbox-e2e-fake", accountId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    const asked: unknown[] = [];
+    await page.route("/api/plaid/link-token", async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.continue();
+    });
 
     // The bank sends you back here, on a fresh page load.
     await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
@@ -96,15 +100,30 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
     });
     await expect(page).toHaveURL(/\/accounts$/);
 
-    const asked: unknown[] = [];
+    const reconnected: unknown[] = [];
     await page.route("/api/plaid/reconnected", async (route) => {
-      asked.push(route.request().postDataJSON());
+      reconnected.push(route.request().postDataJSON());
       await route.fulfill({ json: { ok: true } });
     });
     await page.evaluate(() => (window as unknown as { plaidWindow: FakeWindow }).plaidWindow.config.onSuccess("public-sandbox-e2e-fake", {}));
     await expect(page.getByRole("status")).toHaveText("Venmo is syncing again. Nothing was lost.");
-    expect(asked).toEqual([{ itemId }]);
+    expect(reconnected).toEqual([{ itemId: expect.stringMatching(/^[0-9a-f-]{36}$/) }]);
+    expect(asked).toEqual([]); // the same token, not a new one
     expect(await saved(page)).toBeNull();
+  });
+
+  test("K3 back from reconnecting an account that's gone meanwhile says so, and never connects it as a new bank", async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem("tab.plaid-window", JSON.stringify({ token: "link-sandbox-e2e-fake", accountId: "00000000-0000-4000-8000-00000000dead" })));
+    const exchanged: unknown[] = [];
+    await page.route("/api/plaid/exchange", async (route) => {
+      exchanged.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
+    await expect(page.getByRole("status")).toHaveText("Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.");
+    expect(await plaidWindow(page)).toBeNull();
+    expect(await saved(page)).toBeNull();
+    expect(exchanged).toEqual([]);
   });
 
   test("K3 back from a bank with no window to pick up says so, and opens nothing", async ({ page }) => {
