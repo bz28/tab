@@ -41,11 +41,14 @@ export async function createTestDatabase(serverUrl: string) {
   url.pathname = `/${name}`;
   url.username = TEST_OWNER;
   url.password = TEST_OWNER;
-  const { db, close } = createDb(url.toString());
+  let sent = 0;
+  const { db, close } = createDb(url.toString(), { onQuery: () => void sent++ });
   await runMigrations(db);
   return {
     url: url.toString(),
     db,
+    /** How many statements this database's connection has sent so far: a test compares two readings to count a call's round trips. */
+    queries: () => sent,
     async drop() {
       await close();
       await admin.unsafe(`drop database if exists "${name}" with (force)`);

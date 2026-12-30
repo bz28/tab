@@ -1,5 +1,5 @@
 import { purchaseDate, type TimeZone } from "./dates";
-import { allRefs, effectiveLabels, owedOn, refPerson, sameRef } from "./ledger";
+import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refPerson, sameRef } from "./ledger";
 import { leftOnPayment } from "./links";
 import { sum } from "./money";
 import { ME, type CategoryId, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId } from "./types";
@@ -59,11 +59,12 @@ export function totals(ledger: Ledger, range: Range): Totals {
     t.yourSpendByCategory[key] = (t.yourSpendByCategory[key] ?? 0) + amount;
     if (pending) t.pending.yourSpend += amount;
   };
+  const at = indexLedger(ledger);
   for (const row of ledger.rows) {
     if (row.removed || !inRange(row, range)) continue;
     const labels = effectiveLabels(ledger, row);
     if (labels.type === "Income") t.income += row.amount;
-    if (labels.type === "Payback" && labels.restIsIncome) t.income += leftOnPayment(ledger, row.id);
+    if (labels.type === "Payback" && labels.restIsIncome) t.income += leftOnPayment(ledger, row.id, at);
     if (labels.type !== "Spending" && labels.type !== "Refund") continue;
     t.totalPaid -= row.amount;
     if (row.pending) t.pending.totalPaid -= row.amount;
@@ -100,7 +101,7 @@ export interface PersonCard {
   owesYou: Cents;
 }
 
-export function personCard(ledger: Ledger, person: PersonId): PersonCard {
+export function personCard(ledger: Ledger, person: PersonId, at: LedgerIndex = indexLedger(ledger)): PersonCard {
   const refs = allRefs(ledger).filter((ref) => refPerson(ledger, ref) === person);
   const settled = (kind: "link" | "cash" | "onMe") =>
     sum(
@@ -109,7 +110,7 @@ export function personCard(ledger: Ledger, person: PersonId): PersonCard {
         .map((s) => s.amount),
     );
   const onMe = settled("onMe");
-  const paidFor = sum(refs.map((ref) => owedOn(ledger, ref))) - onMe;
+  const paidFor = sum(refs.map((ref) => owedOn(ledger, ref, at))) - onMe;
   const paidBack = settled("link") + settled("cash");
   return { person, paidFor, paidBack, onMe, owesYou: paidFor - paidBack };
 }
@@ -117,7 +118,8 @@ export function personCard(ledger: Ledger, person: PersonId): PersonCard {
 /** Owed to you: everyone's balance as of today, all time, starting balances included. */
 export function owedToYou(ledger: Ledger): { total: Cents; byPerson: Record<PersonId, Cents> } {
   const byPerson: Record<PersonId, Cents> = {};
-  for (const p of ledger.people) if (p.id !== ME) byPerson[p.id] = personCard(ledger, p.id).owesYou;
+  const at = indexLedger(ledger);
+  for (const p of ledger.people) if (p.id !== ME) byPerson[p.id] = personCard(ledger, p.id, at).owesYou;
   return { total: sum(Object.values(byPerson)), byPerson };
 }
 

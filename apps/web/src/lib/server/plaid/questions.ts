@@ -5,7 +5,8 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { changeIn, type ChangeResult } from "@/lib/server/labels/write-path";
 
 import { matchPending } from "./pending-match";
-import { labeled, matchColumns, matchRows, strandedPending } from "./sync";
+import { labeled } from "./carry";
+import { matchColumns, matchRows, strandedPending } from "./sync";
 
 /**
  * What the sync leaves for you to decide, worked out from the rows each time

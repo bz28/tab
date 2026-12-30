@@ -276,6 +276,21 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await sync()).toMatchObject({ modified: 0, unchanged: 1 });
   });
 
+  test("E7 E6 a row the bank edits on one page and drops on a later one keeps your labels on its last version, marked removed", async () => {
+    bank.add(plaidTxn({ id: "t-lilia", account: SAPPHIRE, amount: 48, name: "LILIA", date: "2026-12-20" }));
+    await sync();
+    await split((await rowOf("t-lilia")).id);
+    // One sync, two pages: the new version, then the bank drops it.
+    bank.pageSize = 1;
+    bank.modify(plaidTxn({ id: "t-lilia", account: SAPPHIRE, amount: 48, name: "Lilia", date: "2026-12-20" }));
+    bank.remove("t-lilia");
+    expect(await sync()).toMatchObject({ modified: 1, removed: 1, carried: 1 });
+    const [kept, next] = [await rowOf("t-lilia", 1), await rowOf("t-lilia", 2)];
+    expect(kept.supersededById).toBe(next.id);
+    expect(next).toMatchObject({ removed: true, supersededById: null });
+    expect(await sharesOf(next.id)).toEqual({ mode: "even", toConfirm: false, shares: { me: -2400, alex: -2400 } });
+  });
+
   test("E7 the bank edits a charge you refunded (the charge itself untouched): the refund follows the new version", async () => {
     bank.add(
       plaidTxn({ id: "t-carbone", account: SAPPHIRE, amount: 100, name: "CARBONE NYC", date: "2026-12-06" }),

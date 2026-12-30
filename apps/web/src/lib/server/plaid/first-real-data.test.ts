@@ -276,6 +276,31 @@ describe.skipIf(!serverUrl)("first real data", () => {
     });
   });
 
+  describe("D9 a pair you made, when the bank sends new versions of both its rows at once", () => {
+    test("D9 E7 a card payment pair you made keeps being yours when both rows get new versions in one sync", async () => {
+      bank.add(...month());
+      bank.add(plaidTxn({ id: "card-40", account: CARD, amount: -40, name: "Payment Thank You-Mobile", date: "2026-12-11", category: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" }));
+      await sync();
+      const zelle = (await byName("Zelle payment to JORDAN LEE JPM99d1x5r7")).row.id;
+      const card40 = (await view()).rows.find((r) => r.row.amount === 4000 && r.row.name === "Payment Thank You-Mobile")!.row.id;
+      await ok({ kind: "pairTransfer", hiddenRowId: zelle, countedRowId: card40 });
+      // The bank edits both rows; one sync brings both new versions.
+      bank.modify(
+        plaidTxn({ id: "zelle-jordan", account: CHECKING, amount: 40, name: "Zelle payment to JORDAN LEE JPM99d1x5r7", date: "2026-12-11", category: "TRANSFER_OUT", detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", logo: "https://logos.example/zelle.png" }),
+        plaidTxn({ id: "card-40", account: CARD, amount: -40, name: "Payment Thank You-Mobile", date: "2026-12-11", category: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT", logo: "https://logos.example/chase.png" }),
+      );
+      expect(await sync()).toMatchObject({ modified: 2, carried: 2 });
+      await sync();
+      const [now, nowCard] = [(await byName("Zelle payment to JORDAN LEE JPM99d1x5r7")).row.id, (await view()).rows.find((r) => r.row.amount === 4000 && r.row.name === "Payment Thank You-Mobile")!.row.id];
+      expect([now, nowCard]).not.toContain(zelle);
+      expect(nowCard).not.toBe(card40);
+      expect((await view()).state.pairs[now]).toBe(nowCard);
+      const stored = await withUser(db, userId, (tx) => tx.select({ pairedBy: s.transferPairs.pairedBy }).from(s.transferPairs).where(eq(s.transferPairs.hiddenTransactionId, now)));
+      expect(stored).toEqual([{ pairedBy: "user" }]);
+      expect((await history(db, userId)).some((e) => e.who === "sync" && e.what === "Unpaired")).toBe(false);
+    });
+  });
+
   describe("L5 Home on the real shape", () => {
     test("L5 Home's numbers, To review and transfers: each dollar counted once, card payments and savings out of spend", async () => {
       bank.add(...month());

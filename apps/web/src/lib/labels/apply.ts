@@ -5,7 +5,7 @@
  * runs these inside one database transaction and writes the patches with a
  * history row; nothing else writes labels.
  */
-import { check, effectiveLabels, findRow, type Instant } from "@tab/ledger";
+import { check, effectiveLabels, indexLedger, type Instant } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
@@ -73,9 +73,11 @@ export function invalid(state: TabState): Invalid[] {
   for (const [rowId, n] of uses) {
     if (n > 1) problems.push({ key: `pair-row-twice:${rowId}`, words: "One of those rows is paired already: unpair it first" });
   }
+  // Rows by id, built once: every change runs this twice, over every pair.
+  const at = indexLedger(state.ledger);
   for (const [hiddenId, countedId] of Object.entries(state.pairs)) {
-    const hidden = findRow(state.ledger, hiddenId);
-    const counted = findRow(state.ledger, countedId);
+    const hidden = at.row(hiddenId);
+    const counted = at.row(countedId);
     if (!hidden || !counted || hidden.removed || counted.removed) {
       problems.push({ key: `pair-row-gone:${hiddenId}`, words: "A pair points at a row the bank dropped: unpair it first" });
       continue;
@@ -162,6 +164,84 @@ export function applyChange(state: TabState, change: Change, ctx: ApplyContext):
   if (problem) return { ok: false, error: problem };
   const { what, before, after, entityId, rowId } = planned;
   return { ok: true, state: next, entry: { what, before, after, entityId, ...(rowId ? { rowId } : {}), patches }, loose: planned.loose };
+}
+
+/** The changes the bank sync makes in bulk (labels moving to a row's next version, pairs made and taken apart). None of their plans reads ties. */
+export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" }>;
+
+/** What a batch did: each change's own entry (or why it was refused), and the state after all of them. */
+export interface BatchOutcome {
+  state: TabState;
+  /** One per change that changed something, in order, each with its own time. */
+  entries: (Entry & { at: Instant; kind: SyncChange["kind"] })[];
+  refused: { change: SyncChange; error: string }[];
+  loose: Loose[];
+}
+
+/**
+ * Many changes through the one write path at once. Each is planned on the
+ * state the ones before it left and gets its own entry, its own patches and
+ * its own time (a millisecond apart), exactly as applying them one after
+ * another with `applyChange` would, so history and undo treat each on its
+ * own. Only the checks over the whole state (ties, the rules, the money
+ * math) run once, on the result: the batch may not add a problem, the same
+ * rule one change meets. A pairing run of 150 pairs over 3,000 rows is then
+ * one pass over the rows, not 150. If the result would add a problem, each
+ * change is checked on its own, as `applyChange` does, so the bad one is
+ * refused and the rest still go through.
+ */
+export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyContext): BatchOutcome {
+  const base = Date.parse(ctx.at);
+  // Every change and every settlement it makes gets its own millisecond, in order.
+  let tick = 0;
+  const nextAt = (s: TabState, next: TabState) => {
+    const at = new Date(base + tick).toISOString();
+    tick += 1 + Object.keys(next.settledAt).filter((k) => !(k in s.settledAt)).length;
+    return at;
+  };
+  const together = (): BatchOutcome | null => {
+    let current = state;
+    const out: BatchOutcome = { state, entries: [], refused: [], loose: [] };
+    for (const change of changes) {
+      const at = new Date(base + tick).toISOString();
+      const planned = plan(current, change, ctx);
+      if (typeof planned === "string") {
+        out.refused.push({ change, error: planned });
+        continue;
+      }
+      const next = stamp(planned.next, at);
+      const patches = diff(current, next);
+      if (patches.length === 0) continue;
+      nextAt(current, next);
+      const { what, before, after, entityId, rowId } = planned;
+      out.entries.push({ what, before, after, entityId, ...(rowId ? { rowId } : {}), patches, at, kind: change.kind });
+      out.loose.push(...planned.loose);
+      current = next;
+    }
+    out.state = withTies(current);
+    return out.entries.length > 0 && refusal(state, out.state) ? null : out;
+  };
+  const batch = together();
+  if (batch) return batch;
+  // Something in the batch would break a rule: check each change on its own.
+  tick = 0;
+  let current = state;
+  const out: BatchOutcome = { state, entries: [], refused: [], loose: [] };
+  for (const change of changes) {
+    const at = new Date(base + tick).toISOString();
+    const outcome = applyChange(current, change, { ...ctx, at });
+    if (!outcome.ok) {
+      out.refused.push({ change, error: outcome.error });
+      continue;
+    }
+    if (!outcome.entry) continue;
+    nextAt(current, outcome.state);
+    out.entries.push({ ...outcome.entry, at, kind: change.kind });
+    out.loose.push(...outcome.loose);
+    current = outcome.state;
+  }
+  out.state = current;
+  return out;
 }
 
 /** Whether patches can still be undone: everything they touched is still as they left it. */

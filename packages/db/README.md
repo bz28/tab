@@ -18,7 +18,7 @@ flowchart LR
 - `0004_transfer_pairing.sql` — the account a Venmo row names (`transactions.named_account`, as sent) and, on labels, the rows you kept apart (ties are derived, not stored).
 - `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
 - `pnpm db:deploy` — the deploy's migration step (`deploy.ts`): production migrates through `DATABASE_URL_UNPOOLED` (else `DATABASE_URL`), a Vercel preview skips, no URL (or no `VERCEL_ENV` on Vercel) fails ([deploy.md](../../docs/deploy.md)).
-- `createDb` drops `channel_binding` from the URL: Neon's strings carry it, and Postgres would refuse it from postgres.js.
+- `createDb` drops `channel_binding` from the URL: Neon's strings carry it, and Postgres would refuse it from postgres.js. Its `onQuery` (tests only) hears every statement sent: `createTestDatabase`'s `queries()` counts them, which is how the sync's tests pin its round trips (E11).
 - On Neon the owner login bypasses row-level security; the wall doesn't depend on it, since user work runs as `tab_app`. The tests' owner bypasses it too, so they prove that.
 
 Tests: I1, K5 and the schema checks (`src/rls.test.ts`), K1 and K5 (`src/deploy.test.ts`, `src/client.test.ts`), token encryption (`src/crypto.test.ts`).

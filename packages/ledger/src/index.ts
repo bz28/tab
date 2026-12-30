@@ -6,7 +6,7 @@
 export * from "./types";
 export * from "./money";
 export * from "./dates";
-export { asIsType, effectiveLabels, OWN_MONEY_MOVES, findRow, openOn, owedOn, retype, sameRef, settledOn, trimSettlements } from "./ledger";
+export { asIsType, effectiveLabels, OWN_MONEY_MOVES, findRow, indexLedger, openOn, owedOn, retype, sameRef, scanLedger, settledOn, trimSettlements, type LedgerIndex } from "./ledger";
 export * from "./split";
 export * from "./links";
 export * from "./adjust";

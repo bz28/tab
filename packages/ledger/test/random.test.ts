@@ -5,14 +5,19 @@ import {
   applyRefund,
   carryOver,
   check,
+  findRow,
+  indexLedger,
+  leftOnPayment,
   linkToPerson,
   linkToShares,
   ME,
   notPayback,
   onMe,
+  owedOn,
   owedToYou,
   paidInCash,
   removePerson,
+  settledOn,
   setRestIsIncome,
   splitCustom,
   splitEven,
@@ -183,5 +188,51 @@ describe("A. Money math", () => {
       }),
       { numRuns: 2_000 },
     );
+  });
+});
+
+describe("E11 the checks read one index of the ledger", () => {
+  test("E11 indexLedger answers exactly as findRow, refundsOf, settledOn, owedOn and leftOnPayment do by scanning", () => {
+    fc.assert(
+      fc.property(start, fc.array(op, { maxLength: 20 }), (l0, ops) => {
+        const l = ops.reduce(apply, l0);
+        const at = indexLedger(l);
+        for (const id of [...ALL_ROWS, "nowhere"]) {
+          expect(at.row(id)).toBe(findRow(l, id));
+          expect(at.refundsOf(id)).toEqual(l.rows.filter((r) => !r.removed && l.labels[r.id]?.type === "Refund" && l.labels[r.id]?.refundOf === id));
+          const row = findRow(l, id);
+          if (row) expect(row.amount - at.linkedFrom(id)).toBe(leftOnPayment(l, id));
+        }
+        const refs: ShareRef[] = [...PEOPLE.flatMap((person) => [...CHARGES, "posted", ...PAYMENTS].map((rowId) => ({ rowId, person }))), { startingBalanceId: "start" }];
+        for (const ref of refs) {
+          expect(at.settledOn(ref)).toBe(settledOn(l, ref));
+          expect(owedOn(l, ref, at)).toBe(owedOn(l, ref));
+        }
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+
+  test("E11 checking a ledger reads its rows a few times over, never once per row: 2,000 rows, with refunds and links", () => {
+    const n = 2_000;
+    const rows = Array.from({ length: n }, (_, i) => row({ id: `r${i}`, amount: i % 4 === 3 ? 1_000 : -2_000, postedDate: "2026-12-10" }));
+    let l = ledgerOf(rows);
+    // Every fourth row is money in: a refund of the charge before it, or a payback linked to Alex's half of it.
+    for (let i = 3; i < n; i += 4) {
+      l = value(splitEven(l, `r${i - 1}`, [ME, "alex"]), l);
+      l = i % 8 === 3 ? value(applyRefund(l, `r${i}`, `r${i - 1}`), l) : value(linkToShares(l, `r${i}`, [{ share: { rowId: `r${i - 1}`, person: "alex" } }]), l);
+    }
+    expect(Object.values(l.labels).filter((x) => x.type === "Refund").length).toBe(n / 8);
+    expect(l.settlements.length).toBe(n / 8);
+    // Count every read of a row by position: scanning every row for every row would be millions.
+    let reads = 0;
+    const counted = new Proxy(l.rows, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    expect(check({ ...l, rows: counted })).toEqual([]);
+    expect(reads).toBeLessThan(10 * n);
   });
 });

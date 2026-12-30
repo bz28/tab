@@ -1,6 +1,6 @@
 import { purchaseDate, type TimeZone } from "./dates";
-import { allRefs, effectiveLabels, findRow, openOn, owedOn, refPerson, retype, sameRef } from "./ledger";
-import { isCents, sum } from "./money";
+import { allRefs, effectiveLabels, findRow, indexLedger, type LedgerIndex, openOn, owedOn, refPerson, retype, sameRef, scanLedger } from "./ledger";
+import { isCents } from "./money";
 import type { Changed } from "./split";
 import {
   fail,
@@ -15,14 +15,11 @@ import {
   type ShareRef,
 } from "./types";
 
-/** What's on a payment not yet linked to any share: its "$X left". */
-export function leftOnPayment(ledger: Ledger, paymentRowId: RowId): Cents {
-  const row = findRow(ledger, paymentRowId);
+/** What's on a payment not yet linked to any share: its "$X left". In a loop over rows, pass one `indexLedger`. */
+export function leftOnPayment(ledger: Ledger, paymentRowId: RowId, at: LedgerIndex = scanLedger(ledger)): Cents {
+  const row = at.row(paymentRowId);
   if (!row) return 0;
-  const linked = sum(
-    ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId).map((s) => s.amount),
-  );
-  return row.amount - linked;
+  return row.amount - at.linkedFrom(paymentRowId);
 }
 
 /** One piece of a link: which share, and how much of the payment goes to it. */
@@ -197,10 +194,11 @@ export function notPayback(ledger: Ledger, paymentRowId: RowId): Result<Changed>
 
 /** Paybacks with "$X left" still waiting to be linked (the "$X left" filter). */
 export function withMoneyLeft(ledger: Ledger): { rowId: RowId; left: Cents }[] {
+  const at = indexLedger(ledger);
   return ledger.rows.flatMap((row) => {
     const labels = effectiveLabels(ledger, row);
     if (row.removed || labels.type !== "Payback" || labels.restIsIncome) return [];
-    const left = leftOnPayment(ledger, row.id);
+    const left = leftOnPayment(ledger, row.id, at);
     return left > 0 ? [{ rowId: row.id, left }] : [];
   });
 }

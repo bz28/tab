@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 // The sync itself is tested in lib/server/plaid; here only the door is.
-const syncAll = vi.fn(async () => ({ items: 0 }));
+const syncAll = vi.fn(async (): Promise<Record<string, unknown>> => ({ logins: 0, ok: 0, failed: 0 }));
 vi.mock("@/lib/server/plaid/items", () => ({ syncAll }));
 vi.mock("@/lib/server/plaid/deps", () => ({ plaidDeps: () => ({}) }));
 
@@ -21,8 +21,16 @@ describe("the daily sync's door (Vercel Cron)", () => {
     expect(SECRET.length).toBeGreaterThan(0);
     const res = await call(GET, `Bearer ${SECRET}`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ items: 0 });
+    expect(await res.json()).toEqual({ logins: 0, ok: 0, failed: 0 });
     expect(syncAll).toHaveBeenCalledOnce();
+  });
+
+  test("E13 a run where a login failed answers 500 with what each did, so the cron log never shows a quiet failure", async () => {
+    const run = { logins: 2, ok: 1, failed: 1, runs: [{ item: "a", status: "failed", code: "TIMEOUT" }, { item: "b", status: "ok", added: 3 }] };
+    syncAll.mockResolvedValueOnce(run);
+    const res = await call(GET, `Bearer ${SECRET}`);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual(run);
   });
 
   test("K2 vercel.json schedules exactly this route, once a day", () => {

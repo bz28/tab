@@ -6,7 +6,7 @@ import { changeIn } from "@/lib/server/labels/write-path";
 import { PlaidApiError } from "./api";
 import { log } from "./log";
 import { accountFromPlaid } from "./map";
-import { type SyncDeps, syncItem } from "./sync";
+import { type SyncDeps, syncErrorCode, syncItem } from "./sync";
 
 /**
  * Connecting, reconnecting and disconnecting a bank (F2, E9, F4). The access
@@ -133,15 +133,64 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
   return true;
 }
 
-/** Syncs every connected item that isn't waiting on a sign-in: the daily safety sync. One failing item doesn't stop the rest. */
-export async function syncAll(deps: SyncDeps): Promise<{ synced: number; failed: number }> {
+/** One login's part of the daily sync: what it brought in, or the Plaid error code it stopped on (also kept as its sync_error). */
+export type LoginRun =
+  | { item: string; status: "ok"; added: number; modified: number; removed: number; paired: number }
+  | { item: string; status: "login_required" | "disconnected" }
+  | { item: string; status: "failed"; code: string };
+
+/** What the daily sync did, login by login, and in all. */
+export interface DailyRun {
+  logins: number;
+  ok: number;
+  failed: number;
+  loginRequired: number;
+  added: number;
+  paired: number;
+  runs: LoginRun[];
+}
+
+/** How many logins sync at once: each its own transaction (and connection), so a slow bank doesn't hold up the rest. */
+export const SYNC_AT_ONCE = 4;
+
+/**
+ * The daily safety sync: every connected login that isn't waiting on a
+ * sign-in. Each login is its own unit, in its own transaction, several at a
+ * time: one that fails (its error kept as its sync_error, for Accounts) or is
+ * slow doesn't stop or roll back the others. Returns what each did.
+ */
+export async function syncAll(deps: SyncDeps): Promise<DailyRun> {
   const items = await deps.db
     .select({ id: s.plaidItems.id })
     .from(s.plaidItems)
     .where(and(isNotNull(s.plaidItems.accessTokenEncrypted), eq(s.plaidItems.status, "ok")));
-  let failed = 0;
-  for (const item of items) if (!(await syncQuietly(deps, item.id))) failed++;
-  return { synced: items.length - failed, failed };
+  const runs: LoginRun[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    for (let i = next++; i < items.length; i = next++) {
+      const id = items[i]!.id;
+      try {
+        const result = await syncItem(deps, id);
+        runs[i] = result.status === "ok" ? { item: id, status: "ok", added: result.added, modified: result.modified, removed: result.removed, paired: result.paired } : { item: id, status: result.status };
+      } catch (error) {
+        // syncItem already kept the code as the login's sync_error and logged it.
+        runs[i] = { item: id, status: "failed", code: syncErrorCode(error) };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(SYNC_AT_ONCE, items.length) }, worker));
+  const count = (status: LoginRun["status"]) => runs.filter((r) => r.status === status).length;
+  const run: DailyRun = {
+    logins: items.length,
+    ok: count("ok"),
+    failed: count("failed"),
+    loginRequired: count("login_required"),
+    added: runs.reduce((n, r) => n + (r.status === "ok" ? r.added : 0), 0),
+    paired: runs.reduce((n, r) => n + (r.status === "ok" ? r.paired : 0), 0),
+    runs,
+  };
+  log("daily_sync.done", { logins: run.logins, ok: run.ok, failed: run.failed, login_required: run.loginRequired, added: run.added, paired: run.paired });
+  return run;
 }
 
 /** A webhook named this Plaid item: find Tab's item for it (any user's: Plaid's item ids are unique). */

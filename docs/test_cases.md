@@ -93,6 +93,9 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | E8 | First connect: 2 years of rows over many pages | Every row exactly once |
 | E9 | Plaid says your login expired | Reconnect shown; nothing lost |
 | E10 | Plaid's signs | Money out is always negative in Tab |
+| E11 | The daily sync at a real user's size: about 3,150 rows on 6 accounts and 2 logins, and a year of Venmo (200+ pairs) to pair at once | Well under 10 seconds; the same number of database round trips at one year of history as at two, however many pairs it makes; one history entry per pair; checking the ledger reads its rows a few times over, never once per row |
+| E12 | The sync's changes in bulk (pairs made and taken apart, labels moving to a new version) | The same entries, patches and end state as making them one at a time, each with its own time; one that would break a rule is refused on its own and the rest go through |
+| E13 | One login fails or Plaid doesn't answer during the daily sync | The other logins still sync; the failed one keeps its error (Accounts shows Retry); the run answers 500 with what each login did; a Plaid call stops after 30 seconds |
 
 **F. Connecting accounts**
 

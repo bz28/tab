@@ -5,13 +5,13 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import { findTransfers, paysThisCard, type RowId } from "@tab/ledger";
+import { findTransfers, indexLedger, paysThisCard, type RowId } from "@tab/ledger";
 
-import { applyChange, undoEntry, type Entry } from "@/lib/labels/apply";
+import { applyChange, applyChanges, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
 import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
-import { rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
+import { diff, rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
 
 import { loadState } from "./load";
 import { persist } from "./persist";
@@ -44,7 +44,7 @@ export type ChangeResult = { ok: true; entry: HistoryEntry | null; loose: Loose[
 type StoredSlot = { slot: Slot; value?: unknown };
 
 /** One writer per user at a time, so two changes never both pass the checks on the same old state. */
-const lockUser = (tx: UserTx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
+export const lockUser = (tx: UserTx, userId: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${userId}, 0))`);
 
 function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
   const before = (e.before as StoredSlot[] | null) ?? [];
@@ -70,26 +70,36 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
 }
 
 async function record(tx: UserTx, userId: string, who: Who, entity: string, entry: Entry, at: string, undoes?: string): Promise<HistoryEntry> {
-  const [row] = await tx
+  const [written] = await recordAll(tx, userId, who, [{ entity, entry, at, ...(undoes ? { undoes } : {}) }]);
+  if (!written) throw new Error("write path: history row wasn't written");
+  return written;
+}
+
+/** History rows for many entries, in one insert, oldest first. */
+async function recordAll(tx: UserTx, userId: string, who: Who, items: { entity: string; entry: Entry; at: string; undoes?: string }[]): Promise<HistoryEntry[]> {
+  if (items.length === 0) return [];
+  const rows = await tx
     .insert(s.labelEvents)
-    .values({
-      userId,
-      actor: who,
-      entity,
-      entityId: entry.entityId,
-      transactionId: entry.rowId ?? null,
-      // JSON drops `undefined`: a slot with no value was "not set".
-      before: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.before })),
-      after: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.after })),
-      what: entry.what,
-      beforeWords: entry.before,
-      afterWords: entry.after,
-      undoesId: undoes ?? null,
-      createdAt: new Date(at),
-    })
+    .values(
+      items.map(({ entity, entry, at, undoes }) => ({
+        userId,
+        actor: who,
+        entity,
+        entityId: entry.entityId,
+        transactionId: entry.rowId ?? null,
+        // JSON drops `undefined`: a slot with no value was "not set".
+        before: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.before })),
+        after: entry.patches.map((p): StoredSlot => ({ slot: p.slot, value: p.after })),
+        what: entry.what,
+        beforeWords: entry.before,
+        afterWords: entry.after,
+        undoesId: undoes ?? null,
+        createdAt: new Date(at),
+      })),
+    )
     .returning();
-  if (!row) throw new Error("write path: history row wasn't written");
-  return toEntry(row);
+  if (rows.length !== items.length) throw new Error("write path: history rows weren't written");
+  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map(toEntry);
 }
 
 /** Plans one change on `state`, and if it's sound writes its patches and history row. Inside the caller's locked transaction. */
@@ -101,6 +111,50 @@ async function commit(tx: UserTx, userId: string, who: Who, state: TabState, c: 
   await persist(tx, userId, who, outcome.entry.patches);
   const entry = await record(tx, userId, who, c.kind, outcome.entry, at);
   return { ok: true, entry, loose: outcome.loose, state: outcome.state };
+}
+
+/** What a batch wrote: each change's history entry, and the ones refused and why. */
+export interface BatchRun {
+  entries: HistoryEntry[];
+  refused: { change: SyncChange; error: string }[];
+}
+
+/**
+ * Many sync changes on `state`, inside the caller's locked transaction: planned
+ * and checked together (`applyChanges`), then their patches written at once and
+ * a history row for each in one insert. A batch of any size is a few queries.
+ */
+async function commitAll(tx: UserTx, userId: string, who: Who, state: TabState, changes: SyncChange[]): Promise<BatchRun & { state: TabState }> {
+  if (changes.length === 0) return { entries: [], refused: [], state };
+  const outcome = applyChanges(state, changes, { who, at: new Date().toISOString(), newId: randomUUID });
+  if (outcome.entries.length === 0) return { entries: [], refused: outcome.refused, state };
+  // The net patches: a slot two changes touched is written once, as the last left it. Each change's own say who made each pair.
+  await persist(
+    tx,
+    userId,
+    who,
+    diff(state, outcome.state),
+    outcome.entries.map((e) => e.patches),
+  );
+  const entries = await recordAll(
+    tx,
+    userId,
+    who,
+    outcome.entries.map(({ at, kind, ...entry }) => ({ entity: kind, entry, at })),
+  );
+  return { entries, refused: outcome.refused, state: outcome.state };
+}
+
+/**
+ * The sync's changes in bulk (labels moving to a row's next version, pairs), in
+ * a transaction already open as `userId`: the state is loaded once for all of
+ * them. A refused change writes nothing; the others stand.
+ */
+export async function changesIn(tx: UserTx, userId: string, who: Who, changes: SyncChange[]): Promise<BatchRun> {
+  if (changes.length === 0) return { entries: [], refused: [] };
+  await lockUser(tx, userId);
+  const { entries, refused } = await commitAll(tx, userId, who, await loadState(tx, userId), changes);
+  return { entries, refused };
 }
 
 /** Make a change as `userId`. `input` is checked for shape; ids that aren't the user's are refused as "isn't here". */
@@ -147,34 +201,37 @@ export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
 /** The same, inside a transaction already open as `userId`: the bank sync's, right after it writes the rows. */
 export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingRun> {
   await lockUser(tx, userId);
-  let state = await loadState(tx, userId);
-  const run: PairingRun = { paired: [], unpaired: [], refused: [], ties: {} };
+  const loaded = await loadState(tx, userId);
   // Card payments Tab paired under an older, looser rule (a Zelle to a friend could pass) that the rule no longer
   // allows come apart, through the write path as sync, with history: each row counts by its own type again (D9).
   const byRule = await tx
     .select({ hidden: s.transferPairs.hiddenTransactionId, counted: s.transferPairs.countedTransactionId })
     .from(s.transferPairs)
     .where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.pairedBy, "rule")));
-  for (const pair of byRule) {
-    const hidden = state.ledger.rows.find((r) => r.id === pair.hidden);
-    const counted = state.ledger.rows.find((r) => r.id === pair.counted);
-    const cardShaped = counted && state.accounts.find((a) => a.id === counted.accountId)?.kind === "credit" && counted.amount > 0;
-    if (!hidden || !counted || !cardShaped || paysThisCard(hidden, counted, state.accounts)) continue;
-    const result = await commit(tx, userId, "sync", state, { kind: "unpair", hiddenRowId: hidden.id });
-    if (result.ok && result.state) state = result.state;
-    if (result.ok && result.entry) run.unpaired.push(result.entry);
-  }
-  for (const m of findTransfers(pairingInput(state)).pairs) {
-    const result = await commit(tx, userId, "sync", state, { kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted });
-    if (!result.ok) {
-      run.refused.push({ hidden: m.hidden, counted: m.counted, error: result.error });
-      continue;
-    }
-    if (result.state) state = result.state;
-    if (result.entry) run.paired.push(result.entry);
-  }
-  run.ties = state.ties;
-  return run;
+  const at = indexLedger(loaded.ledger);
+  const kinds = new Map(loaded.accounts.map((a) => [a.id, a.kind]));
+  const stale = byRule.flatMap(({ hidden: h, counted: c }): SyncChange[] => {
+    const hidden = at.row(h);
+    const counted = at.row(c);
+    const cardShaped = counted && kinds.get(counted.accountId) === "credit" && counted.amount > 0;
+    return hidden && counted && cardShaped && !paysThisCard(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: hidden.id }] : [];
+  });
+  const apart = await commitAll(tx, userId, "sync", loaded, stale);
+  // Then every pair the rules find, all in one batch: one entry per pair.
+  const found = findTransfers(pairingInput(apart.state)).pairs;
+  const made = await commitAll(
+    tx,
+    userId,
+    "sync",
+    apart.state,
+    found.map((m): SyncChange => ({ kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted })),
+  );
+  return {
+    unpaired: apart.entries,
+    paired: made.entries,
+    refused: made.refused.flatMap(({ change, error }) => (change.kind === "pairTransfer" ? [{ hidden: change.hiddenRowId, counted: change.countedRowId, error }] : [])),
+    ties: made.state.ties,
+  };
 }
 
 /** Undo a history entry exactly, as a new entry of its own. */
