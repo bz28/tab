@@ -143,6 +143,8 @@ shadcn/ui (new-york) restyled with these tokens; add components with the shadcn 
 
 From Emil Kowalski's rules (`.claude/skills/improve-animations/RULES.md`): animate only what helps you follow a change; UI motion under 300ms (sheets and notices are the documented exceptions); ease-out for anything entering or leaving (Tab's curve `cubic-bezier(0.22, 1, 0.36, 1)`), never ease-in; only transform and opacity; never `transition: all`; every animation can be interrupted mid-way (a sheet you drag follows the finger and can be caught). **Reduced motion means instant**: `globals.css` cuts every animation and transition to 0.01ms when the device asks for less motion, and nothing may undo that.
 
+**The one celebration:** settling up (a friend's card at $0.00 after a payback) is rare and plays once per payment, so it gets Emil's first-time delight budget: the balance counts down in 600ms and the check's tick draws in over 350ms (`stroke-dashoffset` on a 24px icon, after a 250ms scale-and-fade of its circle). Nothing else in the app goes past 300ms.
+
 ## Voice
 
 Plain, short, friendly words; say what happened and what to do next. Use Tab's words exactly (CLAUDE.md): Share, Your spend, Total paid, Paid for others, Owed to you, Paid back, On me, Link, Payback, Transfer ("between my accounts"), Pending, To review, "$X left"; types Spending, Income, Transfer, Payback, Refund. **Never:** true spend, cash out, fronted, forgive, net out. "Row" is a word for code and docs; on screen say the charge, the payment, or the merchant's name. "$X left" is the name of the idea; on screen show the real amount ("$12.00 left"), never the placeholder. Fake data only in screenshots: Alex, Sam, Jordan, the made-up December.
