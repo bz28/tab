@@ -1,5 +1,5 @@
 import "server-only";
-import { Plaid, PlaidClient, PlaidError } from "plaid";
+import { Plaid, PlaidClient, PlaidError, PlaidTimeoutError } from "plaid";
 
 /**
  * The few Plaid calls Tab makes, behind one small interface so tests can hand
@@ -62,10 +62,16 @@ export const LOGIN_REQUIRED = "ITEM_LOGIN_REQUIRED";
 /** The cursor's update changed while paging: start the whole loop again (Plaid's rule, E8). */
 export const MUTATION_DURING_PAGINATION = "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION";
 
+/** Plaid didn't answer within PLAID_TIMEOUT_SECONDS: the login's sync stops there, kept as its sync_error, and the others go on. */
+export const TIMEOUT = "TIMEOUT";
+/** How long one Plaid call may take: well inside the daily sync's 300 seconds, so one slow bank can't use them all up. */
+export const PLAID_TIMEOUT_SECONDS = 30;
+
 async function call<T>(request: Promise<T>): Promise<T> {
   try {
     return await request;
   } catch (error) {
+    if (error instanceof PlaidTimeoutError) throw new PlaidApiError(TIMEOUT);
     if (error instanceof PlaidError) {
       const body = error.body as { error_code?: unknown } | null | undefined;
       throw new PlaidApiError(typeof body?.error_code === "string" ? body.error_code : `HTTP_${error.statusCode ?? "UNKNOWN"}`);
@@ -99,12 +105,12 @@ export function oauthRedirectUri(env: Record<string, string | undefined>): strin
  * PLAID_BASE_URL replaces Plaid's address, for the end-to-end tests'
  * local fake bank only.
  */
-export function plaidFromEnv(env: Record<string, string | undefined> = process.env): PlaidApi {
+export function plaidFromEnv(env: Record<string, string | undefined> = process.env, timeoutSeconds = PLAID_TIMEOUT_SECONDS): PlaidApi {
   const clientId = env.PLAID_CLIENT_ID;
   const secret = env.PLAID_SECRET;
   const environment = ENVIRONMENTS[env.PLAID_ENV as keyof typeof ENVIRONMENTS];
   if (!clientId || !secret || !environment) throw new Error("Plaid isn't set up: PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox or production)");
-  const client = new PlaidClient({ clientId, secret, ...(env.PLAID_BASE_URL ? { baseUrl: env.PLAID_BASE_URL } : { environment }), logging: { silent: true } });
+  const client = new PlaidClient({ clientId, secret, ...(env.PLAID_BASE_URL ? { baseUrl: env.PLAID_BASE_URL } : { environment }), logging: { silent: true }, timeoutInSeconds: timeoutSeconds });
   const webhook = env.PLAID_WEBHOOK_URL || undefined;
   const redirectUri = oauthRedirectUri(env);
 

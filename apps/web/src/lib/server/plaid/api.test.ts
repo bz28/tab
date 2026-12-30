@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { oauthRedirectUri, plaidFromEnv } from "./api";
+import { oauthRedirectUri, PLAID_TIMEOUT_SECONDS, plaidFromEnv, TIMEOUT } from "./api";
 
 describe("OAuth banks' way back (redirect_uri)", () => {
   test("K3 an https AUTH_URL comes back to its Accounts screen", () => {
@@ -56,5 +56,28 @@ describe("the link token Tab asks Plaid for", () => {
     await plaidFromEnv(env({ AUTH_URL: "http://localhost:3000" })).createLinkToken({ userId: "00000000-0000-4000-8000-000000000001" });
     expect(bodies[0]).not.toHaveProperty("redirect_uri");
     expect(bodies[0]).not.toHaveProperty("webhook");
+  });
+});
+
+describe("a Plaid that doesn't answer", () => {
+  // A stand-in for Plaid that takes the request and never replies.
+  const held: import("node:http").ServerResponse[] = [];
+  const server = createServer((_req, res) => void held.push(res));
+  let baseUrl = "";
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => {
+    for (const res of held) res.destroy();
+    return new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  test("E13 a call that takes longer than its limit stops with TIMEOUT, so one slow bank can't hold the daily sync", async () => {
+    expect(PLAID_TIMEOUT_SECONDS).toBeLessThanOrEqual(30);
+    const plaid = plaidFromEnv({ PLAID_CLIENT_ID: "fake-client", PLAID_SECRET: "fake-secret", PLAID_ENV: "sandbox", PLAID_BASE_URL: baseUrl }, 1);
+    const started = Date.now();
+    await expect(plaid.syncTransactions("access-sandbox-fake", null)).rejects.toMatchObject({ name: "PlaidApiError", code: TIMEOUT });
+    expect(Date.now() - started).toBeLessThan(5_000);
   });
 });
