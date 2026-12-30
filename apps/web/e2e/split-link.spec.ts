@@ -146,7 +146,7 @@ test("B1 B4 add a 4th person to an even split, then remove him: shares to the ce
   ]);
 });
 
-test("B forms: nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
+test("B6 nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("button", { name: "Jordan Lee: not in it" }).click();
@@ -163,14 +163,14 @@ test("B forms: nothing is called wrong before you try to save, and Save says wha
   await expect(page.getByTestId("odd-cent")).toHaveText("$200.00 doesn't split into three evenly, so Sam's share is a cent less.");
 });
 
-test("B Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
+test("B6 Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await bar(page).click();
   await expect(page.getByText("No changes")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
 });
 
-test("G11 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page }) => {
+test("B6 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page }) => {
   await open(page, "/activity?view=review");
   // A charge waiting for review (money in has nothing to split).
   const first = page.getByTestId("activity-row").filter({ hasText: "−$" }).first();
@@ -183,7 +183,7 @@ test("G11 Save on a To review row's unchanged split saves it, so it counts as re
   await expect(page.locator(`[data-testid="activity-row"][data-row-id="${rowId}"]`)).toHaveCount(0);
 });
 
-test("G11 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page }) => {
+test("B6 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page }) => {
   await open(page, "/activity?view=review");
   const rowId = (await page.getByTestId("activity-row").filter({ hasText: "−$" }).first().getAttribute("data-row-id")) ?? "";
   // Slow every server action (the preview and the save) so the tap lands while the preview is still out.
@@ -207,8 +207,10 @@ test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", as
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
   await page.getByLabel("You's share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
-  // Amounts that don't add up show the gap, and Save (never greyed out) saves nothing until they do.
-  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
+  // Amounts that don't add up yet show the gap as quiet help while you type (not an error before you try);
+  // Save (never greyed out) then calls it out and saves nothing until they do.
+  await expect(page.getByTestId("split-help")).toContainText("$30.00 gap");
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
   await expect(bar(page)).toBeEnabled();
   await bar(page).click();
   await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
@@ -342,7 +344,7 @@ test("money in opens the Link sheet from its row, and comes back to it linked", 
   await expect(page.getByRole("link", { name: "Los Tacos No. 1" })).toBeVisible();
 });
 
-test("C10 settling up says so: all square, $0.00, and what the payment covered; the count plays once", async ({ page, december }, testInfo) => {
+test("C17 settling up says so: all square, $0.00, and what the payment covered; the count plays once", async ({ page, december }, testInfo) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
   await page.getByRole("button", { name: /Alex Chen/ }).click();
   await bar(page).click();
@@ -369,7 +371,7 @@ test("C10 settling up says so: all square, $0.00, and what the payment covered; 
   await page.waitForURL(`/activity/${december.rows["venmo-alex-150"]}`);
 });
 
-test("C10 a balance closed by cash shows the plain card, not All square for an earlier payment", async ({ page, december }) => {
+test("C17 a balance closed by cash shows the plain card, not All square for an earlier payment", async ({ page, december }) => {
   // Alex's $40.00 Venmo pays his starting balance; his Los Tacos share is then paid in cash.
   await open(page, `/activity/${december.rows["venmo-alex-40"]}/link`);
   await page.getByRole("button", { name: /Alex Chen/ }).click();

@@ -154,8 +154,11 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     }
   };
 
-  // What you typed that can't be saved (amounts with a gap) shows as you type; what's still missing waits for Save.
-  const error = typeof asked === "string" ? (tried ? asked : null) : preview && !preview.ok ? preview.error : null;
+  // Nothing is called wrong before you tap Save. Amounts that don't add up yet show their gap as quiet help while you
+  // type; after Save, that (or what's still missing) is the error.
+  const problem = typeof asked === "string" ? asked : preview && !preview.ok ? preview.error : null;
+  const error = tried ? problem : null;
+  const help = !tried && typeof asked !== "string" ? problem : null;
   const onSave = () => {
     setTried(true);
     // Missing amounts and a gap are on screen now. Once the preview is back it decides whether there's anything
@@ -339,6 +342,10 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
         ) : error ? (
           <span data-testid="split-problem" className="font-medium text-destructive">
             {error}
+          </span>
+        ) : help ? (
+          <span data-testid="split-help" className="text-muted-foreground">
+            {help}
           </span>
         ) : preview?.ok && !preview.changed && !checking ? (
           <span className="text-muted-foreground">No changes</span>

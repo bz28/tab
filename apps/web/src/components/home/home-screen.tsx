@@ -24,7 +24,7 @@ import {
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
 import { filterRows, filtersToQuery, formatDay, NO_CATEGORY, noFilters, startWords } from "@/lib/tab/views";
-import { venmoRequestUrl } from "@/lib/venmo";
+import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
 
 const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter", year: "year", custom: "range" };
@@ -179,7 +179,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             <>
               <ul aria-label="Who owes you" className="flex flex-col divide-y border-t">
                 {home.owing.map((p) => {
-                  const remind = venmoRequestUrl(p.venmoHandle, p.owes, `From Tab: ${p.what}`);
+                  const remind = venmoRequestUrl(p.venmoHandle, p.owes, REQUEST_NOTE);
                   return (
                     <li key={p.person} data-testid="owed-row" className="flex items-center gap-3 py-3">
                       <Link href={`/people/${encodeURIComponent(p.person)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">

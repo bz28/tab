@@ -2,6 +2,7 @@
 
 import { NEW_YORK, totals } from "@tab/ledger";
 import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -369,9 +370,16 @@ export function ActivityScreen() {
           <p>Connect a card or Venmo and every payment shows up, sorted by category and ready to split with friends.</p>
         </ConnectFirst>
       ) : tab.rows.length === 0 ? (
-        // Connected, nothing synced yet (or an account with no payments): no second Connect.
-        <EmptyState title="Your payments are on their way">
-          <p>Your accounts are connected. Payments show up here as soon as they come in.</p>
+        // An account but no payments yet: still syncing, or a login that needs you (Accounts says which). No second Connect.
+        <EmptyState
+          title="No payments yet"
+          action={
+            <Button asChild variant="outline">
+              <Link href="/accounts">Check Accounts</Link>
+            </Button>
+          }
+        >
+          <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
       ) : rows.length === 0 ? (
         reviewing && !anyFilter ? (

@@ -39,6 +39,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | B3 | Remove Jordan after his payback was linked | His payment comes loose and is flagged; no total changes on its own |
 | B4 | Add a 4th person to an even split | Re-split 4 ways, to the cent |
 | B5 | Remove everyone but you | Becomes "just me" |
+| B6 | Split $200 with Alex and Sam, custom amounts that leave a $30 gap, Save tapped before the preview is back | Nothing is called wrong before you tap Save (the gap is quiet help); Save is never greyed out, calls out what's missing, saves nothing until it adds up; an untouched split waits for its preview, holds still, then saves (an unreviewed row counts as reviewed) |
+| B7 | Split $200.00 evenly three ways | "$200.00 doesn't split into three evenly, so Sam's share is a cent less"; nothing said for an even split, or amounts more than a cent apart |
 
 **C. Linking money in**
 
@@ -60,6 +62,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | C14 | A Venmo you received is "not a payback" | Becomes Income (a Gift category if you like); never touches balances |
 | C15 | Alex sends $100 for his and Sam's shares ($66.67 + $66.66) | Filled in tick order: Alex $66.67, Sam $33.33. You can edit either; Sam still owes $33.33 |
 | C16 | A payment with $10 left | "$10 left" badge, found by the filter; setting the rest to income moves only that $10 |
+| C17 | Alex's $150 Venmo linked closes his balance; another time, cash closes it | All square with Alex, $80.00 counting down to $0.00 once, and what the payment covered; when cash (or on me) was the last settlement made, the plain card |
 
 **D. Same money twice**
 
@@ -128,6 +131,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | H3 | Alex's person card | Paid for Alex − paid back = owes you, all time; On me shown separately and counted in your spend |
 | H4 | 11:30pm Dec 31 charge, posted Jan 2 | Counts in December (New York time) |
 | H5 | A custom date range | Equals its months added up |
+| H6 | December with 4 payments with no category ($126.00) | "4 payments ($126.00) need a category → Sort" opens exactly those (a friend's share on you counts); none for a period reaching before your start date |
 
 **I. Privacy** (the repo is public)
 
@@ -154,6 +158,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J9 | Review by swipe: right is Looks right, left opens Split; Undo for 5 seconds, and J/K/Enter/Z on a laptop |
 | J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
 | J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |
+| J12 | Home's Owed to you | A row per friend, most first: what it's for, the exact amount, Remind with the card's own note (only with a saved Venmo username, yours only), the oldest open share |
+| J13 | Nothing connected, or an account with no payments | Home and Activity say what will show up and open Plaid right there; with an account but no payments, Activity points to Accounts instead |
 
 **K. Deploying** (Vercel, Neon, Plaid production; [deploy.md](deploy.md))
 

@@ -123,7 +123,7 @@ test("J11 a friend's card asks for what they owe on Venmo, prefilled; no usernam
   await expect(page.getByTestId("venmo-request")).toHaveCount(0);
 });
 
-test("J11 Home's Owed to you: a row per friend with what it's for, the exact amount and Remind; each opens their card", async ({ page, december }) => {
+test("J12 Home's Owed to you: a row per friend with what it's for, the exact amount and Remind; each opens their card", async ({ page, december }) => {
   await open(page, "/");
   const owed = page.getByRole("list", { name: "Who owes you" });
   const rows = owed.getByTestId("owed-row");
@@ -137,6 +137,8 @@ test("J11 Home's Owed to you: a row per friend with what it's for, the exact amo
   const remind = alex.getByRole("link", { name: /^Remind Alex Chen/ });
   const url = new URL((await remind.getAttribute("href")) ?? "");
   expect(url.searchParams.get("recipients")).toBe("alex-chen-example");
+  // The same note as his card's request: never the names of his rows (Venmo notes can be public).
+  expect(url.searchParams.get("note")).toBe("From Tab: what's still open");
   expect(parseCents(url.searchParams.get("amount") ?? "")).toBe(parseCents(await alex.locator('[data-slot="money"]').innerText()));
   await expect(rows.filter({ hasText: "Jordan" }).getByRole("link", { name: /^Remind/ })).toHaveCount(0);
   await expect(page.getByTestId("owed-oldest")).toHaveText(/^Oldest: .+, [A-Z][a-z]{2} \d{1,2} · (today|1 day ago|\d+ days ago)$/);

@@ -42,7 +42,7 @@ export interface HomeView {
   owing: Owing[];
   /** The oldest share still open, and how many days ago it was. */
   oldest: { what: string; date: LocalDate; daysAgo: number } | null;
-  /** Payments in the period that count as your spend but have no category: how many, and the "No category" amount. */
+  /** Payments in the period that count as your spend but have no category: how many, and the "No category" amount (none for a period reaching before your start date). */
   needCategory: { payments: number; cents: Cents };
 }
 
@@ -69,6 +69,7 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
   // A subcategory's spend counts toward its parent, as Activity's category filter shows it.
   const parentOf = Object.fromEntries(state.categories.flatMap((c) => (c.parentId ? [[c.id, c.parentId]] : [])));
   const { groups, other } = spendGroups(t.yourSpendByCategory, parentOf, TOP_CATEGORIES);
+  const before = beforeTab(period, state.startDate);
   const open = openShares(state);
   const oldest = open
     .flatMap((p) => (p.owes > 0 ? p.shares : []))
@@ -85,7 +86,7 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
     owedToYou: tab.owedToYou.total,
     moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
     recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),
-    beforeTab: beforeTab(period, state.startDate),
+    beforeTab: before,
     noAccounts: state.accounts.length === 0,
     owing: open
       .filter((p) => p.owes > 0)
@@ -98,9 +99,10 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
         venmoHandle: tab.venmoHandles[p.person] ?? null,
       })),
     oldest: oldest ? { what: oldest.what, date: oldest.date, daysAgo: daysBetween(oldest.date, today) } : null,
-    needCategory: {
-      payments: filterRows(tab, periodFilters(period, { category: NO_CATEGORY })).length,
-      cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0,
-    },
+    // Only for a period wholly in Tab: rows from before your start date are as the bank labeled them, never asked about.
+    needCategory:
+      before === "none"
+        ? { payments: filterRows(tab, periodFilters(period, { category: NO_CATEGORY })).length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 }
+        : { payments: 0, cents: 0 },
   };
 }

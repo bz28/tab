@@ -13,7 +13,7 @@ import { formatDay, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
-import { venmoRequestUrl } from "@/lib/venmo";
+import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
 
 export const metadata: Metadata = { title: "Person · Tab" };
@@ -32,7 +32,7 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   const here = `/people/${personId}`;
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
-  const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, "From Tab: what's still open");
+  const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, REQUEST_NOTE);
   // All square after a payback: only when what closed the balance (the last settlement made, of any kind) was a
   // payment linked to their shares, and then what that payment covered. Cash or on me shows the plain card.
   const closedBy = card.owesYou === 0 ? sheet.closedBy : null;

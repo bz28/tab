@@ -34,7 +34,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await testDb?.drop();
   });
 
-  test("J11 Home's Remind: the screens get only your own friends' Venmo usernames, and only the ones you saved", async () => {
+  test("J12 Home's Remind: the screens get only your own friends' Venmo usernames, and only the ones you saved", async () => {
     const other = await december(testDb.db);
     await fresh();
     const { venmoHandles } = await readTab(testDb.db, d.userId);
@@ -43,7 +43,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
   });
 
-  test("C10 what closed a balance is the last settlement made, whatever day each one shows", async () => {
+  test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {
     const alex = () => d.person("alex");
     const tacos = () => d.share("dinner-tacos", "alex");
     const startingBalance = async () => ({ startingBalanceId: (await d.state()).ledger.startingBalances.find((b) => b.person === alex())!.id });
@@ -66,7 +66,18 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(sheet.closedBy).toEqual({ kind: "link", paymentRowId: d.row("venmo-alex-40") });
   });
 
-  test("H2 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
+  test("H6 no nudge for a period reaching before your start date (those rows are as the bank labeled them)", async () => {
+    await fresh();
+    const tab = await d.view();
+    const december = homeView(tab, { kind: "month", from: "2026-12-01", to: "2026-12-31" }, "2026-12-29");
+    expect(december.beforeTab).toBe("none");
+    expect(december.needCategory.payments).toBeGreaterThan(0);
+    const year = homeView(tab, { kind: "year", from: "2026-01-01", to: "2026-12-31" }, "2026-12-29");
+    expect(year.beforeTab).not.toBe("none");
+    expect(year.needCategory).toEqual({ payments: 0, cents: 0 });
+  });
+
+  test("H6 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
     await fresh();
     const december = { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" };
     const uncategorized = filterRows(await d.view(), { ...noFilters, ...december, category: NO_CATEGORY });

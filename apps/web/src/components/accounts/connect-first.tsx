@@ -35,7 +35,7 @@ export function ConnectFirst({ title, children }: { title: string; children: Rea
         Connect a bank
       </Button>
       <p className="text-caption text-muted-foreground">Read-only through Plaid. Tab can&apos;t move money.</p>
-      <p role="status" className={cn("text-caption text-attention", !notice && "sr-only")}>
+      <p role="status" className={cn("text-caption text-muted-foreground", !notice && "sr-only")}>
         {notice}
       </p>
       {plaid.window}

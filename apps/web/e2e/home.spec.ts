@@ -233,7 +233,7 @@ test("Before Tab: months before you connected say they're as the bank labeled th
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
 });
 
-test("H2 payments with no category: a nudge with how many and how much, and Sort opens exactly them", async ({ page }) => {
+test("H6 payments with no category: a nudge with how many and how much, and Sort opens exactly them", async ({ page }) => {
   await open(page, DECEMBER);
   const nudge = page.getByTestId("need-category");
   await expect(nudge).toHaveText(/^\d+ payments? \(\$[\d,]+\.\d{2}\) needs? a category ?Sort →$/);
@@ -249,11 +249,13 @@ test("H2 payments with no category: a nudge with how many and how much, and Sort
   await to.back();
 });
 
-test("Activity with a bank connected but nothing synced yet says it's on its way, with no second Connect", async ({ page, workerEmail }) => {
+test("J13 Activity with an account but no payments points to Accounts, with no second Connect", async ({ page, workerEmail }) => {
   await runDecember(workerEmail, "--no-rows");
   await open(page, "/activity");
-  await expect(page.getByText("Your payments are on their way")).toBeVisible();
-  await expect(page.getByText("Your accounts are connected. Payments show up here as soon as they come in.")).toBeVisible();
+  // It doesn't promise payments are coming (the login may need reconnecting): it points to Accounts, which says.
+  await expect(page.getByText("No payments yet")).toBeVisible();
+  await expect(page.getByText(/connected|on their way/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Check Accounts" })).toHaveAttribute("href", "/accounts");
   await expect(page.getByRole("heading", { name: "Your spending lands here" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Connect a bank" })).toHaveCount(0);
 });
@@ -266,7 +268,7 @@ test.describe("with no bank connected", () => {
     ["Home", "/", "Connect a bank to see your month"],
     ["Activity", "/activity", "Your spending lands here"],
   ] as const) {
-    test(`${screen} with no bank connected says what to do next, and does it in one tap`, async ({ page, workerEmail }, testInfo) => {
+    test(`J13 ${screen} with no bank connected says what to do next, and does it in one tap`, async ({ page, workerEmail }, testInfo) => {
       await runDecember(workerEmail, "--wipe-only");
       const asked: unknown[] = [];
       await page.route("/api/plaid/link-token", async (route) => {

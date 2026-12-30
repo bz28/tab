@@ -22,7 +22,7 @@ flowchart LR
 - **A person:** at $0.00 after a payback, "All square with Alex", what the payment covered, and its history.
 - **Sign up:** says what Tab does first, with an example. The button says "Continue with passkey" and fits on a phone.
 
-Tests: J8 (every screen: amounts with cents, no label past its button's edge, `polish.spec.ts` and `fixtures.ts`), J11 (Owed to you rows and Remind, `redesign.spec.ts`), H2 (the nudge, `home.spec.ts`), B (no error before you try, the odd cent) and C10 (all square) in `split-link.spec.ts`, and Home and Activity with no bank (`home.spec.ts`).
+Tests: J8 (every screen: amounts with cents, no label past its button's edge; `polish.spec.ts`, `fixtures.ts`), J12 (Owed to you rows and Remind, `redesign.spec.ts`, `sheets.test.ts`), H6 (the nudge, `home.spec.ts`, `sheets.test.ts`), B6 and B7 (Split starts right, the odd cent; `split-link.spec.ts`, `odd-cent.test.tsx`), C17 (all square, `split-link.spec.ts`, `sheets.test.ts`), J13 (nothing connected, `home.spec.ts`).
 
 | | Before (phone) | After (phone) | After (laptop) |
 | --- | --- | --- | --- |
