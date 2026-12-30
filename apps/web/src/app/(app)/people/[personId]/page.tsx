@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CircleCheck } from "lucide-react";
+
 import { Term } from "@/components/info-tip";
+import { AllSquare } from "@/components/people/all-square";
 import { Avatar } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
@@ -30,16 +33,46 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
   const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, "From Tab: what's still open");
+  // All square after a payback: the newest payment that paid them back, and what it covered.
+  const newest = card.owesYou === 0 ? sheet.items.find((i) => i.kind === "link") : undefined;
+  const covered = newest?.kind === "link" ? sheet.items.filter((i) => i.kind === "link" && i.payment.id === newest.payment.id) : [];
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={name} back={{ href: "/people", label: "People" }} />
 
+      {newest?.kind === "link" && (
+        <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
+          <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />
+          <p className="text-center text-muted-foreground">
+            {first}&apos;s {formatCents(newest.payment.amount)} from {newest.payment.account} covered:
+          </p>
+          <ul data-testid="covered" className="flex flex-col gap-2.5 rounded-[20px] border bg-card p-4">
+            {covered.map((item) =>
+              item.kind === "link" ? (
+                <li key={item.key} className="flex items-center gap-3">
+                  <CircleCheck className="size-4.5 shrink-0 text-positive" aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{item.what}</span>
+                  <Money cents={item.amount} />
+                </li>
+              ) : null,
+            )}
+          </ul>
+          <Link href={`/activity/${newest.payment.id}`} className="tap mx-auto inline-flex min-h-11 items-center text-caption font-semibold text-link">
+            Undo or see history
+          </Link>
+        </section>
+      )}
+
       <section data-testid="person-card" className="flex flex-col items-center gap-2 text-center">
-        <Avatar name={name} size="xl" />
-        <p className="font-semibold">
-          {card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}
-        </p>
-        <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
+        {!newest && (
+          <>
+            <Avatar name={name} size="xl" />
+            <p className="font-semibold">
+              {card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}
+            </p>
+            <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
+          </>
+        )}
         <p data-testid="card-sum" className="max-w-sm text-caption text-muted-foreground tabular-nums">
           {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
           {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}

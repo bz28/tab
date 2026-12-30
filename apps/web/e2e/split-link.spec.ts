@@ -302,3 +302,30 @@ test("money in opens the Link sheet from its row, and comes back to it linked", 
   // The row's own screen, read through the app's store, shows the new links.
   await expect(page.getByRole("link", { name: "Los Tacos No. 1" })).toBeVisible();
 });
+
+test("C10 settling up says so: all square, $0.00, and what the payment covered; the count plays once", async ({ page, december }, testInfo) => {
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await bar(page).click();
+  await saved(page, "Linked");
+
+  await open(page, `/people/${december.people["alex"]}`);
+  const square = page.getByTestId("all-square");
+  await expect(square.getByRole("heading", { name: "All square with Alex" })).toBeVisible();
+  // It counts down to $0.00 (under a second), from what this payment covered.
+  await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
+  await expect(square.getByLabel("$80.00 owed, now $0.00")).toBeVisible();
+  await expect(page.getByText("Alex's $150.00 from Venmo covered:")).toBeVisible();
+  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/Starting balance\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
+  await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
+  await expect(page.getByTestId("venmo-request")).toHaveCount(0);
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "person-all-square");
+
+  // Seen once: the next visit shows $0.00 straight away, with no animation.
+  await page.reload();
+  await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
+  await expect(square.locator(".animate-square-in")).toHaveCount(0);
+  await page.getByRole("link", { name: "Undo or see history" }).click();
+  await page.waitForURL(`/activity/${december.rows["venmo-alex-150"]}`);
+});
