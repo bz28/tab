@@ -18,7 +18,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Linear](2026-12-28_linear.md) | Not used; decisions live here and in PR descriptions |
 | [Built for](2026-12-28_built_for.md) | Ben first, set up so others can be added without a rebuild |
 | [Screen tests](2026-12-28_screen_tests.md) | Playwright checks layout at phone and laptop size, not pixels; light and dark follow the device |
-| [To review keys and transfer ties](2026-12-29_review_keys_and_transfer_ties.md) | J/K move, Enter clears a row in To review; a tie is a pick card, and ✓ waits for the pick |
+| [To review keys and transfer ties](2026-12-29_review_keys_and_transfer_ties.md) | J/K move, Enter clears a row in To review; a tie is a pick card, and ✓ waits for the pick (To review itself is now cards: [To review, card by card](2026-12-30_review_cards.md)) |
 | [Refunds](2026-12-28_refunds.md) | A refund of a charge shrinks its shares in proportion and follows its split |
 | [On me, and starting balances](2026-12-28_on_me_and_starting_balances.md) | On me only on a purchase's share; starting balances count on the person, in no month |
 | [Money math details](2026-12-28_money_math_details.md) | Leftover cents, adding to a custom split, unlinking, untouched money in, positive totals, purchase dates |
@@ -38,6 +38,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [UI quality kit](2026-12-29_ui_quality_kit.md) | `DESIGN.md` is the brief for every UI change; Vercel's, Emil Kowalski's and shadcn's skills vendored with their licenses; the review loop checks UI diffs against a UI checklist |
 | [UI polish](2026-12-29_ui_polish.md) | One money format with cents; dotted terms; Save never greyed out; Owed to you rows with Remind; "Not linked"; the No category nudge; settling up shows |
 | [Why the daily sync timed out](2026-12-30_sync_speed.md) | The ledger's checks read one index (linear, not quadratic); the sync's changes and rows go in batches; each login is its own unit in the daily sync |
+| [To review, card by card, and Sync now](2026-12-30_review_cards.md) | One card at a time from Home's bar; who to suggest is a rule (2+ splits of the merchant; a sender by exact name), never saved until you press; the next card waits for the save; Sync now without the billed refresh, once a minute per login |
 
 ## Adding a decision
 

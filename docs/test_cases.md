@@ -118,7 +118,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G5 | Archive a category | Stays on old rows; gone from the picker |
 | G6 | Map the bank's "Entertainment" to your Concerts | Future rows arrive as Concerts |
 | G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
-| G8 | ✓ Looks right | Leaves To review; totals unchanged |
+| G8 | Just me on a row that's already just yours | Leaves To review; totals unchanged |
 | G9 | Paired transfers | Skip To review |
 | G10 | Rows before your start date (7 days before you first connect) | Not in To review, ties included (a tie waits on its row), shown grey with a note naming the date, still editable |
 | G11 | Edit a pre-Tab row to a split | Counts as reviewed; that month's totals update |
@@ -153,13 +153,13 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | --- | --- |
 | J1 | Sign in with a simulated Face ID |
 | J2 | Connect the fake bank through Plaid's real window |
-| J3 | Clear To review |
+| J3 | Clear To review, one card at a time (ties and pending picks are cards too) |
 | J4 | Split, remove Jordan, relink his payment |
 | J5 | Link $150 to Alex as a person, then change one piece by hand |
 | J6 | Pick between two possible transfer matches |
 | J7 | Every number on People and Home matches what's behind it when tapped |
 | J8 | Every screen at phone size |
-| J9 | Review by swipe: right is Looks right, left opens Split; Undo for 5 seconds, and J/K/Enter/Z on a laptop |
+| J9 | A card's Pick other shares opens Link as a sheet over To review, and closing it comes back to the card; the keys on a laptop (M6) |
 | J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
 | J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |
 | J12 | Home's Owed to you: a row per friend, most first: what it's for, the exact amount, Remind with the card's own note (only with a saved Venmo username, yours only), the oldest open share |
@@ -184,3 +184,16 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | L3 | A new user, and one who signed up before | Tab's starting categories, nested, with Plaid's mapped to them (finer where it splits better: coffee → Coffee); once, as the sync, in history, undoable; never over your mappings, labels or categories |
 | L4 | Untouched card payment, move to savings, Zelle to a friend, car loan | Transfer, Transfer, Spending, Spending in Loan payments; your own label always wins |
 | L5 | A month shaped like real Chase data | Home's spend counts each dollar once (card payments and savings out), To review holds exactly the rows from your start date that need you |
+
+**M. To review, card by card** ([decision](decisions/2026-12-30_review_cards.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| M1 | Who a money-out card suggests | Pre-ticked only with 2+ other rows of this same merchant split with them, and it says how many; the rest by how often, then how recently; dropped rows, money in and $0 shares don't count; the same ledger always suggests the same |
+| M2 | Who a money-in card asks about | The sender only by exact name (case and spaces aside); their open shares ticked oldest first as far as the payment goes, the rest "left over"; no exact match, or two people with that name: it asks, never guesses; a fill never links more than the payment or a share |
+| M3 | The queue | Oldest first; skipped cards at the end in the order skipped; done cards never come back until Undo; Close and coming back starts at the first card left; All caught up counts reviewed, splits, paybacks and minutes |
+| M4 | Home's review bar | "N to review · about M minutes · K look like splits", K by M1's rule; Start (or R) opens the queue; hidden at 0 |
+| M5 | Start → split with a pre-tick → custom amounts → Undo → money in linked → All caught up, at phone and laptop size | Nothing saves before a button; amounts must add up to the row; Undo brings the card back as it was, through history; the payback links oldest first |
+| M6 | The keys on a laptop | 1–9 toggle people, ↵ saves, M just me, N not mine (not a payback), T transfer, → skip, ⌘Z undo, Esc close; R on Home starts; the queue on the left jumps to any card |
+| M7 | A card while the last save is on its way | The next card shows only once the save is read back (a card never offers a share the last save just paid); presses meanwhile do nothing, and the button says Saving… |
+| M8 | Sync now on Accounts | Pulls what Plaid has for each login now (/transactions/sync, never the billed /transactions/refresh); each login says "Checking now…"; once a minute per login (claimed in one update, two at once start one sync); someone else's login is "not here" |

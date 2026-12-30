@@ -104,26 +104,29 @@ A few things to notice:
 
 Every new row lands in To review. It is already labeled "just me" with the bank's category, mapped to Tab's starting categories (Coffee, Rides, Groceries and so on; [decision](decisions/2026-12-29_default_categories.md)). So it counts correctly even if you never touch it. Money that is only your own moving (a credit card payment, savings) starts as a Transfer and skips To review ([decision](decisions/2026-12-29_default_types.md)).
 
-For each row you can:
+Home's bar says how many wait, about how long they'll take, and how many look like splits; Start (R on a laptop) opens them **one card at a time**, oldest first ([decision](decisions/2026-12-30_review_cards.md)). Each card asks the real question:
 
-- **Looks right**: accept it as is.
-- **Split**: share it with people.
-- **Edit**: change the type or category.
-- **Link**: if it's money in, link it to what someone owes.
+- **Money out: "Who was this for?"** You, then faces. Tap a face and it splits evenly at once; tap an amount to set amounts by hand (they must add up to the charge: "Adds up to $96.00 ✓"). The main button says what it saves: **Just me · Next** or **Split 3 ways · Next**. Also: Not mine, Transfer, Category.
+- **Money in: "Is Alex paying you back?"** Alex's open shares are ticked, oldest first, as far as the payment goes, with what's left over. **Yes, link $78.00 · Next**, or Pick other shares, Not a payback, Someone else.
+- **A tie or a pending pick** shows its own card ("Which one is the same money?") in the same line.
+
+Who Tab suggests is worked out from what you already decided, the same way every time, and never saved until you press the button:
+
+- A face is **pre-ticked** only when you split this same merchant with that person on 2 or more other rows, and the card says so ("you split Lilia with them 3 times"). The other faces are ordered by how often, then how recently, you split with them.
+- For money in, the sender is the one person whose name is exactly the row's (Venmo names who paid). No exact match (a Zelle "from Alex Chen", two people named Alex Chen), and the card asks who sent it. It never guesses.
+
+After each save a bar names the change ("Lilia split 3 ways · Alex and Sam owe $32.00 each") with **Undo** for 5 seconds (⌘Z too), which undoes that history entry. Close and Skip keep your place: coming back starts at the first card left, and skipped cards come round again at the end. At the end, **All caught up** says how many you reviewed, splits saved and paybacks linked.
 
 ```mermaid
 flowchart LR
-  A["Whole Foods -$86.40<br/>just me, Groceries?"] --> B["Looks right"]
-  A --> C["Split with people"]
-  A --> D["Edit type / category"]
-  A --> E["Link money in"]
-  B --> F["To review: 0"]
-  C --> F
-  D --> F
-  E --> F
+  H["Home: 18 to review · Start"] --> C["A card: who was this for?<br/>(or: is Alex paying you back?)"]
+  C -->|"the main button saves, one history entry"| N["the next card<br/>+ Undo for 5 s"]
+  C -->|"Skip"| E["the back of the line"]
+  N --> C
+  N -->|"none left"| D["All caught up"]
 ```
 
-Transfers that pair up on their own skip To review.
+Activity stays the place to browse and fix anything: a row's own screen, Split, Link. Transfers that pair up on their own skip To review.
 
 ### Split, and remove someone
 
@@ -292,7 +295,7 @@ Transfers are still paired, so old months don't count anything twice. Debts from
 
 | Action | Activity | People | Home |
 | --- | --- | --- | --- |
-| Looks right | leaves To review | no change | no change |
+| Just me on a card (nothing to change) | leaves To review | no change | no change |
 | Category | badge | no change | category moves |
 | Split | "split 3" | owes you goes up | your share only |
 | Remove person | re-split | share spreads | your share up |
