@@ -63,6 +63,13 @@ Root scripts: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnp
 - A PR that changes how the parts connect (a new part, route, job or wall) updates [`docs/architecture.md`](docs/architecture.md) in the same PR.
 - After a PR merges: remove its worktree and local branch.
 
+### UI changes
+
+- Follow [`DESIGN.md`](DESIGN.md): Paper and Night tokens, money always with cents, 44px targets, phone (390px) first, light and dark, Tab's words.
+- Components come from shadcn: the `shadcn` skill (`.claude/skills/shadcn/`) and its MCP server (`.mcp.json`); run its commands in `apps/web`.
+- Motion: `emil-design-eng` to build it, `improve-animations` to check it.
+- The review loop checks every UI diff against its UI checklist, Vercel's guidelines (`.claude/skills/web-design-guidelines/`) and Emil's animation review.
+
 ## Code quality
 
 - Don't grow a file past ~800 lines; extract the part you're touching first.

@@ -28,6 +28,8 @@ It returns `{ clean, confirmed, refuted, unverified, priorStatus, stats }`. **Sh
 
 **Tab checklist** (in full in the workflow): integer cents · rounding hands out every cent · one sign convention (money out negative) · shares sum to the row · links ≤ payment · totals computed, never stored · same money counted once · raw rows never edited, one write path with history · idempotent sync · pure ledger · sign-in and ownership on every route and query · no tokens, account numbers or PII in logs, replies or the browser · secrets only from env, fake data only · CI security · correctness and edge cases · regressions in callers · phone-size UX and the word list · docs that claim more than the code does. Run the targeted tests for the touched packages (`pnpm --filter <pkg> test`) and fold the results in; the full suite runs on GitHub CI.
 
+**UI checklist** (in full in the workflow, for any diff touching `apps/web/src` or CSS): `DESIGN.md` plus Vercel's guidelines (`.claude/skills/web-design-guidelines/`) and Emil's animation review (`.claude/skills/improve-animations/`) · one money format with cents · tabular numbers · 44px targets · no overflow at 390px · no disabled submit, errors only after trying · no placeholder text · no ⓘ mid-sentence · motion under 300ms and instant under reduced motion · light and dark · the word list.
+
 Tiers: **P0** breaks a rule, money, privacy, auth or secrets · **P1** correctness bug / crash · **P2** noticeable to Ben · **P3** quality.
 
 **Avoid by name:** style nits while correctness issues are open · "consider extracting X" when X is used once · "what about edge case Y?" without checking it can happen · re-stating code without naming a defect · suggesting tests for code already covered.

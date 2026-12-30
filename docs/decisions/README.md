@@ -35,6 +35,8 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Money that isn't spending](2026-12-29_default_types.md) | Untouched card payments and savings or investment moves are Transfers; Zelles and other transfers stay as they are; car loans are spend |
 | [Screens stay current](2026-12-29_live_screens.md) | A stamp polled every 3 s while history comes in (10 s otherwise) refreshes the screens; each login shows how far its history has got |
 | [Card-payment pairing](2026-12-29_card_payment_pairing.md) | Only a checking row that pays a card can pair with a card's payment; never a Zelle or Venmo; named last four must match |
+| [UI quality kit](2026-12-29_ui_quality_kit.md) | `DESIGN.md` is the brief for every UI change; Vercel's, Emil Kowalski's and shadcn's skills vendored with their licenses; the review loop checks UI diffs against a UI checklist |
+| [UI polish](2026-12-29_ui_polish.md) | One money format with cents; dotted terms; Save never greyed out; Owed to you rows with Remind; "Not linked"; the No category nudge; settling up shows |
 
 ## Adding a decision
 

@@ -70,7 +70,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
     const amount = await cents(item.locator('[data-slot="money"]'));
     added += amount;
     const link = item.getByRole("link");
-    if ((await link.count()) === 0) continue; // Other, and No category, have no list of their own
+    if ((await link.count()) === 0) continue; // Other has no list of its own
     to = await tapThrough(page, link, DECEMBER);
     expect(to.url.searchParams.get("category"), name).toBeTruthy();
     expect(to.url.searchParams.get("from")).toBe("2026-12-01");
@@ -91,6 +91,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   const left = page.getByTestId("money-left");
   await expect(left, "the made-up December has money left to link").toBeVisible();
   const leftCents = await cents(left.locator('[data-slot="money"]'));
+  await expect(page.getByTestId("money-left-payments"), "a count with its unit").toHaveText(/^\s*· \d+ payments?$/);
   const n = Number((await page.getByTestId("money-left-payments").innerText()).replace(/\D/g, ""));
   to = await tapThrough(page, left, DECEMBER);
   expect(to.url.searchParams.get("view")).toBe("left");
@@ -232,13 +233,59 @@ test("Before Tab: months before you connected say they're as the bank labeled th
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
 });
 
-test("Home with no bank connected says what to do next", async ({ page, workerEmail }, testInfo) => {
-  await runDecember(workerEmail, "--wipe-only");
-  await open(page, "/");
-  await expect(page.getByText("Connect a bank to see your month")).toBeVisible();
-  await page.getByRole("link", { name: "Connect a bank" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
-  await screenshot(page, testInfo, "home-empty");
+test("H6 payments with no category: a nudge with how many and how much, and Sort opens exactly them", async ({ page }) => {
+  await open(page, DECEMBER);
+  const nudge = page.getByTestId("need-category");
+  await expect(nudge).toHaveText(/^\d+ payments? \(\$[\d,]+\.\d{2}\) needs? a category ?Sort →$/);
+  const amount = await cents(nudge.locator('[data-slot="money"]'));
+  const count = Number(/^(\d+)/.exec(await nudge.innerText())?.[1]);
+  expect(amount, "the nudge's amount is the No category line's").toBe(
+    await cents(page.locator('[data-testid="category"][data-category="No category"] [data-slot="money"]')),
+  );
+  const to = await tapThrough(page, nudge, DECEMBER);
+  expect(to.url.searchParams.get("category")).toBe("none");
+  await expect(activityRows(page)).toHaveCount(count);
+  expect(await cents(listYourSpend(page))).toBe(amount);
+  await to.back();
+});
+
+test("J13 Activity with an account but no payments points to Accounts, with no second Connect", async ({ page, workerEmail }) => {
+  await runDecember(workerEmail, "--no-rows");
+  await open(page, "/activity");
+  // It doesn't promise payments are coming (the login may need reconnecting): it points to Accounts, which says.
+  await expect(page.getByText("No payments yet")).toBeVisible();
+  await expect(page.getByText(/connected|on their way/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Check Accounts" })).toHaveAttribute("href", "/accounts");
+  await expect(page.getByRole("heading", { name: "Your spending lands here" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect a bank" })).toHaveCount(0);
+});
+
+test.describe("with no bank connected", () => {
+  test.use({ expectedConsoleError: /status of 502/ });
+
+  // Home and Activity say what will show up, and Connect a bank opens Plaid's window right there (no trip to Accounts).
+  for (const [screen, path, title] of [
+    ["Home", "/", "Connect a bank to see your month"],
+    ["Activity", "/activity", "Your spending lands here"],
+  ] as const) {
+    test(`J13 ${screen} with no bank connected says what to do next, and does it in one tap`, async ({ page, workerEmail }, testInfo) => {
+      await runDecember(workerEmail, "--wipe-only");
+      const asked: unknown[] = [];
+      await page.route("/api/plaid/link-token", async (route) => {
+        asked.push(route.request().postDataJSON());
+        await route.fulfill({ status: 502, json: { error: "Plaid is down" } });
+      });
+      await open(page, path);
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+      await expect(page.getByText("Read-only through Plaid. Tab can't move money.")).toBeVisible();
+      await expectFitsWidth(page);
+      await screenshot(page, testInfo, screen === "Home" ? "home-empty" : "activity-empty");
+      await page.getByRole("button", { name: "Connect a bank" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Couldn't reach Plaid" })).toBeVisible();
+      expect(asked).toEqual([{}]);
+      expect(new URL(page.url()).pathname).toBe(path);
+    });
+  }
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

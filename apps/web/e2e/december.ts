@@ -50,4 +50,4 @@ export const test = base.extend<{ december: DecemberIds }>({
   ],
 });
 
-export { expect, expectFitsWidth, isPhone, screenshot } from "./fixtures";
+export { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, screenshot } from "./fixtures";

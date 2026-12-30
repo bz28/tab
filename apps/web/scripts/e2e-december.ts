@@ -9,6 +9,7 @@
  *
  * `--wipe-only` leaves the account empty (a test hands it back that way).
  * `--long-names` gives Alex, Entertainment and the Sapphire card long names.
+ * `--no-rows` keeps December's accounts but no rows (connected, nothing synced yet).
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
@@ -56,6 +57,13 @@ try {
       await db.update(s.people).set({ name: LONG.person }).where(eq(s.people.id, ids.people["alex"] ?? ""));
       await db.update(s.categories).set({ name: LONG.category }).where(eq(s.categories.id, ids.categories["entertainment"] ?? ""));
       await db.update(s.accounts).set({ name: LONG.account }).where(eq(s.accounts.id, ids.accounts["sapphire"] ?? ""));
+    }
+    if (process.argv.includes("--no-rows")) {
+      // Everything that hangs off rows, then the rows: the accounts stay, as right after connecting.
+      const rowTables = [s.labelEvents, s.transferPairs, s.onMeMarks, s.links, s.shares, s.labels, s.startingBalances, s.transactions];
+      await db.transaction(async (tx) => {
+        for (const t of rowTables) await tx.delete(t).where(eq(t.userId, user.id));
+      });
     }
     process.stdout.write(JSON.stringify(ids));
   }

@@ -20,7 +20,7 @@ export async function signUp(page: Page, email = `demo-${randomUUID()}@example.c
   await page.getByLabel("Name").fill("Demo");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Invite code").fill(process.env.SIGNUP_CODE ?? "");
-  const create = page.getByRole("button", { name: "Create account with Face ID / Touch ID" });
+  const create = page.getByRole("button", { name: "Continue with passkey" });
   const limited = page.getByRole("status").filter({ hasText: "Too many requests" });
   for (let attempt = 0; ; attempt++) {
     await create.click();
@@ -80,6 +80,39 @@ export const isPhone = (testInfo: TestInfo) => testInfo.project.name === "phone"
 export async function expectFitsWidth(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "page is wider than the screen").toBeLessThanOrEqual(0);
+  // A button or link whose label runs past its own edge (a pill that clips "… Touch ID").
+  const spilled = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("button, a"))
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 || el.innerText.trim() === "") return false;
+        // Each bit of the label's own text (not a pseudo-element's invisible tap area) against the box. Text inside
+        // something that clips on purpose (a name that truncates with "…", screen-reader-only words) is skipped.
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          let clipped = false;
+          for (let up = node.parentElement; up && up !== el; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX !== "visible") clipped = true;
+          }
+          if (clipped) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const text = range.getBoundingClientRect();
+          if (text.width === 0) continue;
+          if (text.left < box.left - 1 || text.right > box.right + 1) return true;
+        }
+        return false;
+      })
+      .map((el) => el.innerText.replace(/\s+/g, " ").trim().slice(0, 50)),
+  );
+  expect(spilled, "labels that run past their button's edge").toEqual([]);
+}
+
+/** Every amount on the page in the one money format: with its cents ("$200.00", never "$200" beside "$86.40"). */
+export async function expectOneMoneyFormat(page: Page) {
+  const amounts = await page.locator('[data-slot="money"]:visible').allInnerTexts();
+  expect(amounts.filter((a) => !/\.\d{2}$/.test(a.trim())), "amounts without cents").toEqual([]);
 }
 
 /**

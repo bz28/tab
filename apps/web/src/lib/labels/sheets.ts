@@ -308,6 +308,8 @@ export interface PersonSheet {
   card: PersonCard;
   /** Newest first. */
   items: PersonItem[];
+  /** The last settlement made with them (by when it was made, not the day the list shows): what last paid them down. */
+  closedBy: { kind: "link"; paymentRowId: RowId } | { kind: "cash" | "onMe" } | null;
 }
 
 /** A person's card (paid for them, paid back, on me, owes you today) and every share and payback with them, newest first. */
@@ -343,7 +345,10 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   // Newest first; on one day, what was paid back before what it paid.
   const rank = (item: PersonItem) => (item.kind === "share" || item.kind === "startingBalance" ? 1 : 0);
   items.sort((a, b) => (a.date === b.date ? rank(a) - rank(b) : a.date < b.date ? 1 : -1));
-  return { person, name: p.name, card: personCard(ledger, person), items };
+  // Settlements are kept in the order they were made (sortSettlements), so the last one of theirs is the newest.
+  const last = ledger.settlements.filter((s) => startingPerson(state, s.share) === person).at(-1);
+  const closedBy = !last ? null : last.kind === "link" ? { kind: "link" as const, paymentRowId: last.paymentRowId } : { kind: last.kind };
+  return { person, name: p.name, card: personCard(ledger, person), items, closedBy };
 }
 
 /** The People list: one net number per person, owed to you as of today, and the total (Home's "Owed to you · today"). */

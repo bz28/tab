@@ -43,7 +43,7 @@ export default function DesignPage() {
 
       <Section title="Type">
         <p className="text-display font-semibold tracking-tight">
-          <Money cents={234000} wholeDollars />
+          <Money cents={234000} />
         </p>
         <p className="text-heading font-semibold">Heading</p>
         <p className="text-title font-semibold">Title</p>
@@ -72,9 +72,9 @@ export default function DesignPage() {
       <Section title="Money">
         <div className="flex flex-col gap-1 rounded-xl border bg-card p-4">
           <p className="text-caption text-muted-foreground">
-            <Money cents={234000} wholeDollars /> <Term name="yourSpend" label="your spend" /> ·{" "}
-            <Money cents={391000} wholeDollars />{" "}
-            <Term name="totalPaid" label="total paid" /> · <Money cents={157000} wholeDollars />{" "}
+            <Money cents={234000} /> <Term name="yourSpend" label="your spend" /> ·{" "}
+            <Money cents={391000} />{" "}
+            <Term name="totalPaid" label="total paid" /> · <Money cents={157000} />{" "}
             <Term name="paidForOthers" label="paid for others" />
           </p>
         </div>
@@ -110,8 +110,8 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Empty">
-        <EmptyState title="No rows yet" action={<Button variant="outline">Go to Accounts</Button>}>
-          <p>Every row from your banks and Venmo lands here.</p>
+        <EmptyState title="Nothing matches">
+          <p>Try another search, or clear the filters.</p>
         </EmptyState>
       </Section>
 

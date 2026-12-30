@@ -125,6 +125,17 @@ Privacy and security checklist (any breach is P0):
 - NO PII OR TOKENS IN LOGS: no Plaid access token, account number, email or raw provider JSON in logs, error messages, API replies or anything sent to the browser
 - SECRETS ONLY FROM ENV: nothing secret committed, no real data in tests, seeds, fixtures, screenshots or docs (the repo is public)
 - CI SECURITY: actions pinned to a commit SHA, least-privilege permissions, no secrets exposed to forked PRs, no untrusted input interpolated into a run: script
+UI checklist (when the diff touches apps/web/src or any CSS; usually P2, P1 if a screen breaks or can't be used): first read DESIGN.md, .claude/skills/web-design-guidelines/references/command.md (Vercel's rules) and .claude/skills/improve-animations/REVIEW.md + RULES.md (Emil Kowalski's animation review); DESIGN.md wins where they differ. Then check:
+- ONE MONEY FORMAT: every amount goes through formatCents / <Money> / <HeroMoney>, always with cents ("$12.00", never "$12"), the true minus "−" for money out; no amount string built by hand, no whole dollars beside cents
+- TABULAR NUMBERS: amounts that sit in columns or change in place use tabular-nums
+- 44PX TARGETS: on a phone every control is at least 44px (the tap / hit utilities); icon-only buttons have an aria-label
+- NO OVERFLOW AT 390PX: long names, merchants and amounts fit or truncate at 390px wide; nothing scrolls sideways; amounts don't wrap
+- FORMS: no disabled submit button (let it be pressed and say what's missing); errors only after someone tried (submit or leaving the field); fields start with a sensible default; text fields 16px on a phone
+- NO PLACEHOLDERS AS LABELS: no literal "$X left" (or any template text) on screen; show the real amount
+- TERMS: a term is a dotted-underlined word you tap for its glossary line, not an ⓘ in the middle of a sentence; no "rows" in on-screen copy
+- MOTION: under 300ms for UI (sheets and notices excepted), ease-out (never ease-in), transform/opacity only, never "transition: all", interruptible, and instant under prefers-reduced-motion
+- LIGHT AND DARK: only semantic tokens (bg-card, text-muted-foreground, text-positive, text-attention), no raw colors or manual dark: overrides; green only for money in, amber only where something waits for you; both themes readable
+- VOCABULARY: Tab's words exactly (CLAUDE.md); never true spend, cash out, fronted, forgive, net out
 Also check for:
 - Correctness and logic errors; edge cases and boundaries (zero, one person, empty lists, $0.01, negative amounts, New York midnight and month ends)
 - Regressions in callers/peers NOT in the diff — a focused diff review misses these

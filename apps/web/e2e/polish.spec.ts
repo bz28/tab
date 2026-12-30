@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, isPhone, runDecember, test, type DecemberIds } from "./december";
+import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, test, type DecemberIds } from "./december";
 
 /**
  * J8, every screen at phone size, checked the same way: nothing wider than the
@@ -8,6 +8,8 @@ import { expect, expectFitsWidth, isPhone, runDecember, test, type DecemberIds }
  * scroll to the end, and on a touch screen every control at least 44px to
  * tap (Apple's minimum). A small control (an ⓘ, a name in a line) may grow
  * just its tap area, with the `hit` utility or a pseudo-element of its own.
+ * Every amount shows its cents (one money format), and no button's label runs
+ * past its edge.
  */
 
 const screens = (d: DecemberIds): [string, string][] => [
@@ -86,6 +88,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.waitForLoadState("networkidle");
       await expect(page.getByRole("heading", { level: 1 }), name).toBeVisible();
       await expectFitsWidth(page);
+      await expectOneMoneyFormat(page);
       if (isPhone(testInfo)) expect(await smallTargets(page), `${name}: controls under 44px`).toEqual([]);
       expect(await roomAboveBars(page), `${name}: content hidden under the bottom bars`).toBeGreaterThanOrEqual(0);
     }

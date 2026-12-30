@@ -43,6 +43,10 @@ export function SignInForm() {
     </p>
   );
 
+  const passkeyNote = (
+    <p className="text-center text-caption text-balance text-muted-foreground">Your phone&apos;s Face ID or Touch ID signs you in. No password.</p>
+  );
+
   if (mode === "sign-in") {
     return (
       <div className="flex w-full flex-col items-center gap-3">
@@ -50,6 +54,7 @@ export function SignInForm() {
           <ScanFace className="size-5" aria-hidden />
           Sign in with Face ID / Touch ID
         </Button>
+        {passkeyNote}
         {status}
         <Button variant="link" onClick={() => switchTo("sign-up")}>
           New here? Create an account
@@ -87,11 +92,12 @@ export function SignInForm() {
       </label>
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         <ScanFace className="size-5" aria-hidden />
-        Create account with Face ID / Touch ID
+        Continue with passkey
       </Button>
+      {passkeyNote}
       {status}
       <Button type="button" variant="link" onClick={() => switchTo("sign-in")}>
-        I have an account
+        I already have an account
       </Button>
     </form>
   );

@@ -17,6 +17,7 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
+import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
@@ -236,14 +237,14 @@ export function ActivityScreen() {
 
       <div className="flex gap-2">
         <label className="relative flex-1">
-          <span className="sr-only">Search rows</span>
+          <span className="sr-only">Search payments</span>
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input
             type="search"
             ref={searchBox}
             defaultValue={search}
             onChange={(e) => onSearch(e.target.value)}
-            placeholder="Search"
+            placeholder="Search payments"
             className={cn(inputClass, "pl-9")}
           />
         </label>
@@ -261,7 +262,7 @@ export function ActivityScreen() {
       <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
         {views.map((v) => (
           <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
-            {v.value === "review" ? (
+            {v.value === "review" && reviewCount > 0 ? (
               <>
                 To review
                 <span
@@ -364,24 +365,27 @@ export function ActivityScreen() {
         </p>
       )}
 
-      {tab.rows.length === 0 ? (
+      {tab.rows.length === 0 && tab.state.accounts.length === 0 ? (
+        <ConnectFirst title="Your spending lands here">
+          <p>Connect a card or Venmo and every payment shows up, sorted by category and ready to split with friends.</p>
+        </ConnectFirst>
+      ) : tab.rows.length === 0 ? (
+        // An account but no payments yet: still syncing, or a login that needs you (Accounts says which). No second Connect.
         <EmptyState
-          title="No rows yet"
+          title="No payments yet"
           action={
             <Button asChild variant="outline">
-              <Link href="/accounts">Go to Accounts</Link>
+              <Link href="/accounts">Check Accounts</Link>
             </Button>
           }
         >
-          <p>
-            Every <Term name="row" label="row" /> from your banks and Venmo lands here once an account is connected.
-          </p>
+          <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
       ) : rows.length === 0 ? (
         reviewing && !anyFilter ? (
           <CaughtUp />
         ) : (
-          <EmptyState title="No rows match">
+          <EmptyState title="Nothing matches">
             <p>Try another search, or clear the filters.</p>
           </EmptyState>
         )

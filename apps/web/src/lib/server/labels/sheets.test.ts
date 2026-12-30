@@ -5,6 +5,12 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
+import { NEW_YORK, totals } from "@tab/ledger";
+
+import { homeView } from "@/lib/tab/home";
+import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
+
+import { readTab } from "./read";
 import { history, preview } from "./write-path";
 
 /**
@@ -26,6 +32,66 @@ describe.skipIf(!serverUrl)("the sheets", () => {
   });
   afterAll(async () => {
     await testDb?.drop();
+  });
+
+  test("J12 Home's Remind: the screens get only your own friends' Venmo usernames, and only the ones you saved", async () => {
+    const other = await december(testDb.db);
+    await fresh();
+    const { venmoHandles } = await readTab(testDb.db, d.userId);
+    expect(venmoHandles[d.person("alex")]).toBe("alex-chen-example");
+    expect(d.person("jordan") in venmoHandles, "no username saved, no entry").toBe(false);
+    expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
+  });
+
+  test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {
+    const alex = () => d.person("alex");
+    const tacos = () => d.share("dinner-tacos", "alex");
+    const startingBalance = async () => ({ startingBalanceId: (await d.state()).ledger.startingBalances.find((b) => b.person === alex())!.id });
+    const linkPayment = async () => d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: await startingBalance() }] });
+    // Alex owes his $40.00 starting balance and half of Los Tacos. A payment linked first, then cash closes it: cash closed it.
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, alex()] });
+    await linkPayment();
+    await d.ok({ kind: "paidInCash", share: tacos() });
+    let sheet = personSheet(await d.state(), alex())!;
+    expect(sheet.card.owesYou).toBe(0);
+    expect(sheet.closedBy).toEqual({ kind: "cash" });
+    // Cash first, then the (earlier-dated) payment closes it: the payment closed it.
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, alex()] });
+    await d.ok({ kind: "paidInCash", share: tacos() });
+    await linkPayment();
+    sheet = personSheet(await d.state(), alex())!;
+    expect(sheet.card.owesYou).toBe(0);
+    expect(sheet.closedBy).toEqual({ kind: "link", paymentRowId: d.row("venmo-alex-40") });
+  });
+
+  test("H6 no nudge for a period reaching before your start date (those rows are as the bank labeled them)", async () => {
+    await fresh();
+    const tab = await d.view();
+    const december = homeView(tab, { kind: "month", from: "2026-12-01", to: "2026-12-31" }, "2026-12-29");
+    expect(december.beforeTab).toBe("none");
+    expect(december.needCategory.payments).toBeGreaterThan(0);
+    const year = homeView(tab, { kind: "year", from: "2026-01-01", to: "2026-12-31" }, "2026-12-29");
+    expect(year.beforeTab).not.toBe("none");
+    expect(year.needCategory).toEqual({ payments: 0, cents: 0 });
+  });
+
+  test("H6 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
+    await fresh();
+    const december = { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" };
+    const uncategorized = filterRows(await d.view(), { ...noFilters, ...december, category: NO_CATEGORY });
+    const row = uncategorized.find((v) => v.labels.type === "Spending")!.row.id;
+    // Not mine (all Alex's), then Alex's share put on you: your spend, with no share of yours.
+    await d.ok({ kind: "notMine", rowId: row, people: [d.person("alex")] });
+    await d.ok({ kind: "onMe", share: { rowId: row, person: d.person("alex") } });
+    const tab = await d.view();
+    const home = homeView(tab, december, "2026-12-29");
+    const listed = filterRows(tab, { ...noFilters, ...december, category: NO_CATEGORY });
+    expect(listed.map((v) => v.row.id)).toContain(row);
+    expect(home.needCategory.payments).toBe(listed.length);
+    const listedSpend = totals(tab.state.ledger, { ...december, tz: NEW_YORK, rows: new Set(listed.map((v) => v.row.id)) }).yourSpend;
+    expect(listedSpend).toBe(home.needCategory.cents);
   });
 
   test("a preview plans and checks a change exactly as saving would, and writes nothing", async () => {

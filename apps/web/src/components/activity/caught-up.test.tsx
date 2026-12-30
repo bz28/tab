@@ -17,9 +17,9 @@ test("All caught up names each friend with their own balance, never the net tota
       />,
     ),
   );
-  expect(html).toContain("Owed to you today: $80");
-  expect(html).toContain("Alex owes you $100");
-  expect(html).toContain("You owe Sam $20");
+  expect(html).toContain("Owed to you today: $80.00");
+  expect(html).toContain("Alex owes you $100.00");
+  expect(html).toContain("You owe Sam $20.00");
   expect(html).not.toContain("Alex owes you $80");
 });
 
@@ -36,6 +36,6 @@ test("someone owing you is never 'no one owes you', even when the net is zero or
     ),
   );
   expect(html).not.toContain("No one owes you anything");
-  expect(html).toContain("Alex owes you $10");
+  expect(html).toContain("Alex owes you $10.00");
   expect(text(renderToStaticMarkup(<OwedLines total={0} people={[{ person: "a", name: "Alex", owesYou: 0 }]} />))).toBe("No one owes you anything.");
 });

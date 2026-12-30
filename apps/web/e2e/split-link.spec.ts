@@ -17,8 +17,11 @@ async function open(page: Page, path: string) {
   await page.waitForLoadState("networkidle");
 }
 
-const line = (page: Page, name: string) => page.getByTestId("split-line").filter({ hasText: name });
-const bar = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
+/** A person's line ("You" is yours: other lines say "owes you"). */
+const line = (page: Page, name: string) =>
+  name === "You" ? page.locator('[data-testid="split-line"][data-person="me"]') : page.getByTestId("split-line").filter({ hasText: name });
+/** The sheet's Save: "Save split" on Split, "Save" on Link and a share. */
+const bar = (page: Page) => page.getByRole("button", { name: /^Save( split)?$/ });
 /**
  * Waits for a save to finish: its notice shows only once the saved sheet is back from the server
  * (a busy dev server can take a while, so this waits on that state, not on a clock).
@@ -143,16 +146,76 @@ test("B1 B4 add a 4th person to an even split, then remove him: shares to the ce
   ]);
 });
 
+test("B6 nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Jordan Lee: not in it" }).click();
+  await expect(line(page, "Jordan Lee")).toBeVisible();
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toHaveText("Type an amount for Jordan Lee");
+  // Even fills everyone in: the problem goes, and the odd cent is said out loud.
+  await page.getByRole("radio", { name: "Even" }).click();
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(page.getByTestId("odd-cent")).toHaveCount(0); // $200.00 in four is $50.00 each
+  await page.getByRole("button", { name: "Remove Jordan Lee" }).click();
+  await expect(page.getByTestId("odd-cent")).toHaveText("$200.00 doesn't split into three evenly, so Sam's share is a cent less.");
+});
+
+test("B6 Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await bar(page).click();
+  await expect(page.getByText("No changes")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
+});
+
+test("B6 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page }) => {
+  await open(page, "/activity?view=review");
+  // A charge waiting for review (money in has nothing to split).
+  const first = page.getByTestId("activity-row").filter({ hasText: "−$" }).first();
+  const rowId = (await first.getAttribute("data-row-id")) ?? "";
+  await open(page, `/activity/${rowId}/split`);
+  await expect(page.getByText("No changes")).toHaveCount(0);
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await open(page, "/activity?view=review");
+  await expect(page.locator(`[data-testid="activity-row"][data-row-id="${rowId}"]`)).toHaveCount(0);
+});
+
+test("B6 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page }) => {
+  await open(page, "/activity?view=review");
+  const rowId = (await page.getByTestId("activity-row").filter({ hasText: "−$" }).first().getAttribute("data-row-id")) ?? "";
+  // Slow every server action (the preview and the save) so the tap lands while the preview is still out.
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto(`/activity/${rowId}/split`);
+  await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
+  await bar(page).click();
+  await expect(page.getByText("Checking…")).toBeVisible();
+  // Nothing can change under the tapped Save.
+  // Checked at once, while the preview is still out (a retrying check would pass later, once the save itself is busy).
+  expect(await page.getByRole("button", { name: "Alex Chen: not in it" }).isDisabled()).toBe(true);
+  await saved(page, "Split saved");
+  await expect(line(page, "Alex Chen")).toHaveCount(0);
+});
+
 test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
   await page.getByLabel("You's share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
-  // Save waits until the amounts add up, and shows the gap.
-  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
-  await expect(bar(page)).toBeDisabled();
-  await page.getByLabel("Sam Park's share").fill("40");
+  // Amounts that don't add up yet show the gap as quiet help while you type (not an error before you try);
+  // Save (never greyed out) then calls it out and saves nothing until they do.
+  await expect(page.getByTestId("split-help")).toContainText("$30.00 gap");
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
   await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
+  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
+  await page.getByLabel("Sam Park's share").fill("40");
   await bar(page).click();
   await saved(page, "Split saved");
   await expect(page.getByText("No changes")).toBeVisible();
@@ -279,4 +342,48 @@ test("money in opens the Link sheet from its row, and comes back to it linked", 
   await expect(page.getByRole("heading", { level: 1, name: "Alex Chen" })).toBeVisible();
   // The row's own screen, read through the app's store, shows the new links.
   await expect(page.getByRole("link", { name: "Los Tacos No. 1" })).toBeVisible();
+});
+
+test("C17 settling up says so: all square, $0.00, and what the payment covered; the count plays once", async ({ page, december }, testInfo) => {
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await bar(page).click();
+  await saved(page, "Linked");
+
+  await open(page, `/people/${december.people["alex"]}`);
+  const square = page.getByTestId("all-square");
+  await expect(square.getByRole("heading", { name: "All square with Alex" })).toBeVisible();
+  // It counts down to $0.00 (under a second), from what this payment covered.
+  await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
+  await expect(square.getByLabel("$80.00 owed, now $0.00")).toBeVisible();
+  await expect(page.getByText("The $150.00 from Alex Chen on Venmo covered:")).toBeVisible();
+  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/Starting balance\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
+  await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
+  await expect(page.getByTestId("venmo-request")).toHaveCount(0);
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "person-all-square");
+
+  // Seen once: the next visit shows $0.00 straight away, with no animation.
+  await page.reload();
+  await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
+  await expect(square.locator(".animate-square-in")).toHaveCount(0);
+  await page.getByRole("link", { name: "Undo or see history" }).click();
+  await page.waitForURL(`/activity/${december.rows["venmo-alex-150"]}`);
+});
+
+test("C17 a balance closed by cash shows the plain card, not All square for an earlier payment", async ({ page, december }) => {
+  // Alex's $40.00 Venmo pays his starting balance; his Los Tacos share is then paid in cash.
+  await open(page, `/activity/${december.rows["venmo-alex-40"]}/link`);
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await bar(page).click();
+  await saved(page, "Linked");
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/share/${december.people["alex"]}`);
+  await page.getByRole("radio", { name: /Paid in cash/ }).click();
+  await bar(page).click();
+  await saved(page, "Marked paid in cash");
+
+  await open(page, `/people/${december.people["alex"]}`);
+  await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
+  await expect(page.getByTestId("all-square")).toHaveCount(0);
+  await expect(page.getByText("Alex is settled up")).toBeVisible();
 });

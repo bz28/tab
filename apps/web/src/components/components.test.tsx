@@ -13,7 +13,7 @@ test("each row badge says what it is", () => {
   expect(text({ kind: "payback" })).toBe("payback");
   expect(text({ kind: "transfer" })).toBe("transfer");
   expect(text({ kind: "pending" })).toBe("pending");
-  expect(text({ kind: "left", cents: 1000 })).toBe("$10 left");
+  expect(text({ kind: "left", cents: 1000 })).toBe("$10.00 left");
   expect(text({ kind: "left", cents: 8333 })).toBe("$83.33 left");
 });
 

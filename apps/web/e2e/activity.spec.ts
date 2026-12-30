@@ -12,7 +12,7 @@ async function open(page: Page, path: string) {
 const rows = (page: Page) => page.getByTestId("activity-row");
 const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="${id}"]`);
 const reviewChip = (page: Page) => page.getByRole("button", { name: /^To review/ });
-const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search rows" });
+const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search payments" });
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const history = (page: Page) => page.getByTestId("history-entry");
 /** Opens a row from the list and waits for its own screen (a trip to the server). */
@@ -68,7 +68,7 @@ test("J3 clear To review", async ({ page, december }, testInfo) => {
     }
   }
   await expect(page.getByText("All caught up")).toBeVisible();
-  await expect(reviewChip(page)).toContainText("0");
+  await expect(reviewChip(page)).toHaveText("To review");
   // Each row leaves at once (optimistic); wait until every save has landed before reloading.
   await expect(page.getByTestId("saving")).toHaveCount(0);
   // Saved: a reload still shows nothing to review.
@@ -343,7 +343,7 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
   await expect(row(page, december.rows["tickets"])).toHaveCount(1);
   await expect(row(page, december.rows["whole-foods"])).toHaveCount(0);
   await open(page, "/activity?view=left");
-  await expect(row(page, december.rows["venmo-alex-160"])).toContainText("$160 left");
+  await expect(row(page, december.rows["venmo-alex-160"])).toContainText("$160.00 left");
 });
 
 test("J3 Enter on a button of its own does that button's job, not ✓ on the selected row", async ({ page }, testInfo) => {
