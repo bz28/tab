@@ -102,7 +102,7 @@ A few things to notice:
 
 ### Review
 
-Every new row lands in To review. It is already labeled "just me" with the bank's category. So it counts correctly even if you never touch it.
+Every new row lands in To review. It is already labeled "just me" with the bank's category, mapped to Tab's starting categories (Coffee, Rides, Groceries and so on; [decision](decisions/2026-12-29_default_categories.md)). So it counts correctly even if you never touch it. Money that is only your own moving (a credit card payment, savings) starts as a Transfer and skips To review ([decision](decisions/2026-12-29_default_types.md)).
 
 For each row you can:
 
@@ -274,15 +274,15 @@ Pending charges count toward your spend, marked "pending".
 
 ### Before Tab
 
-Your start date is the day you connect. Rows from before that are kept as the bank labeled them.
+Your start date is 7 days before you first connect. Your last week goes through To review like new rows, so you can try Tab right away (a one-time note at the top of To review says so). Rows from before the start date are kept as the bank labeled them ([decision](decisions/2026-12-29_start_date.md)).
 
-| Before you connected | After |
+| Before your start date | From it on |
 | --- | --- |
 | As the bank labeled it | Reviewed in Tab |
 
 Older rows:
 
-- are not in To review,
+- are not in To review (a transfer tie among them doesn't ask you either: it waits on the row, for when you open it),
 - are shown grey, with a note on each screen that shows them,
 - can still be opened and edited.
 
@@ -340,3 +340,4 @@ You can link from a transaction or from a person. Categories have their own scre
 - **Categories:** rename, merge and archive them on the Categories screen.
 - **Unlink:** remove a link on the transaction, and the balances go back.
 - **Login expired:** a Reconnect button shows on Accounts, and nothing is lost.
+- **Connecting:** your history takes a few minutes to arrive. Accounts says "Pulling your Chase history…" with the rows so far, then "Up to date"; Home and Activity show a quiet note meanwhile, and every screen fills in as rows arrive, with no reload. A sync that doesn't finish says so, with Retry ([decision](decisions/2026-12-29_live_screens.md)).

@@ -8,7 +8,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Sources](2026-12-28_sources.md) | Bank accounts and Venmo, both through Plaid; Venmo statement upload later |
 | [Remove someone from a split](2026-12-28_remove_someone_from_a_split.md) | Their share spreads across everyone left, in proportion |
 | [Pending charges](2026-12-28_pending_charges.md) | Count toward your spend, marked "pending" |
-| [History before Tab](2026-12-28_history_before_tab.md) | Start date is the day you connect; older rows kept as is, still editable |
+| [History before Tab](2026-12-28_history_before_tab.md) | Older rows kept as is, still editable (start date now a week before you connect: [Your start date](2026-12-29_start_date.md)) |
 | [Expected rows](2026-12-28_expected_rows.md) | Later phase |
 | [You owing someone](2026-12-28_you_owing_someone.md) | Later phase; for now label your Venmo to them as spending |
 | [Linking](2026-12-28_linking.md) | Any money in, any account; to a person or exact purchases; every amount editable; plus Paid in cash and On me |
@@ -30,6 +30,11 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
 | [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |
 | [How Tab deploys](2026-12-29_deploy.md) | Production builds migrate through Neon's direct URL, previews never; one owner login, user work as tab_app; Vercel Cron GETs the daily sync; OAuth banks return to Accounts, which reopens Plaid's window |
+| [Your start date](2026-12-29_start_date.md) | Tab starts 7 days before your first connection; that week goes through To review; worked out on every read; no To review questions about older rows |
+| [Starting categories](2026-12-29_default_categories.md) | Every user gets Tab's nested set, mapped from Plaid's finer categories where they split better; once, as the sync, never over yours |
+| [Money that isn't spending](2026-12-29_default_types.md) | Untouched card payments and savings or investment moves are Transfers; Zelles and other transfers stay as they are; car loans are spend |
+| [Screens stay current](2026-12-29_live_screens.md) | A stamp polled every 3 s while history comes in (10 s otherwise) refreshes the screens; each login shows how far its history has got |
+| [Card-payment pairing](2026-12-29_card_payment_pairing.md) | Only a checking row that pays a card can pair with a card's payment; never a Zelle or Venmo; named last four must match |
 
 ## Adding a decision
 
