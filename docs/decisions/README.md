@@ -37,6 +37,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Card-payment pairing](2026-12-29_card_payment_pairing.md) | Only a checking row that pays a card can pair with a card's payment; never a Zelle or Venmo; named last four must match |
 | [UI quality kit](2026-12-29_ui_quality_kit.md) | `DESIGN.md` is the brief for every UI change; Vercel's, Emil Kowalski's and shadcn's skills vendored with their licenses; the review loop checks UI diffs against a UI checklist |
 | [UI polish](2026-12-29_ui_polish.md) | One money format with cents; dotted terms; Save never greyed out; Owed to you rows with Remind; "Not linked"; the No category nudge; settling up shows |
+| [Why the daily sync timed out](2026-12-30_sync_speed.md) | The ledger's checks read one index (linear, not quadratic); the sync's changes and rows go in batches; each login is its own unit in the daily sync |
 
 ## Adding a decision
 

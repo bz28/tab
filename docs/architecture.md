@@ -91,12 +91,12 @@ flowchart TB
   W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["/api/plaid/exchange:<br/>swap it for an access token"]
   X --> E["encryptToken<br/>→ plaid_items"]
   H["Plaid's signed ping<br/>(/api/plaid/webhook)"] --> J["syncItem: reads the token as owner,<br/>pulls every page"]
-  DS["Daily safety sync, Vercel Cron<br/>(/api/plaid/daily-sync)"] --> J
+  DS["Daily safety sync, Vercel Cron<br/>(/api/plaid/daily-sync): every login its own unit,<br/>four at a time; answers what each did, 500 if one failed"] --> J
   E --> J
   J --> DC["Tab's starting categories,<br/>once per user, as sync"]
   DC --> R["Raw rows, written as that user<br/>with the new cursor: stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
-  C --> PW["through the write path,<br/>as sync, with history"]
+  C --> PW["through the write path in one batch,<br/>as sync, with history"]
   PW --> T["Pair transfers: runPairing<br/>pairs through the write path, who: sync<br/>(ties are derived on every read)"]
   T --> V["To review, from your start date (a week before you connected)<br/>(paired transfers and card payments skip it; a tie, or a pending row<br/>two dropped ones could be, waits for your pick)"]
   J --> HS["The login's history status and last error<br/>(Accounts; Home's banner; the stamp the screens poll)"]
@@ -105,6 +105,7 @@ flowchart TB
 - Plaid's first pull takes minutes and arrives through pings: right after connecting a sync usually finds nothing (NOT_READY), which is a normal "pulling", not an error.
 - The access token never reaches the browser, and the app's own role can't read it back; only the sync and the connect routes do, as the owner, for the signed-in user's own item (F2, I2).
 - A ping not signed by Plaid starts nothing (F3). The daily sync needs `CRON_SECRET`.
+- A sync's work grows with what Plaid sends, not with your history: rows, carries and pairs go in batches, and the write path's whole-state checks run once per batch, not once per change; a Plaid call stops after 30 seconds, and one login's failure is its own (E11–E13, [decision](decisions/2026-12-30_sync_speed.md)).
 - Rows keep Plaid's JSON in `raw`; the database refuses any edit except marking a row removed or superseded by its next version ([decision](decisions/2026-12-28_modified_rows.md)).
 - Disconnect revokes Plaid's access first, then keeps the history (token cleared) or deletes it through `delete_plaid_item_history`, which runs as the owner but only for the signed-in user's own item ([decision](decisions/2026-12-29_plaid_sync.md)).
 
