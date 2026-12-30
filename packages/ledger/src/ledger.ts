@@ -11,15 +11,37 @@ export function findRow(ledger: Ledger, rowId: RowId): Row | undefined {
 }
 
 /**
+ * What the bank's words say is your own money moving between your accounts,
+ * never spending or a payback: a credit card payment (on either side), and
+ * money to or from a savings or investment account. Zelle, Venmo and other
+ * transfers to people are not here: they stay Spending or Payback until you
+ * say otherwise (docs/decisions/2026-12-29_default_types.md).
+ */
+export const OWN_MONEY_MOVES: readonly string[] = [
+  "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT",
+  "TRANSFER_IN_SAVINGS",
+  "TRANSFER_OUT_SAVINGS",
+  "TRANSFER_IN_INVESTMENT_AND_RETIREMENT_FUNDS",
+  "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS",
+];
+
+/** The type a row you never touched has: a Transfer when the bank says it's your own money moving, else Spending (money out) or Payback (money in). */
+export function asIsType(row: Row): RowType {
+  if (row.bankDetail !== undefined && OWN_MONEY_MOVES.includes(row.bankDetail)) return "Transfer";
+  return row.amount < 0 ? "Spending" : "Payback";
+}
+
+/**
  * A row's labels, or the "as is" labels of a row you never touched: 100%
  * yours, in the bank's category. Money out is your Spending. Money in is
  * unsorted: a Payback with nothing linked, so all of it shows as "$X left"
- * and it never counts as income until you label it Income.
+ * and it never counts as income until you label it Income. Your own money
+ * moving (a card payment, savings) is a Transfer (`asIsType`).
  */
 export function effectiveLabels(ledger: Ledger, row: Row): Labels {
   return (
     ledger.labels[row.id] ?? {
-      type: row.amount < 0 ? "Spending" : "Payback",
+      type: asIsType(row),
       categoryId: row.bankCategoryId,
       mode: "even",
       shares: [{ person: ME, amount: row.amount }],

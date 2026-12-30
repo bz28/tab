@@ -11,6 +11,7 @@ import { RowItem } from "@/components/activity/row-item";
 import { CaughtUp } from "@/components/activity/caught-up";
 import { RowPanel } from "@/components/activity/row-panel";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
+import { ReviewIntro } from "@/components/activity/review-intro";
 import { TieCard } from "@/components/activity/tie-card";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -26,6 +27,7 @@ import {
   filtersFrom,
   filtersToQuery,
   formatDay,
+  startWords,
   noFilters,
   toReviewCount,
   views,
@@ -328,6 +330,9 @@ export function ActivityScreen() {
         )}
       </div>
 
+      {/* The one-time note on your start week sits at the very top of To review, above any match to pick (G14). */}
+      {reviewing && reviewCount > 0 && <ReviewIntro startDate={tab.state.startDate} />}
+
       {reviewing
         ? [
             ...ties.map((id) => <TieCard key={id} rowId={id} onDone={(text) => say(text)} />),
@@ -388,8 +393,8 @@ export function ActivityScreen() {
               <li key={group.date} className="flex flex-col gap-2">
                 {firstBefore && (
                   <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
-                    Before you connected on {formatDay(tab.state.startDate)}: shown as the bank labeled them. You can still
-                    open and change any of them.
+                    Before {startWords(tab.state.startDate)}, a week before you connected: shown as the bank labeled them. You
+                    can still open and change any of them.
                   </p>
                 )}
                 <h2 className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">{formatDay(group.date)}</h2>

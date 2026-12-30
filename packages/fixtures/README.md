@@ -11,6 +11,6 @@ flowchart LR
 
 - `december`: the whole month as a ledger, nothing labeled yet.
 - `rows`: every row, each commented with the cases it serves. A row the bank later dropped is marked `removed` (E4's two pending bar tabs): the app loads it as first sent, labels it, then marks it removed, as a sync would.
-- `people`, `accounts`, `categories`, `startingBalances`, `START_DATE` (Dec 1).
+- `people`, `accounts`, `categories`, `startingBalances`, `START_DATE` (Dec 1, the day Tab starts: a week before `CONNECTED_DATE`, Dec 8).
 
 Tests: `src/december.test.ts` runs A3, C1, C3, C10, G12, G2, E2, H2 and H4 on the month.

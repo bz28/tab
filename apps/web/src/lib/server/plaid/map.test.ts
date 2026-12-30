@@ -34,12 +34,11 @@ describe("E10 Plaid's signs", () => {
 
   test("E10 a row keeps Plaid's JSON untouched and dates by purchase day", () => {
     const t = plaidTxn({ id: "t-1", account: "acct-1", amount: 48, name: "Lilia", date: "2026-12-20", authorizedDate: "2026-12-18" });
-    const row = rowFromPlaid(t, "2026-12-01");
-    expect(row).toMatchObject({ amountCents: -4800, currency: "USD", postedDate: "2026-12-20", authorizedDate: "2026-12-18", beforeTab: false, raw: t });
-    expect(rowFromPlaid({ ...t, authorized_date: null, date: "2026-11-30" }, "2026-12-01").beforeTab).toBe(true);
-    expect(rowFromPlaid({ ...t, iso_currency_code: null }, "2026-12-01")).toMatchObject({ amountCents: null, needsAttention: "no currency", currency: "XXX" });
-    expect(rowFromPlaid({ ...t, amount: 37.474327 }, "2026-12-01")).toMatchObject({ amountCents: null, needsAttention: "amount isn't whole cents", raw: { amount: 37.474327 } });
-    expect(rowFromPlaid(t, "2026-12-01").needsAttention).toBeNull();
+    const row = rowFromPlaid(t);
+    expect(row).toMatchObject({ amountCents: -4800, currency: "USD", postedDate: "2026-12-20", authorizedDate: "2026-12-18", raw: t });
+    expect(rowFromPlaid({ ...t, iso_currency_code: null })).toMatchObject({ amountCents: null, needsAttention: "no currency", currency: "XXX" });
+    expect(rowFromPlaid({ ...t, amount: 37.474327 })).toMatchObject({ amountCents: null, needsAttention: "amount isn't whole cents", raw: { amount: 37.474327 } });
+    expect(rowFromPlaid(t).needsAttention).toBeNull();
   });
 
   test("I3 an account keeps only its last four digits", () => {

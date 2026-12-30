@@ -11,6 +11,8 @@ export class FakeBank implements PlaidApi {
   private changes: ({ kind: "added" | "modified"; t: PlaidTransaction } | { kind: "removed"; id: string })[] = [];
   private failures: string[] = [];
   pageSize = 100;
+  /** What Plaid says about its first pull of the history (transactions_update_status); none: it doesn't say. */
+  updateStatus: string | undefined = undefined;
   /** Every sync call's cursor, in order. */
   readonly cursorsAsked: (string | null)[] = [];
   readonly removedTokens: string[] = [];
@@ -69,6 +71,7 @@ export class FakeBank implements PlaidApi {
       accounts: this.accountList,
       next_cursor: `cursor-${end}`,
       has_more: end < this.changes.length,
+      ...(this.updateStatus ? { update_status: this.updateStatus } : {}),
     };
   }
   async removeItem(accessToken: string) {
@@ -91,6 +94,9 @@ export function plaidTxn(t: {
   pending?: boolean;
   pendingId?: string;
   category?: string;
+  /** Plaid's finer category (FOOD_AND_DRINK_COFFEE); without one, `${category}_OTHER`. */
+  detailed?: string;
+  logo?: string;
 }): PlaidTransaction {
   return {
     account_id: t.account,
@@ -106,7 +112,7 @@ export function plaidTxn(t: {
     datetime: null,
     iso_currency_code: "USD",
     location: { address: null, city: null, country: null, lat: null, lon: null, postal_code: null, region: null, store_number: null },
-    logo_url: null,
+    logo_url: t.logo ?? null,
     merchant_entity_id: null,
     merchant_name: t.name,
     name: t.name,
@@ -114,7 +120,7 @@ export function plaidTxn(t: {
     payment_meta: { by_order_of: null, payee: null, payer: null, payment_method: null, payment_processor: null, ppd_id: null, reason: null, reference_number: null },
     pending: t.pending ?? false,
     pending_transaction_id: t.pendingId ?? null,
-    personal_finance_category: t.category ? { primary: t.category, detailed: `${t.category}_OTHER`, confidence_level: "HIGH" } : null,
+    personal_finance_category: t.category ? { primary: t.category, detailed: t.detailed ?? `${t.category}_OTHER`, confidence_level: "HIGH" } : null,
     transaction_code: null,
     transaction_id: t.id,
     transaction_type: "place",

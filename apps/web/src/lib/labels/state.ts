@@ -45,8 +45,9 @@ export interface Category {
 
 /** A row as the bank sent it, with the bank's own category words when it gave them. */
 export interface SourceRow extends Row {
+  /** The bank's main category words (Plaid's primary, e.g. FOOD_AND_DRINK); `bankDetail` has the finer ones. */
   bankCategory: string | null;
-  /** Dated before the day you connected: kept as the bank labeled it, not in To review. */
+  /** Bought before your start date (7 days before you first connected): kept as the bank labeled it, not in To review. */
   beforeTab: boolean;
   /** The merchant's logo the bank sent with the row (Plaid's logo_url), https only. Screens show it in place of an initial. */
   logoUrl?: string;
@@ -66,7 +67,7 @@ export type Loose =
 export type Who = "user" | "rule" | "sync";
 
 export interface TabState {
-  /** The day you connected. Rows before it are "before Tab". */
+  /** Your start date: 7 days before you first connected. Rows bought before it are "before Tab"; from it on, they go through To review. */
   startDate: LocalDate;
   ledger: Omit<Ledger, "rows"> & { rows: SourceRow[] };
   accounts: Account[];
@@ -88,6 +89,25 @@ export interface TabState {
   loose: Record<RowId, Loose[]>;
   /** When each settlement was made (by `settlementKey`): it orders them, and newest come loose first. */
   settledAt: Record<string, Instant>;
+}
+
+/**
+ * Which of your categories the bank's words put an untouched row in: the
+ * mapping for its finer words (FOOD_AND_DRINK_COFFEE) when you have one,
+ * else the one for its main category (FOOD_AND_DRINK). None: not mapped.
+ */
+export function bankCategoryOf(bankMap: TabState["bankMap"], row: Pick<SourceRow, "bankCategory" | "bankDetail">): CategoryId | null {
+  if (row.bankDetail !== undefined && row.bankDetail in bankMap) return bankMap[row.bankDetail] ?? null;
+  return row.bankCategory ? (bankMap[row.bankCategory] ?? null) : null;
+}
+
+/** `state` with these bank mappings, every row's bank category worked out again from them (it's derived, never stored). */
+export function withBankMap(state: TabState, bankMap: TabState["bankMap"]): TabState {
+  const rows = state.ledger.rows.map((r) => {
+    const bankCategoryId = bankCategoryOf(bankMap, r);
+    return bankCategoryId === r.bankCategoryId ? r : { ...r, bankCategoryId };
+  });
+  return { ...state, bankMap, ledger: { ...state.ledger, rows } };
 }
 
 /** One piece of state a change touches. */
@@ -204,7 +224,7 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
     case "category":
       return { ...state, categories: upsertById(state.categories, slot.id, value as Category | undefined) };
     case "bankMap":
-      return { ...state, bankMap: setKey(state.bankMap, slot.name, value as CategoryId | null | undefined) };
+      return withBankMap(state, setKey(state.bankMap, slot.name, value as CategoryId | null | undefined));
     case "person":
       return { ...state, ledger: { ...ledger, people: upsertById(ledger.people, slot.id, value as Person | undefined) } };
     case "startingBalance":

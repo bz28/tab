@@ -4,6 +4,7 @@ import { schema } from "@tab/db";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { ownerDb } from "./db";
+import { addDefaultCategories } from "./labels/defaults";
 import { signupCode } from "./signup";
 import { assertEmailFree, consumeSignupTicket, readSignupTicket, signupPlugin } from "./signup-plugin";
 import { trustedOrigins } from "./trusted-origins";
@@ -64,6 +65,9 @@ function createAuth() {
               { id: user.id, name: account.name, email: account.email, emailVerified: false },
               { method: "passkey" },
             );
+            // Every new account starts with Tab's categories, the bank's mapped to them (as the sync, in history).
+            // If it fails, the account still works: the first bank sync adds them.
+            await addDefaultCategories(db, created.id).catch(() => undefined);
             return { userId: created.id };
           },
         },

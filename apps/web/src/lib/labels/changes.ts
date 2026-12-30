@@ -6,6 +6,7 @@
  */
 import {
   applyRefund,
+  asIsType,
   carryOver,
   addPerson,
   effectiveLabels,
@@ -47,7 +48,8 @@ import {
   type ShareRef,
 } from "@tab/ledger";
 
-import { deepEqual, keepApart, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
+import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
+import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
@@ -89,6 +91,8 @@ export type Change =
   | { kind: "archiveCategory"; id: CategoryId; archived: boolean }
   | { kind: "mergeCategory"; from: CategoryId; into: CategoryId }
   | { kind: "mapBankCategory"; name: string; categoryId: CategoryId | null }
+  /** The sync only, once per user: Tab's starting categories and where the bank's land, never over yours (default-categories.ts). */
+  | { kind: "addDefaultCategories" }
   // People, and debts from before Tab
   | { kind: "createPerson"; name: string }
   | { kind: "renamePerson"; id: PersonId; name: string }
@@ -491,7 +495,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
         if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
-          next = retypeRow(next, id, row.amount < 0 ? "Spending" : "Payback").state;
+          next = retypeRow(next, id, asIsType(row)).state;
         }
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
@@ -546,18 +550,21 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     case "mergeCategory":
       return planMerge(state, change);
     case "mapBankCategory": {
-      const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name);
+      const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name || r.bankDetail === change.name);
       // The sync maps a bank category just before its first rows arrive (Venmo's fee lands in Fees, F5).
       if (!seen && ctx.who !== "sync") return "Tab hasn't seen that bank category";
       if (change.categoryId && !liveCategory(state, change.categoryId)) return "That category isn't here";
-      // Future rows arrive in the new category. Rows already here keep theirs: untouched ones get it written down.
+      // Future rows arrive in the new category. Rows already here keep theirs: untouched ones whose category would move get it written down.
+      const mapped = withBankMap(state, { ...state.bankMap, [change.name]: change.categoryId });
       const labels = { ...ledger.labels };
-      for (const row of ledger.rows) {
-        if (row.bankCategory === change.name && !labels[row.id]) labels[row.id] = effectiveLabels(ledger, row);
+      for (const [i, row] of ledger.rows.entries()) {
+        if (!labels[row.id] && mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
       }
-      const next = withLedger({ ...state, bankMap: { ...state.bankMap, [change.name]: change.categoryId } }, { ...ledger, labels });
+      const next = withLedger(mapped, { ...ledger, labels });
       return { next, what: `Bank's ${change.name}`, before: categoryName(state, state.bankMap[change.name]), after: categoryName(state, change.categoryId), entityId: change.categoryId ?? ctx.newId(), loose: [] };
     }
+    case "addDefaultCategories":
+      return ctx.who === "sync" ? planDefaults(state, ctx) : "Only Tab adds its starting categories";
     case "createPerson": {
       const problem = nameProblem(change.name, ledger.people.map((p) => p.name));
       if (problem) return problem;
@@ -670,6 +677,51 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
     case "archiveCategory":
       return save({ ...category, archived: change.archived }, change.archived ? "Archived" : "Brought back", category.name, category.name);
   }
+}
+
+/**
+ * Tab's starting categories (default-categories.ts), and where the bank's
+ * land in them. Never over anything of yours: a category you already have by
+ * that name is used as it is (one you archived gets nothing mapped to it, nor
+ * anything put under it), and a bank category you or Tab already mapped stays
+ * as it is, along with every finer one under it (so a main category you mapped
+ * keeps all its rows). Untouched rows take their new category from the map;
+ * rows you labeled keep yours.
+ */
+function planDefaults(state: TabState, ctx: PlanContext): Outcome {
+  const categories = [...state.categories];
+  // A category's name → its id when rows may land in it (none: archived, or under one that is).
+  const usable = new Map<string, CategoryId | null>();
+  let made = 0;
+  const findOrMake = (name: string, parent: Category | null, color: CategoryColor): Category | null => {
+    const mine = categories.find((c) => !c.mergedInto && c.name.toLowerCase() === name.toLowerCase());
+    if (mine) return mine;
+    if (parent && (parent.archived || parent.parentId)) return null;
+    const category: Category = { id: ctx.newId(), name, parentId: parent?.id ?? null, color, archived: false };
+    categories.push(category);
+    made++;
+    return category;
+  };
+  for (const d of DEFAULT_CATEGORIES) {
+    const parent = findOrMake(d.name, null, d.color);
+    usable.set(d.name, parent && !parent.archived ? parent.id : null);
+    for (const child of d.children ?? []) {
+      const c = parent ? findOrMake(child, parent, d.color) : null;
+      usable.set(child, c && !c.archived ? c.id : null);
+    }
+  }
+  const bankMap = { ...state.bankMap };
+  let mapped = 0;
+  for (const [words, name] of Object.entries(DEFAULT_BANK_MAP)) {
+    const main = mainOf(words);
+    if (words in state.bankMap || (main !== null && main in state.bankMap)) continue;
+    const id = name === null ? null : (usable.get(name) ?? null);
+    if (name !== null && id === null) continue;
+    bankMap[words] = id;
+    mapped++;
+  }
+  const next = withBankMap({ ...state, categories }, bankMap);
+  return { next, what: "Starting categories", before: "none", after: `${made} categories, ${mapped} from your bank`, entityId: ctx.newId(), loose: [] };
 }
 
 /** Merge one category into another: its rows, bank mappings and children move; it's gone from every list. */

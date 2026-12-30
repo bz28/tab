@@ -107,7 +107,7 @@ export function periodLabel(period: Period): string {
   }
 }
 
-/** How much of the period is before you connected: all of it, some of it, or none. */
+/** How much of the period is before your start date (a week before you connected): all of it, some of it, or none. */
 export function beforeTab(period: Period, startDate: LocalDate): "all" | "some" | "none" {
   if (period.to < startDate) return "all";
   return period.from < startDate ? "some" : "none";

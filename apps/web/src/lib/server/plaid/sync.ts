@@ -2,7 +2,7 @@ import "server-only";
 import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/db";
 import { and, eq, inArray, isNotNull, isNull, type SQLWrapper, sql } from "drizzle-orm";
 
-import { TIME_ZONE } from "@/lib/dates";
+import { ensureDefaultCategories } from "@/lib/server/labels/defaults";
 import { runPairingIn } from "@/lib/server/labels/write-path";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage, VENMO_INSTITUTION } from "./api";
 import { type CarryLabels, carryLabels } from "./carry";
@@ -51,18 +51,35 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
       log("sync.login_required", { item: item.id });
       return { status: "login_required" };
     }
-    log("sync.failed", { item: item.id, code: error instanceof PlaidApiError ? error.code : "UNKNOWN" });
-    throw error;
+    return failed(deps, item, error);
   }
 
-  const result = await withUser(deps.db, item.userId, async (tx) => {
-    const counts = await applyPages(tx, deps.carry ?? carryLabels, item, pages);
-    // Then transfer pairing (rule 5), in the same transaction: the new rows and their pairs land together.
-    const pairing = await runPairingIn(tx, item.userId);
-    return { ...counts, paired: pairing.paired.length };
-  });
+  let result;
+  try {
+    result = await withUser(deps.db, item.userId, async (tx) => {
+      const counts = await applyPages(tx, deps.carry ?? carryLabels, item, pages);
+      // Then transfer pairing (rule 5), in the same transaction: the new rows and their pairs land together.
+      const pairing = await runPairingIn(tx, item.userId);
+      return { ...counts, paired: pairing.paired.length };
+    });
+  } catch (error) {
+    // Plaid answered but saving failed (it all rolled back): it didn't finish either.
+    return failed(deps, item, error);
+  }
   log("sync.done", { item: item.id, ...result });
   return { status: "ok", ...result };
+}
+
+/**
+ * A sync that didn't finish, whether Plaid refused or saving failed: the
+ * Accounts screen says so and offers Retry (L2). Kept as Plaid's error code
+ * (UNKNOWN for anything else), never a message. Rethrows.
+ */
+async function failed(deps: SyncDeps, item: { id: string; userId: string }, error: unknown): Promise<never> {
+  const code = error instanceof PlaidApiError ? error.code : "UNKNOWN";
+  await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ syncError: code }).where(eq(s.plaidItems.id, item.id))).catch(() => undefined);
+  log("sync.failed", { item: item.id, code });
+  throw error;
 }
 
 /** Every page of the update, until has_more is false (E8). If the update changes while paging, start over from the first cursor, as Plaid asks. */
@@ -84,14 +101,9 @@ async function pullPages(plaid: PlaidApi, accessToken: string, cursor: string | 
 }
 
 type Current = typeof s.transactions.$inferSelect;
-const dayIn = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 
 async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; userId: string; institutionId: string | null }, pages: SyncPage[]) {
   const counts = { added: 0, modified: 0, removed: 0, unchanged: 0, carried: 0 };
-  const [first] = await tx.select({ at: sql<string>`min(${s.plaidItems.connectedAt})` }).from(s.plaidItems);
-  // Your start date is the day you first connected, in your time zone (history before Tab).
-  const startDay = dayIn.format(first?.at ? new Date(first.at) : new Date());
-
   const accountIds = await saveAccounts(tx, item, pages.flatMap((p) => p.accounts));
   /** The current version of each of these rows Tab already has, by Plaid's id. */
   const currentOf = async (providerIds: string[]) => {
@@ -103,13 +115,15 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
       : [];
     return new Map(found.map((r) => [r.providerTransactionId, r]));
   };
+  // Tab's starting categories, once per user, before the rows arrive in them (people who signed up before they existed get them here).
+  await ensureDefaultCategories(tx, item.userId);
   const venmo = item.institutionId === VENMO_INSTITUTION;
   // Map fees first, so this sync's own fee rows arrive with the mapping in place (rows already here keep theirs).
   if (venmo && pages.some((p) => [...p.added, ...p.modified].some(isVenmoFee))) await ensureFeesMapping(tx, item.userId);
   const values = (t: PlaidTransaction, version: number) => {
     const accountId = accountIds.get(t.account_id);
     if (!accountId) throw new Error("sync: a row for an account Plaid didn't list");
-    const row = rowFromPlaid(t, startDay);
+    const row = rowFromPlaid(t);
     // F5: Venmo's instant transfer fee is a fee, whatever Plaid's category says (its raw JSON keeps Plaid's).
     if (venmo && isVenmoFee(t)) row.bankCategory = FEES;
     return { userId: item.userId, accountId, version, ...row };
@@ -177,9 +191,21 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
   const cursor = pages.at(-1)?.next_cursor;
   await tx
     .update(s.plaidItems)
-    .set({ ...(cursor ? { syncCursor: cursor } : {}), lastSyncedAt: new Date(), status: "ok" })
+    .set({ ...(cursor ? { syncCursor: cursor } : {}), lastSyncedAt: new Date(), status: "ok", syncError: null, historyStatus: historyOf(pages.at(-1)?.update_status) })
     .where(eq(s.plaidItems.id, item.id));
   return counts;
+}
+
+/**
+ * Plaid's word for how far the first pull has got, in Tab's. "Not ready" is
+ * normal for the first minutes after connecting, never an error: Plaid pings
+ * when rows are ready (SYNC_UPDATES_AVAILABLE, for the first weeks and then for all of it). A sync where
+ * Plaid doesn't say (or says it doesn't know) has nothing left to wait for.
+ */
+export function historyOf(status: string | undefined): "pulling" | "recent" | "complete" {
+  if (status === "NOT_READY") return "pulling";
+  if (status === "INITIAL_UPDATE_COMPLETE") return "recent";
+  return "complete";
 }
 
 async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, accounts: SyncPage["accounts"]) {

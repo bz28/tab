@@ -81,6 +81,16 @@ Nothing here is ever logged or sent to the browser. `.env.example` lists the sam
 1. **Build log:** `db:deploy: migrations applied (through DATABASE_URL_UNPOOLED).` then `next build` succeeds.
 2. **The wall**, in Neon's SQL editor: `select rolname, rolbypassrls from pg_roles where rolname in ('tab_app', 'neondb_owner');` shows `tab_app | f`. `select count(*) from drizzle.__drizzle_migrations;` equals the files in `packages/db/drizzle/*.sql`.
 3. **Sign up:** open `AUTH_URL`, Create account with the invite code, make a passkey. You land on Home.
-4. **A bank:** Accounts → Connect a bank. Rows arrive within a minute (Plaid's ping).
+4. **A bank:** Accounts → Connect a bank. Accounts says "Pulling your … history…" and Home a quiet note; rows arrive within minutes (Plaid's ping) and the screens fill in with no reload. Then "Up to date · N rows".
 5. **The cron:** Settings → Cron Jobs → Run, then check the function log for a 200; or `curl -H "Authorization: Bearer $CRON_SECRET" "$AUTH_URL/api/plaid/daily-sync"` answers `{"synced":…,"failed":0}`. Without the header: 401.
 6. **Signed out:** `curl -i "$AUTH_URL/api/me"` answers 401.
+
+## 7. Once, after the first-real-data release
+
+Accounts that existed before Tab's starting categories get them at their next sync (a Plaid ping or the daily cron). To give them now instead (each user once; safe to run again):
+
+```bash
+DATABASE_URL="$DATABASE_URL_UNPOOLED" pnpm --filter @tab/web categories:backfill
+```
+
+Nothing else needs running: the migration (`0005`) drops the stored "before Tab" flag; the start date and ties are worked out on every read; and the next sync (a ping or the daily cron) takes apart any card-payment pair the older, looser rule made, with history.

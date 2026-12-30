@@ -64,6 +64,13 @@ export interface Row {
   /** The bank's category, already mapped to one of yours. */
   bankCategoryId: CategoryId | null;
   /**
+   * The bank's own words for what the row is, as finely as it says
+   * (Plaid's detailed personal finance category, e.g.
+   * LOAN_PAYMENTS_CREDIT_CARD_PAYMENT). An untouched row's type
+   * (`asIsType`) and the card-payment pairing rule read it.
+   */
+  bankDetail?: string;
+  /**
    * The other account the provider names on the row, in its words, when it
    * names one: a Venmo "paid from Chase Checking ··0193", "transfer to
    * Chase ··0193", or "Venmo balance". Transfer pairing reads it.

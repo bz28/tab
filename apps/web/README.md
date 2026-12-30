@@ -19,6 +19,7 @@ flowchart LR
 - `src/lib/server/` — sign-in and the request wrappers ([its README](src/lib/server/README.md)); `labels/` is the one write path.
 - `src/lib/labels/` — the write path's pure core: every change, planned with the ledger and turned into exact patches.
 - `scripts/seed-december.ts` — `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user.
+- `scripts/default-categories.ts` — `pnpm --filter @tab/web categories:backfill` gives everyone who signed up before them Tab's starting categories (each once; the next sync does it too).
 - `vercel.json` — how Vercel installs, builds (migrations first; previews skipped, K1 in `src/vercel-json.test.ts`) and runs the daily sync ([docs/deploy.md](../../docs/deploy.md)).
 - `scripts/demo.ts` — `pnpm --filter @tab/web demo` builds and serves the app and gives every new account the made-up December ([docs/demo.md](../../docs/demo.md)).
 - `e2e/fixtures.ts` — every screen test starts signed in as a fresh fake user; `test.use({ signedIn: false })` opts out.

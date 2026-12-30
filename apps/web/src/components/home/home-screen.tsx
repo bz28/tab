@@ -24,7 +24,7 @@ import {
 import { useTabView } from "@/lib/tab/store";
 import { peopleList } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
-import { filterRows, filtersToQuery, formatDay, noFilters } from "@/lib/tab/views";
+import { filterRows, filtersToQuery, noFilters, startWords } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter", year: "year", custom: "range" };
@@ -79,8 +79,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         {home.beforeTab !== "none" && (
           <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
             {home.beforeTab === "all"
-              ? `Before you connected on ${formatDay(tab.state.startDate)}: as the bank labeled it. You can still open and change any row.`
-              : `Some of this is from before you connected on ${formatDay(tab.state.startDate)}, as is: as the bank labeled it.`}
+              ? `Before ${startWords(tab.state.startDate)}, when Tab starts for you (a week before you connected): as the bank labeled it. You can still open and change any row.`
+              : `Some of this is from before ${startWords(tab.state.startDate)}, when Tab starts for you, as is: as the bank labeled it.`}
           </p>
         )}
 

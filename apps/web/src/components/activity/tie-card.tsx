@@ -25,7 +25,8 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const bank = rowById(tab, rowId);
-  const candidates = tab.ties[rowId];
+  // The row's own tie: To review lists only ties from your start date on, but a row from before Tab keeps its tie to pick here (G10).
+  const candidates = bank?.tie;
   if (!bank || !candidates) return null;
   const row = bank.row;
 

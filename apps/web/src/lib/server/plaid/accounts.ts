@@ -1,16 +1,16 @@
 import "server-only";
-import { schema as s } from "@tab/db";
+import { type Db, schema as s, withUser } from "@tab/db";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import { type AccountKind, type AccountView, displayName } from "@/components/accounts/account";
 import { formatSyncTime } from "@/lib/dates";
-import { asUser } from "@/lib/server/db";
 import { VENMO_INSTITUTION } from "./api";
 import { labelsLeftBehind } from "./questions";
+import { rowsPerAccount } from "./status";
 
 /** Your accounts for the Accounts screen, read as you (row-level security). Never selects the token. */
-export async function accountsFor(userId: string): Promise<AccountView[]> {
-  const [rows, leftBehind, attention] = await asUser(userId, (tx) =>
+export async function accountsFor(db: Db, userId: string): Promise<AccountView[]> {
+  const [rows, leftBehind, attention, perAccount] = await withUser(db, userId, (tx) =>
     Promise.all([
       tx
         .select({
@@ -24,6 +24,9 @@ export async function accountsFor(userId: string): Promise<AccountView[]> {
           connectedAt: s.plaidItems.connectedAt,
           lastSyncedAt: s.plaidItems.lastSyncedAt,
           disconnectedAt: s.plaidItems.disconnectedAt,
+          institutionName: s.plaidItems.institutionName,
+          history: s.plaidItems.historyStatus,
+          syncError: s.plaidItems.syncError,
         })
         .from(s.accounts)
         .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
@@ -35,6 +38,7 @@ export async function accountsFor(userId: string): Promise<AccountView[]> {
         .from(s.transactions)
         .where(and(isNotNull(s.transactions.needsAttention), isNull(s.transactions.supersededById), eq(s.transactions.removed, false)))
         .orderBy(s.transactions.postedDate),
+      rowsPerAccount(tx, userId),
     ]),
   );
   const kind = (r: (typeof rows)[number]): AccountKind => (r.institutionId === VENMO_INSTITUTION ? "venmo" : r.type === "credit" ? "card" : "checking");
@@ -52,6 +56,7 @@ export async function accountsFor(userId: string): Promise<AccountView[]> {
       ...attention.filter((a) => a.accountId === r.id).map(attentionWords),
       ...leftBehind.filter((a) => a.accountId === r.id).map((a) => `${a.merchant ?? "A row"}${dayWords(a.day)}: the bank changed it and your labels couldn't move to the new version. Label it again.`),
     ],
+    sync: { institution: r.institutionName ?? r.name, history: r.history, failed: r.syncError !== null, rows: perAccount.find((a) => a.accountId === r.id)?.rows ?? 0 },
     sameLogin: rows.filter((o) => o.itemId === r.itemId && o.id !== r.id).map((o) => displayName({ name: o.name, mask: kind(o) === "venmo" ? null : o.mask })),
   }));
 }

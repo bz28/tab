@@ -162,3 +162,25 @@ Before and after the polish pass (top: before; bottom: after):
 ![Phone, before and after](design/polish-before-after-phone.png)
 
 ![Laptop, before and after](design/polish-before-after-laptop.png)
+
+## Connecting a bank, and your start week (first real data)
+
+**History on its way (L1, L2).** Right after you connect, Plaid's history usually isn't ready. Home and Activity show a quiet note ("Pulling your Chase history… 412 rows so far"); Accounts shows each account's state ("Pulling your … history…", then "Up to date · N rows · Synced …", or "The last sync didn't finish" with Retry). Every screen fills in as rows arrive, with no reload (`components/app-shell/live-data.tsx`).
+
+**Your start week (G14).** To review opens with a one-time note: everything from your start date on (the week before you connected, and since) is here to try Tab; older history is as your bank labeled it. Close it and it stays closed.
+
+```mermaid
+flowchart LR
+  C["Connect a bank"] --> N["First sync: not ready<br/>Home: Pulling your … history…"]
+  N --> W["Plaid's ping: rows arrive"] --> S["The stamp moves:<br/>screens refresh on their own"]
+  S --> U["Accounts: Up to date · N rows"]
+```
+
+Tests: L1 L2 in `apps/web/e2e/live.spec.ts`; G14 and G10 in `apps/web/e2e/activity.spec.ts`.
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| Home while history comes in | ![](design/home-pulling-phone.png) | ![](design/home-pulling-laptop.png) |
+| Accounts, pulling | ![](design/accounts-pulling-phone.png) | ![](design/accounts-pulling-laptop.png) |
+| Accounts, up to date | ![](design/accounts-up-to-date-phone.png) | ![](design/accounts-up-to-date-laptop.png) |
+| To review's start-week note | ![](design/review-intro-phone.png) | ![](design/review-intro-laptop.png) |

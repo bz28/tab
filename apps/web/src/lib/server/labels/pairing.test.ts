@@ -93,7 +93,7 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       await d.pair();
       const state = await d.state();
       const entries = await history(testDb.db, d.userId);
-      expect(await d.pair()).toEqual({ paired: [], refused: [], ties: state.ties });
+      expect(await d.pair()).toEqual({ paired: [], unpaired: [], refused: [], ties: state.ties });
       expect(await d.state()).toEqual(state);
       expect(await history(testDb.db, d.userId)).toEqual(entries);
     });
@@ -239,8 +239,8 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
 
     test("D1 rows from before Tab are paired too", async () => {
       await fresh();
-      const v = await d.arrive({ account: "venmo", amount: -2900, name: "Jordan Lee", bankCategory: null, date: "2026-11-20", namedAccount: "Chase Checking ··0193", beforeTab: true });
-      const c = await d.arrive({ account: "checking", amount: -2900, name: "VENMO PAYMENT", bankCategory: "TRANSFER", date: "2026-11-21", beforeTab: true });
+      const v = await d.arrive({ account: "venmo", amount: -2900, name: "Jordan Lee", bankCategory: null, date: "2026-11-20", namedAccount: "Chase Checking ··0193" });
+      const c = await d.arrive({ account: "checking", amount: -2900, name: "VENMO PAYMENT", bankCategory: "TRANSFER", date: "2026-11-21" });
       await d.pair();
       expect((await d.state()).pairs[c]).toBe(v);
     });
@@ -258,7 +258,7 @@ describe.skipIf(!serverUrl)("transfer pairing", () => {
       const c = await chase(-4100, "2026-12-27");
       const other = await chase(-5200, "2026-12-27");
       await d.ok({ kind: "setCategory", rowId: c, categoryId: d.category("restaurants") });
-      await d.ok({ kind: "mapBankCategory", name: "TRANSFER", categoryId: d.category("transfer") });
+      await d.ok({ kind: "mapBankCategory", name: "TRANSFER", categoryId: d.category("restaurants") }); // rows already here keep "transfer", written down on them
       const v = await venmo(-4100, "2026-12-28");
       const w = await venmo(-5200, "2026-12-28");
       await d.pair();

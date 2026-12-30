@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import { findTransfers, type RowId } from "@tab/ledger";
+import { findTransfers, paysThisCard, type RowId } from "@tab/ledger";
 
 import { applyChange, undoEntry, type Entry } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
@@ -124,6 +124,8 @@ export async function changeIn(tx: UserTx, userId: string, who: Who, parsed: Cha
 export interface PairingRun {
   /** One history entry per pair made (who: sync). */
   paired: HistoryEntry[];
+  /** Card payments an older rule paired that the rule no longer allows, taken apart (who: sync). */
+  unpaired: HistoryEntry[];
   /** Pairs the rules found that the write path refused, and why (they stay unpaired). */
   refused: { hidden: RowId; counted: RowId; error: string }[];
   /** Every open tie after the run: row → its possible matches. */
@@ -146,7 +148,22 @@ export async function runPairing(db: Db, userId: string): Promise<PairingRun> {
 export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingRun> {
   await lockUser(tx, userId);
   let state = await loadState(tx, userId);
-  const run: PairingRun = { paired: [], refused: [], ties: {} };
+  const run: PairingRun = { paired: [], unpaired: [], refused: [], ties: {} };
+  // Card payments Tab paired under an older, looser rule (a Zelle to a friend could pass) that the rule no longer
+  // allows come apart, through the write path as sync, with history: each row counts by its own type again (D9).
+  const byRule = await tx
+    .select({ hidden: s.transferPairs.hiddenTransactionId, counted: s.transferPairs.countedTransactionId })
+    .from(s.transferPairs)
+    .where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.pairedBy, "rule")));
+  for (const pair of byRule) {
+    const hidden = state.ledger.rows.find((r) => r.id === pair.hidden);
+    const counted = state.ledger.rows.find((r) => r.id === pair.counted);
+    const cardShaped = counted && state.accounts.find((a) => a.id === counted.accountId)?.kind === "credit" && counted.amount > 0;
+    if (!hidden || !counted || !cardShaped || paysThisCard(hidden, counted, state.accounts)) continue;
+    const result = await commit(tx, userId, "sync", state, { kind: "unpair", hiddenRowId: hidden.id });
+    if (result.ok && result.state) state = result.state;
+    if (result.ok && result.entry) run.unpaired.push(result.entry);
+  }
   for (const m of findTransfers(pairingInput(state)).pairs) {
     const result = await commit(tx, userId, "sync", state, { kind: "pairTransfer", hiddenRowId: m.hidden, countedRowId: m.counted });
     if (!result.ok) {

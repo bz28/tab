@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
 import { inArray } from "drizzle-orm";
 import * as december from "@tab/fixtures";
-import { ME, purchaseDate, NEW_YORK } from "@tab/ledger";
+import { ME } from "@tab/ledger";
 
 import type { Change } from "@/lib/labels/changes";
 
@@ -46,7 +46,8 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
         plaidItemId: `fixture-${randomBytes(6).toString("hex")}`,
         institutionName: "Fake Bank (made-up December)",
         accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
-        connectedAt: new Date(`${december.START_DATE}T05:00:00Z`),
+        connectedAt: new Date(`${december.CONNECTED_DATE}T05:00:00Z`),
+        historyStatus: "complete",
       })
       .returning({ id: s.plaidItems.id });
     if (!item) throw new Error("loadDecember: no plaid item");
@@ -103,7 +104,6 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
           bankCategory: r.bankCategoryId ? bankWords(r.bankCategoryId) : null,
           namedAccount: r.namedAccount ?? null,
           raw: { fixture: true, name: r.name },
-          beforeTab: purchaseDate(r, NEW_YORK) < december.START_DATE,
         })
         .returning({ id: s.transactions.id });
       if (row) ids.rows[r.id] = row.id;

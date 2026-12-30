@@ -6,6 +6,8 @@
 
 Your start date is the day you connect. Older rows are kept as is, and you can still edit them.
 
+**Changed 2026-12-29:** the start date is now 7 days before you first connect ([Your start date](2026-12-29_start_date.md)).
+
 ## Why
 
 Two years of old rows would bury To review. Keeping them as the bank labeled them gives you the history without the chore. They are still paired as transfers, so old months don't count anything twice. Debts from before Tab go in as a starting balance on that person.
