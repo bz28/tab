@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
 
-import { cardsLeft, finish, newRun, progress, reopen, reviewBar, reviewOrder, skip, splitWords, tally, withServer, type DoneCard } from "./review";
+import { cardsLeft, finish, newRun, progress, reviewBar, reviewOrder, skip, splitWords, tally, undone, withServer, type DoneCard } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -58,14 +58,25 @@ describe("M3 the queue: oldest first, skipped at the end, and coming back starts
     expect(cardsLeft(order, run)).toEqual(["d", "c", "a"]);
     // "i of N" counts the cards done this run.
     expect(progress(run, cardsLeft(order, run), "d")).toEqual({ at: 2, of: 4 });
-    run = reopen(run, "b");
-    expect(cardsLeft(order, run)).toEqual(["b", "d", "c", "a"]);
+    // Undone: back in the line once the server says so (its row is back in To review), where it was.
+    run = undone(run, "b", "b: reviewed", 2);
+    expect(cardsLeft(order, withServer(run, order))).toEqual(["b", "d", "c", "a"]);
   });
 
   test("M3 a card done elsewhere (it left To review) just isn't there; one that came back is", () => {
     const run = finish(newRun(1), card("a"));
     expect(cardsLeft(["b"], run)).toEqual(["b"]);
-    expect(cardsLeft(["a", "b"], reopen(run, "a"))).toEqual(["a", "b"]);
+    expect(cardsLeft(["a", "b"], withServer(run, ["a", "b"]))).toEqual(["a", "b"]);
+  });
+
+  test("M3 an undo never takes a card out of the run by itself: one an earlier change still checks (its category saved) stays done, can't be undone twice, and isn't a split", () => {
+    let run = finish(newRun(1), card("a", "split"));
+    run = undone(run, "a", "a: reviewed", 5);
+    // The server still has it reviewed (not in To review): counted, no entry to undo again.
+    const live = withServer(run, ["b"]);
+    expect(live.done).toEqual([{ rowId: "a", entryId: null, kind: "other", words: "a: reviewed", at: 5 }]);
+    expect(cardsLeft(["b"], live)).toEqual(["b"]);
+    expect(tally(live)).toMatchObject({ reviewed: 1, splits: 0 });
   });
 
   test("M3 any run of skips and saves: every card still waiting shows exactly once, none done comes back, and position never passes the total (random)", () => {
@@ -73,12 +84,12 @@ describe("M3 the queue: oldest first, skipped at the end, and coming back starts
     const step = fc.oneof(
       fc.record({ kind: fc.constant("skip" as const), id: fc.constantFrom(...ids) }),
       fc.record({ kind: fc.constant("finish" as const), id: fc.constantFrom(...ids) }),
-      fc.record({ kind: fc.constant("reopen" as const), id: fc.constantFrom(...ids) }),
+      fc.record({ kind: fc.constant("undone" as const), id: fc.constantFrom(...ids) }),
     );
     fc.assert(
       fc.property(fc.array(step, { maxLength: 30 }), (steps) => {
         let run = newRun(1);
-        for (const s of steps) run = s.kind === "skip" ? skip(run, s.id) : s.kind === "finish" ? finish(run, card(s.id)) : reopen(run, s.id);
+        for (const s of steps) run = s.kind === "skip" ? skip(run, s.id) : s.kind === "finish" ? finish(run, card(s.id)) : withServer(undone(run, s.id, "", 0), ids.filter((id) => id === s.id));
         const left = cardsLeft(ids, run);
         const done = new Set(run.done.map((d) => d.rowId));
         expect(new Set(left).size).toBe(left.length);

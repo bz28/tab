@@ -11,7 +11,7 @@ import { TieCard } from "@/components/activity/tie-card";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
-import { cardsLeft, finish, progress, reopen, reviewOrder, skip, splitSuggestions, tally, withServer, type DoneCard } from "@/lib/tab/review";
+import { cardsLeft, finish, progress, reviewOrder, skip, splitSuggestions, tally, undone, withServer, type DoneCard } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { categoryName, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -54,13 +54,6 @@ export function ReviewScreen() {
     if (!stale && run !== stored) update((r) => withServer(r, order));
   }, [stale, run, stored, order, update]);
   const pinned = focus && rowById(tab, focus) ? focus : null;
-  // One rule for the card on screen: once its row is out of To review (its category saved, or a later change undone
-  // over one that checked it), the server says it's reviewed, so the run counts it done; Skip and jumps move on with it counted.
-  useEffect(() => {
-    if (stale || !pinned || order.includes(pinned) || stored.done.some((d) => d.rowId === pinned)) return;
-    const name = rowById(tab, pinned)?.row.name ?? "A payment";
-    update((r) => finish(r, { rowId: pinned, entryId: null, kind: "other", words: `${name}: reviewed`, at: Date.now() }));
-  }, [stale, pinned, order, stored, tab, update]);
   // Suggestions for every card in the line, and for the one on screen even once it's left To review (its category saved).
   const suggestions = useMemo(() => splitSuggestions(tab, pinned ? [pinned] : []), [tab, pinned]);
   const waiting = cardsLeft(order, run);
@@ -133,7 +126,7 @@ export function ReviewScreen() {
       () => store.undo(entryId),
       (result) => {
         if (!result.ok) return setNotice({ words: result.error, entryId: null, rowId: card.rowId, error: true });
-        update((r) => reopen(r, card.rowId));
+        update((r) => undone(r, card.rowId, `${rowById(tab, card.rowId)?.row.name ?? "A payment"}: reviewed`, Date.now()));
         setFocus(card.rowId);
         setNotice({ words: "Undone.", entryId: null, rowId: card.rowId });
       },

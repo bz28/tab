@@ -81,8 +81,13 @@ export const finish = (run: ReviewRun, card: DoneCard): ReviewRun => ({
   skipped: run.skipped.filter((id) => id !== card.rowId),
 });
 
-/** Undone (or its save failed): the card is back in the line, where it was. */
-export const reopen = (run: ReviewRun, rowId: string): ReviewRun => ({ ...run, done: run.done.filter((d) => d.rowId !== rowId) });
+/**
+ * A card's change was undone: it can't be undone again (no entry), and it stays counted as it is. Whether it's
+ * back in the line is the server's call, never the screen's: `withServer` drops it from done once its row is back
+ * in To review; a row an earlier change still checks (its category saved) stays done, on any path (a held screen too).
+ */
+export const undone = (run: ReviewRun, rowId: string, words: string, at: number): ReviewRun =>
+  finish(run, { rowId, entryId: null, kind: "other", words, at });
 
 /** "i of N": the card you're on, counting the ones done this run, and the whole run's size. */
 export function progress(run: ReviewRun, left: readonly string[], current: string | null): { at: number; of: number } {
