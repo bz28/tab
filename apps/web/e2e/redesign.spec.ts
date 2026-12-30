@@ -1,6 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 
+import { parseCents as parse } from "../src/lib/money";
 import { expect, isPhone, screenshot, test } from "./december";
+
+/** "$100.00" as cents. */
+const parseCents = (text: string) => parse(text.trim()) ?? Number.NaN;
 
 /**
  * The Paper redesign's new ways through (J9–J11): swiping in To review,
@@ -119,10 +123,24 @@ test("J11 a friend's card asks for what they owe on Venmo, prefilled; no usernam
   await expect(page.getByTestId("venmo-request")).toHaveCount(0);
 });
 
-test("J11 Home's Owed to you faces open each friend's card", async ({ page, december }) => {
+test("J11 Home's Owed to you: a row per friend with what it's for, the exact amount and Remind; each opens their card", async ({ page, december }) => {
   await open(page, "/");
-  const faces = page.getByRole("list", { name: "Who owes you" }).getByRole("link");
-  expect(await faces.count()).toBeGreaterThan(0);
+  const owed = page.getByRole("list", { name: "Who owes you" });
+  const rows = owed.getByTestId("owed-row");
+  expect(await rows.count()).toBeGreaterThan(0);
+  // Most owed first, every amount to the cent, and what each is for.
+  const amounts = (await rows.locator('[data-slot="money"]').allInnerTexts()).map(parseCents);
+  expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+  const alex = rows.filter({ hasText: "Alex Chen" });
+  await expect(alex).toContainText("Starting balance + Los Tacos No. 1");
+  // Remind opens a Venmo request for exactly what Alex owes (Jordan has no Venmo username saved: no Remind).
+  const remind = alex.getByRole("link", { name: /^Remind Alex Chen/ });
+  const url = new URL((await remind.getAttribute("href")) ?? "");
+  expect(url.searchParams.get("recipients")).toBe("alex-chen-example");
+  expect(parseCents(url.searchParams.get("amount") ?? "")).toBe(parseCents(await alex.locator('[data-slot="money"]').innerText()));
+  await expect(rows.filter({ hasText: "Jordan" }).getByRole("link", { name: /^Remind/ })).toHaveCount(0);
+  await expect(page.getByTestId("owed-oldest")).toHaveText(/^Oldest: .+, [A-Z][a-z]{2} \d{1,2} · (today|1 day ago|\d+ days ago)$/);
+  const faces = owed.getByRole("link");
   await faces.filter({ hasText: "Alex Chen" }).click();
   await page.waitForURL(`/people/${december.people["alex"]}`);
   await expect(page.getByRole("heading", { level: 1, name: "Alex Chen" })).toBeVisible();

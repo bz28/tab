@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
+import { readTab } from "./read";
 import { history, preview } from "./write-path";
 
 /**
@@ -26,6 +27,15 @@ describe.skipIf(!serverUrl)("the sheets", () => {
   });
   afterAll(async () => {
     await testDb?.drop();
+  });
+
+  test("J11 Home's Remind: the screens get only your own friends' Venmo usernames, and only the ones you saved", async () => {
+    const other = await december(testDb.db);
+    await fresh();
+    const { venmoHandles } = await readTab(testDb.db, d.userId);
+    expect(venmoHandles[d.person("alex")]).toBe("alex-chen-example");
+    expect(d.person("jordan") in venmoHandles, "no username saved, no entry").toBe(false);
+    expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
   });
 
   test("a preview plans and checks a change exactly as saving would, and writes nothing", async () => {

@@ -54,7 +54,7 @@ test("J8 every tap target in the main navigation is at least 40px tall", async (
 test("J8 the design system page shows every building block", async ({ page }, testInfo) => {
   await page.goto("/design");
   const badges = page.locator('[data-slot="row-badge"]');
-  for (const badge of ["just me", "split 3", "not mine", "payback", "transfer", "pending", "$10 left"]) {
+  for (const badge of ["just me", "split 3", "not mine", "payback", "transfer", "pending", "$10.00 left"]) {
     await expect(badges.getByText(badge, { exact: true }).first()).toBeVisible();
   }
   await expect(page.getByText("−$86.40")).toBeVisible();

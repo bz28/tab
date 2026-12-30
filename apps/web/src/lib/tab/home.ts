@@ -3,13 +3,14 @@
  * Every number comes from the ledger (`totals`, `spendGroups`, owed to you,
  * "$X left"); this only picks them out and names them.
  */
-import { NEW_YORK, spendGroups, totals, UNCATEGORIZED, type Cents, type Totals } from "@tab/ledger";
+import { daysBetween, NEW_YORK, spendGroups, totals, UNCATEGORIZED, type Cents, type LocalDate, type Totals } from "@tab/ledger";
 
+import { openShares } from "@/lib/labels/sheets";
 import type { Category } from "@/lib/labels/state";
 import type { TabView } from "@/lib/server/labels/read";
 
 import { beforeTab, type Period } from "./period";
-import { filterRows, findCategory, noFilters, toReviewCount, type Filters, type RowView } from "./views";
+import { filterRows, findCategory, NO_CATEGORY, noFilters, toReviewCount, type Filters, type RowView } from "./views";
 
 /** The category bar shows this many categories; the rest go in Other. */
 export const TOP_CATEGORIES = 5;
@@ -37,6 +38,21 @@ export interface HomeView {
   beforeTab: "all" | "some" | "none";
   /** No bank or Venmo connected yet. */
   noAccounts: boolean;
+  /** Who owes you today, most first: what for (their open shares, oldest first), and their Venmo username if saved. */
+  owing: Owing[];
+  /** The oldest share still open, and how many days ago it was. */
+  oldest: { what: string; date: LocalDate; daysAgo: number } | null;
+  /** Payments in the period that count as your spend but have no category: how many, and the "No category" amount. */
+  needCategory: { payments: number; cents: Cents };
+}
+
+export interface Owing {
+  person: string;
+  name: string;
+  owes: Cents;
+  /** "Ticketmaster + Bar Goto": each open share's row once, oldest first. */
+  what: string;
+  venmoHandle: string | null;
 }
 
 /** Activity's filters for a period's rows: what "See all" and a category open. */
@@ -47,12 +63,17 @@ export const periodFilters = (period: Period, more: Partial<Filters> = {}): Filt
   ...more,
 });
 
-export function homeView(tab: TabView, period: Period): HomeView {
+export function homeView(tab: TabView, period: Period, today: LocalDate): HomeView {
   const { state } = tab;
   const t = totals(state.ledger, { from: period.from, to: period.to, tz: NEW_YORK });
   // A subcategory's spend counts toward its parent, as Activity's category filter shows it.
   const parentOf = Object.fromEntries(state.categories.flatMap((c) => (c.parentId ? [[c.id, c.parentId]] : [])));
   const { groups, other } = spendGroups(t.yourSpendByCategory, parentOf, TOP_CATEGORIES);
+  const open = openShares(state);
+  const oldest = open
+    .flatMap((p) => (p.owes > 0 ? p.shares : []))
+    .filter((x) => x.date !== "")
+    .reduce<(typeof open)[number]["shares"][number] | null>((a, b) => (a && a.date <= b.date ? a : b), null);
   return {
     totals: t,
     groups: groups.map((g) => ({
@@ -66,5 +87,20 @@ export function homeView(tab: TabView, period: Period): HomeView {
     recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),
     beforeTab: beforeTab(period, state.startDate),
     noAccounts: state.accounts.length === 0,
+    owing: open
+      .filter((p) => p.owes > 0)
+      .sort((a, b) => b.owes - a.owes || a.name.localeCompare(b.name))
+      .map((p) => ({
+        person: p.person,
+        name: p.name,
+        owes: p.owes,
+        what: [...new Set(p.shares.map((x) => x.what))].join(" + "),
+        venmoHandle: tab.venmoHandles[p.person] ?? null,
+      })),
+    oldest: oldest ? { what: oldest.what, date: oldest.date, daysAgo: daysBetween(oldest.date, today) } : null,
+    needCategory: {
+      payments: filterRows(tab, periodFilters(period, { category: NO_CATEGORY })).length,
+      cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0,
+    },
   };
 }

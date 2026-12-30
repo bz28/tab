@@ -83,7 +83,27 @@ export async function expectFitsWidth(page: Page) {
   // A button or link whose label runs past its own edge (a pill that clips "… Touch ID").
   const spilled = await page.evaluate(() =>
     Array.from(document.querySelectorAll<HTMLElement>("button, a"))
-      .filter((el) => el.offsetWidth > 0 && el.innerText.trim() !== "" && el.scrollWidth > el.clientWidth + 1)
+      .filter((el) => {
+        const box = el.getBoundingClientRect();
+        if (box.width === 0 || el.innerText.trim() === "") return false;
+        // Each bit of the label's own text (not a pseudo-element's invisible tap area) against the box. Text inside
+        // something that clips on purpose (a name that truncates with "…", screen-reader-only words) is skipped.
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent?.trim()) continue;
+          let clipped = false;
+          for (let up = node.parentElement; up && up !== el; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX !== "visible") clipped = true;
+          }
+          if (clipped) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const text = range.getBoundingClientRect();
+          if (text.width === 0) continue;
+          if (text.left < box.left - 1 || text.right > box.right + 1) return true;
+        }
+        return false;
+      })
       .map((el) => el.innerText.replace(/\s+/g, " ").trim().slice(0, 50)),
   );
   expect(spilled, "labels that run past their button's edge").toEqual([]);

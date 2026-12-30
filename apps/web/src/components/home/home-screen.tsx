@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { RowItem } from "@/components/activity/row-item";
 import { categoryColorClass, CategoryDot } from "@/components/category-dot";
-import { InfoTip, Term } from "@/components/info-tip";
+import { Term } from "@/components/info-tip";
 import { Avatar, MerchantTile } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
@@ -22,9 +22,9 @@ import {
   type PeriodKind,
 } from "@/lib/tab/period";
 import { useTabView } from "@/lib/tab/store";
-import { peopleList } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
-import { filterRows, filtersToQuery, formatDay, noFilters } from "@/lib/tab/views";
+import { filterRows, filtersToQuery, formatDay, NO_CATEGORY, noFilters } from "@/lib/tab/views";
+import { venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
 
 const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter", year: "year", custom: "range" };
@@ -37,7 +37,7 @@ const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter",
  */
 export function HomeScreen({ period, today }: { period: Period; today: string }) {
   const tab = useTabView();
-  const home = homeView(tab, period);
+  const home = homeView(tab, period, today);
   const label = periodLabel(period);
   const activity = (more?: Parameters<typeof periodFilters>[1]) => `/activity${filtersToQuery(periodFilters(period, more))}`;
 
@@ -57,10 +57,6 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
 
   const { totals } = home;
   const spent = home.groups.length > 0 || home.other !== 0;
-  // Who owes you today, most first: the Owed to you card's faces (each opens their card).
-  const owing = peopleList(tab.state)
-    .people.filter((p) => p.owesYou > 0)
-    .sort((a, b) => b.owesYou - a.owesYou);
   const waiting = filterRows(tab, { ...noFilters, view: "review" }).slice(0, 3);
 
   return (
@@ -78,7 +74,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         )}
 
         <section aria-label="Your numbers" className="flex flex-col gap-2">
-          <span className="text-caption text-muted-foreground">
+          <span className="text-body text-muted-foreground">
             <Term name="yourSpend" />
           </span>
           <Link
@@ -88,23 +84,22 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           >
             <HeroMoney cents={totals.yourSpend} />
           </Link>
-          {/* One quiet line: what left your accounts, and how much of it was for friends. */}
-          <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-            <Link href={activity()} data-testid="total-paid" className="hit font-medium text-foreground">
+          {/* One quiet sentence: what left your accounts, how much was for friends, and what's still pending. */}
+          <p className="text-caption leading-relaxed text-pretty text-muted-foreground">
+            <Link href={activity()} data-testid="total-paid" className="hit text-foreground">
               <Money cents={totals.totalPaid} />
-            </Link>
-            <Term name="totalPaid" label="total paid" />
-            <span aria-hidden>·</span>
-            <Link href={activity()} data-testid="paid-for-others" className="hit font-medium text-foreground">
+            </Link>{" "}
+            <Term name="totalPaid" label="total paid" />,{" "}
+            <Link href={activity()} data-testid="paid-for-others" className="hit text-foreground">
               <Money cents={totals.paidForOthers} />
-            </Link>
+            </Link>{" "}
             <Term name="paidForOthers" label="paid for others" />
+            {totals.pending.yourSpend !== 0 && (
+              <span data-testid="pending">
+                , <Money cents={totals.pending.yourSpend} /> <Term name="pending" label="pending" />
+              </span>
+            )}
           </p>
-          {totals.pending.yourSpend !== 0 && (
-            <span data-testid="pending" className="text-caption text-muted-foreground">
-              Includes <Money cents={totals.pending.yourSpend} /> <Term name="pending" label="pending" />
-            </span>
-          )}
         </section>
 
         <section aria-labelledby="by-category" className="flex flex-col gap-3">
@@ -114,39 +109,48 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           {spent ? (
             <>
               <CategoryBar groups={home.groups} other={home.other} />
-              <ul className="-mx-1.5 flex flex-wrap gap-x-1 lg:mx-0 lg:grid lg:grid-cols-2 lg:gap-x-8">
+              <ul className="flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-8">
                 {home.groups.map((g) => {
                   const name = g.category?.name ?? "No category";
                   const body = (
                     <>
                       <CategoryDot color={g.category?.color} />
-                      <span className="truncate lg:flex-1">{name}</span>
-                      <Money cents={g.yourSpend} className="text-muted-foreground lg:font-medium lg:text-foreground" />
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <Money cents={g.yourSpend} />
+                      <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
                     </>
                   );
                   return (
                     <li key={g.categoryId} data-testid="category" data-category={name} className="min-w-0">
-                      {g.category ? (
-                        <Link href={activity({ category: g.categoryId })} className={keyItem}>
-                          {body}
-                          <ChevronRight className="hidden size-3.5 text-muted-foreground lg:block" aria-hidden />
-                        </Link>
-                      ) : (
-                        <span className={cn(keyItem, "lg:pr-7.5")}>{body}</span>
-                      )}
+                      <Link href={activity({ category: g.category ? g.categoryId : NO_CATEGORY })} className={keyItem}>
+                        {body}
+                      </Link>
                     </li>
                   );
                 })}
                 {home.other !== 0 && (
                   <li data-testid="category" data-category="Other" className="min-w-0">
-                    <span className={cn(keyItem, "lg:pr-7.5")}>
+                    <span className={cn(keyItem, "pr-6.5")}>
                       <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-cat-gray/60" />
-                      <span className="truncate lg:flex-1">Other</span>
-                      <Money cents={home.other} className="text-muted-foreground lg:font-medium lg:text-foreground" />
+                      <span className="min-w-0 flex-1 truncate">Other</span>
+                      <Money cents={home.other} />
                     </span>
                   </li>
                 )}
               </ul>
+              {home.needCategory.payments > 0 && home.needCategory.cents !== 0 && (
+                <Link
+                  href={activity({ category: NO_CATEGORY })}
+                  data-testid="need-category"
+                  className="press flex min-h-12 items-center gap-3 rounded-[14px] bg-attention-soft px-3.5 py-3 transition-colors"
+                >
+                  <span className="min-w-0 flex-1">
+                    {home.needCategory.payments} {home.needCategory.payments === 1 ? "payment" : "payments"} (
+                    <Money cents={home.needCategory.cents} />) {home.needCategory.payments === 1 ? "needs" : "need"} a category
+                  </span>
+                  <span className="text-caption font-semibold">Sort →</span>
+                </Link>
+              )}
             </>
           ) : (
             <p className="text-muted-foreground">Nothing spent in {label}.</p>
@@ -155,41 +159,63 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
       </div>
 
       <div className="flex min-w-0 flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <section aria-labelledby="owed" className="flex flex-col gap-3 rounded-[18px] border bg-card p-4">
+        <section aria-labelledby="owed" className="flex flex-col gap-3 rounded-[20px] border bg-card p-4">
           <div className="flex items-baseline justify-between gap-3">
-            <h2 id="owed" className="inline-flex items-baseline gap-1 font-semibold">
-              Owed to you
-              <InfoTip name="owedToYou" />
+            <h2 id="owed" className="text-title font-semibold">
+              <Term name="owedToYou" label="Owed to you" />
             </h2>
-            <Link href="/people" data-testid="owed-to-you" className="hit hero text-[1.75rem] leading-none" aria-label={`Owed to you today: ${formatCents(home.owedToYou)}. See People`}>
-              <Money cents={home.owedToYou} />
+            <Link
+              href="/people"
+              data-testid="owed-to-you"
+              className="hit hero text-[2.375rem] leading-none"
+              aria-label={`Owed to you today: ${formatCents(home.owedToYou)}. See People`}
+            >
+              <HeroMoney cents={home.owedToYou} />
             </Link>
           </div>
-          {owing.length === 0 ? (
+          {home.owing.length === 0 ? (
             <p className="text-caption text-muted-foreground">No one owes you anything today.</p>
           ) : (
-            <ul aria-label="Who owes you" className="-mx-1 flex gap-1 overflow-x-auto lg:mx-0 lg:flex-col lg:gap-0">
-              {owing.map((p) => (
-                <li key={p.person} className="shrink-0">
-                  <Link
-                    href={`/people/${encodeURIComponent(p.person)}`}
-                    className="flex w-18 flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-accent lg:w-full lg:flex-row lg:gap-3 lg:px-1 lg:py-2"
-                  >
-                    <Avatar name={p.name} />
-                    <span className="max-w-full truncate text-[0.75rem] font-semibold lg:flex-1 lg:text-body lg:font-normal">{p.name}</span>
-                    <Money cents={p.owesYou} className="text-[0.75rem] font-medium text-muted-foreground lg:text-body lg:text-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul aria-label="Who owes you" className="flex flex-col divide-y border-t">
+                {home.owing.map((p) => {
+                  const remind = venmoRequestUrl(p.venmoHandle, p.owes, `From Tab: ${p.what}`);
+                  return (
+                    <li key={p.person} data-testid="owed-row" className="flex items-center gap-3 py-3">
+                      <Link href={`/people/${encodeURIComponent(p.person)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">
+                        <Avatar name={p.name} size="md" />
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="truncate font-semibold">{p.name}</span>
+                          <span className="text-caption text-muted-foreground">{p.what}</span>
+                        </span>
+                      </Link>
+                      <span className="flex shrink-0 flex-col items-end gap-1.5">
+                        <Money cents={p.owes} className="font-semibold text-attention" />
+                        {remind && (
+                          <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-[0.75rem]">
+                            <a href={remind} target="_blank" rel="noopener noreferrer" aria-label={`Remind ${p.name}: request ${formatCents(p.owes)} on Venmo`}>
+                              Remind
+                            </a>
+                          </Button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {home.oldest && (
+                <p data-testid="owed-oldest" className="text-caption text-muted-foreground">
+                  Oldest: {home.oldest.what}, {formatDay(home.oldest.date)} ·{" "}
+                  {home.oldest.daysAgo <= 0 ? "today" : home.oldest.daysAgo === 1 ? "1 day ago" : `${home.oldest.daysAgo} days ago`}
+                </p>
+              )}
+            </>
           )}
         </section>
 
         <section aria-label="Waiting for you" className="flex flex-col lg:rounded-[18px] lg:border lg:bg-card lg:p-4">
           <Link href="/activity?view=review" className="flex min-h-12 items-center gap-3 border-b transition-colors hover:text-foreground lg:border-0">
-            <span className="flex-1 lg:font-semibold">
-              <Term name="toReview" />
-            </span>
+            <span className="flex-1 lg:font-semibold">To review</span>
             <span
               data-testid="to-review"
               className={cn(
@@ -226,17 +252,13 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             <Link
               href="/activity?view=left"
               data-testid="money-left"
+              aria-label={`Not linked yet: ${formatCents(home.moneyLeft.cents)} on ${home.moneyLeft.payments} ${home.moneyLeft.payments === 1 ? "payment" : "payments"}`}
               className="flex min-h-12 items-center gap-3 transition-colors lg:mt-1 lg:border-t"
             >
-              <span className="flex-1 lg:font-semibold">
-                <Term name="xLeft" label="Left to link" />
-              </span>
-              <span className="font-medium tabular-nums">
+              <span className="flex-1 lg:font-semibold">Not linked yet</span>
+              <span className="tabular-nums">
                 <Money cents={home.moneyLeft.cents} />
-                <span className="text-muted-foreground" data-testid="money-left-payments">
-                  {" "}
-                  · {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}
-                </span>
+                <span data-testid="money-left-payments"> · {home.moneyLeft.payments}</span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
             </Link>
@@ -274,8 +296,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
   );
 }
 
-/** A key entry under the bar: inline on a phone, a line with a chevron on a laptop. */
-const keyItem = "tap flex items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-caption transition-colors hover:bg-accent lg:h-11 lg:gap-3 lg:border-b lg:rounded-none lg:px-0 lg:text-body lg:hover:bg-transparent";
+/** A category under the bar: a line with its amount in a column and a chevron. */
+const keyItem = "tap flex h-11 items-center gap-3 transition-colors hover:text-foreground lg:border-b";
 
 /** ‹ December 2026 ›, and Month · Quarter · Year · Custom. Custom picks its days with a plain form. */
 function PeriodBar({ period, today, label }: { period: Period; today: string; label: string }) {

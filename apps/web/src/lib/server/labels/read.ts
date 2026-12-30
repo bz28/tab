@@ -1,6 +1,6 @@
 import "server-only";
 
-import { withUser, type Db } from "@tab/db";
+import { schema as s, withUser, type Db } from "@tab/db";
 import {
   effectiveLabels,
   leftOnPayment,
@@ -15,6 +15,7 @@ import {
   type PersonCard,
   type Totals,
 } from "@tab/ledger";
+import { eq } from "drizzle-orm";
 
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
@@ -57,6 +58,8 @@ export interface TabView {
   ties: Record<string, string[]>;
   /** A posted row → the dropped pending rows it could have replaced, each holding your labels (E4). You pick which, never guessed. */
   pendingPicks: Record<string, string[]>;
+  /** Each friend's Venmo username you saved (person → username), for Home's Remind. Only friends with one. */
+  venmoHandles: Record<string, string>;
 }
 
 /**
@@ -81,7 +84,16 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
-  const [loaded, picks] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx)] as const);
+  const [loaded, picks, handles] = await withUser(
+    db,
+    userId,
+    async (tx) =>
+      [
+        await loadState(tx, userId),
+        await pendingToPick(tx),
+        await tx.select({ id: s.people.id, handle: s.people.venmoHandle }).from(s.people).where(eq(s.people.userId, userId)),
+      ] as const,
+  );
   const pendingPicks = Object.fromEntries(picks.map((q) => [q.postedRowId, q.pendingRowIds]));
   // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
@@ -112,5 +124,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: state.ties,
     pendingPicks,
+    venmoHandles: Object.fromEntries(handles.flatMap((p) => (p.handle ? [[p.id, p.handle]] : []))),
   };
 }

@@ -94,6 +94,9 @@ export const views: { value: View; label: string }[] = [
   { value: "left", label: "Not linked" },
 ];
 
+/** The category filter for payments with no category (Home's "need a category" nudge). */
+export const NO_CATEGORY = "none";
+
 export interface Filters {
   view: View;
   q: string;
@@ -190,7 +193,11 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
-      if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
+      if (filters.category === NO_CATEGORY) {
+        // Spending you have a share in, with no category: what Home's "No category" adds up.
+        const spend = (v.labels.type === "Spending" || v.labels.type === "Refund") && v.labels.shares.some((s) => s.person === ME);
+        if (!spend || v.category) return false;
+      } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
         return false;
       }
       if (filters.person && !involves(state, v, filters.person)) return false;

@@ -70,7 +70,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
     const amount = await cents(item.locator('[data-slot="money"]'));
     added += amount;
     const link = item.getByRole("link");
-    if ((await link.count()) === 0) continue; // Other, and No category, have no list of their own
+    if ((await link.count()) === 0) continue; // Other has no list of its own
     to = await tapThrough(page, link, DECEMBER);
     expect(to.url.searchParams.get("category"), name).toBeTruthy();
     expect(to.url.searchParams.get("from")).toBe("2026-12-01");
@@ -230,6 +230,22 @@ test("Before Tab: months before you connected say they're as the bank labeled th
   await expect(page.getByTestId("before-tab-note")).toContainText("as is");
   await open(page, DECEMBER);
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
+});
+
+test("H2 payments with no category: a nudge with how many and how much, and Sort opens exactly them", async ({ page }) => {
+  await open(page, DECEMBER);
+  const nudge = page.getByTestId("need-category");
+  await expect(nudge).toHaveText(/^\d+ payments? \(\$[\d,]+\.\d{2}\) needs? a category ?Sort →$/);
+  const amount = await cents(nudge.locator('[data-slot="money"]'));
+  const count = Number(/^(\d+)/.exec(await nudge.innerText())?.[1]);
+  expect(amount, "the nudge's amount is the No category line's").toBe(
+    await cents(page.locator('[data-testid="category"][data-category="No category"] [data-slot="money"]')),
+  );
+  const to = await tapThrough(page, nudge, DECEMBER);
+  expect(to.url.searchParams.get("category")).toBe("none");
+  await expect(activityRows(page)).toHaveCount(count);
+  expect(await cents(listYourSpend(page))).toBe(amount);
+  await to.back();
 });
 
 test.describe("with no bank connected", () => {
