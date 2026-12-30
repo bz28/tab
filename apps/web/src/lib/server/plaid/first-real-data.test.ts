@@ -403,9 +403,31 @@ describe.skipIf(!serverUrl)("first real data", () => {
       expect((await accountsFor(db, userId))[0]?.sync.failed).toBe(true);
       const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
       expect(await syncNow(deps, other!.id, itemId)).toBeNull();
-      expect(await syncNow(deps, userId, itemId)).toBe("ok");
+      expect(await syncNow(deps, userId, itemId)).toEqual({ status: "ok", added: 17 });
       expect((await accountsFor(db, userId))[0]?.sync.failed).toBe(false);
       expect((await view()).rows.length).toBeGreaterThan(0);
+    });
+
+    test("M8 Sync now pulls what Plaid has right away, once a minute per login: a second ask waits, two at once start one sync", async () => {
+      const t0 = new Date("2026-12-30T12:00:00Z");
+      bank.add(...month().slice(0, 3));
+      expect(await syncNow(deps, userId, itemId, t0)).toEqual({ status: "ok", added: 3 });
+      bank.add(...month().slice(3, 5));
+      // 20 seconds later: nothing is asked of Plaid; it says how long to wait.
+      const calls = bank.cursorsAsked.length;
+      expect(await syncNow(deps, userId, itemId, new Date(t0.getTime() + 20_000))).toEqual({ status: "wait", seconds: 40 });
+      expect(bank.cursorsAsked.length).toBe(calls);
+      // A minute on, it goes through and brings the new rows.
+      const t1 = new Date(t0.getTime() + 60_000);
+      expect(await syncNow(deps, userId, itemId, t1)).toEqual({ status: "ok", added: 2 });
+      // Two taps at the same moment: one sync, the other waits.
+      const t2 = new Date(t1.getTime() + 60_000);
+      const both = await Promise.all([syncNow(deps, userId, itemId, t2), syncNow(deps, userId, itemId, t2)]);
+      expect(both.map((r) => r?.status).sort()).toEqual(["ok", "wait"]);
+      // Someone else's ask for your login is "not here", and claims nothing.
+      const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
+      expect(await syncNow(deps, other!.id, itemId, new Date(t2.getTime() + 120_000))).toBeNull();
+      expect(await syncNow(deps, userId, itemId, new Date(t2.getTime() + 120_000))).toMatchObject({ status: "ok" });
     });
 
     test("L2 a sync that fails after Plaid answered (saving failed) says so too", async () => {

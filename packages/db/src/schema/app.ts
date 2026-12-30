@@ -70,6 +70,8 @@ export const plaidItems = pgTable(
     /** The day you connected: rows before your first connection's day are "before Tab". */
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** When you last asked for Sync now (or Retry): one ask per login a minute, claimed atomically. */
+    syncRequestedAt: timestamp("sync_requested_at", { withTimezone: true }),
     /** Plaid's first pull of this login's history: "pulling" until its first rows are ready, "recent" with the last weeks in, "complete" once it all is. */
     historyStatus: historyStatus("history_status").notNull().default("pulling"),
     /** The Plaid error code the last sync stopped on (e.g. INTERNAL_SERVER_ERROR); none once a sync works. Never a message or a token. */

@@ -1,6 +1,6 @@
 import "server-only";
 import { decryptToken, encryptToken, schema as s, type UserTx, withUser } from "@tab/db";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 
 import { changeIn } from "@/lib/server/labels/write-path";
 import { PlaidApiError } from "./api";
@@ -207,14 +207,51 @@ export async function markLoginRequired(deps: SyncDeps, item: { id: string; user
   await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ status: "login_required" }).where(eq(s.plaidItems.id, item.id)));
 }
 
-/** Retry (L2): sync your own connected login now. Null: not yours, or disconnected. "failed": it didn't finish (the Accounts screen says so). */
-export async function syncNow(deps: SyncDeps, userId: string, itemId: string): Promise<"ok" | "failed" | null> {
-  const [item] = await deps.db
-    .select({ id: s.plaidItems.id })
-    .from(s.plaidItems)
-    .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId), isNotNull(s.plaidItems.accessTokenEncrypted)));
-  if (!item) return null;
-  return (await syncQuietly(deps, item.id)) ? "ok" : "failed";
+/** Sync now and Retry: one ask per login a minute. Plaid only has what the bank last sent it, so asking more often finds nothing new. */
+export const SYNC_NOW_EVERY_MS = 60_000;
+
+/** What asking for a sync now did. */
+export type SyncNowResult =
+  | { status: "ok"; added: number }
+  /** It didn't finish (the Accounts screen says so, with Retry). */
+  | { status: "failed" }
+  /** Plaid needs you to sign in to the bank again (Reconnect). */
+  | { status: "login_required" }
+  /** Asked less than a minute ago: try again in this many seconds. */
+  | { status: "wait"; seconds: number };
+
+/**
+ * Sync now (and Retry, L2): pull what Plaid has for your own connected login
+ * right away, through /transactions/sync (no billed /transactions/refresh).
+ * The ask is claimed in one UPDATE, as you, only if the last one was a minute
+ * ago or more, so two taps at once (or two tabs) can't both start a sync.
+ * Null: not yours, or disconnected.
+ */
+export async function syncNow(deps: SyncDeps, userId: string, itemId: string, now: Date = new Date()): Promise<SyncNowResult | null> {
+  const since = new Date(now.getTime() - SYNC_NOW_EVERY_MS);
+  const claimed = await withUser(deps.db, userId, (tx) =>
+    tx
+      .update(s.plaidItems)
+      .set({ syncRequestedAt: now })
+      .where(and(eq(s.plaidItems.id, itemId), isNull(s.plaidItems.disconnectedAt), or(isNull(s.plaidItems.syncRequestedAt), lte(s.plaidItems.syncRequestedAt, since))))
+      .returning({ id: s.plaidItems.id }),
+  );
+  if (claimed.length === 0) {
+    const [item] = await withUser(deps.db, userId, (tx) =>
+      tx.select({ asked: s.plaidItems.syncRequestedAt, disconnectedAt: s.plaidItems.disconnectedAt }).from(s.plaidItems).where(eq(s.plaidItems.id, itemId)),
+    );
+    if (!item || item.disconnectedAt || !item.asked) return null;
+    return { status: "wait", seconds: Math.max(1, Math.ceil((item.asked.getTime() + SYNC_NOW_EVERY_MS - now.getTime()) / 1000)) };
+  }
+  try {
+    const result = await syncItem(deps, itemId);
+    if (result.status === "ok") return { status: "ok", added: result.added };
+    return result.status === "login_required" ? { status: "login_required" } : null;
+  } catch {
+    // syncItem already logged the Plaid error code; never the error itself.
+    log("sync.retry_later", { item: itemId });
+    return { status: "failed" };
+  }
 }
 
 /** Sync, logging (not throwing) a failure: the rows come on the next ping or the daily sync. */
