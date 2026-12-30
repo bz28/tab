@@ -99,9 +99,9 @@ export const tally = (run: ReviewRun) => ({
   paybacks: run.done.filter((d) => d.kind === "payback").length,
 });
 
-/** The suggestions for every money-out row in To review (the ledger's rule, one pass). */
-export function splitSuggestions(tab: TabView): Record<string, SplitSuggestion> {
-  return suggestSplits(tab.state.ledger, tab.toReview, NEW_YORK);
+/** The suggestions for every money-out row in To review, and any `also` (the card on screen once it's left To review), by the ledger's rule in one pass. */
+export function splitSuggestions(tab: TabView, also: readonly string[] = []): Record<string, SplitSuggestion> {
+  return suggestSplits(tab.state.ledger, [...new Set([...tab.toReview, ...also])], NEW_YORK);
 }
 
 /** Home's review bar: how many wait, about how long they'll take, and how many look like splits (the same rule that pre-ticks a face). */

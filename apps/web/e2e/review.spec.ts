@@ -225,7 +225,16 @@ test("M3 saving a card's category counts it done and keeps it on screen; Skip th
   await page.getByRole("button", { name: "Category: No category" }).click();
   await page.getByRole("option", { name: /Bars/ }).click();
   await expect(undoBar(page)).toContainText("Los Tacos No. 1: Bars");
-  // Still the card, to say who it was for; counted done.
+  // Still the card, to say who it was for, with the same suggestion (Alex, and why); counted done.
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  await expect(page.getByRole("checkbox", { name: /^Alex Chen/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("split-why")).toContainText("Alex is ticked: you split Los Tacos No. 1 with them 2 times.");
+  await expect(progress(page)).toContainText(`1 of ${count}`);
+  // Split it, then undo the split: the category still checks the row, so the card stays counted done.
+  await main(page).click();
+  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 2 ways");
+  await undoBar(page).getByRole("button", { name: "Undo" }).click();
+  await expect(undoBar(page)).toContainText("Undone.");
   await expect(card(page)).toContainText("Los Tacos No. 1");
   await expect(progress(page)).toContainText(`1 of ${count}`);
   await page.getByRole("button", { name: /^Skip/ }).click();
@@ -269,7 +278,10 @@ test.describe("read-back failing", () => {
   // The save goes through; every read after it fails.
   let saves = 0;
   await page.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"] && saves++ > 0) return route.abort();
+    const headers = route.request().headers();
+    if (route.request().method() === "POST" && headers["next-action"] && saves++ > 0) return route.abort();
+    // The app's own refresh (a Plaid ping or another tab would trigger one) fails too, so the screen stays behind until Reload.
+    if (headers["rsc"] && saves > 0) return route.abort();
     await route.continue();
   });
   await main(page).click();
@@ -278,8 +290,12 @@ test.describe("read-back failing", () => {
   await page.unrouteAll({ behavior: "wait" });
   // One notice says so, with Reload (the app's): the queue itself only says why no card shows.
   await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(1);
+  // The save just made can still be undone from the held screen.
+  await expect(undoBar(page).getByRole("button", { name: "Undo" })).toBeVisible();
   await page.getByTestId("stale-notice").getByRole("button", { name: "Reload" }).click();
   await expect(card(page)).toBeVisible();
   await expect(card(page)).not.toContainText("+$150.00");
+  // The run still counts the card saved while the screen was behind.
+  await expect(progress(page)).toContainText(/^(To review: )?2 of /);
 });
 });

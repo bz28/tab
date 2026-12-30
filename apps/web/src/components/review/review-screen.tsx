@@ -44,17 +44,26 @@ export function ReviewScreen() {
   const [notice, setNotice] = useState<{ words: string; entryId: string | null; rowId: string; error?: boolean } | null>(null);
 
   const order = useMemo(() => reviewOrder(tab), [tab]);
-  // The server wins: a card whose change was undone elsewhere is back in To review, so it's back in the line.
-  const run = withServer(stored, order);
+  // A save that couldn't be read back leaves the screen behind the server: no card is worked out from it, and
+  // the run isn't measured against it either (the app's StaleNotice offers Reload).
+  const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  // The server wins: a card whose change was undone elsewhere is back in To review, so it's back in the line...
+  const run = stale ? stored : withServer(stored, order);
   // ...and the run is kept that way, so a card undone elsewhere never comes back later with its old words and entry.
   useEffect(() => {
-    if (run !== stored) update((r) => withServer(r, order));
-  }, [run, stored, order, update]);
-  // A save that couldn't be read back leaves the screen behind the server: no card is worked out from it (the app's StaleNotice offers Reload).
-  const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
-  const suggestions = useMemo(() => splitSuggestions(tab), [tab]);
-  const waiting = cardsLeft(order, run);
+    if (!stale && run !== stored) update((r) => withServer(r, order));
+  }, [stale, run, stored, order, update]);
   const pinned = focus && rowById(tab, focus) ? focus : null;
+  // One rule for the card on screen: once its row is out of To review (its category saved, or a later change undone
+  // over one that checked it), the server says it's reviewed, so the run counts it done; Skip and jumps move on with it counted.
+  useEffect(() => {
+    if (stale || !pinned || order.includes(pinned) || stored.done.some((d) => d.rowId === pinned)) return;
+    const name = rowById(tab, pinned)?.row.name ?? "A payment";
+    update((r) => finish(r, { rowId: pinned, entryId: null, kind: "other", words: `${name}: reviewed`, at: Date.now() }));
+  }, [stale, pinned, order, stored, tab, update]);
+  // Suggestions for every card in the line, and for the one on screen even once it's left To review (its category saved).
+  const suggestions = useMemo(() => splitSuggestions(tab, pinned ? [pinned] : []), [tab, pinned]);
+  const waiting = cardsLeft(order, run);
   // A pinned card can already be done (its category saved): it's counted there, not in the line.
   const pinnedDone = pinned ? run.done.findIndex((d) => d.rowId === pinned) : -1;
   const left = pinned && pinnedDone < 0 && !waiting.includes(pinned) ? [pinned, ...waiting] : waiting;
@@ -162,12 +171,38 @@ export function ReviewScreen() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
+  // What just happened, with Undo for 5 seconds (no "are you sure?" dialogs); on the held screen too, so the save just made can be undone.
+  const bar = (
+  <div
+    role="status"
+    data-testid="undo-bar"
+    className={cn(
+      "fixed inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-primary py-2 pr-2 pl-4 text-caption text-primary-foreground shadow-lg md:bottom-6",
+      "data-[shown]:animate-in data-[shown]:fade-in-0 data-[shown]:slide-in-from-bottom-2",
+      !notice && "sr-only",
+    )}
+    data-shown={notice ? "" : undefined}
+  >
+    <span className="min-w-0 py-1.5">{notice?.words}</span>
+    {notice?.entryId && (
+      <button
+        type="button"
+        className="tap press h-9 shrink-0 rounded-full px-3 font-semibold text-primary-foreground underline-offset-4 hover:underline"
+        onClick={() => void undo(notice)}
+      >
+        Undo
+      </button>
+    )}
+  </div>
+  );
+
   if (stale) {
     return (
       // The app's notice says "Saved. Reload to see it." with Reload; this only says why no card shows.
       <div data-testid="review-stale" className="flex flex-col items-center gap-4 py-20 text-center">
         <p className="hero text-[2rem] leading-tight">Saved</p>
         <p className="max-w-80 text-muted-foreground">Tab couldn&apos;t read your payments back just now, so the next card waits for a reload.</p>
+        {bar}
       </div>
     );
   }
@@ -265,28 +300,7 @@ export function ReviewScreen() {
         </p>
       </div>
 
-      {/* What just happened, with Undo for 5 seconds (no "are you sure?" dialogs). */}
-      <div
-        role="status"
-        data-testid="undo-bar"
-        className={cn(
-          "fixed inset-x-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-primary py-2 pr-2 pl-4 text-caption text-primary-foreground shadow-lg md:bottom-6",
-          "data-[shown]:animate-in data-[shown]:fade-in-0 data-[shown]:slide-in-from-bottom-2",
-          !notice && "sr-only",
-        )}
-        data-shown={notice ? "" : undefined}
-      >
-        <span className="min-w-0 py-1.5">{notice?.words}</span>
-        {notice?.entryId && (
-          <button
-            type="button"
-            className="tap press h-9 shrink-0 rounded-full px-3 font-semibold text-primary-foreground underline-offset-4 hover:underline"
-            onClick={() => void undo(notice)}
-          >
-            Undo
-          </button>
-        )}
-      </div>
+      {bar}
     </div>
   );
 }
