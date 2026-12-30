@@ -86,6 +86,28 @@ async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | u
   if (inserts.length > 0) await tx.insert(s.shares).values(inserts);
 }
 
+/**
+ * Every pair patch of a change at once (a pairing run can make hundreds): the
+ * pairs these rows hid go in one delete, then the new ones in one insert, so
+ * a pair moving to a row's next version never meets itself on the way.
+ */
+async function writePairs(ctx: Ctx, patches: Patch[]) {
+  const { tx, userId, who } = ctx;
+  if (patches.length === 0) return;
+  const hidden = patches.flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId] : []));
+  await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), inArray(s.transferPairs.hiddenTransactionId, hidden)));
+  const made = patches.flatMap((p) => {
+    if (p.slot.k !== "pair" || typeof p.after !== "string") return [];
+    // You made it, or Tab did. A pair the sync only moves to a row's next version (carryOver) keeps who made it,
+    // so a pair you picked never turns into one Tab's rules may take apart later.
+    const rowId = p.slot.rowId;
+    const moved = ctx.priorPairs?.find((old) => old.hidden === rowId || old.counted === p.after);
+    const pairedBy = who === "user" ? ("user" as const) : (moved?.pairedBy ?? "rule");
+    return [{ userId, hiddenTransactionId: rowId, countedTransactionId: p.after, pairedBy }];
+  });
+  if (made.length > 0) await tx.insert(s.transferPairs).values(made);
+}
+
 async function shareIdOf({ tx, userId }: Ctx, ref: { rowId: string; person: string }): Promise<string> {
   const personId = personCol(ref.person);
   const [found] = await tx
@@ -174,15 +196,7 @@ async function writeOne(ctx: Ctx, p: Patch) {
       await ensureLabelsRow(ctx, slot.rowId);
       return tx.update(s.labels).set({ apart: (p.after as string[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "pair":
-      await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.hiddenTransactionId, slot.rowId)));
-      if (typeof p.after === "string") {
-        // You made it, or Tab did. A pair the sync only moves to a row's next version (carryOver) keeps who made it,
-        // so a pair you picked never turns into one Tab's rules may take apart later.
-        const moved = ctx.priorPairs?.find((old) => old.hidden === slot.rowId || old.counted === p.after);
-        const pairedBy = ctx.who === "user" ? "user" : (moved?.pairedBy ?? "rule");
-        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy });
-      }
-      return;
+      return writePairs(ctx, [p]);
     case "bankMap":
       if (p.after === undefined) {
         return tx.delete(s.bankCategoryMappings).where(and(eq(s.bankCategoryMappings.userId, userId), eq(s.bankCategoryMappings.bankCategory, slot.name)));
@@ -224,7 +238,8 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
     ctx,
     rest.flatMap((p) => (p.slot.k === "labels" ? [{ rowId: p.slot.rowId, value: p.after as Labels | undefined }] : [])),
   );
-  for (const p of rest) if (p.slot.k !== "labels") await writeOne(ctx, p);
+  await writePairs(ctx, rest.filter((p) => p.slot.k === "pair"));
+  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
   // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
   const removed = things.filter(removesThing);
