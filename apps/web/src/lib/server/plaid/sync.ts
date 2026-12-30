@@ -1,11 +1,11 @@
 import "server-only";
 import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/db";
-import { and, eq, inArray, isNotNull, isNull, type SQLWrapper, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { ensureDefaultCategories } from "@/lib/server/labels/defaults";
-import { runPairingIn } from "@/lib/server/labels/write-path";
+import { lockUser, runPairingIn } from "@/lib/server/labels/write-path";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
-import { type CarryLabels, carryLabels } from "./carry";
+import { carryLabels, labeled } from "./carry";
 import { ensureFeesMapping, FEES, isVenmoFee } from "./fees";
 import { sameJson } from "./json";
 import { VENMO_INSTITUTION } from "./kind";
@@ -18,7 +18,6 @@ export interface SyncDeps {
   plaid: PlaidApi;
   /** PLAID_TOKEN_KEY. */
   tokenKey: string;
-  carry?: CarryLabels;
 }
 
 export type SyncResult =
@@ -58,7 +57,9 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
   let result;
   try {
     result = await withUser(deps.db, item.userId, async (tx) => {
-      const counts = await applyPages(tx, deps.carry ?? carryLabels, item, pages);
+      // One writer per user: two of your logins syncing at once (the daily sync runs several) take turns, never deadlock.
+      await lockUser(tx, item.userId);
+      const counts = await applyPages(tx, item, pages);
       // Then transfer pairing (rule 5), in the same transaction: the new rows and their pairs land together.
       const pairing = await runPairingIn(tx, item.userId);
       return { ...counts, paired: pairing.paired.length };
@@ -77,11 +78,14 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
  * (UNKNOWN for anything else), never a message. Rethrows.
  */
 async function failed(deps: SyncDeps, item: { id: string; userId: string }, error: unknown): Promise<never> {
-  const code = error instanceof PlaidApiError ? error.code : "UNKNOWN";
+  const code = syncErrorCode(error);
   await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ syncError: code }).where(eq(s.plaidItems.id, item.id))).catch(() => undefined);
   log("sync.failed", { item: item.id, code });
   throw error;
 }
+
+/** What a failed sync keeps as its sync_error: Plaid's error code, or UNKNOWN for anything else (never a message). */
+export const syncErrorCode = (error: unknown) => (error instanceof PlaidApiError ? error.code : "UNKNOWN");
 
 /** Every page of the update, until has_more is false (E8). If the update changes while paging, start over from the first cursor, as Plaid asks. */
 async function pullPages(plaid: PlaidApi, accessToken: string, cursor: string | null): Promise<SyncPage[]> {
@@ -103,18 +107,29 @@ async function pullPages(plaid: PlaidApi, accessToken: string, cursor: string | 
 
 type Current = typeof s.transactions.$inferSelect;
 
-async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; userId: string; institutionId: string | null }, pages: SyncPage[]) {
+/**
+ * Writes the pages: removals, new rows and new versions, a page at a time, in
+ * batches (a few queries a page, however many rows it holds). Then labels move
+ * to each new version (E7) in one batch through the write path, while both
+ * versions are current (the write path sees only current rows), and the old
+ * versions step down in one update; then from pending rows to their posted
+ * ones (E2, E3), in one more batch. However many rows changed, that's a few
+ * queries and at most two loads of your state.
+ */
+async function applyPages(tx: UserTx, item: { id: string; userId: string; institutionId: string | null }, pages: SyncPage[]) {
   const counts = { added: 0, modified: 0, removed: 0, unchanged: 0, carried: 0 };
   const accountIds = await saveAccounts(tx, item, pages.flatMap((p) => p.accounts));
-  /** The current version of each of these rows Tab already has, by Plaid's id. */
+  /** The current version of each row Tab has, by Plaid's id: read from the database once per id, then kept as this sync writes new versions. */
+  const latest = new Map<string, Current>();
   const currentOf = async (providerIds: string[]) => {
-    const found = providerIds.length
-      ? await tx
-          .select()
-          .from(s.transactions)
-          .where(and(eq(s.transactions.provider, "plaid"), inArray(s.transactions.providerTransactionId, providerIds), isNull(s.transactions.supersededById)))
-      : [];
-    return new Map(found.map((r) => [r.providerTransactionId, r]));
+    const wanted = [...new Set(providerIds)].filter((id) => !latest.has(id));
+    if (wanted.length > 0) {
+      const found = await tx
+        .select()
+        .from(s.transactions)
+        .where(and(eq(s.transactions.provider, "plaid"), inArray(s.transactions.providerTransactionId, wanted), isNull(s.transactions.supersededById)));
+      for (const r of found) latest.set(r.providerTransactionId, r);
+    }
   };
   // Tab's starting categories, once per user, before the rows arrive in them (people who signed up before they existed get them here).
   await ensureDefaultCategories(tx, item.userId);
@@ -130,64 +145,79 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
     return { userId: item.userId, accountId, version, ...row };
   };
 
-  const move = async (fromRowId: string, toRowId: string) => {
-    if (!(await hasLabels(tx, fromRowId))) return;
-    if (await carry(tx, { userId: item.userId, fromRowId, toRowId })) counts.carried++;
-  };
-
+  /** Old versions and the version that replaces each, in order: labels move along each, then the old one steps down. */
+  const steppedDown: { id: string; by: string }[] = [];
   const newPosted: Current[] = [];
   for (const page of pages) {
     const changed = [...page.added, ...page.modified];
-    const current = await currentOf([...page.removed.map((r) => r.transaction_id), ...changed.map((t) => t.transaction_id)]);
+    await currentOf([...page.removed.map((r) => r.transaction_id), ...changed.map((t) => t.transaction_id)]);
 
     // Removals first, so a pending row the bank swapped out is already marked when its posted row arrives.
     const gone = page.removed.flatMap(({ transaction_id }) => {
-      const old = current.get(transaction_id);
-      return old && !old.removed ? [old.id] : [];
+      const old = latest.get(transaction_id);
+      return old && !old.removed ? [old] : [];
     });
-    if (gone.length) await tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, gone));
+    if (gone.length) await tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, gone.map((r) => r.id)));
+    for (const old of gone) latest.set(old.providerTransactionId, { ...old, removed: true });
     counts.removed += gone.length;
 
     // A row Tab hasn't seen is version 1; a changed one is the next version, the old one kept underneath (E7).
-    const fresh = new Map<string, PlaidTransaction>();
-    for (const t of changed) {
-      const old = current.get(t.transaction_id);
-      if (!old) {
-        fresh.set(t.transaction_id, t);
-      } else if (sameJson(old.raw, t)) {
-        counts.unchanged++;
-      } else {
-        const [next] = await tx.insert(s.transactions).values(values(t, old.version + 1)).returning();
-        if (!next) throw new Error("sync: insert returned nothing");
-        // Labels move while both versions are current (the write path sees only current rows); then the old one steps down.
-        await move(old.id, next.id);
-        await tx.update(s.transactions).set({ supersededById: next.id }).where(eq(s.transactions.id, old.id));
-        current.set(t.transaction_id, next);
-        counts.modified++;
+    // One insert per run of rows with no repeat, so a row the bank sends twice keeps both versions, in order.
+    for (const run of runs(changed)) {
+      const fresh: PlaidTransaction[] = [];
+      const next: { old: Current; t: PlaidTransaction }[] = [];
+      for (const t of run) {
+        const old = latest.get(t.transaction_id);
+        if (!old) fresh.push(t);
+        else if (sameJson(old.raw, t)) counts.unchanged++;
+        else next.push({ old, t });
       }
-    }
-    if (fresh.size) {
-      const inserted = await tx.insert(s.transactions).values([...fresh.values()].map((t) => values(t, 1))).returning();
-      counts.added += inserted.length;
-      newPosted.push(...inserted.filter((r) => !r.pending));
+      if (fresh.length + next.length === 0) continue;
+      const inserted = await tx.insert(s.transactions).values([...fresh.map((t) => values(t, 1)), ...next.map(({ old, t }) => values(t, old.version + 1))]).returning();
+      for (const row of inserted) {
+        const old = latest.get(row.providerTransactionId);
+        latest.set(row.providerTransactionId, row);
+        if (old) {
+          steppedDown.push({ id: old.id, by: row.id });
+          counts.modified++;
+        } else {
+          counts.added++;
+          if (!row.pending) newPosted.push(row);
+        }
+      }
     }
   }
 
+  // Labels move to each new version while both are current (the write path sees only current rows); then the old ones step down.
+  counts.carried += await carryLabels(tx, item.userId, steppedDown.map((d) => ({ fromRowId: d.id, toRowId: d.by })));
+  if (steppedDown.length > 0) {
+    await tx.execute(sql`update transactions t set superseded_by_id = v.by::uuid
+      from (values ${sql.join(
+        steppedDown.map((d) => sql`(${d.id}::uuid, ${d.by})`),
+        sql`, `,
+      )}) as v(id, by)
+      where t.id = v.id and t.user_id = ${item.userId}`);
+  }
+
   // Pending → posted. The bank names the pending row (E2), or the fixed rule finds the one match (E3); ties wait for you (E4).
+  const moves: { fromRowId: string; toRowId: string }[] = [];
+  const named = newPosted.flatMap((r) => (r.pendingTransactionId ? [r.pendingTransactionId] : []));
+  await currentOf(named);
   const byRule: Current[] = [];
   for (const posted of newPosted) {
     if (!posted.pendingTransactionId) {
       byRule.push(posted);
       continue;
     }
-    const pending = (await currentOf([posted.pendingTransactionId])).get(posted.pendingTransactionId);
-    if (pending?.pending) await move(pending.id, posted.id);
+    const pending = latest.get(posted.pendingTransactionId);
+    if (pending?.pending) moves.push({ fromRowId: pending.id, toRowId: posted.id });
   }
   if (byRule.length > 0) {
     const pool = await strandedPending(tx, [...new Set(byRule.map((r) => r.accountId))]);
     const { paired } = matchPending(matchRows(pool), matchRows(byRule));
-    for (const [postedId, pendingId] of paired) await move(pendingId, postedId);
+    for (const [postedId, pendingId] of paired) moves.push({ fromRowId: pendingId, toRowId: postedId });
   }
+  counts.carried += await carryLabels(tx, item.userId, moves);
 
   const cursor = pages.at(-1)?.next_cursor;
   await tx
@@ -195,6 +225,24 @@ async function applyPages(tx: UserTx, carry: CarryLabels, item: { id: string; us
     .set({ ...(cursor ? { syncCursor: cursor } : {}), lastSyncedAt: new Date(), status: "ok", syncError: null, historyStatus: historyOf(pages.at(-1)?.update_status) })
     .where(eq(s.plaidItems.id, item.id));
   return counts;
+}
+
+/** `changed` cut into runs in which no row appears twice, in order. */
+function runs(changed: PlaidTransaction[]): PlaidTransaction[][] {
+  const out: PlaidTransaction[][] = [];
+  let run: PlaidTransaction[] = [];
+  let seen = new Set<string>();
+  for (const t of changed) {
+    if (seen.has(t.transaction_id)) {
+      out.push(run);
+      run = [];
+      seen = new Set();
+    }
+    run.push(t);
+    seen.add(t.transaction_id);
+  }
+  if (run.length > 0) out.push(run);
+  return out;
 }
 
 /**
@@ -219,26 +267,6 @@ async function saveAccounts(tx: UserTx, item: { id: string; userId: string }, ac
   }
   const rows = await tx.select({ id: s.accounts.id, plaidAccountId: s.accounts.plaidAccountId }).from(s.accounts).where(eq(s.accounts.plaidItemId, item.id));
   return new Map(rows.map((r) => [r.plaidAccountId, r.id]));
-}
-
-/**
- * Whether anything you decided mentions row `id`: its label, shares or note,
- * links from it, a refund of it, a transfer pair it's in, or rows kept apart
- * from it (kept on both rows, so its own labels row says so). A labels row the
- * write path emptied (labels that moved away leave it, all nulls) doesn't count. Only then is
- * there anything to carry (the write path's carryOver would find nothing
- * else), so the sync skips a full load for every untouched row.
- */
-export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id}
-    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null or l.apart is not null))
-  or exists (select 1 from labels r where r.refund_of_transaction_id = ${id})
-  or exists (select 1 from shares sh where sh.transaction_id = ${id})
-  or exists (select 1 from links k where k.incoming_transaction_id = ${id})
-  or exists (select 1 from transfer_pairs tp where tp.counted_transaction_id = ${id} or tp.hidden_transaction_id = ${id}))`;
-
-async function hasLabels(tx: UserTx, rowId: string): Promise<boolean> {
-  const [found] = await tx.execute<{ any: boolean }>(sql`select ${labeled(rowId)} as any`);
-  return found?.any === true;
 }
 
 /** The columns the pending rule reads: never the provider's raw JSON. */
