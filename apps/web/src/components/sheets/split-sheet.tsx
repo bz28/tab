@@ -157,7 +157,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     setTried(true);
     // Missing amounts and a gap are on screen now; nothing changed, nothing to save. While the preview is
     // still checking, save anyway: the write path checks the change itself and says why if it can't.
-    if (busy || typeof asked === "string" || (!checking && preview && (!preview.ok || !preview.changed))) return;
+    if (busy || pristine || typeof asked === "string" || (!checking && preview && (!preview.ok || !preview.changed))) return;
     const words = asked.kind === "removePerson" ? `Removed ${names[asked.person] ?? "them"}` : "Split saved";
     // The server sends the saved split back (router.refresh), and the next draft starts from it.
     void save(asked, words);
@@ -300,7 +300,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
             {names[draft.person]}&apos;s share spreads across everyone left, you included, in proportion.
           </p>
         )}
-        {mode === "even" && <OddCent row={sheet.row.amount} shares={shown.shares} names={names} />}
+        {/* Only from a fresh preview, so it never describes the split you just left. */}
+        {mode === "even" && !checking && preview?.ok && preview.sheet && <OddCent row={sheet.row.amount} shares={preview.sheet.shares} names={names} />}
       </Section>
 
       {coming.map((item) => (
@@ -351,7 +352,8 @@ export function OddCent({ row, shares, names }: { row: number; shares: ShareLine
   const amounts = shares.map((s) => Math.abs(s.amount));
   const high = Math.max(...amounts);
   const low = Math.min(...amounts);
-  if (shares.length < 2 || high === low) return null;
+  // Only an even split's odd cent: shares a cent apart, never a custom split's different amounts.
+  if (shares.length < 2 || high - low !== 1) return null;
   const lows = shares.filter((s) => Math.abs(s.amount) === low);
   const highs = shares.filter((s) => Math.abs(s.amount) === high);
   // Name the smaller group: "Sam's share is a cent less" rather than "You and Alex's shares are a cent more".

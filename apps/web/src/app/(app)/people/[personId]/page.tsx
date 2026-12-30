@@ -33,8 +33,10 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
   const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, "From Tab: what's still open");
-  // All square after a payback: the newest payment that paid them back, and what it covered.
-  const newest = card.owesYou === 0 ? sheet.items.find((i) => i.kind === "link") : undefined;
+  // All square after a payback: only when what closed the balance (the newest settlement of any kind) was a
+  // payment linked to their shares, and then what that payment covered. Cash or on me shows the plain card.
+  const closing = card.owesYou === 0 ? sheet.items.find((i) => i.kind === "link" || i.kind === "cash" || i.kind === "onMe") : undefined;
+  const newest = closing?.kind === "link" ? closing : undefined;
   const covered = newest?.kind === "link" ? sheet.items.filter((i) => i.kind === "link" && i.payment.id === newest.payment.id) : [];
   return (
     <div className="flex flex-col gap-6">
@@ -44,7 +46,7 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
         <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
           <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />
           <p className="text-center text-muted-foreground">
-            {first}&apos;s {formatCents(newest.payment.amount)} from {newest.payment.account} covered:
+            The {formatCents(newest.payment.amount)} from {newest.payment.name} on {newest.payment.account} covered:
           </p>
           <ul data-testid="covered" className="flex flex-col gap-2.5 rounded-[20px] border bg-card p-4">
             {covered.map((item) =>

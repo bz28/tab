@@ -19,6 +19,7 @@ test("B1 when fewer got the extra cent, it names them instead", () => {
   expect(text(-10002, { me: -2501, alex: -2501, sam: -2500, jordan: -2500 })).toBe("$100.02 doesn't split into four evenly, so Sam's and Jordan's shares are a cent less.");
 });
 
-test("an even split that goes evenly says nothing", () => {
+test("an even split that goes evenly says nothing, and neither do amounts more than a cent apart", () => {
   expect(text(-9000, { me: -3000, alex: -3000, sam: -3000 })).toBe("");
+  expect(text(-20000, { me: -10000, alex: -6000, sam: -4000 })).toBe("");
 });

@@ -163,6 +163,13 @@ test("B forms: nothing is called wrong before you try to save, and Save says wha
   await expect(page.getByTestId("odd-cent")).toHaveText("$200.00 doesn't split into three evenly, so Sam's share is a cent less.");
 });
 
+test("B Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await bar(page).click();
+  await expect(page.getByText("No changes")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
+});
+
 test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
@@ -315,7 +322,7 @@ test("C10 settling up says so: all square, $0.00, and what the payment covered; 
   // It counts down to $0.00 (under a second), from what this payment covered.
   await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
   await expect(square.getByLabel("$80.00 owed, now $0.00")).toBeVisible();
-  await expect(page.getByText("Alex's $150.00 from Venmo covered:")).toBeVisible();
+  await expect(page.getByText("The $150.00 from Alex Chen on Venmo covered:")).toBeVisible();
   await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/Starting balance\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
   await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
   await expect(page.getByTestId("venmo-request")).toHaveCount(0);
@@ -328,4 +335,21 @@ test("C10 settling up says so: all square, $0.00, and what the payment covered; 
   await expect(square.locator(".animate-square-in")).toHaveCount(0);
   await page.getByRole("link", { name: "Undo or see history" }).click();
   await page.waitForURL(`/activity/${december.rows["venmo-alex-150"]}`);
+});
+
+test("C10 a balance closed by cash shows the plain card, not All square for an earlier payment", async ({ page, december }) => {
+  // Alex's $40.00 Venmo pays his starting balance; his Los Tacos share is then paid in cash.
+  await open(page, `/activity/${december.rows["venmo-alex-40"]}/link`);
+  await page.getByRole("button", { name: /Alex Chen/ }).click();
+  await bar(page).click();
+  await saved(page, "Linked");
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/share/${december.people["alex"]}`);
+  await page.getByRole("radio", { name: /Paid in cash/ }).click();
+  await bar(page).click();
+  await saved(page, "Marked paid in cash");
+
+  await open(page, `/people/${december.people["alex"]}`);
+  await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
+  await expect(page.getByTestId("all-square")).toHaveCount(0);
+  await expect(page.getByText("Alex is settled up")).toBeVisible();
 });
