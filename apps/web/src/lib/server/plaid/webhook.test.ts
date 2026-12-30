@@ -64,7 +64,11 @@ describe("F3 a fake new-data ping that didn't come from Plaid is ignored", () =>
     expect(webhookAction(body)).toEqual({ kind: "sync", plaidItemId: "fake-item-1" });
     expect(webhookAction(JSON.stringify({ webhook_type: "ITEM", webhook_code: "ERROR", item_id: "i", error: { error_code: "ITEM_LOGIN_REQUIRED" } }))).toEqual({ kind: "login_required", plaidItemId: "i" });
     expect(webhookAction(JSON.stringify({ webhook_type: "ITEM", webhook_code: "LOGIN_REPAIRED", item_id: "i" }))).toEqual({ kind: "sync", plaidItemId: "i" });
-    expect(webhookAction(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "DEFAULT_UPDATE", item_id: "i" }))).toEqual({ kind: "none" });
+    // L2 Plaid's older pings come alongside SYNC_UPDATES_AVAILABLE with the same news: one sync per update, not two.
+    for (const code of ["INITIAL_UPDATE", "HISTORICAL_UPDATE", "DEFAULT_UPDATE"]) {
+      expect(webhookAction(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: code, item_id: "i" }))).toEqual({ kind: "none" });
+    }
+    expect(webhookAction(JSON.stringify({ webhook_type: "TRANSACTIONS", webhook_code: "RECURRING_TRANSACTIONS_UPDATE", item_id: "i" }))).toEqual({ kind: "none" });
     expect(webhookAction("not json")).toEqual({ kind: "none" });
   });
 });

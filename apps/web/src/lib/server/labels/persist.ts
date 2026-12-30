@@ -138,7 +138,8 @@ async function putSettlement(ctx: Ctx, slot: SettlementSlot, value: SettlementVa
 
 async function writeCategory({ tx, userId }: Ctx, c: Category) {
   const values = { name: c.name, parentId: c.parentId, color: c.color, archived: c.archived, mergedIntoId: c.mergedInto ?? null };
-  await tx.insert(s.categories).values({ id: c.id, userId, ...values }).onConflictDoUpdate({ target: s.categories.id, set: values });
+  // The clock's own time, not the transaction's: categories made together (Tab's starting set) keep the order they were made in.
+  await tx.insert(s.categories).values({ id: c.id, userId, ...values, createdAt: sql`clock_timestamp()` }).onConflictDoUpdate({ target: s.categories.id, set: values });
 }
 
 async function writePerson({ tx, userId }: Ctx, p: Person) {
@@ -213,5 +214,8 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
   );
   for (const p of rest) if (p.slot.k !== "labels") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
-  for (const p of things) if (removesThing(p)) await writeOne(ctx, p);
+  // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
+  const removed = things.filter(removesThing);
+  const hasParent = (p: Patch) => p.slot.k === "category" && !!(p.before as Category | undefined)?.parentId;
+  for (const p of [...removed.filter(hasParent), ...removed.filter((p) => !hasParent(p))]) await writeOne(ctx, p);
 }

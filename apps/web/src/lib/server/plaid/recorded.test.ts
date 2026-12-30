@@ -3,6 +3,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { rows as decemberRows } from "@tab/fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { readTab } from "@/lib/server/labels/read";
 import { sandboxRows } from "@/test/sandbox-december";
 import type { PlaidApi, SyncPage } from "./api";
 import recorded from "./recorded/december.json";
@@ -48,7 +49,7 @@ describe.skipIf(!serverUrl)("the made-up December, as Plaid's sandbox sent it", 
       const [item] = await withUser(db, userId, (tx) =>
         tx
           .insert(s.plaidItems)
-          .values({ userId, plaidItemId: `recorded-${bank.institution}`, accessTokenEncrypted: encryptToken("access-sandbox-recorded", KEY), connectedAt: new Date("2026-12-01T09:00:00-05:00") })
+          .values({ userId, plaidItemId: `recorded-${bank.institution}`, accessTokenEncrypted: encryptToken("access-sandbox-recorded", KEY), connectedAt: new Date("2026-12-08T09:00:00-05:00") })
           .returning({ id: s.plaidItems.id }),
       );
       const plaid = replay(bank.pages as unknown as SyncPage[]);
@@ -77,7 +78,7 @@ describe.skipIf(!serverUrl)("the made-up December, as Plaid's sandbox sent it", 
   });
 
   test("history before Tab: November's rows are kept as is, marked before Tab", async () => {
-    const before = (await stored()).filter((r) => r.beforeTab).map((r) => r.merchant);
+    const before = (await readTab(db, userId)).rows.filter((r) => r.row.beforeTab).map((r) => r.row.name);
     expect(before.sort()).toEqual(["Via Carota", "Whole Foods"]);
   });
 

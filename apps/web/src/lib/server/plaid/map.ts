@@ -36,7 +36,7 @@ export const rowDay = (t: Pick<PlaidTransaction, "authorized_date" | "date">): s
  * attention, counts nowhere, and the Accounts screen names it. One odd row
  * never stops the rest of the sync, and nothing is rounded or guessed.
  */
-export function rowFromPlaid(t: PlaidTransaction, startDay: string) {
+export function rowFromPlaid(t: PlaidTransaction) {
   const iso = t.iso_currency_code;
   const currency = iso && /^[A-Z]{3}$/.test(iso) ? iso : null;
   const amountCents = wholeCents(t.amount);
@@ -57,7 +57,6 @@ export function rowFromPlaid(t: PlaidTransaction, startDay: string) {
     bankCategory: bankCategory(t),
     authorizedAt: t.authorized_datetime ?? null,
     raw: t,
-    beforeTab: rowDay(t) < startDay,
   };
 }
 
