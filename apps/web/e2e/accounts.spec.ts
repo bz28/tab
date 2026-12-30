@@ -13,7 +13,7 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
   await expect(rows(page)).toHaveCount(3);
   const checking = rows(page).filter({ hasText: "Chase Checking" });
   await expect(checking).toContainText("··0193");
-  await expect(checking).toContainText("Connected");
+  await expect(checking).toContainText("Up to date");
   await expect(checking).toContainText("Synced Dec 28, 10:52 PM");
   await expect(rows(page).filter({ hasText: "Chase Sapphire" })).toContainText("··4821");
 
