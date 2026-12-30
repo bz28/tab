@@ -169,6 +169,17 @@ test("M6 on a laptop: 1–9 pick people, ↵ saves, M just me, → skips, ⌘Z u
   await page.keyboard.press("m");
   await expect(undoBar(page)).toContainText("Los Tacos No. 1: just you");
   await expect(card(page)).toContainText("Jordan Lee");
+  // In a text field, keys are the field's: ⌘Z undoes the typing, not the last card (Los Tacos); ↵ on Back to card goes back.
+  await page.getByTestId("face-amount").first().click();
+  const yours = page.getByLabel("Your share");
+  await yours.fill("31");
+  await yours.press("ControlOrMeta+z");
+  await expect(undoBar(page)).not.toContainText("Undone.");
+  await expect(yours).toBeVisible();
+  await page.getByRole("button", { name: "Back to card" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(card(page)).toContainText("Jordan Lee");
+  await expect(card(page)).toContainText("Who was this for?");
   await page.keyboard.press("ArrowRight");
   await expect(card(page)).toContainText("Alex Chen paid you");
 
@@ -204,4 +215,26 @@ test("M7 the next card shows only once the last save is read back; presses meanw
   await open(page, `/review?row=${ids.rows["venmo-alex-160"]}`);
   await expect(card(page)).toContainText("Alex doesn't owe you anything right now.");
   await expect(main(page)).toHaveText(/Not a payback · Next/);
+});
+
+test.describe("read-back failing", () => {
+  test.use({ expectedConsoleError: /Failed to fetch|net::ERR_FAILED|Server Components|digest/ });
+
+  test("M7 a save that can't be read back holds the queue: no card from a stale screen, and Reload", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
+  // The save goes through; every read after it fails.
+  let saves = 0;
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"] && saves++ > 0) return route.abort();
+    await route.continue();
+  });
+  await main(page).click();
+  await expect(page.getByTestId("review-stale")).toContainText("Reload to see the next card.");
+  await expect(card(page)).toHaveCount(0);
+  await page.unrouteAll({ behavior: "wait" });
+  await page.getByTestId("review-stale").getByRole("button", { name: "Reload" }).click();
+  await expect(card(page)).toBeVisible();
+  await expect(card(page)).not.toContainText("+$150.00");
+});
 });

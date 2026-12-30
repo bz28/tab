@@ -257,9 +257,6 @@ function AccountRow({
           </Button>
         )}
       </div>
-      {checking && (
-        <span className="shrink-0 self-center rounded-full bg-attention-soft px-2.5 py-1 text-caption font-medium text-attention">Syncing…</span>
-      )}
       {onDisconnect && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>

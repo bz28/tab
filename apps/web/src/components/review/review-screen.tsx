@@ -3,7 +3,7 @@
 import { Check, ChevronRight, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { ReviewIntro } from "@/components/activity/review-intro";
@@ -11,12 +11,12 @@ import { TieCard } from "@/components/activity/tie-card";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
-import { cardsLeft, finish, progress, reopen, reviewOrder, skip, splitSuggestions, tally, type DoneCard } from "@/lib/tab/review";
+import { cardsLeft, finish, progress, reopen, reviewOrder, skip, splitSuggestions, tally, withServer, type DoneCard } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-import { Kbd, plainKey } from "./parts";
+import { isTyping, Kbd, plainKey } from "./parts";
 import { PaybackCard } from "./payback-card";
 import { useReviewRun, writeRun } from "./run";
 import { SpendCard } from "./spend-card";
@@ -36,7 +36,7 @@ export function ReviewScreen() {
   const tab = useTabView();
   const store = useTabStore();
   const router = useRouter();
-  const [run, update] = useReviewRun();
+  const [stored, update] = useReviewRun();
   // The card you jumped to (laptop queue, Undo), or one that left To review while you were on it (a category saved): it stays until you finish it.
   // "Review it" on a row's own screen opens its card first (?row=).
   const asked = useSearchParams().get("row");
@@ -44,6 +44,10 @@ export function ReviewScreen() {
   const [notice, setNotice] = useState<{ words: string; entryId: string | null; rowId: string; error?: boolean } | null>(null);
 
   const order = useMemo(() => reviewOrder(tab), [tab]);
+  // The server wins: a card whose change was undone elsewhere is back in To review, so it's back in the line.
+  const run = withServer(stored, order);
+  // A save that couldn't be read back leaves the screen behind the server: no card is worked out from it (StaleNotice offers Reload).
+  const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   const suggestions = useMemo(() => splitSuggestions(tab), [tab]);
   const waiting = cardsLeft(order, run);
   const pinned = focus && !run.done.some((d) => d.rowId === focus) && rowById(tab, focus) ? focus : null;
@@ -133,7 +137,8 @@ export function ReviewScreen() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z" && !event.shiftKey) {
-        if (!lastDone || document.querySelector("[role=dialog]")) return;
+        // In a text field, ⌘Z is the field's own undo.
+        if (!lastDone || isTyping(event.target) || document.querySelector("[role=dialog]")) return;
         event.preventDefault();
         void undo(lastDone);
         return;
@@ -150,6 +155,16 @@ export function ReviewScreen() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   });
+
+  if (stale) {
+    return (
+      <div data-testid="review-stale" role="status" className="flex flex-col items-center gap-4 py-20 text-center">
+        <p className="hero text-[2rem] leading-tight">Saved</p>
+        <p className="max-w-80 text-muted-foreground">Tab couldn&apos;t read your payments back just now. Reload to see the next card.</p>
+        <Button onClick={() => window.location.reload()}>Reload</Button>
+      </div>
+    );
+  }
 
   if (!current || !view) {
     return <AllCaughtUp run={run} onHome={() => writeRun(null)} />;

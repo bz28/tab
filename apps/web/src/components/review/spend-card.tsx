@@ -407,7 +407,7 @@ function CustomAmounts({
         event.preventDefault();
         event.stopImmediatePropagation();
         onBack();
-      } else if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+      } else if (event.key === "Enter" && !event.metaKey && !event.ctrlKey && enterSaves(event.target) && !document.querySelector("[role=dialog]")) {
         event.preventDefault();
         save();
       }

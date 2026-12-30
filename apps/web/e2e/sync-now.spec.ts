@@ -17,6 +17,8 @@ test("M8 Sync now checks each login right away, and says so", async ({ page }, t
   await sync.click();
   // Each login says "Checking now…" until its answer is back, then the screen says what came of it.
   await expect(page.getByTestId("sync-status").filter({ hasText: "Checking now…" }).first()).toBeVisible();
+  // Nothing waits for you while it checks: no amber, one word for it.
+  await expect(page.getByText("Syncing…")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: /Up to date: nothing new yet\.|new payments?\./ })).toBeVisible({ timeout: 30_000 });
   await screenshot(page, testInfo, "accounts-sync-now");
   // Asked again within the minute: it waits, and says for how long.

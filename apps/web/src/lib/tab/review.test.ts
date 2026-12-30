@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
 
-import { cardsLeft, finish, newRun, progress, reopen, reviewBar, reviewOrder, skip, splitWords, tally, type DoneCard } from "./review";
+import { cardsLeft, finish, newRun, progress, reopen, reviewBar, reviewOrder, skip, splitWords, tally, withServer, type DoneCard } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -92,6 +92,18 @@ describe("M3 the queue: oldest first, skipped at the end, and coming back starts
         expect(left.slice(0, unskipped.length)).toEqual(unskipped);
       }),
     );
+  });
+
+  test("M3 a card whose change was undone elsewhere (back in To review) is back in the line, and not counted done", () => {
+    const run = finish(finish(newRun(1), card("a", "split")), card("b"));
+    // The server says a is back in To review (undone from its row's history); b is still done.
+    const live = withServer(run, ["a", "c"]);
+    expect(live.done.map((d) => d.rowId)).toEqual(["b"]);
+    expect(cardsLeft(["a", "c"], live)).toEqual(["a", "c"]);
+    expect(progress(live, cardsLeft(["a", "c"], live), "a")).toEqual({ at: 2, of: 3 });
+    expect(tally(live)).toMatchObject({ reviewed: 1, splits: 0 });
+    // Nothing back: the same run.
+    expect(withServer(run, ["c"])).toBe(run);
   });
 
   test("M3 All caught up counts what the run did, and how long it took (at least a minute)", () => {

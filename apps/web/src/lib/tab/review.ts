@@ -61,6 +61,16 @@ export function cardsLeft(order: readonly string[], run: Pick<ReviewRun, "done" 
   return [...order.filter((id) => waiting.has(id) && !skippedSet.has(id)), ...skipped];
 }
 
+/**
+ * The run as the server sees it: a card counts as done only while its row is
+ * out of To review. One whose change was undone anywhere (a row's history,
+ * another tab) is back in the line, as Home's count says it is.
+ */
+export const withServer = (run: ReviewRun, order: readonly string[]): ReviewRun => {
+  const waiting = new Set(order);
+  return run.done.some((d) => waiting.has(d.rowId)) ? { ...run, done: run.done.filter((d) => !waiting.has(d.rowId)) } : run;
+};
+
 /** Skip a card: it goes to the back of the line (again, if it was skipped before). */
 export const skip = (run: ReviewRun, rowId: string): ReviewRun => ({ ...run, skipped: [...run.skipped.filter((id) => id !== rowId), rowId] });
 
