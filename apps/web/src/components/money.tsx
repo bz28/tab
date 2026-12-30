@@ -11,13 +11,13 @@ type MoneyProps = FormatCentsOptions & {
 };
 
 /** An amount, in tabular numbers so columns of money line up. */
-export function Money({ cents, currency = "USD", signed, wholeDollars, colorIn, className }: MoneyProps) {
+export function Money({ cents, currency = "USD", signed, colorIn, className }: MoneyProps) {
   return (
     <span
       data-slot="money"
       className={cn("tabular-nums whitespace-nowrap", colorIn && cents > 0 && "text-positive", className)}
     >
-      {formatCents(cents, currency, { signed, wholeDollars })}
+      {formatCents(cents, currency, { signed })}
     </span>
   );
 }
@@ -27,8 +27,8 @@ export function Money({ cents, currency = "USD", signed, wholeDollars, colorIn, 
  * true minus (−). The whole amount stays one piece of text for screen readers
  * and tests.
  */
-export function HeroMoney({ cents, currency = "USD", signed, wholeDollars, colorIn, className }: MoneyProps) {
-  const text = formatCents(cents, currency, { signed, wholeDollars });
+export function HeroMoney({ cents, currency = "USD", signed, colorIn, className }: MoneyProps) {
+  const text = formatCents(cents, currency, { signed });
   const dot = text.lastIndexOf(".");
   const [whole, fraction] = dot === -1 ? [text, ""] : [text.slice(0, dot), text.slice(dot)];
   return (

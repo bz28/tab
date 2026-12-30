@@ -98,18 +98,18 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           {/* One quiet line: what left your accounts, and how much of it was for friends. */}
           <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
             <Link href={activity()} data-testid="total-paid" className="hit font-medium text-foreground">
-              <Money cents={totals.totalPaid} wholeDollars />
+              <Money cents={totals.totalPaid} />
             </Link>
             <Term name="totalPaid" label="total paid" />
             <span aria-hidden>·</span>
             <Link href={activity()} data-testid="paid-for-others" className="hit font-medium text-foreground">
-              <Money cents={totals.paidForOthers} wholeDollars />
+              <Money cents={totals.paidForOthers} />
             </Link>
             <Term name="paidForOthers" label="paid for others" />
           </p>
           {totals.pending.yourSpend !== 0 && (
             <span data-testid="pending" className="text-caption text-muted-foreground">
-              Includes <Money cents={totals.pending.yourSpend} wholeDollars /> <Term name="pending" label="pending" />
+              Includes <Money cents={totals.pending.yourSpend} /> <Term name="pending" label="pending" />
             </span>
           )}
         </section>
@@ -128,7 +128,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                     <>
                       <CategoryDot color={g.category?.color} />
                       <span className="truncate lg:flex-1">{name}</span>
-                      <Money cents={g.yourSpend} wholeDollars className="text-muted-foreground lg:font-medium lg:text-foreground" />
+                      <Money cents={g.yourSpend} className="text-muted-foreground lg:font-medium lg:text-foreground" />
                     </>
                   );
                   return (
@@ -149,7 +149,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                     <span className={cn(keyItem, "lg:pr-7.5")}>
                       <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-cat-gray/60" />
                       <span className="truncate lg:flex-1">Other</span>
-                      <Money cents={home.other} wholeDollars className="text-muted-foreground lg:font-medium lg:text-foreground" />
+                      <Money cents={home.other} className="text-muted-foreground lg:font-medium lg:text-foreground" />
                     </span>
                   </li>
                 )}
@@ -169,7 +169,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               <InfoTip name="owedToYou" />
             </h2>
             <Link href="/people" data-testid="owed-to-you" className="hit hero text-[1.75rem] leading-none" aria-label={`Owed to you today: ${formatCents(home.owedToYou)}. See People`}>
-              <Money cents={home.owedToYou} wholeDollars />
+              <Money cents={home.owedToYou} />
             </Link>
           </div>
           {owing.length === 0 ? (
@@ -184,7 +184,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                   >
                     <Avatar name={p.name} />
                     <span className="max-w-full truncate text-[0.75rem] font-semibold lg:flex-1 lg:text-body lg:font-normal">{p.name}</span>
-                    <Money cents={p.owesYou} wholeDollars className="text-[0.75rem] font-medium text-muted-foreground lg:text-body lg:text-foreground" />
+                    <Money cents={p.owesYou} className="text-[0.75rem] font-medium text-muted-foreground lg:text-body lg:text-foreground" />
                   </Link>
                 </li>
               ))}
@@ -239,7 +239,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                 <Term name="xLeft" label="Left to link" />
               </span>
               <span className="font-medium tabular-nums">
-                <Money cents={home.moneyLeft.cents} wholeDollars />
+                <Money cents={home.moneyLeft.cents} />
                 <span className="text-muted-foreground" data-testid="money-left-payments">
                   {" "}
                   · {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}

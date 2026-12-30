@@ -11,11 +11,16 @@ test("money out shows a minus sign, money in shows plus only when signed", () =>
 });
 
 test("cents are split with integer math, with thousands separators", () => {
-  expect(formatCents(-391000, "USD", { wholeDollars: true })).toBe("−$3,910");
+  expect(formatCents(-391000)).toBe("−$3,910.00");
   expect(formatCents(6667)).toBe("$66.67");
   expect(formatCents(1)).toBe("$0.01");
   expect(formatCents(123456789)).toBe("$1,234,567.89");
-  expect(formatCents(234005, "USD", { wholeDollars: true })).toBe("$2,340.05");
+  expect(formatCents(234005)).toBe("$2,340.05");
+});
+
+test("one money format: whole dollars still show their cents", () => {
+  expect(formatCents(20000)).toBe("$200.00");
+  fc.assert(fc.property(fc.integer({ min: -1e12, max: 1e12 }), (cents) => /\.\d{2}$/.test(formatCents(cents))));
 });
 
 test("another currency shows its code", () => {

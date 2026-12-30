@@ -54,7 +54,7 @@ export function OwedLines({ people, total }: { people: Balance[]; total: number 
       <p>
         Owed to you today:{" "}
         <span data-testid="caught-up-owed" className="font-medium text-foreground">
-          <Money cents={total} wholeDollars />
+          <Money cents={total} />
         </span>
       </p>
       {owe.length > 0 && (
@@ -62,7 +62,7 @@ export function OwedLines({ people, total }: { people: Balance[]; total: number 
           {owe.map((p, i) => (
             <span key={p.person}>
               {i > 0 && " · "}
-              {first(p.name)} owes you <Money cents={p.owesYou} wholeDollars />
+              {first(p.name)} owes you <Money cents={p.owesYou} />
             </span>
           ))}
         </p>
@@ -72,7 +72,7 @@ export function OwedLines({ people, total }: { people: Balance[]; total: number 
           {owed.map((p, i) => (
             <span key={p.person}>
               {i > 0 && " · "}
-              You owe {first(p.name)} <Money cents={-p.owesYou} wholeDollars />
+              You owe {first(p.name)} <Money cents={-p.owesYou} />
             </span>
           ))}
         </p>

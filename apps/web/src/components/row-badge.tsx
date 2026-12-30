@@ -36,7 +36,7 @@ function describe(badge: RowBadgeKind): { text: string; tone: keyof typeof tones
     case "pending":
       return { text: "pending", tone: "neutral" };
     case "left":
-      return { text: `${formatCents(badge.cents, badge.currency, { wholeDollars: true })} left`, tone: "attention" };
+      return { text: `${formatCents(badge.cents, badge.currency)} left`, tone: "attention" };
   }
 }
 
