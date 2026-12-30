@@ -24,6 +24,6 @@ flowchart LR
 
 What the screens read: each row's `tie` (its possible matches) and `pairedWith` in `readTab`; a row with a tie can't be marked ✓ until you pick.
 
-Performance: the rules index rows by size and day; on made-up data, 3,000 rows take about 14 ms and 6,000 about 50 ms (they run on every load and change). A run that makes many pairs at once (the day Tab learned which login is Venmo: a year of pairs) is one batch: the whole-state checks run once, not once per pair, so 237 pairs over 3,150 rows take under a second and about 30 queries (E11, [decision](decisions/2026-12-30_sync_speed.md)).
+Performance: the rules index rows by size and day; on made-up data, 3,000 rows take about 14 ms and 6,000 about 50 ms (they run on every load and change). A run that makes many pairs at once (the day Tab learned which login is Venmo: a year of pairs) is one batch: the whole-state checks run once, not once per pair, so 237 pairs over 3,150 rows take under a second and about 30 queries for that login's sync (57 for the daily sync of both logins) (E11, [decision](decisions/2026-12-30_sync_speed.md)).
 
 Tests: D1–D8 in `packages/ledger/test/pairing.test.ts` (the rules) and `apps/web/src/lib/server/labels/pairing.test.ts` (real Postgres, the made-up December, with G9); D10 in `apps/web/src/lib/server/plaid/venmo-kind.test.ts` (Venmo as Plaid really sends it, through the sync).
