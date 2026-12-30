@@ -87,7 +87,7 @@ export function SignInForm() {
       </label>
       <Button type="submit" size="lg" className="w-full" disabled={busy}>
         <ScanFace className="size-5" aria-hidden />
-        Create account with Face ID / Touch ID
+        Continue with passkey
       </Button>
       {status}
       <Button type="button" variant="link" onClick={() => switchTo("sign-in")}>

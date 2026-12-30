@@ -20,7 +20,7 @@ export async function signUp(page: Page, email = `demo-${randomUUID()}@example.c
   await page.getByLabel("Name").fill("Demo");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Invite code").fill(process.env.SIGNUP_CODE ?? "");
-  const create = page.getByRole("button", { name: "Create account with Face ID / Touch ID" });
+  const create = page.getByRole("button", { name: "Continue with passkey" });
   const limited = page.getByRole("status").filter({ hasText: "Too many requests" });
   for (let attempt = 0; ; attempt++) {
     await create.click();
@@ -80,6 +80,19 @@ export const isPhone = (testInfo: TestInfo) => testInfo.project.name === "phone"
 export async function expectFitsWidth(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "page is wider than the screen").toBeLessThanOrEqual(0);
+  // A button or link whose label runs past its own edge (a pill that clips "… Touch ID").
+  const spilled = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>("button, a"))
+      .filter((el) => el.offsetWidth > 0 && el.innerText.trim() !== "" && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.innerText.replace(/\s+/g, " ").trim().slice(0, 50)),
+  );
+  expect(spilled, "labels that run past their button's edge").toEqual([]);
+}
+
+/** Every amount on the page in the one money format: with its cents ("$200.00", never "$200" beside "$86.40"). */
+export async function expectOneMoneyFormat(page: Page) {
+  const amounts = await page.locator('[data-slot="money"]:visible').allInnerTexts();
+  expect(amounts.filter((a) => !/\.\d{2}$/.test(a.trim())), "amounts without cents").toEqual([]);
 }
 
 /**

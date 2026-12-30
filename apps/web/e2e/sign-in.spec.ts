@@ -14,7 +14,7 @@ test("J8 sign-in shows one passkey button, and sign-up asks for an invite code",
 
   await page.getByRole("button", { name: "New here? Create an account" }).click();
   for (const field of ["Name", "Email", "Invite code"]) await expect(page.getByLabel(field)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create account with Face ID / Touch ID" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with passkey" })).toBeVisible();
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "sign-up");
   await page.getByRole("button", { name: "I have an account" }).click();
@@ -62,7 +62,7 @@ test.describe(() => {
     await page.getByLabel("Invite code").fill("not-the-invite-code-0000");
     // Retried past sign-up's rate limit (3 tries per 10 seconds), which parallel tests can hit.
     await expect(async () => {
-      await page.getByRole("button", { name: "Create account with Face ID / Touch ID" }).click();
+      await page.getByRole("button", { name: "Continue with passkey" }).click();
       await expect(page.getByRole("status")).toHaveText("That invite code isn't right", { timeout: 2_000 });
     }).toPass({ intervals: [11_000], timeout: 40_000 });
     await expect(page).toHaveURL(/\/sign-in$/);
