@@ -55,7 +55,7 @@ Root scripts: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnp
 - **PR descriptions** follow `.github/pull_request_template.md`: plain English, what was built, one example start to finish, a Test Plan with evidence. Screen changes show before and after at phone and laptop width, fake data only.
 - **Pushes are expensive:** each push restarts CI. Push working code early, once, then batch review fixes and push each batch once. Run only the tests your change touches locally; CI runs the rest.
 - **Draft CI vs full CI.** A push to a draft PR runs `draft checks`: lint, typecheck and tests for the packages it changed (and everything that depends on them). That is never a full run. When the review loop is clean, add the **`full-ci`** label: `full suite` runs everything plus the build, and again on each later push. Mark the PR ready only once the full suite is green (a ready PR always runs the full suite).
-- **Review loop** (`/review`, `.claude/workflows/review-loop.js`) on every PR, against the PR below it. Each round: a cold reviewer, then skeptics per finding, **2 for anything touching money math, privacy, who-sees-what, secrets or CI security; 1 for UI or wording**. A finding is confirmed only if it survives. Fix every confirmed finding, any tier, with a test that fails if the fix is undone. Repeat until a round finds nothing (cap 4). "Not sure" is a to-do: dig until it's confirmed or refuted.
+- **Review loop** (`/review`, `.claude/workflows/review-loop.js`) on every PR, against the PR below it. Each round: a cold reviewer, then skeptics per finding, **2 for anything touching money math, privacy, who-sees-what, secrets or CI security; 1 for UI or wording**. A finding is confirmed only if it survives. Fix every confirmed finding, any tier, with a test that fails if the fix is undone. Repeat until a round finds nothing on the final commit; past 4 rounds, keep going, but simplify the design rather than patching patches. Never ship an unreviewed last fix. "Not sure" is a to-do: dig until it's confirmed or refuted.
 - **Each PR's review covers only its own changes.** A problem in code a lower PR added is fixed in that PR.
 - **Who merges:** the orchestrator (the main session), in stack order, once the review loop is clean and the full suite is green. **No merge while a confirmed finding is open.** Builder agents report and exit; they don't merge.
 - **Decisions** go in `docs/decisions/` (one short note: Decision / Why / Worked example, who and when) and in PR descriptions. Not in Linear.
@@ -72,6 +72,7 @@ Root scripts: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnp
 
 ## Code quality
 
+- **Root fixes, never bandages (Ben, 2026-12-30).** Find the root cause and fix it where it lives: one definition, no special case layered on top, no hardcoding, no one-off data patch where the normal path can do it. Make the fix the optimal, accurate one, say in the PR why it is, check what else the same cause breaks, and pin it with a test that fails if the fix is undone.
 - Don't grow a file past ~800 lines; extract the part you're touching first.
 - No premature abstractions: three similar lines beat a helper used once. Extract when the logic is repeated 3+ times or a name adds real insight.
 - No backwards-compatibility shims or feature flags; change the code directly and migrate the data with it.
