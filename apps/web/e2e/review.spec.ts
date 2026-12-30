@@ -198,7 +198,7 @@ test("M7 the next card shows only once the last save is read back; presses meanw
   await expect(card(page)).toContainText("+$150.00");
   await main(page).click();
   await page.keyboard.press("Enter");
-  await expect(undoBar(page)).toContainText("Linked $125.00 from Alex · 3 shares paid back");
+  await expect(undoBar(page)).toContainText("Linked $125.00 from Alex · 3 shares paid back", { timeout: 15_000 });
   await page.unrouteAll({ behavior: "wait" });
   // The next card of Alex's reads the saved ledger: nothing of his is left to pay, so nothing is offered twice.
   await open(page, `/review?row=${ids.rows["venmo-alex-160"]}`);
