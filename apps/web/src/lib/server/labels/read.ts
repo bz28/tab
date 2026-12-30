@@ -4,6 +4,7 @@ import { schema as s, withUser, type Db } from "@tab/db";
 import {
   asIsType,
   effectiveLabels,
+  indexLedger,
   leftOnPayment,
   NEW_YORK,
   owedToYou,
@@ -104,6 +105,8 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
+  // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
+  const at = indexLedger(ledger);
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,
@@ -115,7 +118,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
       pendingPick: pendingPicks[row.id] ?? null,
-      left: row.amount > 0 ? leftOnPayment(ledger, row.id) : null,
+      left: row.amount > 0 ? leftOnPayment(ledger, row.id, at) : null,
       loose: state.loose[row.id] ?? [],
     }),
   );
@@ -124,7 +127,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     rows,
     totals: totals(ledger, { ...range, tz: NEW_YORK }),
     owedToYou: owedToYou(ledger),
-    personCards: ledger.people.map((p) => personCard(ledger, p.id)),
+    personCards: ledger.people.map((p) => personCard(ledger, p.id, at)),
     moneyLeft: withMoneyLeft(ledger),
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),

@@ -70,9 +70,64 @@ export function refPerson(ledger: Ledger, ref: ShareRef): string | undefined {
   return ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.person;
 }
 
+/** The charge a row refunds, while it's a live Refund of one. */
+const refundedBy = (ledger: Ledger, r: Row): RowId | undefined => (!r.removed && ledger.labels[r.id]?.type === "Refund" ? ledger.labels[r.id]?.refundOf : undefined);
+
 /** Refund rows that shrink `rowId`'s shares, in ledger order. */
 export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
-  return ledger.rows.filter((r) => !r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf === rowId);
+  return ledger.rows.filter((r) => refundedBy(ledger, r) === rowId);
+}
+
+/** A share's key: one per row and person, or per starting balance. */
+const refKey = (ref: ShareRef) => ("startingBalanceId" in ref ? `b:${ref.startingBalanceId}` : `r:${ref.rowId}:${ref.person}`);
+
+/**
+ * One ledger's lookups, built in a single pass: rows by id, each charge's
+ * live refunds (in ledger order), what's settled on each share, and what's
+ * linked from each payment. A check over the whole ledger reads these instead
+ * of scanning every row for every row, so it grows with the ledger, not with
+ * its square. Same answers as `scanLedger`, which finds each by scanning:
+ * pass one to a lookup in a loop (`owedOn`, `leftOnPayment`).
+ */
+export interface LedgerIndex {
+  row: (rowId: RowId) => Row | undefined;
+  refundsOf: (rowId: RowId) => Row[];
+  settledOn: (ref: ShareRef) => Cents;
+  linkedFrom: (paymentRowId: RowId) => Cents;
+}
+
+/** The same lookups by scanning, for one question (no index to build). */
+export const scanLedger = (ledger: Ledger): LedgerIndex => ({
+  row: (rowId) => findRow(ledger, rowId),
+  refundsOf: (rowId) => refundsOf(ledger, rowId),
+  settledOn: (ref) => settledOn(ledger, ref),
+  linkedFrom: (paymentRowId) => sum(ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId).map((s) => s.amount)),
+});
+
+export function indexLedger(ledger: Ledger): LedgerIndex {
+  const rows = new Map<RowId, Row>();
+  const refunds = new Map<RowId, Row[]>();
+  for (const r of ledger.rows) {
+    // The first row with an id, as findRow finds it.
+    if (!rows.has(r.id)) rows.set(r.id, r);
+    const charge = refundedBy(ledger, r);
+    if (charge === undefined) continue;
+    const list = refunds.get(charge);
+    if (list) list.push(r);
+    else refunds.set(charge, [r]);
+  }
+  const settled = new Map<string, Cents>();
+  const linked = new Map<RowId, Cents>();
+  for (const s of ledger.settlements) {
+    settled.set(refKey(s.share), (settled.get(refKey(s.share)) ?? 0) + s.amount);
+    if (s.kind === "link") linked.set(s.paymentRowId, (linked.get(s.paymentRowId) ?? 0) + s.amount);
+  }
+  return {
+    row: (rowId) => rows.get(rowId),
+    refundsOf: (rowId) => refunds.get(rowId) ?? [],
+    settledOn: (ref) => settled.get(refKey(ref)) ?? 0,
+    linkedFrom: (paymentRowId) => linked.get(paymentRowId) ?? 0,
+  };
 }
 
 /**
@@ -82,12 +137,12 @@ export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
  * their part of it (a negative amount); a Refund of a row is already folded
  * into that row's shares. Your own shares and other rows owe nothing.
  */
-export function owedOn(ledger: Ledger, ref: ShareRef): Cents {
+export function owedOn(ledger: Ledger, ref: ShareRef, at: LedgerIndex = scanLedger(ledger)): Cents {
   if ("startingBalanceId" in ref) {
     return ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.amount ?? 0;
   }
   if (ref.person === ME) return 0;
-  const row = findRow(ledger, ref.rowId);
+  const row = at.row(ref.rowId);
   if (!row || row.removed) return 0;
   const labels = effectiveLabels(ledger, row);
   const share = labels.shares.find((s) => s.person === ref.person);
@@ -95,7 +150,7 @@ export function owedOn(ledger: Ledger, ref: ShareRef): Cents {
   if (labels.type === "Refund" && labels.refundOf === undefined) return -share.amount;
   if (labels.type !== "Spending") return 0;
   const refunded = sum(
-    refundsOf(ledger, row.id).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0),
+    at.refundsOf(row.id).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0),
   );
   return -share.amount - refunded;
 }
