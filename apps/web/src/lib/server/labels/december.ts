@@ -10,6 +10,7 @@ import { ME } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
 
 import type { CategoryColor } from "@/lib/labels/state";
+import { VENMO_INSTITUTION } from "@/lib/server/plaid/kind";
 
 import { change, runPairing } from "./write-path";
 
@@ -38,31 +39,40 @@ const colors: CategoryColor[] = ["blue", "purple", "green", "amber", "red", "pin
 export async function loadDecember(db: Db, userId: string): Promise<DecemberIds> {
   const ids: DecemberIds = { rows: {}, people: {}, categories: {}, accounts: {}, startingBalances: {} };
   await withUser(db, userId, async (tx) => {
-    // A fake connection. Its token is fake and encrypted with a throwaway key, so it can never be used.
-    const [item] = await tx
-      .insert(s.plaidItems)
-      .values({
-        userId,
-        plaidItemId: `fixture-${randomBytes(6).toString("hex")}`,
-        institutionName: "Fake Bank (made-up December)",
-        accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
-        connectedAt: new Date(`${december.CONNECTED_DATE}T05:00:00Z`),
-        historyStatus: "complete",
-      })
-      .returning({ id: s.plaidItems.id });
-    if (!item) throw new Error("loadDecember: no plaid item");
+    // Fake connections, one per login: the bank, and Venmo under Plaid's Venmo institution. Their tokens are fake and
+    // encrypted with a throwaway key, so they can never be used.
+    const login = async (venmo: boolean) => {
+      const [item] = await tx
+        .insert(s.plaidItems)
+        .values({
+          userId,
+          plaidItemId: `fixture-${randomBytes(6).toString("hex")}`,
+          institutionId: venmo ? VENMO_INSTITUTION : null,
+          institutionName: venmo ? "Venmo (made-up December)" : "Fake Bank (made-up December)",
+          accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
+          connectedAt: new Date(`${december.CONNECTED_DATE}T05:00:00Z`),
+          historyStatus: "complete",
+        })
+        .returning({ id: s.plaidItems.id });
+      if (!item) throw new Error("loadDecember: no plaid item");
+      return item.id;
+    };
+    const bank = await login(false);
+    const venmo = december.accounts.some((a) => a.kind === "venmo") ? await login(true) : bank;
 
     for (const a of december.accounts) {
+      const plaidItemId = a.kind === "venmo" ? venmo : bank;
       const [row] = await tx
         .insert(s.accounts)
         .values({
           userId,
-          plaidItemId: item.id,
-          plaidAccountId: `fixture-${a.id}-${item.id}`,
+          plaidItemId,
+          plaidAccountId: `fixture-${a.id}-${plaidItemId}`,
           name: a.name,
           mask: a.mask,
+          // As Plaid sends them: Venmo comes as depository / checking, known only by its institution.
           type: a.kind === "credit" ? "credit" : "depository",
-          subtype: a.kind === "venmo" ? "venmo" : a.kind,
+          subtype: a.kind === "credit" ? "credit card" : "checking",
           currency: "USD",
         })
         .returning({ id: s.accounts.id });

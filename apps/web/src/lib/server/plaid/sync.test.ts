@@ -10,6 +10,7 @@ import { change, history } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION } from "./api";
 import { connect, disconnect, linkToken, reconnected } from "./items";
+import { VENMO_INSTITUTION } from "./kind";
 import { flaggedLinks, labelsLeftBehind, pendingToPick, pickPending } from "./questions";
 import { type SyncDeps, syncItem } from "./sync";
 
@@ -364,7 +365,7 @@ describe.skipIf(!serverUrl)("sync", () => {
     expect(await rows()).toHaveLength(2);
   });
 
-  const venmoItem = () => withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ institutionId: "ins_132083", institutionName: "Venmo" }).where(eq(s.plaidItems.id, itemId)));
+  const venmoItem = () => withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ institutionId: VENMO_INSTITUTION, institutionName: "Venmo" }).where(eq(s.plaidItems.id, itemId)));
   const categoryOf = async (rowId: string) => {
     const { state } = await readTab(db, userId);
     const row = state.ledger.rows.find((r) => r.id === rowId)!;

@@ -1,6 +1,7 @@
 import { createDb, encryptToken, schema as s, withUser } from "@tab/db";
 import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { VENMO_INSTITUTION } from "../src/lib/server/plaid/kind";
 
 /** The fake token key the e2e app runs with (playwright.config.ts passes it on). */
 export const E2E_TOKEN_KEY = Buffer.alloc(32, 1).toString("base64");
@@ -26,7 +27,7 @@ export async function seedAccounts(page: Page) {
         .insert(s.plaidItems)
         .values([
           { userId: user.id, plaidItemId: `e2e-chase-${user.id}`, institutionId: "ins_56", institutionName: "Chase", accessTokenEncrypted: token, connectedAt: new Date("2026-12-08T09:00:00-05:00"), lastSyncedAt: new Date("2026-12-28T22:52:00-05:00"), historyStatus: "complete" },
-          { userId: user.id, plaidItemId: `e2e-venmo-${user.id}`, institutionId: "ins_132083", institutionName: "Venmo", accessTokenEncrypted: token, status: "login_required", connectedAt: new Date("2026-12-08T09:05:00-05:00"), lastSyncedAt: new Date("2026-12-26T09:14:00-05:00"), historyStatus: "complete" },
+          { userId: user.id, plaidItemId: `e2e-venmo-${user.id}`, institutionId: VENMO_INSTITUTION, institutionName: "Venmo", accessTokenEncrypted: token, status: "login_required", connectedAt: new Date("2026-12-08T09:05:00-05:00"), lastSyncedAt: new Date("2026-12-26T09:14:00-05:00"), historyStatus: "complete" },
         ])
         .returning({ id: s.plaidItems.id });
       await tx.insert(s.accounts).values([
