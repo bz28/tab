@@ -158,8 +158,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J9 | Review by swipe: right is Looks right, left opens Split; Undo for 5 seconds, and J/K/Enter/Z on a laptop |
 | J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
 | J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |
-| J12 | Home's Owed to you | A row per friend, most first: what it's for, the exact amount, Remind with the card's own note (only with a saved Venmo username, yours only), the oldest open share |
-| J13 | Nothing connected, or an account with no payments | Home and Activity say what will show up and open Plaid right there; with an account but no payments, Activity points to Accounts instead |
+| J12 | Home's Owed to you: a row per friend, most first: what it's for, the exact amount, Remind with the card's own note (only with a saved Venmo username, yours only), the oldest open share |
+| J13 | Nothing connected, or an account with no payments: Home and Activity say what will show up and open Plaid right there; with an account but no payments, Activity points to Accounts instead |
 
 **K. Deploying** (Vercel, Neon, Plaid production; [deploy.md](deploy.md))
 
