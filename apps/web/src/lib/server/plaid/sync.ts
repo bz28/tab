@@ -109,12 +109,13 @@ type Current = typeof s.transactions.$inferSelect;
 
 /**
  * Writes the pages: removals, new rows and new versions, a page at a time, in
- * batches (a few queries a page, however many rows it holds). Then labels move
- * to each new version (E7) in one batch through the write path, while both
- * versions are current (the write path sees only current rows), and the old
- * versions step down in one update; then from pending rows to their posted
- * ones (E2, E3), in one more batch. However many rows changed, that's a few
- * queries and at most two loads of your state.
+ * batches (a few queries a page, however many rows it holds); at the end of
+ * each page, labels move to each new version (E7) in one batch through the
+ * write path, while both versions are current (the write path sees only
+ * current rows), and the old versions step down in one update. Then labels
+ * move from pending rows to their posted ones (E2, E3), in one more batch.
+ * However many rows changed, that's a few queries a page, and your state is
+ * loaded only for a batch that has labels to move.
  */
 async function applyPages(tx: UserTx, item: { id: string; userId: string; institutionId: string | null }, pages: SyncPage[]) {
   const counts = { added: 0, modified: 0, removed: 0, unchanged: 0, carried: 0 };
@@ -145,10 +146,10 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
     return { userId: item.userId, accountId, version, ...row };
   };
 
-  /** Old versions and the version that replaces each, in order: labels move along each, then the old one steps down. */
-  const steppedDown: { id: string; by: string }[] = [];
   const newPosted: Current[] = [];
   for (const page of pages) {
+    /** This page's old versions and the version that replaces each, in order: labels move along each, then the old one steps down. */
+    const steppedDown: { id: string; by: string }[] = [];
     const changed = [...page.added, ...page.modified];
     await currentOf([...page.removed.map((r) => r.transaction_id), ...changed.map((t) => t.transaction_id)]);
 
@@ -186,17 +187,17 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
         }
       }
     }
-  }
-
-  // Labels move to each new version while both are current (the write path sees only current rows); then the old ones step down.
-  counts.carried += await carryLabels(tx, item.userId, steppedDown.map((d) => ({ fromRowId: d.id, toRowId: d.by })));
-  if (steppedDown.length > 0) {
-    await tx.execute(sql`update transactions t set superseded_by_id = v.by::uuid
-      from (values ${sql.join(
-        steppedDown.map((d) => sql`(${d.id}::uuid, ${d.by})`),
-        sql`, `,
-      )}) as v(id, by)
-      where t.id = v.id and t.user_id = ${item.userId}`);
+    // Labels move to each new version while both are current (the write path sees only current rows); then the old ones step down.
+    // Page by page, before a later page can drop the new version.
+    counts.carried += await carryLabels(tx, item.userId, steppedDown.map((d) => ({ fromRowId: d.id, toRowId: d.by })));
+    if (steppedDown.length > 0) {
+      await tx.execute(sql`update transactions t set superseded_by_id = v.by::uuid
+        from (values ${sql.join(
+          steppedDown.map((d) => sql`(${d.id}::uuid, ${d.by})`),
+          sql`, `,
+        )}) as v(id, by)
+        where t.id = v.id and t.user_id = ${item.userId}`);
+    }
   }
 
   // Pending → posted. The bank names the pending row (E2), or the fixed rule finds the one match (E3); ties wait for you (E4).
