@@ -18,6 +18,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | H. Totals and dates | PR 3 (money math), PR 10 (People and Home) |
 | I. Privacy | PR 1 (secret scanning, I4), PR 2 (database and sign-in) |
 | J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
+| K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 
 **A. Money math**
 
@@ -151,3 +152,13 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J9 | Review by swipe: right is Looks right, left opens Split; Undo for 5 seconds, and J/K/Enter/Z on a laptop |
 | J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
 | J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |
+
+**K. Deploying** (Vercel, Neon, Plaid production; [deploy.md](deploy.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| K1 | A production build, then a preview build | Production migrates before `next build`, through Neon's direct URL; a preview never migrates; production with no database fails the build |
+| K2 | Vercel Cron's daily call, and a call without the secret | GET with exactly `Bearer <CRON_SECRET>` runs the sync; anything else is refused and syncs nothing |
+| K3 | Connect Chase (an OAuth bank), which sends you back to Tab | Plaid's window reopens with the same one-time token and finishes; back with nothing saved, Tab says so and opens nothing |
+| K4 | Behind a proxy that rewrites Origin | Only origins listed in `AUTH_TRUSTED_ORIGINS` are trusted besides AUTH_URL; a malformed entry stops start-up |
+| K5 | Neon's connection strings and owner role | A URL ending in `channel_binding=require` connects; the owner bypasses RLS, yet user work as `tab_app` still sees only its own rows (I1) |

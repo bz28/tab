@@ -6,12 +6,13 @@ Tab is a personal money app that works on a laptop and a phone. It pulls in your
 - Every test case: [docs/test_cases.md](docs/test_cases.md)
 - Decisions and why: [docs/decisions/](docs/decisions/)
 - Rules for anyone (or any agent) changing the code: [CLAUDE.md](CLAUDE.md)
+- Putting it online (Vercel, Neon, Plaid production): [docs/deploy.md](docs/deploy.md)
 
 This repo is public. Everything in it uses fake data.
 
 ## Status
 
-Phase 1 is being built. Right now the app has its design system, the app shell (a bottom bar on a phone, a sidebar on a laptop), sign-in with a passkey, and the Accounts screen on made-up data. Home, Activity, People and Categories are placeholders. The database has every phase 1 table, each row tied to a user and walled off per user by Postgres itself. The money math is in `packages/ledger` and the made-up December in `packages/fixtures`. `/design` shows every building block.
+Phase 1 is built, in the Paper look: sign-in with a passkey; Accounts, connecting banks, cards and Venmo through Plaid (OAuth banks like Chase included), with a sync on every Plaid ping and once a day; Activity with To review (swipe to review); a row's screen; Split, Link and a share as sheets over the screen; People with Request on Venmo; Home; and Categories. Every label change goes through one write path with history and undo, transfers between your accounts are paired so the same money counts once, and the database walls off each user's rows itself. It deploys to Vercel with a Neon Postgres ([docs/deploy.md](docs/deploy.md)). The money math is in `packages/ledger` and the made-up December in `packages/fixtures`; `pnpm --filter @tab/web demo` serves the app on it ([docs/demo.md](docs/demo.md)), and `/design` shows every building block.
 
 ## Run it
 
