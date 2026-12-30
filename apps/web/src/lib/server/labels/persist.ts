@@ -2,7 +2,7 @@ import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
 import { ME, type Labels, type Person, type StartingBalance } from "@tab/ledger";
-import { and, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import type { Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
 
@@ -17,7 +17,8 @@ import { fromRowType } from "./load";
  * them, and removed ones go at the end, once nothing points at them.
  */
 
-type Ctx = { tx: UserTx; userId: string; who: Who };
+/** `priorPairs`: the stored pairs this change rewrites, read before it writes (who made each). */
+type Ctx = { tx: UserTx; userId: string; who: Who; priorPairs?: { hidden: string; counted: string; pairedBy: "rule" | "user" }[] };
 
 const personCol = (person: string) => (person === ME ? null : person);
 
@@ -175,7 +176,11 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "pair":
       await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.hiddenTransactionId, slot.rowId)));
       if (typeof p.after === "string") {
-        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy: ctx.who === "user" ? "user" : "rule" });
+        // You made it, or Tab did. A pair the sync only moves to a row's next version (carryOver) keeps who made it,
+        // so a pair you picked never turns into one Tab's rules may take apart later.
+        const moved = ctx.priorPairs?.find((old) => old.hidden === slot.rowId || old.counted === p.after);
+        const pairedBy = ctx.who === "user" ? "user" : (moved?.pairedBy ?? "rule");
+        await tx.insert(s.transferPairs).values({ userId, hiddenTransactionId: slot.rowId, countedTransactionId: p.after, pairedBy });
       }
       return;
     case "bankMap":
@@ -202,7 +207,14 @@ async function writeOne(ctx: Ctx, p: Patch) {
 }
 
 export async function persist(tx: UserTx, userId: string, who: Who, patches: Patch[]) {
-  const ctx: Ctx = { tx, userId, who };
+  const pairSlots = patches.flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId, ...[p.before, p.after].filter((v): v is string => typeof v === "string")] : []));
+  const priorPairs = pairSlots.length
+    ? await tx
+        .select({ hidden: s.transferPairs.hiddenTransactionId, counted: s.transferPairs.countedTransactionId, pairedBy: s.transferPairs.pairedBy })
+        .from(s.transferPairs)
+        .where(and(eq(s.transferPairs.userId, userId), or(inArray(s.transferPairs.hiddenTransactionId, pairSlots), inArray(s.transferPairs.countedTransactionId, pairSlots))))
+    : [];
+  const ctx: Ctx = { tx, userId, who, priorPairs };
   const settlements = patches.filter((p) => p.slot.k === "settlement");
   const things = patches.filter((p) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance");
   const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));

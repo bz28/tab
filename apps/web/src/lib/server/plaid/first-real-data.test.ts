@@ -256,6 +256,26 @@ describe.skipIf(!serverUrl)("first real data", () => {
     });
   });
 
+  describe("D9 a pair you picked", () => {
+    test("D9 a card payment pair you made stays paired after the bank sends a new version of the row, and syncs after", async () => {
+      bank.add(...month());
+      await sync();
+      bank.add(plaidTxn({ id: "card-40", account: CARD, amount: -40, name: "Payment Thank You-Mobile", date: "2026-12-11", category: "LOAN_PAYMENTS", detailed: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" }));
+      await sync();
+      const zelle = (await byName("Zelle payment to JORDAN LEE JPM99d1x5r7")).row.id;
+      const card40 = (await view()).rows.find((r) => r.row.amount === 4000 && r.row.name === "Payment Thank You-Mobile")!.row.id;
+      await ok({ kind: "pairTransfer", hiddenRowId: zelle, countedRowId: card40 });
+      // The bank edits the Zelle (a new version), then two more syncs.
+      bank.modify(plaidTxn({ id: "zelle-jordan", account: CHECKING, amount: 40, name: "Zelle payment to JORDAN LEE JPM99d1x5r7", date: "2026-12-11", category: "TRANSFER_OUT", detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", logo: "https://logos.example/zelle.png" }));
+      await sync();
+      await sync();
+      const now = (await byName("Zelle payment to JORDAN LEE JPM99d1x5r7")).row.id;
+      expect(now).not.toBe(zelle);
+      expect((await view()).state.pairs[now]).toBe(card40);
+      expect((await history(db, userId)).some((e) => e.who === "sync" && e.what === "Unpaired")).toBe(false);
+    });
+  });
+
   describe("L5 Home on the real shape", () => {
     test("L5 Home's numbers, To review and transfers: each dollar counted once, card payments and savings out of spend", async () => {
       bank.add(...month());
