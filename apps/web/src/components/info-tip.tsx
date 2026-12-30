@@ -8,10 +8,12 @@ import { glossary, type GlossaryTerm } from "@/lib/glossary";
 import { cn } from "@/lib/utils";
 
 /**
- * The ⓘ beside a term. On a laptop it opens on hover; on a phone, on tap.
- * The words come from the glossary, so each term means one thing everywhere.
+ * A term's one-line meaning. With `children`, the words themselves are what
+ * you tap (a dotted underline, no icon in the middle of a sentence); without,
+ * a small ⓘ. On a laptop it opens on hover; on a phone, on tap. The words come
+ * from the glossary, so each term means one thing everywhere.
  */
-export function InfoTip({ name, className }: { name: GlossaryTerm; className?: string }) {
+export function InfoTip({ name, className, children }: { name: GlossaryTerm; className?: string; children?: React.ReactNode }) {
   const { term, meaning } = glossary[name];
   const [open, setOpen] = useState(false);
   const pointer = useRef<string>("");
@@ -33,7 +35,8 @@ export function InfoTip({ name, className }: { name: GlossaryTerm; className?: s
       <Popover.Trigger asChild>
         <button
           type="button"
-          aria-label={`What "${term}" means`}
+          // The visible words lead the name, so voice control finds it by what it says.
+          aria-label={children ? `${typeof children === "string" ? children : term}, what "${term}" means` : `What "${term}" means`}
           data-slot="info-tip"
           onPointerDown={(event) => {
             pointer.current = event.pointerType;
@@ -41,22 +44,24 @@ export function InfoTip({ name, className }: { name: GlossaryTerm; className?: s
           onPointerEnter={hoverOpen}
           onPointerLeave={hoverClose}
           onClick={(event) => {
+            // Toggled here, not by Radix, so a term inside a link opens its meaning instead of following the link.
             // Hover already opened it: a click keeps it open rather than closing it.
-            if (pointer.current === "mouse") {
-              event.preventDefault();
-              setOpen(true);
-            }
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(pointer.current === "mouse" ? true : !open);
             pointer.current = "";
           }}
           className={cn(
-            // 16px to see, 44px to tap: the invisible area around it is part of the button.
-            "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full align-[-0.15em] text-muted-foreground transition-colors",
-            "before:absolute before:-inset-3.5 before:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-            open && "text-foreground",
+            children
+              ? // The term itself, dotted: 44px to tap, the invisible area around it part of the button.
+                "relative inline cursor-help rounded-sm text-inherit underline decoration-current/45 decoration-dotted decoration-1 underline-offset-4 transition-colors before:absolute before:-inset-x-1 before:-inset-y-3.5 before:min-w-11 before:content-[''] hover:decoration-current focus-visible:ring-2 focus-visible:ring-ring"
+              : // 16px to see, 44px to tap: the invisible area around it is part of the button.
+                "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full align-[-0.15em] text-muted-foreground transition-colors before:absolute before:-inset-3.5 before:content-[''] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            open && (children ? "decoration-current" : "text-foreground"),
             className,
           )}
         >
-          <Info className="size-3.5" aria-hidden />
+          {children ?? <Info className="size-3.5" aria-hidden />}
         </button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -77,12 +82,11 @@ export function InfoTip({ name, className }: { name: GlossaryTerm; className?: s
   );
 }
 
-/** A term followed by its ⓘ, kept on one line. */
+/** A term you tap for its meaning: the words, dotted, kept on one line. */
 export function Term({ name, label, className }: { name: GlossaryTerm; label?: string; className?: string }) {
   return (
-    <span className={cn("inline-flex items-baseline gap-1 whitespace-nowrap", className)}>
+    <InfoTip name={name} className={cn("whitespace-nowrap", className)}>
       {label ?? glossary[name].term}
-      <InfoTip name={name} />
-    </span>
+    </InfoTip>
   );
 }
