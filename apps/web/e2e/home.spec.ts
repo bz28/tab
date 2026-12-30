@@ -232,13 +232,32 @@ test("Before Tab: months before you connected say they're as the bank labeled th
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
 });
 
-test("Home with no bank connected says what to do next", async ({ page, workerEmail }, testInfo) => {
-  await runDecember(workerEmail, "--wipe-only");
-  await open(page, "/");
-  await expect(page.getByText("Connect a bank to see your month")).toBeVisible();
-  await page.getByRole("link", { name: "Connect a bank" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
-  await screenshot(page, testInfo, "home-empty");
+test.describe("with no bank connected", () => {
+  test.use({ expectedConsoleError: /status of 502/ });
+
+  // Home and Activity say what will show up, and Connect a bank opens Plaid's window right there (no trip to Accounts).
+  for (const [screen, path, title] of [
+    ["Home", "/", "Connect a bank to see your month"],
+    ["Activity", "/activity", "Your spending lands here"],
+  ] as const) {
+    test(`${screen} with no bank connected says what to do next, and does it in one tap`, async ({ page, workerEmail }, testInfo) => {
+      await runDecember(workerEmail, "--wipe-only");
+      const asked: unknown[] = [];
+      await page.route("/api/plaid/link-token", async (route) => {
+        asked.push(route.request().postDataJSON());
+        await route.fulfill({ status: 502, json: { error: "Plaid is down" } });
+      });
+      await open(page, path);
+      await expect(page.getByRole("heading", { name: title })).toBeVisible();
+      await expect(page.getByText("Read-only through Plaid. Tab can't move money.")).toBeVisible();
+      await expectFitsWidth(page);
+      await screenshot(page, testInfo, screen === "Home" ? "home-empty" : "activity-empty");
+      await page.getByRole("button", { name: "Connect a bank" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Couldn't reach Plaid" })).toBeVisible();
+      expect(asked).toEqual([{}]);
+      expect(new URL(page.url()).pathname).toBe(path);
+    });
+  }
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

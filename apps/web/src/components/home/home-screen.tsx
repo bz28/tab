@@ -3,13 +3,13 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+import { ConnectFirst } from "@/components/accounts/connect-first";
 import { RowItem } from "@/components/activity/row-item";
 import { categoryColorClass, CategoryDot } from "@/components/category-dot";
 import { InfoTip, Term } from "@/components/info-tip";
 import { Avatar, MerchantTile } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
-import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { homeView, periodFilters, type HomeGroup } from "@/lib/tab/home";
 import {
@@ -45,19 +45,12 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-heading font-semibold tracking-tight">Home</h1>
-        <EmptyState
-          title="Connect a bank to see your month"
-          action={
-            <Button asChild>
-              <Link href="/accounts">Connect a bank</Link>
-            </Button>
-          }
-        >
+        <ConnectFirst title="Connect a bank to see your month">
           <p>
             Once your bank, card or Venmo syncs, <Term name="yourSpend" label="your spend" />,{" "}
             <Term name="totalPaid" label="total paid" /> and <Term name="owedToYou" label="owed to you" /> show here.
           </p>
-        </EmptyState>
+        </ConnectFirst>
       </div>
     );
   }

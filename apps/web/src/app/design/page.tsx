@@ -110,8 +110,8 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Empty">
-        <EmptyState title="No rows yet" action={<Button variant="outline">Go to Accounts</Button>}>
-          <p>Every row from your banks and Venmo lands here.</p>
+        <EmptyState title="Nothing matches">
+          <p>Try another search, or clear the filters.</p>
         </EmptyState>
       </Section>
 
