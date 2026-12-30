@@ -4,27 +4,61 @@ import { useCallback, useEffect, useState } from "react";
 import { usePlaidLink } from "react-plaid-link";
 
 import type { AccountView } from "@/components/accounts/account";
+import { oauthResume, SAVED_KEY, type SavedWindow } from "@/components/accounts/plaid-resume";
 
 const TRY_AGAIN = "Couldn't reach Plaid. Nothing changed; try again.";
+const LOST = "Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.";
+
+/** The browser's storage, or null where it's off (private mode can refuse it). */
+function storage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Plaid's sign-in window (Plaid Link). Tab's server makes a one-time link
  * token; the window hands back a one-time public token, which goes straight to
  * the server to be swapped. The access token never comes near the browser (F2).
  * With an account, it reopens that bank's login to sign in again (E9).
+ * An OAuth bank sends you back to Accounts mid-way; the window picks up where
+ * it left off (plaid-resume.ts).
  * Render `window` somewhere: it loads Plaid's script only once you ask to connect.
  */
 export function usePlaidWindow({
+  accounts,
   onConnected,
   onReconnected,
   onError,
 }: {
+  accounts: AccountView[];
   onConnected: () => void;
   onReconnected: (account: AccountView) => void;
   onError: (message: string) => void;
 }) {
-  const [session, setSession] = useState<{ token: string; account: AccountView | undefined } | null>(null);
+  const [session, setSession] = useState<{ token: string; account: AccountView | undefined; receivedRedirectUri?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Back from an OAuth bank: reopen the same window, then tidy the address.
+  useEffect(() => {
+    const resume = oauthResume(window.location.href, storage()?.getItem(SAVED_KEY) ?? null);
+    if (resume.kind === "none") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (resume.kind === "lost") return onError(LOST);
+    const account = resume.itemId ? accounts.find((a) => a.itemId === resume.itemId) : undefined;
+    // The saved token is in this browser only, so it can't be initial state (the server renders first).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSession({ token: resume.token, account, receivedRedirectUri: resume.receivedRedirectUri });
+    // Once, on arrival: later changes to the list mustn't reopen the window.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const close = () => {
+    storage()?.removeItem(SAVED_KEY);
+    setSession(null);
+  };
 
   const start = useCallback(
     async (account?: AccountView) => {
@@ -37,6 +71,8 @@ export function usePlaidWindow({
       const body = res?.ok ? ((await res.json()) as { linkToken?: string }) : null;
       setBusy(false);
       if (!body?.linkToken) return onError(TRY_AGAIN);
+      const saved: SavedWindow = account ? { token: body.linkToken, itemId: account.itemId } : { token: body.linkToken };
+      storage()?.setItem(SAVED_KEY, JSON.stringify(saved));
       setSession({ token: body.linkToken, account });
     },
     [onError],
@@ -44,7 +80,7 @@ export function usePlaidWindow({
 
   const finish = async (publicToken: string) => {
     const account = session?.account;
-    setSession(null);
+    close();
     setBusy(true);
     const res = await fetch(account ? "/api/plaid/reconnected" : "/api/plaid/exchange", {
       method: "POST",
@@ -65,13 +101,25 @@ export function usePlaidWindow({
     busy,
     connect: () => start(),
     reconnect: (account: AccountView) => start(account),
-    window: session ? <PlaidWindow key={session.token} token={session.token} onSuccess={finish} onExit={() => setSession(null)} /> : null,
+    window: session ? (
+      <PlaidWindow key={session.token} token={session.token} receivedRedirectUri={session.receivedRedirectUri} onSuccess={finish} onExit={close} />
+    ) : null,
   };
 }
 
 /** Opens Plaid's window as soon as its script has the token. */
-function PlaidWindow({ token, onSuccess, onExit }: { token: string; onSuccess: (publicToken: string) => void; onExit: () => void }) {
-  const { open, ready } = usePlaidLink({ token, onSuccess, onExit });
+function PlaidWindow({
+  token,
+  receivedRedirectUri,
+  onSuccess,
+  onExit,
+}: {
+  token: string;
+  receivedRedirectUri: string | undefined;
+  onSuccess: (publicToken: string) => void;
+  onExit: () => void;
+}) {
+  const { open, ready } = usePlaidLink({ token, ...(receivedRedirectUri ? { receivedRedirectUri } : {}), onSuccess, onExit });
   useEffect(() => {
     if (ready) open();
   }, [ready, open]);

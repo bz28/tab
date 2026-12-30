@@ -59,6 +59,62 @@ test("I2 the page and the server's replies hold no Plaid token", async ({ page }
   for (const body of [linkToken, await page.content()]) expect(body).not.toMatch(/access-(sandbox|production)-|access_token|v1\.[\w-]{16}\./);
 });
 
+test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
+  // Plaid's real script is stood in for: it records how the window was opened, and the test plays Plaid's replies.
+  const FAKE_PLAID = `window.Plaid = { create(config) { window.plaidWindow = { config, opened: 0 }; return { open() { window.plaidWindow.opened++; }, exit() {}, destroy() {}, submit() {} }; } };`;
+  type FakeWindow = { config: { token: string; receivedRedirectUri?: string; onSuccess: (t: string, m: object) => void; onExit: (e: null, m: object) => void }; opened: number };
+  const plaidWindow = (page: import("@playwright/test").Page) => page.evaluate(() => {
+    const w = (window as unknown as { plaidWindow?: FakeWindow }).plaidWindow;
+    return w ? { token: w.config.token, receivedRedirectUri: w.config.receivedRedirectUri ?? null, opened: w.opened } : null;
+  });
+  const saved = (page: import("@playwright/test").Page) => page.evaluate(() => localStorage.getItem("tab.plaid-window"));
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("https://cdn.plaid.com/**", (route) => route.fulfill({ contentType: "application/javascript", body: FAKE_PLAID }));
+  });
+
+  test("K3 F2 while Plaid's window is open its one-time token waits in this browser, and goes when it closes", async ({ page }) => {
+    await page.getByRole("button", { name: "Connect a bank" }).click();
+    await expect.poll(() => plaidWindow(page)).toEqual({ token: "link-sandbox-e2e-fake", receivedRedirectUri: null, opened: 1 });
+    expect(JSON.parse((await saved(page)) ?? "null")).toEqual({ token: "link-sandbox-e2e-fake" });
+    await page.evaluate(() => (window as unknown as { plaidWindow: FakeWindow }).plaidWindow.config.onExit(null, {}));
+    await expect.poll(() => saved(page)).toBeNull();
+  });
+
+  test("K3 E9 back from an OAuth bank, the window reopens with the same token and finishes signing in again", async ({ page }) => {
+    await page.getByRole("button", { name: "Reconnect Venmo" }).click();
+    await expect.poll(async () => (await plaidWindow(page))?.opened).toBe(1);
+    const { itemId } = JSON.parse((await saved(page)) ?? "{}") as { itemId?: string };
+    expect(itemId).toMatch(/^[0-9a-f-]{36}$/);
+
+    // The bank sends you back here, on a fresh page load.
+    await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
+    await expect.poll(() => plaidWindow(page)).toEqual({
+      token: "link-sandbox-e2e-fake",
+      receivedRedirectUri: expect.stringMatching(/\/accounts\?oauth_state_id=fake-oauth-state-0000$/),
+      opened: 1,
+    });
+    await expect(page).toHaveURL(/\/accounts$/);
+
+    const asked: unknown[] = [];
+    await page.route("/api/plaid/reconnected", async (route) => {
+      asked.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ok: true } });
+    });
+    await page.evaluate(() => (window as unknown as { plaidWindow: FakeWindow }).plaidWindow.config.onSuccess("public-sandbox-e2e-fake", {}));
+    await expect(page.getByRole("status")).toHaveText("Venmo is syncing again. Nothing was lost.");
+    expect(asked).toEqual([{ itemId }]);
+    expect(await saved(page)).toBeNull();
+  });
+
+  test("K3 back from a bank with no window to pick up says so, and opens nothing", async ({ page }) => {
+    await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
+    await expect(page.getByRole("status")).toHaveText("Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.");
+    await expect(page).toHaveURL(/\/accounts$/);
+    expect(await plaidWindow(page)).toBeNull();
+  });
+});
+
 test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
   await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
   await page.getByRole("menuitem", { name: "Disconnect…" }).click();

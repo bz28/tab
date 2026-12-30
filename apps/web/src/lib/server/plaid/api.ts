@@ -74,9 +74,26 @@ async function call<T>(request: Promise<T>): Promise<T> {
 const ENVIRONMENTS = { sandbox: "https://sandbox.plaid.com", production: "https://production.plaid.com" } as const;
 
 /**
+ * Where an OAuth bank (Chase, and most big banks) sends you back after you
+ * sign in on its own site: the Accounts screen, which picks Plaid's window up
+ * again (use-plaid-window.tsx). AUTH_URL + /accounts, which must also be listed
+ * under Allowed redirect URIs in Plaid's dashboard (docs/deploy.md). Plaid
+ * takes only https, so a plain-http AUTH_URL (local dev) sends none and OAuth
+ * banks aren't offered there; in production that's a setup mistake, refused.
+ */
+export function oauthRedirectUri(env: Record<string, string | undefined>): string | undefined {
+  if (!env.AUTH_URL) return undefined;
+  const base = new URL(env.AUTH_URL);
+  if (base.protocol === "https:") return new URL("/accounts", base.origin).toString();
+  if (env.PLAID_ENV === "production") throw new Error("PLAID_ENV=production needs an https AUTH_URL: OAuth banks return there");
+  return undefined;
+}
+
+/**
  * The real Plaid, from env: PLAID_CLIENT_ID, PLAID_SECRET, PLAID_ENV (sandbox
- * during the build), and PLAID_WEBHOOK_URL (where Plaid pings new data; none
- * locally). PLAID_BASE_URL replaces Plaid's address, for the end-to-end tests'
+ * during the build), PLAID_WEBHOOK_URL (where Plaid pings new data; none
+ * locally), and AUTH_URL for OAuth banks' way back (oauthRedirectUri).
+ * PLAID_BASE_URL replaces Plaid's address, for the end-to-end tests'
  * local fake bank only.
  */
 export function plaidFromEnv(env: Record<string, string | undefined> = process.env): PlaidApi {
@@ -86,6 +103,7 @@ export function plaidFromEnv(env: Record<string, string | undefined> = process.e
   if (!clientId || !secret || !environment) throw new Error("Plaid isn't set up: PLAID_CLIENT_ID, PLAID_SECRET and PLAID_ENV (sandbox or production)");
   const client = new PlaidClient({ clientId, secret, ...(env.PLAID_BASE_URL ? { baseUrl: env.PLAID_BASE_URL } : { environment }), logging: { silent: true } });
   const webhook = env.PLAID_WEBHOOK_URL || undefined;
+  const redirectUri = oauthRedirectUri(env);
 
   return {
     async createLinkToken({ userId, accessToken }) {
@@ -97,6 +115,7 @@ export function plaidFromEnv(env: Record<string, string | undefined> = process.e
           user: { client_user_id: userId },
           ...(accessToken ? { access_token: accessToken } : { products: ["transactions"], transactions: { days_requested: 730 } }),
           ...(webhook ? { webhook } : {}),
+          ...(redirectUri ? { redirect_uri: redirectUri } : {}),
         }),
       );
       return res.link_token;
