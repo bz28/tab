@@ -103,7 +103,7 @@ export default function DesignPage() {
         <div className="flex flex-wrap gap-2">
           <Button>Connect a bank</Button>
           <Button variant="outline">Reconnect</Button>
-          <Button variant="secondary">Looks right</Button>
+          <Button variant="secondary">Just me</Button>
           <Button variant="ghost">Cancel</Button>
           <Button variant="destructive">Disconnect and delete</Button>
         </div>

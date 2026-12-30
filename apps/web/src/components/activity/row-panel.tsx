@@ -12,22 +12,10 @@ import { accountLabel, formatDay, linkOffer, personName, type RowView } from "@/
 
 /**
  * A laptop's side panel on Activity: the selected row (J/K, or the first)
- * beside the list, with who it was for and the two things you do most, Split
- * and Looks right. Everything else is on the row's own screen (Open).
+ * beside the list, with who it was for and what you do most, Split or Link.
+ * Everything else is on the row's own screen (Open).
  */
-export function RowPanel({
-  view,
-  href,
-  splitHref,
-  reviewing,
-  onLooksRight,
-}: {
-  view: RowView;
-  href: string;
-  splitHref: string;
-  reviewing: boolean;
-  onLooksRight: () => void;
-}) {
+export function RowPanel({ view, href, splitHref }: { view: RowView; href: string; splitHref: string }) {
   const tab = useTabView();
   const { row, labels, category } = view;
   const splittable = labels.type === "Spending" && row.amount < 0;
@@ -89,11 +77,6 @@ export function RowPanel({
         {linkOffer(view).linkable && (
           <Button asChild>
             <Link href={`${href.split("?")[0]}/link`}>Link</Link>
-          </Button>
-        )}
-        {reviewing && view.toReview && !view.tie && !view.pendingPick && (
-          <Button variant="secondary" onClick={onLooksRight}>
-            Looks right
           </Button>
         )}
         <Button asChild variant="ghost">

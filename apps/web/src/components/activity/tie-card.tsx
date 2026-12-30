@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
  * both counting. The candidates come from transfer pairing, worked out on
  * every load.
  */
-export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: string) => void }) {
+export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: string, entryId: string | null) => void }) {
   const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(null);
@@ -36,7 +36,7 @@ export function TieCard({ rowId, onDone }: { rowId: string; onDone?: (message: s
     setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
     const picked = choice ? rowById(tab, choice) : undefined;
-    onDone?.(picked ? `Paired with ${picked.row.name}: the same money, counted once.` : `${row.name} counts on its own.`);
+    onDone?.(picked ? `Paired with ${picked.row.name}: the same money, counted once.` : `${row.name} counts on its own.`, outcome.entry?.id ?? null);
   };
 
   return (

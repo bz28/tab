@@ -1,7 +1,7 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { CreditCard, Landmark, MoreHorizontal, Plus, Wallet } from "lucide-react";
+import { CreditCard, Landmark, MoreHorizontal, Plus, RefreshCw, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -20,6 +20,19 @@ async function post(path: string, body: unknown): Promise<boolean> {
   const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return res?.ok ?? false;
 }
+
+/** What asking one login to sync now came to (the sync route's answer). */
+type SyncAnswer = { ok: true; added: number } | { ok: false; wait?: number; reconnect?: boolean };
+
+async function syncLogin(itemId: string): Promise<SyncAnswer> {
+  const res = await fetch("/api/plaid/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId }) }).catch(() => null);
+  const body = (await res?.json().catch(() => null)) as { added?: unknown; wait?: unknown; reconnect?: unknown } | null;
+  if (res?.ok) return { ok: true, added: typeof body?.added === "number" ? body.added : 0 };
+  return { ok: false, ...(typeof body?.wait === "number" ? { wait: body.wait } : {}), ...(body?.reconnect === true ? { reconnect: true } : {}) };
+}
+
+/** "3 new payments", "1 new payment". */
+const paymentsWord = (n: number) => `${n} new ${n === 1 ? "payment" : "payments"}`;
 
 /**
  * Every connected account, with its last sync and whether it needs a fresh
@@ -43,16 +56,36 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
     onError: setNotice,
   });
 
-  const [retrying, setRetrying] = useState<string | null>(null);
-  const retry = async (account: AccountView) => {
-    setRetrying(account.itemId);
-    const ok = await post("/api/plaid/sync", { itemId: account.itemId });
-    setRetrying(null);
-    setNotice(ok ? `${account.sync.institution} synced.` : `${account.sync.institution} still isn't syncing. Try again in a few minutes.`);
+  // Logins being checked right now (Sync now, or one login's Retry).
+  const [checking, setChecking] = useState<Set<string>>(new Set());
+  const syncing = accounts.filter((account) => account.status !== "disconnected");
+  const logins = [...new Map(syncing.filter((a) => a.status === "connected").map((a) => [a.itemId, a.sync.institution])).entries()];
+
+  /** Asks each login for what Plaid has, all at once; each row says "Checking now…" until its answer is back. */
+  const syncLogins = async (items: [string, string][]) => {
+    setChecking((c) => new Set([...c, ...items.map(([id]) => id)]));
+    setNotice("");
+    const answers = await Promise.all(
+      items.map(async ([id, institution]) => {
+        const answer = await syncLogin(id);
+        setChecking((c) => new Set([...c].filter((x) => x !== id)));
+        return { institution, answer };
+      }),
+    );
+    const added = answers.reduce((n, a) => n + (a.answer.ok ? a.answer.added : 0), 0);
+    const problems = answers.flatMap(({ institution, answer }) =>
+      answer.ok
+        ? []
+        : answer.wait
+          ? [`${institution} was just checked: try again in ${answer.wait} ${answer.wait === 1 ? "second" : "seconds"}.`]
+          : answer.reconnect
+            ? [`${institution} needs you to sign in again.`]
+            : [`${institution} didn't finish. Try again in a few minutes.`],
+    );
+    const synced = answers.some((a) => a.answer.ok);
+    setNotice([synced ? (added > 0 ? `${paymentsWord(added)}.` : "Up to date: nothing new yet.") : null, ...problems].filter(Boolean).join(" "));
     router.refresh();
   };
-
-  const syncing = accounts.filter((account) => account.status !== "disconnected");
   const stopped = accounts.filter((account) => account.status === "disconnected");
 
   const disconnect = async (account: AccountView, history: HistoryChoice) => {
@@ -73,16 +106,34 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
     router.refresh();
   };
 
+  const busy = checking.size > 0;
   const connectButton = (
-    <Button onClick={() => plaid.connect()} disabled={plaid.busy}>
+    <Button variant={logins.length > 0 ? "secondary" : "default"} onClick={() => plaid.connect()} disabled={plaid.busy}>
       <Plus aria-hidden />
       Connect a bank
+    </Button>
+  );
+  // Never disabled: tapped while checking, it says so.
+  const syncButton = (
+    <Button onClick={() => (busy ? setNotice("Checking your banks now…") : void syncLogins(logins))} data-testid="sync-now">
+      <RefreshCw aria-hidden className={cn(busy && "animate-spin motion-reduce:animate-none")} />
+      {busy ? "Checking…" : "Sync now"}
     </Button>
   );
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Accounts" action={accounts.length > 0 ? connectButton : undefined} />
+      <PageHeader
+        title="Accounts"
+        action={
+          accounts.length > 0 ? (
+            <span className="hidden gap-2 md:flex">
+              {connectButton}
+              {logins.length > 0 && syncButton}
+            </span>
+          ) : undefined
+        }
+      />
 
       <p role="status" className={cn("text-caption text-muted-foreground", !notice && "sr-only")}>
         {notice}
@@ -100,13 +151,23 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
                 <AccountRow
                   key={account.id}
                   account={account}
-                  retrying={retrying === account.itemId}
-                  onRetry={() => retry(account)}
+                  checking={checking.has(account.itemId)}
+                  onRetry={() => void syncLogins([[account.itemId, account.sync.institution]])}
                   onReconnect={() => plaid.reconnect(account)}
                   onDisconnect={() => setDisconnecting(account)}
                 />
               ))}
             </ul>
+          )}
+          {/* On a phone the buttons sit under the list, in thumb's reach. */}
+          <div className="grid grid-cols-2 gap-2 md:hidden [&>*]:w-full">
+            {logins.length > 0 ? syncButton : null}
+            {connectButton}
+          </div>
+          {logins.length > 0 && (
+            <p data-testid="sync-copy" className="text-caption text-muted-foreground">
+              Tab checks your bank a few times a day and every morning; Sync now checks right away. A new purchase can still take a day to reach your bank&apos;s feed.
+            </p>
           )}
           {stopped.length > 0 && (
             <section aria-labelledby="not-syncing" className="flex flex-col gap-2">
@@ -134,13 +195,13 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
 
 function AccountRow({
   account,
-  retrying = false,
+  checking = false,
   onRetry,
   onReconnect,
   onDisconnect,
 }: {
   account: AccountView;
-  retrying?: boolean;
+  checking?: boolean;
   onRetry?: () => void;
   onReconnect?: () => void;
   onDisconnect?: () => void;
@@ -167,15 +228,21 @@ function AccountRow({
           {account.name}
           {account.mask && <span className="font-normal text-muted-foreground"> ··{account.mask}</span>}
         </span>
-        <Status account={account} />
+        {checking ? (
+          <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
+            Checking now…
+          </span>
+        ) : (
+          <Status account={account} />
+        )}
         {account.attention.map((line) => (
           <span key={line} role="note" className="mt-1 text-caption text-attention">
             {line}
           </span>
         ))}
-        {account.status === "connected" && account.sync.failed && (
-          <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={onRetry} disabled={retrying} aria-label={`Retry syncing ${name}`}>
-            {retrying ? "Syncing…" : "Retry"}
+        {account.status === "connected" && account.sync.failed && !checking && (
+          <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={onRetry} aria-label={`Retry syncing ${name}`}>
+            Retry
           </Button>
         )}
         {account.status === "reconnect" && (

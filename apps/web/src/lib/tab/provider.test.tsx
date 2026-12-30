@@ -7,7 +7,7 @@ import type { TabView } from "@/lib/server/labels/read";
 
 vi.mock("@/lib/server/labels/actions", () =>
   Object.fromEntries(
-    ["setType", "setCategory", "setNote", "review", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"].map((n) => [n, vi.fn()]),
+    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"].map((n) => [n, vi.fn()]),
   ),
 );
 const { TabProvider, useTabView } = await import("./store");

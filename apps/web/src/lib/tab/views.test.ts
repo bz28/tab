@@ -18,7 +18,7 @@ const entry = (id: string, undoes?: string): HistoryEntry => ({
 
 describe("filters live in the address bar", () => {
   test("they read back the same, and junk is ignored", () => {
-    const filters = { ...noFilters, view: "review" as const, q: "tacos", type: "Spending" as const, from: "2026-12-01" };
+    const filters = { ...noFilters, view: "transfers" as const, q: "tacos", type: "Spending" as const, from: "2026-12-01" };
     expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
     expect(filtersFrom(new URLSearchParams("view=nope&type=Bogus&from=yesterday"))).toEqual(noFilters);
   });
@@ -69,7 +69,7 @@ describe("what a row's links section offers for money in", () => {
 
 describe("the Activity chips say real things", () => {
   test("no chip shows a glossary placeholder: the money-in view is called Not linked", () => {
-    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Transfers", "Not linked"]);
+    expect(views.map((v) => v.label)).toEqual(["All", "Transfers", "Not linked"]);
     for (const v of views) expect(v.label).not.toMatch(/\$X/);
   });
 });

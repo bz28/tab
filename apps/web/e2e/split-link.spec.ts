@@ -170,22 +170,22 @@ test("B6 Save on a split you haven't changed saves nothing, even before the prev
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
 });
 
-test("B6 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page }) => {
-  await open(page, "/activity?view=review");
-  // A charge waiting for review (money in has nothing to split).
-  const first = page.getByTestId("activity-row").filter({ hasText: "−$" }).first();
-  const rowId = (await first.getAttribute("data-row-id")) ?? "";
+test("B6 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page, december }) => {
+  // A charge waiting for review (money in has nothing to split): its own screen says so.
+  const rowId = december.rows["lilia-posted"] ?? "";
+  await open(page, `/activity/${rowId}`);
+  await expect(page.getByRole("link", { name: "Review it" })).toBeVisible();
   await open(page, `/activity/${rowId}/split`);
   await expect(page.getByText("No changes")).toHaveCount(0);
   await bar(page).click();
   await saved(page, "Split saved");
-  await open(page, "/activity?view=review");
-  await expect(page.locator(`[data-testid="activity-row"][data-row-id="${rowId}"]`)).toHaveCount(0);
+  await open(page, `/activity/${rowId}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Lilia" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Review it" })).toHaveCount(0);
 });
 
-test("B6 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page }) => {
-  await open(page, "/activity?view=review");
-  const rowId = (await page.getByTestId("activity-row").filter({ hasText: "−$" }).first().getAttribute("data-row-id")) ?? "";
+test("B6 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page, december }) => {
+  const rowId = december.rows["lilia-posted"] ?? "";
   // Slow every server action (the preview and the save) so the tap lands while the preview is still out.
   await page.route("**/*", async (route) => {
     if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));

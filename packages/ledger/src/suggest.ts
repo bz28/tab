@@ -1,0 +1,174 @@
+import { purchaseDate, type TimeZone } from "./dates";
+import { effectiveLabels, indexLedger, owedOn, type LedgerIndex } from "./ledger";
+import { leftOnPayment, openSharesOf, type Pick } from "./links";
+import { ME, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId, type ShareRef } from "./types";
+
+/**
+ * Who a row in To review is likely for, worked out from what you already
+ * decided. Deterministic and explained: the same ledger always suggests the
+ * same people, each pre-tick carries its reason, and nothing here is saved
+ * (a suggestion becomes a split only when you press the button).
+ */
+
+/** You split a merchant with someone on at least this many other rows before Tab pre-ticks them there. */
+export const PRETICK_TIMES = 2;
+
+/** A merchant's name as the bank writes it, compared without case or extra spaces ("LILIA " is Lilia). */
+export const sameName = (a: string, b: string) => normalize(a) === normalize(b);
+const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+export interface SplitSuggestion {
+  /** Pre-ticked: you split this same merchant with them on PRETICK_TIMES or more other rows, and how many. */
+  ticked: { person: PersonId; times: number }[];
+  /** Everyone but you: the ticked first, then by how many rows you split with them, then the latest of those, then as listed. */
+  order: PersonId[];
+}
+
+/** One row you split, as the suggestions read it. */
+interface Split {
+  rowId: RowId;
+  merchant: string;
+  date: LocalDate;
+  people: PersonId[];
+}
+
+/** Money out you split with someone (spending with a friend's share that isn't $0), not dropped by the bank. */
+function splits(ledger: Ledger, tz: TimeZone): Split[] {
+  return ledger.rows.flatMap((row) => {
+    if (row.removed || row.amount >= 0) return [];
+    const labels = effectiveLabels(ledger, row);
+    if (labels.type !== "Spending") return [];
+    const people = labels.shares.filter((s) => s.person !== ME && s.amount !== 0).map((s) => s.person);
+    return people.length ? [{ rowId: row.id, merchant: normalize(row.name), date: purchaseDate(row, tz), people }] : [];
+  });
+}
+
+/**
+ * The suggestions for each money-out row asked about, from one pass over
+ * your splits: per person, how many rows you split with them, at which
+ * merchant, and their two latest days, so each row's suggestion takes its
+ * own split out without reading the ledger again (linear in the ledger, as
+ * `indexLedger` is). A row never counts toward its own suggestion.
+ */
+export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone): Record<RowId, SplitSuggestion> {
+  const at = indexLedger(ledger);
+  const all = splits(ledger, tz);
+  const friends = ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
+  const listed = new Map(friends.map((p, i) => [p, i]));
+  const times = new Map<PersonId, number>();
+  const here = new Map<string, number>(); // `${merchant}\u0000${person}` → rows
+  const latest = new Map<PersonId, { date: LocalDate; rowId: RowId }[]>(); // the two latest, newest first
+  const own = new Map<RowId, Split>();
+  for (const s of all) {
+    own.set(s.rowId, s);
+    for (const p of s.people) {
+      if (!listed.has(p)) continue;
+      times.set(p, (times.get(p) ?? 0) + 1);
+      const key = `${s.merchant}\u0000${p}`;
+      here.set(key, (here.get(key) ?? 0) + 1);
+      const top = [...(latest.get(p) ?? []), { date: s.date, rowId: s.rowId }].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1)).slice(0, 2);
+      latest.set(p, top);
+    }
+  }
+  const out: Record<RowId, SplitSuggestion> = {};
+  for (const rowId of rowIds) {
+    const row = at.row(rowId);
+    if (!row || row.amount >= 0) continue;
+    const merchant = normalize(row.name);
+    // This row's own split, if it has one, isn't evidence for itself.
+    const mine = own.get(rowId);
+    const self = (p: PersonId) => (mine?.people.includes(p) ? 1 : 0);
+    const rank = (p: PersonId) => ({
+      times: (times.get(p) ?? 0) - self(p),
+      here: (here.get(`${merchant}\u0000${p}`) ?? 0) - (mine && mine.merchant === merchant ? self(p) : 0),
+      last: (latest.get(p) ?? []).find((x) => x.rowId !== rowId)?.date ?? "",
+    });
+    const ranks = new Map(friends.map((p) => [p, rank(p)]));
+    const r = (p: PersonId) => ranks.get(p) ?? { times: 0, here: 0, last: "" };
+    const order = (p: PersonId) => listed.get(p) ?? 0;
+    const ticked = friends.flatMap((p) => (r(p).here >= PRETICK_TIMES ? [{ person: p, times: r(p).here }] : []));
+    ticked.sort((a, b) => b.times - a.times || order(a.person) - order(b.person));
+    const isTicked = new Set(ticked.map((t) => t.person));
+    const rest = friends
+      .filter((p) => !isTicked.has(p))
+      .sort((a, b) => r(b).times - r(a).times || (r(a).last === r(b).last ? order(a) - order(b) : r(a).last < r(b).last ? 1 : -1));
+    out[rowId] = { ticked, order: [...ticked.map((t) => t.person), ...rest] };
+  }
+  return out;
+}
+
+/** Whether a row looks like a split: someone is pre-ticked on it (Home's "N look like splits" uses this same rule). */
+export const looksLikeSplit = (s: SplitSuggestion | undefined) => !!s && s.ticked.length > 0;
+
+/**
+ * Who sent money in: the one person whose name is exactly the row's name
+ * (Venmo names the sender), ignoring case and extra spaces. No match, or two
+ * people with that name, is null: Tab asks, it never guesses.
+ */
+export function senderOf(ledger: Ledger, row: Row): PersonId | null {
+  if (row.amount <= 0) return null;
+  const matches = ledger.people.filter((p) => p.id !== ME && sameName(p.name, row.name));
+  return matches.length === 1 ? (matches[0]?.id ?? null) : null;
+}
+
+/** One share a payment could pay back, with what's still open on it (positive cents). */
+export interface OpenShareRef {
+  share: ShareRef;
+  open: Cents;
+}
+
+export interface PaybackFill {
+  /** The links to make: each ticked share in order, filled up to its open amount from what's left. */
+  picks: (Pick & { amount: Cents })[];
+  /** What's left of the payment after them ("Left over"). */
+  leftOver: Cents;
+}
+
+/**
+ * Fills ticked shares, in the order given, from `budget`: each gets what's
+ * open on it or what's left, whichever is less. The picks never add up to
+ * more than the budget (rule 4), and a share left with $0 gets no pick.
+ */
+export function fillShares(shares: readonly OpenShareRef[], ticked: (s: OpenShareRef) => boolean, budget: Cents): PaybackFill {
+  let rest = Math.max(0, budget);
+  const picks: PaybackFill["picks"] = [];
+  for (const s of shares) {
+    if (!ticked(s) || rest === 0) continue;
+    const amount = Math.min(s.open, rest);
+    if (amount <= 0) continue;
+    picks.push({ share: s.share, amount });
+    rest -= amount;
+  }
+  return { picks, leftOver: rest };
+}
+
+export interface PaybackSuggestion {
+  /** Who it's from: the sender by exact name, or the person you chose; null when Tab can't tell. */
+  person: PersonId | null;
+  /** That person's open shares, oldest first. */
+  shares: OpenShareRef[];
+  /** The shares pre-ticked: oldest first, as far as the payment goes. */
+  ticked: ShareRef[];
+  /** What the payment has that isn't linked yet. */
+  budget: Cents;
+}
+
+/**
+ * What a money-in card asks: is this <person> paying you back, and for which
+ * shares. Oldest first, up to the amount; `person` overrides the sender
+ * (you picked who it's from).
+ */
+export function suggestPayback(ledger: Ledger, paymentRowId: RowId, tz: TimeZone, person?: PersonId): PaybackSuggestion | null {
+  const at = indexLedger(ledger);
+  const row = at.row(paymentRowId);
+  if (!row || row.amount <= 0 || row.removed) return null;
+  const who = person ?? senderOf(ledger, row);
+  const budget = leftOnPayment(ledger, paymentRowId, at);
+  if (!who) return { person: null, shares: [], ticked: [], budget };
+  const shares = openSharesOf(ledger, who, tz).map((share) => ({ share, open: openWith(ledger, at, share) }));
+  const ticked = fillShares(shares, () => true, budget).picks.map((p) => p.share);
+  return { person: who, shares, ticked, budget };
+}
+
+/** What's still open on a share, read through one index. */
+const openWith = (ledger: Ledger, at: LedgerIndex, share: ShareRef): Cents => owedOn(ledger, share, at) - at.settledOn(share);

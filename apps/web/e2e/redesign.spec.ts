@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { parseCents as parse } from "../src/lib/money";
 import { expect, isPhone, screenshot, test } from "./december";
@@ -7,9 +7,9 @@ import { expect, isPhone, screenshot, test } from "./december";
 const parseCents = (text: string) => parse(text.trim()) ?? Number.NaN;
 
 /**
- * The Paper redesign's new ways through (J9–J11): swiping in To review,
- * sheets over the screen you opened them from, and asking a friend for what
- * they owe on Venmo. Each test on a fresh made-up December.
+ * The Paper redesign's new ways through (J9–J11): a sheet over To review's
+ * card, sheets over the screen you opened them from, and asking a friend for
+ * what they owe on Venmo. Each test on a fresh made-up December.
  */
 
 test.describe.configure({ timeout: 90_000 });
@@ -19,71 +19,20 @@ async function open(page: Page, path: string) {
   await page.waitForLoadState("networkidle");
 }
 
-const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="${id}"]`);
 
-/** Drags a row sideways by `dx` pixels, as a thumb would. */
-async function swipe(page: Page, target: Locator, dx: number) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error("row has no box");
-  const y = box.y + box.height / 2;
-  const x = box.x + box.width / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(x + (dx * i) / 8, y);
-  await page.mouse.up();
-}
-
-test("J9 swipe right: looks right, gone at once, and Undo brings it back for 5 seconds", async ({ page, december }) => {
-  await open(page, "/activity?view=review");
-  const fee = row(page, december.rows["venmo-fee"]);
-  await fee.scrollIntoViewIfNeeded();
-  // A short drag springs back and does nothing.
-  await swipe(page, fee, 40);
-  await expect(fee).toHaveCount(1);
-  await swipe(page, fee, 160);
-  await expect(fee).toHaveCount(0);
-  const status = page.getByRole("status").filter({ hasText: "looks right" });
-  await expect(status).toBeVisible();
-  await status.getByRole("button", { name: "Undo" }).click();
-  await expect(fee).toHaveCount(1);
-  // The notice goes on its own after 5 seconds.
-  await expect(page.getByRole("status").filter({ hasText: "Undone." })).toBeVisible();
-  await expect(page.getByRole("status").filter({ hasText: "Undone." })).toBeHidden({ timeout: 8_000 });
-});
-
-test("J9 swipe left: Split opens as a sheet over To review, and closing it comes back", async ({ page, december }) => {
-  await open(page, "/activity?view=review");
-  const bar = row(page, december.rows["nye-bar"]);
-  await bar.scrollIntoViewIfNeeded();
-  const list = page.locator('[aria-label="Rows"]');
-  const width = (await list.boundingBox())?.width;
-  await swipe(page, bar, -160);
-  await page.waitForURL(/\/split/);
+test("J9 a card's Pick other shares opens Link as a sheet over To review, and closing it comes back to the card", async ({ page, december }) => {
+  await open(page, `/review?row=${december.rows["venmo-alex-160"]}`);
+  await expect(page.getByTestId("review-card")).toContainText("Alex Chen paid you");
+  await page.getByRole("link", { name: "Pick other shares" }).click();
+  await page.waitForURL(/\/link/);
   const sheet = page.getByTestId("sheet");
-  await expect(sheet.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
-  // Underneath, the list is still To review, at the same width (the address is the sheet's, not the list's).
-  await expect(page.locator('button[aria-pressed="true"]').filter({ hasText: /^To review/ })).toHaveCount(1);
-  expect((await list.boundingBox())?.width).toBe(width);
-  await expect(sheet.getByRole("heading", { name: "Who was this for?" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
+  // Underneath, the card is still there (the address is the sheet's).
+  await expect(page.getByTestId("review-card")).toContainText("Alex Chen paid you");
   await page.keyboard.press("Escape");
-  await page.waitForURL((url) => url.pathname === "/activity" && url.searchParams.get("view") === "review");
+  await page.waitForURL((url) => url.pathname === "/review");
   await expect(sheet).toHaveCount(0);
-  await expect(bar, "still waiting: a swipe left changes nothing on its own").toHaveCount(1);
-});
-
-test("J9 on a laptop, Enter clears the row, Z undoes it, and the row sits beside the list", async ({ page, december }, testInfo) => {
-  test.skip(isPhone(testInfo), "keyboards and the side panel are a laptop thing");
-  await open(page, "/activity?view=review");
-  const panel = page.getByTestId("row-panel");
-  // J moves down the list until the fee is selected; the panel follows.
-  const fee = row(page, december.rows["venmo-fee"]);
-  while ((await fee.getAttribute("data-selected")) !== "true") await page.keyboard.press("j");
-  await expect(panel).toContainText("Instant transfer fee");
-  await page.keyboard.press("Enter");
-  await expect(fee).toHaveCount(0);
-  await page.getByRole("status").filter({ hasText: "looks right" }).waitFor();
-  await page.keyboard.press("z");
-  await expect(fee).toHaveCount(1);
+  await expect(page.getByTestId("review-card"), "still waiting: opening Link changes nothing on its own").toContainText("Alex Chen paid you");
 });
 
 test("J10 from a row, Split is a sheet over it (a side panel on a laptop), and Back returns to the row", async ({ page, december }, testInfo) => {

@@ -42,19 +42,16 @@ Every screen in the approved "Paper + Friends" hybrid: warm paper and ink, Instr
 ```mermaid
 flowchart LR
   H["Home<br/>hero spend · category key<br/>Owed to you faces"] -->|a face| P["A person's card<br/>owes you $X · why<br/>Request $X on Venmo"]
-  H -->|To review| R["To review"]
-  R -->|swipe right / ✓ / Enter| D["Looks right<br/>(gone at once; Undo 5 s, Z)"]
-  R -->|swipe left / S| S["Split sheet over the list<br/>Who was this for? tap faces"]
+  H -->|Start| R["To review, card by card<br/>(below)"]
   Row["A row"] -->|Split · Link · a share| Sh["Sheet over the row<br/>bottom on a phone, side panel on a laptop"]
-  S & Sh -->|drag down · Esc · Back| Back["the screen you came from"]
-  R -->|zero left| C["All caught up"]
+  Sh -->|drag down · Esc · Back| Back["the screen you came from"]
 ```
 
 - **Sheets over the screen:** Split, Link and a share opened from a screen slide over it (a bottom sheet on a phone, a side panel on a laptop) and close back to it; opened by their address they're pages, as before.
-- **To review:** swipe right for Looks right, left for Split; the ✓ stays. Looks right shows at once and rolls back if the save fails; its notice and Undo stay 5 seconds. Laptop: J/K move, Enter looks right, S split, Z undo, and the selected row sits beside the list.
+- **To review:** since Dec 30, one card at a time ([To review, card by card](#to-review-card-by-card)); the swipes and ✓ Looks right are gone.
 - **Logos:** a row shows the merchant's logo when the bank sent one, else its initial on a tile.
 
-Tests: J9–J11 in `apps/web/e2e/redesign.spec.ts`, and every earlier screen test, unchanged in what it checks.
+Tests: J9–J11 in `apps/web/e2e/redesign.spec.ts`, and every earlier screen test.
 
 | | Before (phone) | After (phone) | Before (laptop) | After (laptop) |
 | --- | --- | --- | --- | --- |
@@ -73,19 +70,18 @@ Tests: J9–J11 in `apps/web/e2e/redesign.spec.ts`, and every earlier screen tes
 
 ## Activity, a row, Categories (PR 8)
 
-Activity is every row, newest first, with To review as one of its views. A row's own screen changes its type, category and note and shows its shares, links and history; Categories is where you rename, nest, merge, archive and map the bank's categories. Everything shown is your saved data, and every change goes through the one write path.
+Activity is every row, newest first (To review was one of its views until Dec 30; it's [cards](#to-review-card-by-card) now). A row's own screen changes its type, category and note and shows its shares, links and history; Categories is where you rename, nest, merge, archive and map the bank's categories. Everything shown is your saved data, and every change goes through the one write path.
 
 ```mermaid
 flowchart LR
-  A["Activity<br/>All · To review · Transfers · $X left"] -->|tap a row| R["Row<br/>type · category · note · history"]
-  A -->|✓ Looks right| A
-  A -->|pick the match| T["Same money: which one?"]
+  A["Activity<br/>All · Transfers · Not linked"] -->|tap a row| R["Row<br/>type · category · note · history"]
+  A -->|a match to pick| T["To review: which one is the same money?"]
   R -->|+ New| C["Categories"]
   Acc["Accounts"] --> C
   R & C & A -->|every change| W["one write path → history → Undo"]
 ```
 
-- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and four views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter ✓ in To review (opens elsewhere), O opens, S opens Split, Z undoes the last Looks right.
+- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and three views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter or O opens, S opens Split.
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
 - **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
 
@@ -217,3 +213,31 @@ Tests: L1 L2 in `apps/web/e2e/live.spec.ts`; G14 and G10 in `apps/web/e2e/activi
 | Accounts, pulling | ![](design/accounts-pulling-phone.png) | ![](design/accounts-pulling-laptop.png) |
 | Accounts, up to date | ![](design/accounts-up-to-date-phone.png) | ![](design/accounts-up-to-date-laptop.png) |
 | To review's start-week note | ![](design/review-intro-phone.png) | ![](design/review-intro-laptop.png) |
+
+## To review, card by card
+
+Home's bar ("18 to review · About 2 minutes · 4 look like splits", Start, or R on a laptop) opens `/review`: one card at a time, oldest first. A money-out card asks "Who was this for?" with faces (pre-ticked only after 2+ splits of the same merchant, and it says why); a money-in card asks "Is Alex paying you back?" with his open shares ticked oldest first. The main button names what it saves; a bar names the change with Undo for 5 seconds. On a laptop the queue sits on the left and every button shows its key. Accounts gets Sync now ([decision](decisions/2026-12-30_review_cards.md)).
+
+```mermaid
+flowchart LR
+  H["Home<br/>N to review · Start / R"] --> Q["Card i of N<br/>Close · Skip"]
+  Q -->|tap faces · an amount| A["Custom amounts<br/>Adds up to $X ✓"]
+  Q -->|main button| N["Next card<br/>bar: what changed · Undo / ⌘Z"]
+  A -->|Save · Next| N
+  Q -->|Skip / →| E["back of the line"]
+  Q -->|Close / Esc| H
+  N -->|none left| C["All caught up<br/>reviewed · splits · paybacks"]
+  Acc["Accounts"] -->|Sync now| S["Checking now… per login<br/>once a minute"]
+```
+
+Tests: M1–M2 in `packages/ledger/test/suggest.test.ts`; M3–M5 (words) in `apps/web/src/lib/tab/review.test.ts`; M4–M7 and J3 in `apps/web/e2e/review.spec.ts` and `activity.spec.ts`; M8 in `apps/web/src/lib/server/plaid/first-real-data.test.ts` and `apps/web/e2e/sync-now.spec.ts`.
+
+| | Before (phone) | After (phone) | Before (laptop) | After (laptop) |
+| --- | --- | --- | --- | --- |
+| Home | ![](design/before-cards/home-december-phone.png) | ![](design/review-home-phone.png) | ![](design/before-cards/home-december-laptop.png) | ![](design/review-home-laptop.png) |
+| To review | ![](design/before-cards/activity-review-phone.png) | ![](design/review-card-suggested-phone.png) | ![](design/before-cards/activity-review-laptop.png) | ![](design/review-card-suggested-laptop.png) |
+| Custom amounts | | ![](design/review-custom-amounts-phone.png) | | ![](design/review-custom-amounts-laptop.png) |
+| Next card + Undo | | ![](design/review-next-undo-phone.png) | | ![](design/review-next-undo-laptop.png) |
+| Money in | | ![](design/review-money-in-phone.png) | | ![](design/review-money-in-laptop.png) |
+| All caught up | ![](design/before-cards/review-caught-up-phone.png) | ![](design/review-caught-up-phone.png) | ![](design/before-cards/review-caught-up-laptop.png) | ![](design/review-caught-up-laptop.png) |
+| Accounts: Sync now | ![](design/before-cards/accounts-phone.png) | ![](design/accounts-sync-now-phone.png) | ![](design/before-cards/accounts-laptop.png) | ![](design/accounts-sync-now-laptop.png) |

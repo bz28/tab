@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Split } from "lucide-react";
+import { Split } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -101,12 +101,11 @@ export function RowDetail({ rowId }: { rowId: string }) {
       {view.toReview && !view.tie && !view.pendingPick && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-attention-soft/70 p-4">
           <p className="text-caption">
-            <span className="font-medium">In <Term name="toReview" />.</span> It already counts as yours, in the bank&apos;s
-            category.
+            <span className="font-medium">In <Term name="toReview" />.</span> It counts as yours, in the bank&apos;s category, until
+            you say who it was for.
           </p>
-          <Button onClick={() => change(store.change({ kind: "review", rowId: row.id }))}>
-            <Check aria-hidden />
-            Looks right
+          <Button asChild>
+            <Link href={`/review?row=${encodeURIComponent(row.id)}`}>Review it</Link>
           </Button>
         </div>
       )}

@@ -8,11 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
 import { RowItem } from "@/components/activity/row-item";
-import { CaughtUp } from "@/components/activity/caught-up";
 import { RowPanel } from "@/components/activity/row-panel";
-import { PendingPickCard } from "@/components/activity/pending-pick-card";
-import { ReviewIntro } from "@/components/activity/review-intro";
-import { TieCard } from "@/components/activity/tie-card";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
@@ -20,7 +16,7 @@ import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
+import { useTabSaving, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
   byDay,
@@ -30,7 +26,6 @@ import {
   formatDay,
   startWords,
   noFilters,
-  toReviewCount,
   views,
   type Filters,
 } from "@/lib/tab/views";
@@ -40,21 +35,19 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
 /**
- * Every row, newest first, grouped by day. To review is one of its views,
- * with ✓ Looks right on each row, or a swipe (right: looks right, left:
- * Split); on a laptop, J and K move through the list, Enter clears the row
- * in To review (opens it elsewhere), O opens it, S opens Split and Z undoes
- * the last Looks right. The selected row sits beside the list on a laptop.
+ * Every row, newest first, grouped by day: the place to browse and fix
+ * anything. (New rows are reviewed one card at a time, in To review: /review.)
+ * On a laptop, J and K move through the list, Enter or O opens a row and S
+ * opens Split; the selected row sits beside the list.
  */
 export function ActivityScreen() {
   const tab = useTabView();
-  const store = useTabStore();
   const saving = useTabSaving();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const fromAddress = useMemo(() => filtersFrom(new URLSearchParams(params.toString())), [params]);
-  // With a sheet open over the list (Split from a swipe), the address is the sheet's: the list keeps the filters it had.
+  // With a sheet open over the list (Split from S), the address is the sheet's: the list keeps the filters it had.
   const onList = pathname === "/activity";
   const [kept, setKept] = useState(fromAddress);
   if (onList && kept !== fromAddress) setKept(fromAddress);
@@ -101,27 +94,15 @@ export function ActivityScreen() {
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
   const groups = byDay(rows);
-  const reviewCount = toReviewCount(tab);
-  const reviewing = filters.view === "review";
-  const ties = filters.view === "all" || reviewing ? Object.keys(tab.ties) : [];
-  const pendingPicks = filters.view === "all" || reviewing ? Object.keys(tab.pendingPicks) : [];
-  const asks = ties.length + pendingPicks.length;
-
+  // Matches to pick wait in To review; the list says so, once.
+  const askIds = filters.view === "all" ? [...Object.keys(tab.ties), ...Object.keys(tab.pendingPicks)] : [];
+  const asks = askIds.length;
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [picked, setSelected] = useState(-1);
   // The selection stays on the list as it shrinks (rows leave To review).
   const selected = Math.min(picked, rows.length - 1);
   const position = new Map(rows.map((v, i) => [v.row.id, i]));
-  const [notice, setNotice] = useState<{ text: string; undo?: string | undefined } | null>(null);
-  const say = (text: string, undo?: string) => setNotice({ text, undo });
-  // A notice (and its Undo) stays 5 seconds, then goes; Z still undoes the last change on a laptop.
-  const lastUndo = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (!notice) return;
-    const timer = window.setTimeout(() => setNotice((n) => (n === notice ? null : n)), 5000);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
   const listRef = useRef<HTMLUListElement | null>(null);
 
   /** Changes some filters, over the newest ones asked for and what's in the box. Writes the address at once. */
@@ -140,22 +121,9 @@ export function ActivityScreen() {
 
   const hrefOf = (rowId: string, hash = "") => `/activity/${encodeURIComponent(rowId)}${query}${hash}`;
 
-  const looksRight = async (rowId: string) => {
-    const row = rows.find((v) => v.row.id === rowId);
-    // The row leaves the list at once (the store's optimistic update); an error brings it back.
-    const outcome = await store.change({ kind: "review", rowId });
-    if (!outcome.ok) return say(outcome.error);
-    lastUndo.current = outcome.entry?.id;
-    say(`${row?.row.name ?? "Row"} looks right.`, outcome.entry?.id);
-  };
-  const undo = async (entryId: string) => {
-    lastUndo.current = undefined;
-    const outcome = await store.undo(entryId);
-    say(outcome.ok ? "Undone." : outcome.error);
-  };
   const splitHref = (rowId: string) => `/activity/${encodeURIComponent(rowId)}/split?back=${encodeURIComponent(`/activity${query}`)}`;
 
-  // J/K/Enter/O/S/Z on a laptop keyboard.
+  // J/K/Enter/O/S on a laptop keyboard.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target)) return;
@@ -163,12 +131,6 @@ export function ActivityScreen() {
       const list = rows;
       const at = selected;
       const key = event.key.toLowerCase();
-      if (key === "z") {
-        if (!lastUndo.current) return;
-        event.preventDefault();
-        void undo(lastUndo.current);
-        return;
-      }
       if (key === "j" || key === "k") {
         event.preventDefault();
         const next = Math.max(0, Math.min(list.length - 1, at + (key === "j" ? 1 : -1)));
@@ -180,10 +142,7 @@ export function ActivityScreen() {
       // Enter on a button or link of its own (Filters, a ✓) does that thing, not ours.
       const onRow = event.target === document.body || (event.target instanceof HTMLElement && event.target.hasAttribute("data-row-link"));
       if (event.key === "Enter" && !onRow) return;
-      if (event.key === "Enter" && reviewing) {
-        event.preventDefault();
-        if (!current.tie && !current.pendingPick) looksRight(current.row.id);
-      } else if (event.key === "Enter" || key === "o") {
+      if (event.key === "Enter" || key === "o") {
         event.preventDefault();
         router.push(hrefOf(current.row.id));
       } else if (key === "s") {
@@ -215,18 +174,9 @@ export function ActivityScreen() {
     <div className="grid gap-x-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
-        title={
-          reviewing ? (
-            <>
-              <span className="sr-only">Activity: </span>To review
-            </>
-          ) : (
-            "Activity"
-          )
-        }
-        count={reviewing && reviewCount > 0 ? reviewCount : undefined}
+        title="Activity"
         action={
-          // Looks right shows at once; this says the save is still on its way (don't close the tab yet).
+          // A change is on its way to the server: don't close the tab yet.
           saving ? (
             <span data-testid="saving" className="text-caption text-muted-foreground">
               Saving…
@@ -262,21 +212,7 @@ export function ActivityScreen() {
       <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
         {views.map((v) => (
           <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
-            {v.value === "review" && reviewCount > 0 ? (
-              <>
-                To review
-                <span
-                  className={cn(
-                    "tabular-nums",
-                    reviewCount > 0 && filters.view !== "review" && "text-attention",
-                  )}
-                >
-                  {reviewCount}
-                </span>
-              </>
-            ) : (
-              v.label
-            )}
+            {v.label}
           </Chip>
         ))}
       </div>
@@ -309,60 +245,19 @@ export function ActivityScreen() {
         </div>
       ) : null}
 
-      {/* What just happened, with Undo for 5 seconds: a quiet bar above the bottom bar (no confirm dialogs). */}
-      <div
-        role="status"
-        className={cn(
-          "fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-primary py-2 pr-2 pl-4 text-caption text-primary-foreground shadow-lg md:bottom-6",
-          "data-[shown]:animate-in data-[shown]:fade-in-0 data-[shown]:slide-in-from-bottom-2",
-          !notice && "sr-only",
-        )}
-        data-shown={notice ? "" : undefined}
-      >
-        <span className="min-w-0">{notice?.text}</span>
-        {notice?.undo && (
-          <button
-            type="button"
-            className="tap press h-9 shrink-0 rounded-full px-3 font-semibold text-primary-foreground underline-offset-4 hover:underline"
-            onClick={() => void undo(notice.undo!)}
-          >
-            Undo
-          </button>
-        )}
-      </div>
-
-      {/* The one-time note on your start week sits at the very top of To review, above any match to pick (G14). */}
-      {reviewing && reviewCount > 0 && <ReviewIntro startDate={tab.state.startDate} />}
-
-      {reviewing
-        ? [
-            ...ties.map((id) => <TieCard key={id} rowId={id} onDone={(text) => say(text)} />),
-            ...pendingPicks.map((id) => <PendingPickCard key={id} rowId={id} onDone={(text) => say(text)} />),
-          ]
-        : asks > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                  go({ ...noFilters, view: "review" });
-              }}
-              className="press flex items-center gap-3 rounded-2xl bg-attention-soft/70 p-4 text-left hover:bg-attention-soft"
-            >
-              <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
-              <span className="flex-1">
-                <span className="font-medium">
-                  {asks === 1 ? "1 row needs" : `${asks} rows need`} you to pick its match
-                </span>
-                <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which row is the same money.</span>
-              </span>
-              <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
-            </button>
-          )}
-
-      {reviewing && reviewCount > 0 && (
-        <p className="text-caption text-muted-foreground">
-          Each row already counts as just yours, in the bank&apos;s category (marked ?). Swipe right or tap ✓ when that looks
-          right; swipe left to split. Undo shows for 5 seconds.
-        </p>
+      {asks > 0 && (
+        <Link
+          href={`/review?row=${encodeURIComponent(askIds[0] ?? "")}`}
+          data-testid="asks-banner"
+          className="press flex items-center gap-3 rounded-2xl bg-attention-soft/70 p-4 text-left hover:bg-attention-soft"
+        >
+          <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
+          <span className="flex-1">
+            <span className="font-medium">{asks === 1 ? "1 row needs" : `${asks} rows need`} you to pick its match</span>
+            <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which row is the same money. It waits in To review.</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
       )}
 
       {tab.rows.length === 0 && tab.state.accounts.length === 0 ? (
@@ -382,13 +277,9 @@ export function ActivityScreen() {
           <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
       ) : rows.length === 0 ? (
-        reviewing && !anyFilter ? (
-          <CaughtUp />
-        ) : (
-          <EmptyState title="Nothing matches">
-            <p>Try another search, or clear the filters.</p>
-          </EmptyState>
-        )
+        <EmptyState title="Nothing matches">
+          <p>Try another search, or clear the filters.</p>
+        </EmptyState>
       ) : (
         <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-5">
           {groups.map((group, g) => {
@@ -410,13 +301,7 @@ export function ActivityScreen() {
                         key={view.row.id}
                         view={view}
                         href={hrefOf(view.row.id)}
-                        reviewing={reviewing}
                         selected={i === selected}
-                        onLooksRight={() => {
-                          setSelected(i);
-                          looksRight(view.row.id);
-                        }}
-                        onSplit={() => router.push(splitHref(view.row.id))}
                       />
                     );
                   })}
@@ -432,16 +317,10 @@ export function ActivityScreen() {
           <Kbd>J</Kbd> <Kbd>K</Kbd> move
         </span>
         <span>
-          <Kbd>Enter</Kbd> {reviewing ? "looks right" : "open"}
-        </span>
-        <span>
-          <Kbd>O</Kbd> open
+          <Kbd>Enter</Kbd> <Kbd>O</Kbd> open
         </span>
         <span>
           <Kbd>S</Kbd> split
-        </span>
-        <span>
-          <Kbd>Z</Kbd> undo
         </span>
       </p>
 
@@ -458,7 +337,7 @@ export function ActivityScreen() {
         }}
       />
     </div>
-    {panelRow && <RowPanel view={panelRow} href={hrefOf(panelRow.row.id)} splitHref={splitHref(panelRow.row.id)} reviewing={reviewing} onLooksRight={() => looksRight(panelRow.row.id)} />}
+    {panelRow && <RowPanel view={panelRow} href={hrefOf(panelRow.row.id)} splitHref={splitHref(panelRow.row.id)} />}
     </div>
   );
 }
