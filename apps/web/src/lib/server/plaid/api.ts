@@ -57,9 +57,6 @@ export class PlaidApiError extends Error {
   }
 }
 
-/** Plaid's "Venmo - Personal" (F1: listed with transactions). */
-export const VENMO_INSTITUTION = "ins_132083";
-
 /** Login expired or changed at the bank: the user signs in again through Plaid (E9). */
 export const LOGIN_REQUIRED = "ITEM_LOGIN_REQUIRED";
 /** The cursor's update changed while paging: start the whole loop again (Plaid's rule, E8). */
