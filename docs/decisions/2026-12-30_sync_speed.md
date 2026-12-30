@@ -25,6 +25,6 @@ Made-up data at Ben's size: 2,650 bank rows on 5 accounts and 519 Venmo rows, Ve
 | | Before | After |
 | --- | --- | --- |
 | First bank sync (2,650 rows, 72 card-payment pairs) | 348 s, 616 queries | about 1 s, 119 queries |
-| Daily sync, both logins (237 Venmo pairs) | BEFORE_DAILY | about 1–2 s, 57 queries |
+| Daily sync, both logins (237 Venmo pairs) | over 40 minutes (we stopped waiting): about 5 s a pair | about 1–2 s, 57 queries |
 | A ping with 3 new rows | — | under 1 s, about 60 queries |
 | One `check` at 2,000 rows | 8.3 million row reads, 7.7 s | under 20,000 reads |
