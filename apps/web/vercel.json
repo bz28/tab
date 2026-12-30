@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "pnpm --filter @tab/db db:deploy && pnpm build",
+  "crons": [{ "path": "/api/plaid/daily-sync", "schedule": "0 11 * * *" }]
+}
