@@ -170,6 +170,19 @@ test("B Save on a split you haven't changed saves nothing, even before the previ
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
 });
 
+test("G11 Save on a To review row's unchanged split saves it, so it counts as reviewed", async ({ page }) => {
+  await open(page, "/activity?view=review");
+  // A charge waiting for review (money in has nothing to split).
+  const first = page.getByTestId("activity-row").filter({ hasText: "−$" }).first();
+  const rowId = (await first.getAttribute("data-row-id")) ?? "";
+  await open(page, `/activity/${rowId}/split`);
+  await expect(page.getByText("No changes")).toHaveCount(0);
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await open(page, "/activity?view=review");
+  await expect(page.locator(`[data-testid="activity-row"][data-row-id="${rowId}"]`)).toHaveCount(0);
+});
+
 test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");

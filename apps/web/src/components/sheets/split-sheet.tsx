@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
@@ -85,6 +85,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const { busy, notice, save, undo } = useSave();
   // An amount still to type only shows as a problem once you've tried to save (never before you've typed anything).
   const [tried, setTried] = useState(false);
+  // Save tapped on an untouched draft before its preview came back: act once it's back.
+  const [waiting, setWaiting] = useState(false);
   // After a save the server sends the new split; start the next draft from it.
   // (By content: a save elsewhere, like adding someone new, leaves the draft alone.)
   const sheetKey = JSON.stringify(sheet);
@@ -155,13 +157,24 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const error = typeof asked === "string" ? (tried ? asked : null) : preview && !preview.ok ? preview.error : null;
   const onSave = () => {
     setTried(true);
-    // Missing amounts and a gap are on screen now; nothing changed, nothing to save. While the preview is
-    // still checking, save anyway: the write path checks the change itself and says why if it can't.
-    if (busy || pristine || typeof asked === "string" || (!checking && preview && (!preview.ok || !preview.changed))) return;
+    // Missing amounts and a gap are on screen now. Once the preview is back it decides whether there's anything
+    // to save (an unreviewed row's unchanged split still saves: it marks the row reviewed). While it's still
+    // checking, an untouched draft waits; an edited one saves, and the write path says why if it can't.
+    if (checking && pristine) return setWaiting(true);
+    if (busy || typeof asked === "string" || (!checking && preview && (!preview.ok || !preview.changed))) return;
     const words = asked.kind === "removePerson" ? `Removed ${names[asked.person] ?? "them"}` : "Split saved";
     // The server sends the saved split back (router.refresh), and the next draft starts from it.
     void save(asked, words);
   };
+  useEffect(() => {
+    if (!waiting || checking) return;
+    // The preview has just come back: the Save you tapped runs now, with what it says.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWaiting(false);
+    onSave();
+    // Only when the preview lands; onSave is fresh each render and reads the latest preview.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, checking]);
 
 
   const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(flag) => void save({ kind: "dismissLoose", rowId: flag.rowId, item: flag.item }, "Marked handled")} />);
