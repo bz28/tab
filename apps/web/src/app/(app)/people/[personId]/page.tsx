@@ -33,10 +33,11 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
   // The clock, read once here: days in this year show without it.
   const year = yearIn(new Date());
   const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, "From Tab: what's still open");
-  // All square after a payback: only when what closed the balance (the newest settlement of any kind) was a
+  // All square after a payback: only when what closed the balance (the last settlement made, of any kind) was a
   // payment linked to their shares, and then what that payment covered. Cash or on me shows the plain card.
-  const closing = card.owesYou === 0 ? sheet.items.find((i) => i.kind === "link" || i.kind === "cash" || i.kind === "onMe") : undefined;
-  const newest = closing?.kind === "link" ? closing : undefined;
+  const closedBy = card.owesYou === 0 ? sheet.closedBy : null;
+  const newest =
+    closedBy?.kind === "link" ? sheet.items.find((i) => i.kind === "link" && i.payment.id === closedBy.paymentRowId) : undefined;
   const covered = newest?.kind === "link" ? sheet.items.filter((i) => i.kind === "link" && i.payment.id === newest.payment.id) : [];
   return (
     <div className="flex flex-col gap-6">

@@ -43,6 +43,29 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
   });
 
+  test("C10 what closed a balance is the last settlement made, whatever day each one shows", async () => {
+    const alex = () => d.person("alex");
+    const tacos = () => d.share("dinner-tacos", "alex");
+    const startingBalance = async () => ({ startingBalanceId: (await d.state()).ledger.startingBalances.find((b) => b.person === alex())!.id });
+    const linkPayment = async () => d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-40"), picks: [{ share: await startingBalance() }] });
+    // Alex owes his $40.00 starting balance and half of Los Tacos. A payment linked first, then cash closes it: cash closed it.
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, alex()] });
+    await linkPayment();
+    await d.ok({ kind: "paidInCash", share: tacos() });
+    let sheet = personSheet(await d.state(), alex())!;
+    expect(sheet.card.owesYou).toBe(0);
+    expect(sheet.closedBy).toEqual({ kind: "cash" });
+    // Cash first, then the (earlier-dated) payment closes it: the payment closed it.
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, alex()] });
+    await d.ok({ kind: "paidInCash", share: tacos() });
+    await linkPayment();
+    sheet = personSheet(await d.state(), alex())!;
+    expect(sheet.card.owesYou).toBe(0);
+    expect(sheet.closedBy).toEqual({ kind: "link", paymentRowId: d.row("venmo-alex-40") });
+  });
+
   test("H2 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
     await fresh();
     const december = { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" };
