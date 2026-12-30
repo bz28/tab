@@ -91,6 +91,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   const left = page.getByTestId("money-left");
   await expect(left, "the made-up December has money left to link").toBeVisible();
   const leftCents = await cents(left.locator('[data-slot="money"]'));
+  await expect(page.getByTestId("money-left-payments"), "a count with its unit").toHaveText(/^\s*· \d+ payments?$/);
   const n = Number((await page.getByTestId("money-left-payments").innerText()).replace(/\D/g, ""));
   to = await tapThrough(page, left, DECEMBER);
   expect(to.url.searchParams.get("view")).toBe("left");
@@ -246,6 +247,14 @@ test("H2 payments with no category: a nudge with how many and how much, and Sort
   await expect(activityRows(page)).toHaveCount(count);
   expect(await cents(listYourSpend(page))).toBe(amount);
   await to.back();
+});
+
+test("Activity with a bank connected but nothing synced yet says it's on its way, with no second Connect", async ({ page, workerEmail }) => {
+  await runDecember(workerEmail, "--no-rows");
+  await open(page, "/activity");
+  await expect(page.getByText("Your payments are on their way")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your spending lands here" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Connect a bank" })).toHaveCount(0);
 });
 
 test.describe("with no bank connected", () => {
