@@ -29,6 +29,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Transfer pairing](2026-12-29_transfer_pairing.md) | Exact rules; a bank row saying Venmo is the evidence when Venmo names no account, a named account must match; ties go to you; unpairing sticks |
 | [Split and Link screens](2026-12-29_split_and_link_screens.md) | Live numbers from the server's preview; Remove spreads from the saved split; a person's pieces become editable picks |
 | [The Paper redesign](2026-12-29_paper_redesign.md) | Paper + Friends look; Split, Link and a share as sheets over the screen; swipe to review with a 5-second Undo; logos read from the raw row; Request on Venmo |
+| [UI quality kit](2026-12-29_ui_quality_kit.md) | `DESIGN.md` is the brief for every UI change; Vercel's, Emil Kowalski's and shadcn's skills vendored with their licenses; the review loop checks UI diffs against a UI checklist |
 
 ## Adding a decision
 
