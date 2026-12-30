@@ -183,6 +183,25 @@ test("G11 Save on a To review row's unchanged split saves it, so it counts as re
   await expect(page.locator(`[data-testid="activity-row"][data-row-id="${rowId}"]`)).toHaveCount(0);
 });
 
+test("G11 a Save tapped before the preview is back holds the sheet still, then saves just that", async ({ page }) => {
+  await open(page, "/activity?view=review");
+  const rowId = (await page.getByTestId("activity-row").filter({ hasText: "−$" }).first().getAttribute("data-row-id")) ?? "";
+  // Slow every server action (the preview and the save) so the tap lands while the preview is still out.
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
+  await page.goto(`/activity/${rowId}/split`);
+  await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
+  await bar(page).click();
+  await expect(page.getByText("Checking…")).toBeVisible();
+  // Nothing can change under the tapped Save.
+  // Checked at once, while the preview is still out (a retrying check would pass later, once the save itself is busy).
+  expect(await page.getByRole("button", { name: "Alex Chen: not in it" }).isDisabled()).toBe(true);
+  await saved(page, "Split saved");
+  await expect(line(page, "Alex Chen")).toHaveCount(0);
+});
+
 test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");

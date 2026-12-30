@@ -85,7 +85,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const { busy, notice, save, undo } = useSave();
   // An amount still to type only shows as a problem once you've tried to save (never before you've typed anything).
   const [tried, setTried] = useState(false);
-  // Save tapped on an untouched draft before its preview came back: act once it's back.
+  // Save tapped on an untouched draft before its preview came back: act once it's back. Until then the sheet
+  // holds still (no edits) and says it's checking, so the Save you tapped is the change that's saved.
   const [waiting, setWaiting] = useState(false);
   // After a save the server sends the new split; start the next draft from it.
   // (By content: a save elsewhere, like adding someone new, leaves the draft alone.)
@@ -200,7 +201,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   ) : null;
   if (why) {
     return (
-      <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
+      <fieldset disabled={busy || waiting} aria-busy={busy || waiting} className="flex min-w-0 flex-col gap-6">
         {flags}
         {why}
         <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
@@ -213,7 +214,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
 
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
-    <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
+    <fieldset disabled={busy || waiting} aria-busy={busy || waiting} className="flex min-w-0 flex-col gap-6">
       {flags}
 
       <Faces
@@ -333,7 +334,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
           </Button>
         }
       >
-        {error ? (
+        {waiting ? (
+          <span className="text-muted-foreground">Checking…</span>
+        ) : error ? (
           <span data-testid="split-problem" className="font-medium text-destructive">
             {error}
           </span>
