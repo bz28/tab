@@ -13,7 +13,8 @@
     "test:e2e": "playwright test",
     "plaid:december": "tsx scripts/plaid-december.ts",
     "demo": "tsx --conditions=react-server scripts/demo.ts",
-    "seed:december": "tsx --conditions=react-server scripts/seed-december.ts"
+    "seed:december": "tsx --conditions=react-server scripts/seed-december.ts",
+    "categories:backfill": "tsx --conditions=react-server scripts/default-categories.ts"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.32",

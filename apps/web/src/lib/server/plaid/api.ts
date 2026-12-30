@@ -29,6 +29,12 @@ export interface SyncPage {
   accounts: PlaidAccount[];
   next_cursor: string;
   has_more: boolean;
+  /**
+   * How far Plaid's first pull of the login's history has got (Plaid's
+   * transactions_update_status): NOT_READY (nothing yet), INITIAL_UPDATE_COMPLETE
+   * (the last 30 days), HISTORICAL_UPDATE_COMPLETE (all of it). None: Plaid didn't say.
+   */
+  update_status?: string;
 }
 
 export interface WebhookKey {
@@ -136,7 +142,15 @@ export function plaidFromEnv(env: Record<string, string | undefined> = process.e
     },
     async syncTransactions(accessToken, cursor) {
       const res = await call(client.transactions.sync({ access_token: accessToken, ...(cursor ? { cursor } : {}), count: 500 }));
-      return { added: res.added, modified: res.modified, removed: res.removed, accounts: res.accounts, next_cursor: res.next_cursor, has_more: res.has_more };
+      return {
+        added: res.added,
+        modified: res.modified,
+        removed: res.removed,
+        accounts: res.accounts,
+        next_cursor: res.next_cursor,
+        has_more: res.has_more,
+        update_status: res.transactions_update_status,
+      };
     },
     async removeItem(accessToken) {
       await call(client.item.remove({ access_token: accessToken }));

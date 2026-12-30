@@ -43,6 +43,15 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
     onError: setNotice,
   });
 
+  const [retrying, setRetrying] = useState<string | null>(null);
+  const retry = async (account: AccountView) => {
+    setRetrying(account.itemId);
+    const ok = await post("/api/plaid/sync", { itemId: account.itemId });
+    setRetrying(null);
+    setNotice(ok ? `${account.sync.institution} synced.` : `${account.sync.institution} still isn't syncing. Try again in a few minutes.`);
+    router.refresh();
+  };
+
   const syncing = accounts.filter((account) => account.status !== "disconnected");
   const stopped = accounts.filter((account) => account.status === "disconnected");
 
@@ -91,6 +100,8 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
                 <AccountRow
                   key={account.id}
                   account={account}
+                  retrying={retrying === account.itemId}
+                  onRetry={() => retry(account)}
                   onReconnect={() => plaid.reconnect(account)}
                   onDisconnect={() => setDisconnecting(account)}
                 />
@@ -123,10 +134,14 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
 
 function AccountRow({
   account,
+  retrying = false,
+  onRetry,
   onReconnect,
   onDisconnect,
 }: {
   account: AccountView;
+  retrying?: boolean;
+  onRetry?: () => void;
   onReconnect?: () => void;
   onDisconnect?: () => void;
 }) {
@@ -158,6 +173,11 @@ function AccountRow({
             {line}
           </span>
         ))}
+        {account.status === "connected" && account.sync.failed && (
+          <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={onRetry} disabled={retrying} aria-label={`Retry syncing ${name}`}>
+            {retrying ? "Syncing…" : "Retry"}
+          </Button>
+        )}
         {account.status === "reconnect" && (
           <Button
             variant="outline"
@@ -213,13 +233,42 @@ function Status({ account }: { account: AccountView }) {
   if (account.status === "disconnected") {
     return <span className="text-caption text-muted-foreground">History kept · last synced {account.lastSynced}</span>;
   }
+  const { sync } = account;
+  if (sync.failed) {
+    return (
+      <span className="flex flex-wrap items-center gap-x-1.5 text-caption" data-testid="sync-status">
+        <span className="flex items-center gap-1.5 font-medium text-attention">
+          <span className={cn(dot, "bg-attention")} aria-hidden />
+          The last sync didn&apos;t finish
+        </span>
+        <span className="text-muted-foreground">Synced {account.lastSynced}</span>
+      </span>
+    );
+  }
+  if (sync.history !== "complete") {
+    // Plaid's first pull takes a few minutes and arrives in parts; that's normal, not an error.
+    return (
+      <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground" data-testid="sync-status" role="status">
+        <span className="flex items-center gap-1.5 font-medium text-foreground">
+          <span className={cn(dot, "animate-pulse bg-link")} aria-hidden />
+          Pulling your {sync.institution} history…
+        </span>
+        <span className="tabular-nums">{sync.rows > 0 ? `${rowsWord(sync.rows)} so far` : "This can take a few minutes"}</span>
+      </span>
+    );
+  }
   return (
-    <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
+    <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground" data-testid="sync-status">
       <span className="flex items-center gap-1.5 font-medium text-foreground">
         <span className={cn(dot, "bg-positive")} aria-hidden />
-        Connected
+        Up to date
       </span>
-      <span>Synced {account.lastSynced}</span>
+      <span className="tabular-nums">· {rowsWord(sync.rows)}</span>
+      <span>· Synced {account.lastSynced}</span>
     </span>
   );
 }
+
+const count = new Intl.NumberFormat("en-US");
+/** "2,637 rows", "1 row". */
+export const rowsWord = (n: number) => `${count.format(n)} ${n === 1 ? "row" : "rows"}`;

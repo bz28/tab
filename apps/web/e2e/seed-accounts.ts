@@ -7,7 +7,7 @@ export const E2E_TOKEN_KEY = Buffer.alloc(32, 1).toString("base64");
 
 /**
  * Gives the signed-in fake user the made-up December's three accounts, fresh:
- * Chase (Checking ··0193 and Sapphire ··4821, one login, synced Dec 28) and
+ * Chase (Checking ··0193 and Sapphire ··4821, one login, connected Dec 8 so Tab starts Dec 1, synced Dec 28) and
  * Venmo (its login expired, last synced Dec 26). Whatever they had is replaced.
  * The tokens are made up; the e2e fake Plaid accepts anything.
  */
@@ -25,8 +25,8 @@ export async function seedAccounts(page: Page) {
       const [chase, venmo] = await tx
         .insert(s.plaidItems)
         .values([
-          { userId: user.id, plaidItemId: `e2e-chase-${user.id}`, institutionId: "ins_56", institutionName: "Chase", accessTokenEncrypted: token, connectedAt: new Date("2026-12-01T09:00:00-05:00"), lastSyncedAt: new Date("2026-12-28T22:52:00-05:00") },
-          { userId: user.id, plaidItemId: `e2e-venmo-${user.id}`, institutionId: "ins_132083", institutionName: "Venmo", accessTokenEncrypted: token, status: "login_required", connectedAt: new Date("2026-12-01T09:05:00-05:00"), lastSyncedAt: new Date("2026-12-26T09:14:00-05:00") },
+          { userId: user.id, plaidItemId: `e2e-chase-${user.id}`, institutionId: "ins_56", institutionName: "Chase", accessTokenEncrypted: token, connectedAt: new Date("2026-12-08T09:00:00-05:00"), lastSyncedAt: new Date("2026-12-28T22:52:00-05:00"), historyStatus: "complete" },
+          { userId: user.id, plaidItemId: `e2e-venmo-${user.id}`, institutionId: "ins_132083", institutionName: "Venmo", accessTokenEncrypted: token, status: "login_required", connectedAt: new Date("2026-12-08T09:05:00-05:00"), lastSyncedAt: new Date("2026-12-26T09:14:00-05:00"), historyStatus: "complete" },
         ])
         .returning({ id: s.plaidItems.id });
       await tx.insert(s.accounts).values([
@@ -61,8 +61,38 @@ export async function addRowNeedingAttention(page: Page) {
         pending: false,
         merchant: "Cleo AI",
         raw: { amount: 37.474327, name: "Cleo AI" },
-        beforeTab: false,
       });
+    });
+  } finally {
+    await close();
+  }
+}
+
+/** Bare rows on the signed-in user's accounts (by account name), stored as the sync would. Made-up rows only. */
+export async function addRows(page: Page, rows: { account: string; amount: number; name: string; date: string }[]) {
+  const me = (await (await page.request.get("/api/me")).json()) as { email: string };
+  const { db, close } = createDb(process.env.DATABASE_URL ?? "");
+  try {
+    const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, me.email));
+    if (!user) throw new Error("addRows: no such user");
+    await withUser(db, user.id, async (tx) => {
+      const accounts = await tx.select({ id: s.accounts.id, name: s.accounts.name }).from(s.accounts);
+      for (const r of rows) {
+        const account = accounts.find((a) => a.name === r.account);
+        if (!account) throw new Error(`addRows: no account ${r.account}`);
+        await tx.insert(s.transactions).values({
+          userId: user.id,
+          accountId: account.id,
+          provider: "plaid",
+          providerTransactionId: `e2e-${crypto.randomUUID()}`,
+          amountCents: r.amount,
+          currency: "USD",
+          postedDate: r.date,
+          pending: false,
+          merchant: r.name,
+          raw: { name: r.name },
+        });
+      }
     });
   } finally {
     await close();

@@ -54,6 +54,8 @@ export function webhookAction(body: string): WebhookAction {
   }
   const { webhook_type: type, webhook_code: code, item_id: plaidItemId } = parsed;
   if (typeof plaidItemId !== "string") return { kind: "none" };
+  // New rows, the first pull's progress included. Plaid's older INITIAL_UPDATE, HISTORICAL_UPDATE and DEFAULT_UPDATE come
+  // alongside it with the same news; acting on them too would run two syncs per update.
   if (type === "TRANSACTIONS" && code === "SYNC_UPDATES_AVAILABLE") return { kind: "sync", plaidItemId };
   if (type === "ITEM" && code === "ERROR" && parsed.error?.error_code === "ITEM_LOGIN_REQUIRED") return { kind: "login_required", plaidItemId };
   if (type === "ITEM" && code === "LOGIN_REPAIRED") return { kind: "sync", plaidItemId };

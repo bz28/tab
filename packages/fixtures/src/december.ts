@@ -4,11 +4,15 @@
  * Checking ··0193, Chase Sapphire ··4821 and Venmo. Rows are plain bank
  * data, with no labels: each test or seed applies the labels its story needs.
  *
- * Ben connects on Dec 1, so November rows are "as is" (before Tab).
+ * Ben connects on Dec 8; Tab starts for him a week before, on Dec 1, so
+ * November rows are "as is" (before Tab).
  */
 import type { Account, Category, Ledger, Person, Row, StartingBalance } from "@tab/ledger";
 
+/** The day Tab starts for you: 7 days before you first connect (docs/decisions/2026-12-29_start_date.md). */
 export const START_DATE = "2026-12-01";
+/** The day the made-up December's first bank connects. */
+export const CONNECTED_DATE = "2026-12-08";
 
 export const people: Person[] = [
   { id: "alex", name: "Alex Chen" },

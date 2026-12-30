@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
+import { addRows } from "./seed-accounts";
 
 /** Opens a screen and waits for React to take over (clicks and screenshots before that are lost or race it). */
 async function open(page: Page, path: string) {
@@ -284,6 +285,43 @@ test("G10 G11 rows before Tab are grey with a note, and still editable", async (
   await page.getByRole("radio", { name: "Transfer" }).click();
   // Edited: it counts as reviewed, no longer "as the bank labeled it".
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
+});
+
+test("G14 To review opens with a one-time note on your start week; closed, it stays closed", async ({ page }, testInfo) => {
+  await open(page, "/activity?view=review");
+  const note = page.getByTestId("review-intro");
+  await expect(note).toContainText("Everything from Dec 1 on is here to review (the week before you connected, and since), so you can try Tab right away.");
+  await expect(note).toContainText("Older history is shown as your bank labeled it.");
+  await screenshot(page, testInfo, "review-intro", { fullPage: false });
+  await note.getByRole("button", { name: "Got it, hide this note" }).click();
+  await expect(note).toHaveCount(0);
+  await open(page, "/activity?view=review");
+  await expect(page.getByRole("list", { name: "Rows" })).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+test("G10 a tie on rows from before Tab isn't asked in To review, and is picked on its own row", async ({ page }) => {
+  // November: one $29 Venmo to Jordan, and two Chase VENMO PAYMENT rows that could each be it.
+  await addRows(page, [
+    { account: "Venmo", amount: -2900, name: "Jordan Lee", date: "2026-11-20" },
+    { account: "Chase Checking", amount: -2900, name: "VENMO PAYMENT", date: "2026-11-20" },
+    { account: "Chase Checking", amount: -2900, name: "VENMO PAYMENT", date: "2026-11-21" },
+  ]);
+  await open(page, "/activity?view=review");
+  await expect(page.getByTestId("tie-card").filter({ hasText: "$29.00" })).toHaveCount(0);
+  await open(page, "/activity?q=Jordan%20Lee");
+  await page.getByTestId("activity-row").filter({ hasText: "$29.00" }).first().click();
+  const card = page.getByTestId("tie-card");
+  await expect(card).toBeVisible();
+  await expect(card.getByRole("radio")).toHaveCount(2);
+  await card.getByRole("radio").first().click();
+  await card.getByRole("button", { name: "Pair them" }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test("G10 the before-Tab note names your start date", async ({ page }) => {
+  await open(page, "/activity");
+  await expect(page.getByTestId("before-tab-note")).toContainText("Before Dec 1, a week before you connected");
 });
 
 test("filters and search narrow the list, and Back keeps them", async ({ page, december }) => {

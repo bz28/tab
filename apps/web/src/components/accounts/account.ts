@@ -16,6 +16,17 @@ export type AccountView = {
   status: "connected" | "reconnect" | "disconnected";
   /** Already formatted, e.g. "Dec 28, 10:52 PM". */
   lastSynced: string;
+  /** Its bank login's sync, as Accounts shows it (L2). */
+  sync: {
+    /** The bank's name, for "Pulling your Chase history…". */
+    institution: string;
+    /** Plaid's first pull of the login's history: nothing yet, the last few weeks, or all of it. */
+    history: "pulling" | "recent" | "complete";
+    /** The last sync didn't finish: Retry. */
+    failed: boolean;
+    /** This account's rows so far. */
+    rows: number;
+  };
 };
 
 /** "Chase Checking ··0193", or just "Venmo" when there's no mask. */

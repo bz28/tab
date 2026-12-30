@@ -94,7 +94,7 @@ export function isLocalDate(value: string): boolean {
  * time zone, not when the bank posted it. An 11:30pm Dec 31 charge that posts
  * Jan 2 counts in December.
  */
-export function purchaseDate(row: Row, tz: TimeZone): LocalDate {
+export function purchaseDate(row: Pick<Row, "authorizedAt" | "authorizedDate" | "postedDate">, tz: TimeZone): LocalDate {
   if (row.authorizedAt !== undefined) return localDate(row.authorizedAt, tz);
   return row.authorizedDate ?? row.postedDate;
 }
@@ -107,4 +107,12 @@ export function daysBetween(a: LocalDate, b: LocalDate): number {
     return daysFromCivil(int(m[1]), int(m[2]), int(m[3]));
   };
   return day(b) - day(a);
+}
+
+/** The day `days` after `day` (before it, when negative). */
+export function addDays(day: LocalDate, days: number): LocalDate {
+  const m = DATE.exec(day);
+  if (!m || !isLocalDate(day)) throw new Error(`Not a calendar day: ${day}`);
+  const [y, mo, d] = civilFromDays(daysFromCivil(int(m[1]), int(m[2]), int(m[3])) + days);
+  return `${pad(y, 4)}-${pad(mo, 2)}-${pad(d, 2)}`;
 }

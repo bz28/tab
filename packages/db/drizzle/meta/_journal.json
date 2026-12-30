@@ -36,6 +36,13 @@
       "when": 1798528819370,
       "tag": "0004_transfer_pairing",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798605081499,
+      "tag": "0005_sync_status_and_start_date",
+      "breakpoints": true
     }
   ]
 }

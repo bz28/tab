@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { ME, openOn, owedOn, type RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/server/labels/read";
 import { useTabStore, useTabView, type SavedResult } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, formatDay, linkOffer, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, formatDay, linkOffer, startWords, personName, rowById, typesFor, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 function typeEffect(type: RowType, category: string | null): string {
@@ -90,7 +90,8 @@ export function RowDetail({ rowId }: { rowId: string }) {
 
       {view.asBankLabeled && (
         <p data-testid="before-tab-note" className="rounded-lg bg-secondary px-3 py-2 text-caption text-muted-foreground">
-          From before you connected on {formatDay(state.startDate)}, as the bank labeled it. You can still change it.
+          From before {startWords(state.startDate)}, when Tab starts for you (a week before you connected), as the bank labeled it. You
+          can still change it.
         </p>
       )}
 

@@ -78,7 +78,6 @@ async function fillEverything(db: Db, userId: string) {
       pending: false,
       merchant: n,
       raw: { name: n },
-      beforeTab: false,
     });
     const [tickets, venmoIn, cardPayment] = await tx
       .insert(s.transactions)
@@ -267,7 +266,6 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       bank_category: "'OTHER'",
       authorized_at: "now()",
       raw: `'{"other": 1}'::jsonb`,
-      before_tab: "not before_tab",
       created_at: "created_at - interval '1 day'",
       version: "version + 10",
       needs_attention: "'other'",

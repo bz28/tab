@@ -17,7 +17,7 @@ export interface RowView extends SavedRow {
   category: Category | undefined;
   /** The bank's own category words, shown as its guess. */
   bankGuess: string | null;
-  /** Before you connected and never touched: shown grey, "as the bank labeled it". */
+  /** Before your start date and never touched: shown grey, "as the bank labeled it". */
   asBankLabeled: boolean;
   /** A bank row that's the same money as `pairedWith`: kept, but out of your totals and the main list. */
   hidden: boolean;
@@ -236,6 +236,10 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
 export const toReviewCount = (tab: TabView) => tab.toReview.length;
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+/** Your start date in a sentence: "Dec 1" ("before Dec 1, a week before you connected"). */
+export const startWords = (day: string) => shortDay.format(new Date(`${day}T12:00:00Z`));
+const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
 /** "Mon, Dec 28" for a `YYYY-MM-DD` day. */
 export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T12:00:00Z`));
 

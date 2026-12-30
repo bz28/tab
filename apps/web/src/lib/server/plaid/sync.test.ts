@@ -49,7 +49,7 @@ describe.skipIf(!serverUrl)("sync", () => {
     const [item] = await withUser(db, userId, (tx) =>
       tx
         .insert(s.plaidItems)
-        .values({ userId, plaidItemId: `fake-${crypto.randomUUID()}`, accessTokenEncrypted: encryptToken(bank.accessToken, KEY), connectedAt: new Date("2026-12-01T12:00:00-05:00") })
+        .values({ userId, plaidItemId: `fake-${crypto.randomUUID()}`, accessTokenEncrypted: encryptToken(bank.accessToken, KEY), connectedAt: new Date("2026-12-08T12:00:00-05:00") })
         .returning({ id: s.plaidItems.id }),
     );
     itemId = item!.id;
@@ -341,8 +341,9 @@ describe.skipIf(!serverUrl)("sync", () => {
     const all = await rows();
     expect(all).toHaveLength(1460);
     expect(new Set(all.map((r) => r.providerTransactionId)).size).toBe(1460);
-    // Rows dated before the day you connected (Dec 1, 2026) are "before Tab".
-    expect(all.filter((r) => r.beforeTab)).toHaveLength(2 * days.filter((d) => d < "2026-12-01").length);
+    // Rows bought before your start date (Dec 1, 2026: a week before you connected on Dec 8) are "before Tab".
+    const view = await readTab(db, userId);
+    expect(view.rows.filter((r) => r.row.beforeTab)).toHaveLength(2 * days.filter((d) => d < "2026-12-01").length);
     expect(bank.cursorsAsked.filter((c) => c === null)).toHaveLength(2);
   });
 
@@ -481,7 +482,7 @@ describe.skipIf(!serverUrl)("sync", () => {
       const [acct] = await tx.insert(s.accounts).values({ userId, plaidItemId: venmo!.id, plaidAccountId: "acct-venmo", name: "Venmo", mask: null, type: "depository", currency: "USD" }).returning({ id: s.accounts.id });
       const [row] = await tx
         .insert(s.transactions)
-        .values({ userId, accountId: acct!.id, provider: "plaid", providerTransactionId: "t-venmo-refund", amountCents: 5000, currency: "USD", postedDate: "2026-12-07", pending: false, merchant: "Uniqlo refund", raw: {}, beforeTab: false })
+        .values({ userId, accountId: acct!.id, provider: "plaid", providerTransactionId: "t-venmo-refund", amountCents: 5000, currency: "USD", postedDate: "2026-12-07", pending: false, merchant: "Uniqlo refund", raw: {} })
         .returning({ id: s.transactions.id });
       return row!.id;
     });

@@ -1,12 +1,12 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { localDate, ME, NEW_YORK, type Account, type Labels, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
+import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Account, type Labels, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { withTies } from "@/lib/labels/changes";
-import { categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
+import { bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
  * Reads one user's whole state from Postgres, as the write path and the
@@ -44,7 +44,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         removed: s.transactions.removed,
         bankCategory: s.transactions.bankCategory,
         namedAccount: s.transactions.namedAccount,
-        beforeTab: s.transactions.beforeTab,
+        // Plaid's finer category words, read in the database like the logo (the raw JSON itself is never selected).
+        bankDetail: sql<string | null>`${s.transactions.raw}->'personal_finance_category'->>'detailed'`,
         // One field of the bank's JSON, read in the database: the raw JSON itself is never selected.
         logoUrl: sql<string | null>`${s.transactions.raw}->>'logo_url'`,
         createdAt: s.transactions.createdAt,
@@ -65,26 +66,31 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
 
   const bankMap: Record<string, string | null> = {};
   for (const m of mappings) bankMap[m.bankCategory] = m.categoryId;
+  const firstConnect = items.map((i) => i.connectedAt.toISOString()).sort()[0];
+  const startDate = firstConnect ? startDateFor(firstConnect) : "";
 
   // A row that needs attention (its amount isn't whole cents) has no amount Tab can count: it's out of every total.
   const counted = txns.flatMap((t) => (t.amountCents === null ? [] : [{ ...t, amountCents: t.amountCents }]));
-  const rows: SourceRow[] = counted.map((t) => ({
-    id: t.id,
-    accountId: t.accountId,
-    amount: t.amountCents,
-    currency: "USD",
-    name: t.merchant ?? t.counterparty ?? "Unknown",
-    postedDate: t.postedDate ?? t.authorizedDate ?? localDate(t.createdAt.toISOString(), NEW_YORK),
-    ...(t.authorizedAt ? { authorizedAt: new Date(t.authorizedAt).toISOString() } : {}),
-    ...(t.authorizedDate ? { authorizedDate: t.authorizedDate } : {}),
-    pending: t.pending,
-    ...(t.removed ? { removed: true } : {}),
-    bankCategoryId: t.bankCategory ? (bankMap[t.bankCategory] ?? null) : null,
-    bankCategory: t.bankCategory,
-    ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
-    beforeTab: t.beforeTab,
-    ...(logoUrl(t.logoUrl) ? { logoUrl: logoUrl(t.logoUrl)! } : {}),
-  }));
+  const rows: SourceRow[] = counted.map((t) => {
+    const detail = bankDetailOf(t.bankCategory, t.bankDetail);
+    const row: Omit<SourceRow, "bankCategoryId" | "beforeTab"> = {
+      id: t.id,
+      accountId: t.accountId,
+      amount: t.amountCents,
+      currency: "USD" as const,
+      name: t.merchant ?? t.counterparty ?? "Unknown",
+      postedDate: t.postedDate ?? t.authorizedDate ?? localDate(t.createdAt.toISOString(), NEW_YORK),
+      ...(t.authorizedAt ? { authorizedAt: new Date(t.authorizedAt).toISOString() } : {}),
+      ...(t.authorizedDate ? { authorizedDate: t.authorizedDate } : {}),
+      pending: t.pending,
+      ...(t.removed ? { removed: true } : {}),
+      bankCategory: t.bankCategory,
+      ...(detail ? { bankDetail: detail } : {}),
+      ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
+      ...(logoUrl(t.logoUrl) ? { logoUrl: logoUrl(t.logoUrl)! } : {}),
+    };
+    return { ...row, bankCategoryId: bankCategoryOf(bankMap, row), beforeTab: startDate !== "" && purchaseDate(row, NEW_YORK) < startDate };
+  });
   const rowIds = new Set(rows.map((r) => r.id));
 
   // Shares by row, in order; and each share's (row, person) by its id, for settlements.
@@ -140,9 +146,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     if (share) add({ kind: "onMe", share, amount: m.amountCents }, m.createdAt);
   }
 
-  const firstConnect = items.map((i) => i.connectedAt.toISOString()).sort()[0];
   const state: TabState = {
-    startDate: firstConnect ? localDate(firstConnect, NEW_YORK) : "",
+    startDate,
     ledger: {
       rows,
       labels: ledgerLabels,
@@ -172,6 +177,22 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   };
   // Ties are derived from the rest: what the pairing rules find now.
   return withTies(state);
+}
+
+/** How many days before your first connection Tab starts: that week goes through To review like new rows ([decision](docs/decisions/2026-12-29_start_date.md)). */
+export const START_WEEK_DAYS = 7;
+
+/** Your start date: 7 days before the day (in New York) you first connected. Rows bought before it are "before Tab". */
+export const startDateFor = (firstConnect: string) => addDays(localDate(firstConnect, NEW_YORK), -START_WEEK_DAYS);
+
+/**
+ * Plaid's finer words for a row, when they refine its main category
+ * (FOOD_AND_DRINK_COFFEE under FOOD_AND_DRINK). None when the row's main
+ * category isn't Plaid's own (the sync files Venmo's fee under BANK_FEES, F5),
+ * so the finer words never pull it somewhere else.
+ */
+export function bankDetailOf(primary: string | null, detailed: string | null): string | null {
+  return primary && detailed && detailed.startsWith(`${primary}_`) ? detailed : null;
 }
 
 /** A logo the screens may load: an https address, nothing else (no data:, no http:, no javascript:). */

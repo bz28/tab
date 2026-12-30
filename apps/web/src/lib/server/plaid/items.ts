@@ -158,6 +158,16 @@ export async function markLoginRequired(deps: SyncDeps, item: { id: string; user
   await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ status: "login_required" }).where(eq(s.plaidItems.id, item.id)));
 }
 
+/** Retry (L2): sync your own connected login now. Null: not yours, or disconnected. "failed": it didn't finish (the Accounts screen says so). */
+export async function syncNow(deps: SyncDeps, userId: string, itemId: string): Promise<"ok" | "failed" | null> {
+  const [item] = await deps.db
+    .select({ id: s.plaidItems.id })
+    .from(s.plaidItems)
+    .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId), isNotNull(s.plaidItems.accessTokenEncrypted)));
+  if (!item) return null;
+  return (await syncQuietly(deps, item.id)) ? "ok" : "failed";
+}
+
 /** Sync, logging (not throwing) a failure: the rows come on the next ping or the daily sync. */
 export async function syncQuietly(deps: SyncDeps, itemId: string): Promise<boolean> {
   try {

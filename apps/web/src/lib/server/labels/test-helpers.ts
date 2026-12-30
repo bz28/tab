@@ -60,7 +60,7 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
     /** Transfer pairing, as the sync runs it after rows arrive. */
     pair: () => runPairing(db, user.id),
     /** A new row arriving as the sync would store it (tests G6, G7, D5): on the card unless `account` says. */
-    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string; account?: string; namedAccount?: string; beforeTab?: boolean; raw?: Record<string, unknown> }) {
+    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string; account?: string; namedAccount?: string; raw?: Record<string, unknown> }) {
       return withUser(db, user.id, async (tx) => {
         const [r] = await tx
           .insert(s.transactions)
@@ -77,7 +77,6 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
             bankCategory: fields.bankCategory,
             namedAccount: fields.namedAccount ?? null,
             raw: fields.raw ?? { fixture: true },
-            beforeTab: fields.beforeTab ?? false,
           })
           .returning({ id: s.transactions.id });
         if (!r) throw new Error("no row");

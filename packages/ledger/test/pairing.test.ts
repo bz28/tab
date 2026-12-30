@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { daysBetween, findTransfers, namedAccount, possibleMatches, type Account, type Labels, type PairingInput, type Row } from "../src";
+import { addDays, asIsType, daysBetween, findTransfers, namedAccount, possibleMatches, type Account, type Labels, type PairingInput, type Row } from "../src";
 
 // A small made-up month: Chase Checking ··0193, Chase Sapphire ··4821, a second card ··7700, and Venmo.
 const accounts: Account[] = [
@@ -133,6 +133,59 @@ describe("D3 a card payment from checking", () => {
       { hidden: "checking-out", counted: "card-in", rule: "card" },
       { hidden: "freedom-out", counted: "freedom-in", rule: "card" },
     ]);
+  });
+});
+
+describe("D9 only a row that pays a card is a card payment (rows shaped like real ones)", () => {
+  // Made-up rows in a real bank's shape: a +$300 "Payment Thank You-Mobile" on Sapphire ··4821, and checking's rows that day.
+  const thanks = row({ id: "card-thanks", accountId: "sapphire", amount: 30000, name: "Payment Thank You-Mobile", postedDate: "2026-12-10" });
+  const zelle = (id: string, to: string) => row({ id, accountId: "checking", amount: -30000, name: `Zelle payment to ${to} JPM99b7f2k1`, postedDate: "2026-12-10", bankDetail: "TRANSFER_OUT_ACCOUNT_TRANSFER" });
+  const otherCard = row({ id: "pay-8811", accountId: "checking", amount: -30000, name: "Payment to Chase card ending in 8811 12/10", postedDate: "2026-12-10" });
+  const thisCard = row({ id: "pay-4821", accountId: "checking", amount: -30000, name: "Payment to Chase card ending in 4821 12/10", postedDate: "2026-12-10" });
+
+  test("D9 Zelle payments to people and a payment to another card (not connected) are never this card's payment", () => {
+    expect(possibleMatches(input([thanks, zelle("zelle-a", "ALEX CHEN"), zelle("zelle-s", "SAM PARK"), otherCard]))).toEqual([]);
+  });
+
+  test("D9 with the right card's payment among them, it pairs on its own: no tie with the Zelles", () => {
+    expect(findTransfers(input([thanks, zelle("zelle-a", "ALEX CHEN"), zelle("zelle-s", "SAM PARK"), otherCard, thisCard]))).toEqual({
+      pairs: [{ hidden: "pay-4821", counted: "card-thanks", rule: "card" }],
+      ties: {},
+    });
+  });
+
+  test("D9 a checking row the bank files as a credit card payment counts, even when its words don't say card", () => {
+    const epay = row({ id: "epay", accountId: "checking", amount: -30000, name: "CHASE EPAY 0310", postedDate: "2026-12-10", bankDetail: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" });
+    expect(findTransfers(input([thanks, epay])).pairs).toEqual([{ hidden: "epay", counted: "card-thanks", rule: "card" }]);
+  });
+
+  test("D9 a checking row that only says payment (not card) is no match", () => {
+    const rent = row({ id: "rent", accountId: "checking", amount: -30000, name: "Online payment to landlord", postedDate: "2026-12-10" });
+    expect(possibleMatches(input([thanks, rent]))).toEqual([]);
+  });
+
+  test("D9 a Zelle on the card side is never a card payment either", () => {
+    const zelleIn = row({ id: "zelle-in", accountId: "sapphire", amount: 30000, name: "Zelle payment from ALEX CHEN", postedDate: "2026-12-10" });
+    expect(possibleMatches(input([zelleIn, thisCard]))).toEqual([]);
+  });
+});
+
+describe("L4 asIsType: what the bank's words make an untouched row", () => {
+  test("L4 a card payment, savings and investment moves are Transfers; a Zelle to a person stays Spending or Payback", () => {
+    const r = (amount: number, bankDetail?: string) => row({ id: "x", accountId: "checking", amount, name: "x", postedDate: "2026-12-01", ...(bankDetail ? { bankDetail } : {}) });
+    expect(asIsType(r(-30000, "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"))).toBe("Transfer");
+    expect(asIsType(r(30000, "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"))).toBe("Transfer");
+    expect(asIsType(r(-5000, "TRANSFER_OUT_SAVINGS"))).toBe("Transfer");
+    expect(asIsType(r(5000, "TRANSFER_IN_INVESTMENT_AND_RETIREMENT_FUNDS"))).toBe("Transfer");
+    expect(asIsType(r(-5000, "TRANSFER_OUT_ACCOUNT_TRANSFER"))).toBe("Spending");
+    expect(asIsType(r(5000, "TRANSFER_IN_ACCOUNT_TRANSFER"))).toBe("Payback");
+    expect(asIsType(r(-41200, "LOAN_PAYMENTS_CAR_PAYMENT"))).toBe("Spending");
+    expect(asIsType(r(-100))).toBe("Spending");
+  });
+
+  test("G14 addDays counts back across a month", () => {
+    expect(addDays("2026-12-03", -7)).toBe("2026-11-26");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
   });
 });
 

@@ -73,6 +73,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | D6 | Same amount, 5 days apart | Not paired |
 | D7 | Unpair by hand | Both count by type; history notes it |
 | D8 | Venmo paid from your Venmo balance | Counts as spend; no bank row expected |
+| D9 | A card's "Payment Thank You" +$300 the day of two $300 Zelles to people and a $300 payment to another card ("ending in 8811") | No match, no tie: only a checking row that pays this card (its words or the bank's credit card payment category, its last four if named) can be it; a Zelle or Venmo never is. A pair the older rule made that this one doesn't allow comes apart at the next sync |
 
 **E. Sync, pending and tips**
 
@@ -112,8 +113,9 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
 | G8 | ✓ Looks right | Leaves To review; totals unchanged |
 | G9 | Paired transfers | Skip To review |
-| G10 | Rows before the day you connected | Not in To review, shown grey with a note, still editable |
+| G10 | Rows before your start date (7 days before you first connect) | Not in To review, ties included (a tie waits on its row), shown grey with a note naming the date, still editable |
 | G11 | Edit a pre-Tab row to a split | Counts as reviewed; that month's totals update |
+| G14 | Connect on Dec 8 | Start date Dec 1: Dec 1–7 rows go through To review like new ones, with a one-time note saying why; older rows as the bank labeled them; someone who connected before the rule moves to it, keeping what they labeled |
 | G12 | Starting balance "Alex owes $40" | Shows on Alex; links can settle it |
 | G13 | Any change | History shows who, when, before and after; undo restores it exactly |
 
@@ -162,3 +164,13 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K3 | Connect Chase (an OAuth bank), which sends you back to Tab | Plaid's window reopens with the same one-time token and finishes; back with nothing saved, or for an account that's gone, Tab says so and opens nothing |
 | K4 | Behind a proxy that rewrites Origin | Only origins listed in `AUTH_TRUSTED_ORIGINS` are trusted besides AUTH_URL; a malformed entry makes every signed-in page and API call fail (Better Auth is built on first use) |
 | K5 | Neon's connection strings and owner role | A URL ending in `channel_binding=require` connects; the owner bypasses RLS, yet user work as `tab_app` still sees only its own rows (I1) |
+
+**L. First real data** (Ben's Chase in production, Dec 29)
+
+| # | Case | Expected |
+| --- | --- | --- |
+| L1 | Rows arrive after the screen loaded (Plaid's ping, the daily sync, another tab) | Home, Activity and every screen show them with no reload |
+| L2 | Connect a bank whose history isn't ready yet | Accounts: "Pulling your Chase history…", rows so far, then "Up to date · N rows" and the last sync; Home and Activity: a quiet banner meanwhile; a failed sync says so with Retry (yours only) |
+| L3 | A new user, and one who signed up before | Tab's starting categories, nested, with Plaid's mapped to them (finer where it splits better: coffee → Coffee); once, as the sync, in history, undoable; never over your mappings, labels or categories |
+| L4 | Untouched card payment, move to savings, Zelle to a friend, car loan | Transfer, Transfer, Spending, Spending in Loan payments; your own label always wins |
+| L5 | A month shaped like real Chase data | Home's spend counts each dollar once (card payments and savings out), To review holds exactly the rows from your start date that need you |

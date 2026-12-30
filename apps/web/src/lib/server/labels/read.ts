@@ -2,6 +2,7 @@ import "server-only";
 
 import { schema as s, withUser, type Db } from "@tab/db";
 import {
+  asIsType,
   effectiveLabels,
   leftOnPayment,
   NEW_YORK,
@@ -54,7 +55,7 @@ export interface TabView {
   personCards: PersonCard[];
   moneyLeft: { rowId: string; left: Cents }[];
   toReview: string[];
-  /** A row with more than one possible match for the same money: row → its matches. You pick (`pickTie`), never guessed. */
+  /** A row from your start date on with more than one possible match for the same money: row → its matches. You pick (`pickTie`), never guessed. (A row from before Tab keeps its tie on its own `RowView.tie`.) */
   ties: Record<string, string[]>;
   /** A posted row → the dropped pending rows it could have replaced, each holding your labels (E4). You pick which, never guessed. */
   pendingPicks: Record<string, string[]>;
@@ -63,9 +64,9 @@ export interface TabView {
 }
 
 /**
- * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab, not rows
- * the bank dropped, and not transfers that paired up (the hidden side, or a
- * side that's a transfer itself).
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab (ties
+ * included), not rows the bank dropped, not transfers that paired up (the hidden side, or a side that's a
+ * transfer itself), and not untouched rows the bank says are your own money moving (a card payment).
  */
 function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
   if (row.beforeTab || row.removed) return false;
@@ -73,6 +74,8 @@ function needsReview(state: TabState, pendingPicks: Record<string, string[]>, ro
   if (state.ties[row.id] || pendingPicks[row.id]) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
+  // The bank says it's your own money moving (a card payment), and it still counts as that, written down or not.
+  if (asIsType(row) === "Transfer" && effectiveLabels(state.ledger, row).type === "Transfer") return false;
   const counted = Object.values(state.pairs).includes(row.id);
   return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");
 }
@@ -94,7 +97,9 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
         await tx.select({ id: s.people.id, handle: s.people.venmoHandle }).from(s.people).where(eq(s.people.userId, userId)),
       ] as const,
   );
-  const pendingPicks = Object.fromEntries(picks.map((q) => [q.postedRowId, q.pendingRowIds]));
+  // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
+  const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
+  const pendingPicks = Object.fromEntries(picks.filter((q) => recent.has(q.postedRowId)).map((q) => [q.postedRowId, q.pendingRowIds]));
   // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
@@ -122,7 +127,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     personCards: ledger.people.map((p) => personCard(ledger, p.id)),
     moneyLeft: withMoneyLeft(ledger),
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
-    ties: state.ties,
+    ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),
     pendingPicks,
     venmoHandles: Object.fromEntries(handles.flatMap((p) => (p.handle ? [[p.id, p.handle]] : []))),
   };
