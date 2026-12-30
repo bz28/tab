@@ -13,7 +13,7 @@ A framework for building ui, components and design systems. Components are added
 
 ## Current Project Context
 
-<!-- Tab: upstream runs `npx shadcn@4.24.1 info --json` here every time the skill loads. Tab doesn't run
+<!-- Tab: upstream runs `npx shadcn@latest info --json` here every time the skill loads. Tab doesn't run
 network code on load, and components.json lives in apps/web, so run it yourself when you need it: -->
 
 ```bash
