@@ -44,7 +44,7 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 ```
 
-Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; opened from a screen in Tab, Split, Link and a share show as a sheet over it instead, through the layout's `@sheet` slot (Next's intercepting routes: the same server content, a bottom sheet on a phone, a side panel on a laptop), and opened by their address they are pages ([decision](decisions/2026-12-29_paper_redesign.md)); the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same actions, then re-read the page and the layout (which starts the store afresh) (PR 9). Rows carry the merchant's logo when the bank sent one: `loadState` reads that one field of the stored JSON in the database, https only, never the JSON itself. `readTab` also carries your friends' Venmo usernames (yours only) for Home's Remind. A row the sync couldn't match to one pending row on its own (two could be it, E4) is a question `readTab` works out on every read (`pendingPicks`); your answer goes through the `pickPending` action, as a `carryOver` through the write path. Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies; `pnpm --filter @tab/web demo` serves the production build and loads the same December into each new account ([demo.md](demo.md)).
+Accounts reads the database. Activity, a row's screen and Categories read `readTab` (the app layout reads it once, as you) and change things only through the write path's actions, reading again after each one (PR 8). Split, Link, a share's sheet and People are pages that read your state on the server; opened from a screen in Tab, Split, Link and a share show as a sheet over it instead, through the layout's `@sheet` slot (Next's intercepting routes: the same server content, a bottom sheet on a phone, a side panel on a laptop), and opened by their address they are pages ([decision](decisions/2026-12-29_paper_redesign.md)); the sheets ask the write path's `preview` action what an edit would do (planned and checked, nothing saved) and save through the same actions, then re-read the page and the layout (which starts the store afresh) (PR 9). Rows carry the merchant's logo when the bank sent one: `loadState` reads that one field of the stored JSON in the database, https only, never the JSON itself. `readTab` also carries your friends' Venmo usernames (yours only) for Home's Remind. A row the sync couldn't match to one pending row on its own (two could be it, E4) is a question `readTab` works out on every read (`pendingPicks`); your answer goes through the `pickPending` action, as a `carryOver` through the write path. Data routes: `/api/me` and `/api/plaid/*` (link-token, exchange, reconnected, disconnect, all signed in; webhook and daily-sync, public behind Plaid's signature and `CRON_SECRET`; Vercel Cron GETs daily-sync once a day). `pnpm --filter @tab/web seed:december` loads the made-up December into a fake user straight from `packages/fixtures`; `pnpm --filter @tab/web plaid:december` loads it into Plaid's sandbox and records the replies; `pnpm --filter @tab/web demo` serves the production build and loads the same December into each new account ([demo.md](demo.md)).
 
 ## A tap's path: splitting a charge
 
@@ -91,7 +91,7 @@ flowchart TB
   W["Plaid's sign-in window<br/>(in the browser)"] -->|"one-time public token"| X["/api/plaid/exchange:<br/>swap it for an access token"]
   X --> E["encryptToken<br/>→ plaid_items"]
   H["Plaid's signed ping<br/>(/api/plaid/webhook)"] --> J["syncItem: reads the token as owner,<br/>pulls every page"]
-  DS["Daily safety sync<br/>(/api/plaid/daily-sync)"] --> J
+  DS["Daily safety sync, Vercel Cron<br/>(/api/plaid/daily-sync)"] --> J
   E --> J
   J --> R["Raw rows, written as that user<br/>with the new cursor: stored as they came,<br/>a change is a new version"]
   R --> C["Carry labels to the<br/>posted or new version"]
@@ -104,6 +104,20 @@ flowchart TB
 - A ping not signed by Plaid starts nothing (F3). The daily sync needs `CRON_SECRET`.
 - Rows keep Plaid's JSON in `raw`; the database refuses any edit except marking a row removed or superseded by its next version ([decision](decisions/2026-12-28_modified_rows.md)).
 - Disconnect revokes Plaid's access first, then keeps the history (token cleared) or deletes it through `delete_plaid_item_history`, which runs as the owner but only for the signed-in user's own item ([decision](decisions/2026-12-29_plaid_sync.md)).
+
+## Where it runs
+
+Vercel builds `apps/web` from the workspace and serves it; Neon is the Postgres. Only production builds deploy (`ignoreCommand` skips previews, which would otherwise reach the production database); a production build migrates first, through Neon's direct URL. At runtime the app uses Neon's pooled URL. The whole setup, every env variable and the checks after a deploy: [deploy.md](deploy.md).
+
+```mermaid
+flowchart LR
+  Push["push to main"] --> Build["Vercel build:<br/>db:deploy (migrate, unpooled), next build"]
+  Build --> App["The app on Vercel"]
+  Cron["Vercel Cron, daily"] -->|"GET /api/plaid/daily-sync<br/>Bearer CRON_SECRET"| App
+  Bank["An OAuth bank's site"] -->|"back to /accounts?oauth_state_id"| App
+  App -->|"pooled"| Neon[("Neon Postgres")]
+  Build -->|"direct"| Neon
+```
 
 ## How your data stays private
 
@@ -119,7 +133,7 @@ flowchart LR
 
 - **Sign-in:** passkeys only, no passwords. A new account needs the invite code (`SIGNUP_CODE`), checked in a POST body and never stored ([decision](decisions/2026-12-28_sign_in_and_walls.md)).
 - **Every door is checked:** signed-in screens sit under a layout that sends you to `/sign-in`; every `/api` route uses `withAuth` and every server action `authedAction`. The I5 sweep test fails if one doesn't. Public: `/sign-in`, Better Auth's `/api/auth/*`, and `/design` (made-up data only).
-- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and the Plaid sync, only to find a Plaid item and read its token. The sync job writes each user's rows through `withUser`, like everything else done for a user.
+- **The database is the last wall:** user work runs as the `tab_app` role with your id set for that transaction only, and row-level security shows and accepts only your rows (I1). That holds on Neon, whose owner login bypasses row-level security: `tab_app` can't, and owns nothing (K5). The owner connection, which RLS doesn't limit, is used by Better Auth, migrations, the seed (to make its users) and the Plaid sync, only to find a Plaid item and read its token. The sync job writes each user's rows through `withUser`, like everything else done for a user.
 - **Plaid tokens** are encrypted with AES-256-GCM (`PLAID_TOKEN_KEY`), and `tab_app` can't select the column.
 - **No secrets in the repo:** they come from env (`.env.example` lists names only), and gitleaks scans every push and PR, plus the whole history weekly (I4).
 

@@ -6,6 +6,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { ownerDb } from "./db";
 import { signupCode } from "./signup";
 import { assertEmailFree, consumeSignupTicket, readSignupTicket, signupPlugin } from "./signup-plugin";
+import { trustedOrigins } from "./trusted-origins";
 
 /**
  * Sign-in with passkeys only (Face ID, Touch ID, a security key), through
@@ -26,6 +27,8 @@ function createAuth() {
     appName: "Tab",
     secret,
     baseURL,
+    // Empty unless the app runs behind a proxy that rewrites Origin (docs/deploy.md).
+    trustedOrigins: trustedOrigins(process.env.AUTH_TRUSTED_ORIGINS),
     database: drizzleAdapter(db, {
       provider: "pg",
       schema: {

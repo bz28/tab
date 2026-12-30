@@ -24,6 +24,17 @@ describe.skipIf(!url)("Postgres", () => {
       await close();
     }
   });
+
+  test("K5 connects with a Neon-style URL ending in channel_binding=require", async () => {
+    const neonStyle = new URL(url ?? "");
+    neonStyle.searchParams.set("channel_binding", "require");
+    const { db, close } = createDb(neonStyle.toString());
+    try {
+      expect((await db.execute(sql`select 1 as one`))[0]).toEqual({ one: 1 });
+    } finally {
+      await close();
+    }
+  });
 });
 
 describe("testDatabaseUrl", () => {

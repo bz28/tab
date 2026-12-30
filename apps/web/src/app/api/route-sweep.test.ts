@@ -92,11 +92,14 @@ describe("I5 call every API route signed out", () => {
   });
 
   test("I5 the daily sync refuses a caller without the scheduler's secret", async () => {
-    expect((await call("plaid/daily-sync", "POST"))?.status).toBe(401);
-    const mod = (await import(/* @vite-ignore */ join(apiDir, "plaid/daily-sync", "route.ts"))) as { POST: (req: Request) => Promise<Response> };
-    const wrong = new Request(`${ORIGIN}/api/plaid/daily-sync`, { method: "POST", headers: { authorization: "Bearer not-the-secret" } });
-    expect((await mod.POST(wrong)).status).toBe(401);
-    expect(await call("plaid/daily-sync", "GET")).toBeUndefined();
+    // GET is Vercel Cron's call; POST is any other scheduler's (route.test.ts beside it checks the right secret).
+    for (const method of ["GET", "POST"] as const) {
+      expect((await call("plaid/daily-sync", method))?.status).toBe(401);
+      const mod = (await import(/* @vite-ignore */ join(apiDir, "plaid/daily-sync", "route.ts"))) as Record<string, (req: Request) => Promise<Response>>;
+      const wrong = new Request(`${ORIGIN}/api/plaid/daily-sync`, { method, headers: { authorization: "Bearer not-the-secret" } });
+      expect((await mod[method]!(wrong)).status).toBe(401);
+    }
+    for (const method of ["PUT", "PATCH", "DELETE"]) expect(await call("plaid/daily-sync", method)).toBeUndefined();
   });
 
   test("I5 passwords and email sign-up are off", async () => {

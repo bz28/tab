@@ -17,8 +17,21 @@ export function createDb(databaseUrl: string) {
   if (!databaseUrl) {
     throw new Error("createDb: DATABASE_URL is empty");
   }
-  const client = postgres(databaseUrl, { max: 5, onnotice: () => {} });
+  const client = postgres(driverUrl(databaseUrl), { max: 5, onnotice: () => {} });
   return { db: drizzle(client, { schema }), close: () => client.end() };
+}
+
+/**
+ * The URL as the driver takes it. Neon's connection strings end in
+ * `channel_binding=require`, a libpq option postgres.js doesn't know: it would
+ * send it to the server as a setting, and Postgres refuses the connection
+ * ("unrecognized configuration parameter"). TLS still comes from `sslmode`.
+ */
+export function driverUrl(databaseUrl: string): string {
+  if (!databaseUrl.includes("channel_binding")) return databaseUrl;
+  const url = new URL(databaseUrl);
+  url.searchParams.delete("channel_binding");
+  return url.toString();
 }
 
 export type Db = ReturnType<typeof createDb>["db"];
