@@ -3,7 +3,12 @@ import postgres from "postgres";
 import { createDb } from "./client";
 import { runMigrations } from "./migrate";
 
-/** A non-superuser owner, like a hosted Postgres gives you. A fake, test-only login. */
+/**
+ * A non-superuser owner like Neon's (neondb_owner): it may create roles and,
+ * like Neon's, it bypasses row-level security itself. So every test proves the
+ * wall holds because user work runs as tab_app, not because the owner is
+ * weak. A fake, test-only login.
+ */
 const TEST_OWNER = "tab_test_owner";
 
 /**
@@ -23,7 +28,9 @@ export async function createTestDatabase(serverUrl: string) {
   await admin.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext('tab_test_roles'))`;
     const [owner] = await tx`select 1 from pg_roles where rolname = ${TEST_OWNER}`;
-    if (!owner) await tx.unsafe(`create role ${TEST_OWNER} login password '${TEST_OWNER}' nosuperuser createrole`);
+    if (!owner) await tx.unsafe(`create role ${TEST_OWNER} login password '${TEST_OWNER}' nosuperuser createrole bypassrls`);
+    // A role made before the owner was Neon-like gets the same attributes.
+    else await tx.unsafe(`alter role ${TEST_OWNER} nosuperuser createrole bypassrls`);
     const [app] = await tx`select 1 from pg_roles where rolname = 'tab_app'`;
     if (!app) await tx.unsafe(`create role tab_app nologin nosuperuser nobypassrls noinherit`);
     // In production the owner creates tab_app and so administers it; here it may already exist.
