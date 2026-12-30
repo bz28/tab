@@ -31,6 +31,7 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
   const [disconnecting, setDisconnecting] = useState<AccountView | null>(null);
   const [notice, setNotice] = useState("");
   const plaid = usePlaidWindow({
+    accounts,
     onConnected: () => {
       setNotice("Connected. Your rows are on their way.");
       router.refresh();

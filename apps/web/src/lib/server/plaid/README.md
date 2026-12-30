@@ -7,13 +7,13 @@ flowchart LR
   B["Accounts screen"] -->|"link-token"| LT["Plaid's window opens"]
   LT -->|"public token"| X["/api/plaid/exchange<br/>swap, encryptToken"] --> I[("plaid_items")]
   P["Plaid ping (signed)"] --> WH["/api/plaid/webhook<br/>isFromPlaid"] --> S
-  D["Scheduler, daily"] --> DS["/api/plaid/daily-sync<br/>CRON_SECRET"] --> S
+  D["Vercel Cron, daily"] --> DS["/api/plaid/daily-sync<br/>CRON_SECRET"] --> S
   I --> S["syncItem<br/>/transactions/sync, every page"]
   S -->|"as the user, one transaction"| R[("rows: added, new versions,<br/>removed")]
   S --> C["carry labels<br/>pending → posted, old → new version"]
 ```
 
-- `api.ts` — the Plaid calls Tab makes, behind `PlaidApi` (tests use a fake bank); errors carry only Plaid's error code.
+- `api.ts` — the Plaid calls Tab makes, behind `PlaidApi` (tests use a fake bank); errors carry only Plaid's error code. Every link token carries `PLAID_WEBHOOK_URL` and, when `AUTH_URL` is https, `redirect_uri` = `AUTH_URL/accounts` (`oauthRedirectUri`), where OAuth banks send you back; the Accounts screen reopens Plaid's window there (`components/accounts/plaid-resume.ts`, K3).
 - `map.ts` — `plaidAmountToCents` (Plaid's dollars, money out positive → Tab's cents, money out negative, from the number's text, E10), `rowFromPlaid`, `accountFromPlaid` (last four digits only). A row whose amount isn't whole cents (Plaid's dynamic sandbox sends 37.474327) or has no currency is stored as sent with `needs_attention`, no amount, out of every total, and named on the Accounts screen; it never stalls the sync or gets rounded.
 - `fees.ts` — F5: a Venmo row named as the instant transfer fee is filed under `BANK_FEES`, which lands in Fees (made, and mapped through the write path as the sync, only if you haven't mapped `BANK_FEES` yourself).
 - `sync.ts` — `syncItem`: pages until `has_more` is false and restarts from the first cursor if Plaid says the data changed mid-paging (E8); removals, then new rows and new versions, then pending → posted (E2, E3). A new version gets the old one's labels before the old one is marked superseded, since the write path sees current rows only (E7). Then transfer pairing (`runPairingIn`, [pairing](../../../../../../docs/pairing.md)), in the same transaction, so new rows and their pairs land together (D3 here; D1–D8 in `../labels/pairing.test.ts`). Rows and the new cursor are written together as the user, so running it twice changes nothing (E1).
@@ -27,4 +27,6 @@ flowchart LR
 
 The made-up December lives in Plaid's sandbox too: `pnpm --filter @tab/web plaid:december` loads it as a custom sandbox login and records the replies to `recorded/december.json`, which `recorded.test.ts` replays with no network. `live-sandbox.test.ts` runs the real thing when sandbox keys are in `apps/web/.env.local` (never in CI).
 
-Tests: E1–E10, F2–F5 and I3 (`sync.test.ts`, `map.test.ts`, `pending-match.test.ts`), F3 (`webhook.test.ts`, and the route sweep), F1 (`live-sandbox.test.ts`), the December (`recorded.test.ts`), I2 (`e2e/accounts.spec.ts` and the log checks in `sync.test.ts`).
+The daily sync's route answers Vercel Cron's GET (and POST) behind exactly `Bearer <CRON_SECRET>` (K2). Going live: [deploy.md](../../../../../../docs/deploy.md).
+
+Tests: K2 (`app/api/plaid/daily-sync/route.test.ts`), K3 (`api.test.ts`, `e2e/accounts.spec.ts`), E1–E10, F2–F5 and I3 (`sync.test.ts`, `map.test.ts`, `pending-match.test.ts`), F3 (`webhook.test.ts`, and the route sweep), F1 (`live-sandbox.test.ts`), the December (`recorded.test.ts`), I2 (`e2e/accounts.spec.ts` and the log checks in `sync.test.ts`).

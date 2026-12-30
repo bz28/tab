@@ -296,9 +296,12 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     await expect(withUser(db, "1' or '1'='1", async () => 1)).rejects.toThrow(/not a uuid/);
   });
 
-  test("the tests run as a non-superuser owner, so row-level security isn't skipped", async () => {
-    const [me] = await db.execute<{ super: boolean; bypass: boolean }>(sql`select rolsuper as super, rolbypassrls as bypass from pg_roles where rolname = current_user`);
-    expect(me).toEqual({ super: false, bypass: false });
+  test("K5 I1 the tests run as a Neon-like owner (not a superuser, bypasses RLS), and user work as tab_app, which doesn't", async () => {
+    const roles = sql`select rolsuper as super, rolbypassrls as bypass from pg_roles where rolname = current_user`;
+    const [owner] = await db.execute<{ super: boolean; bypass: boolean }>(roles);
+    expect(owner).toEqual({ super: false, bypass: true });
+    const [app] = await withUser(db, userB, (tx) => tx.execute<{ super: boolean; bypass: boolean }>(roles));
+    expect(app).toEqual({ super: false, bypass: false });
   });
 
   test("the owner (the sync job) reads every user's Plaid items and tokens; the app never can", async () => {
