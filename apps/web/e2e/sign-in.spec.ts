@@ -4,7 +4,7 @@ test.use({ signedIn: false });
 
 test("J8 sign-in shows one passkey button, and sign-up asks for an invite code", async ({ page }, testInfo) => {
   await page.goto("/sign-in");
-  await expect(page.getByRole("heading", { level: 1, name: "Tab" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Know what \w+ really cost you\.$/ })).toBeVisible();
   const button = page.getByRole("button", { name: "Sign in with Face ID / Touch ID" });
   await expect(button).toBeVisible();
   expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -17,7 +17,7 @@ test("J8 sign-in shows one passkey button, and sign-up asks for an invite code",
   await expect(page.getByRole("button", { name: "Continue with passkey" })).toBeVisible();
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "sign-up");
-  await page.getByRole("button", { name: "I have an account" }).click();
+  await page.getByRole("button", { name: "I already have an account" }).click();
   await expect(button).toBeVisible();
 });
 
