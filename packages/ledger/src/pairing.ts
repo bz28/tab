@@ -10,8 +10,11 @@
  *   when it names one. A Venmo paid from your Venmo balance, or naming an
  *   account you haven't connected, expects no bank row.
  * - card: a card payment on a credit card (money in, its name says payment)
- *   and money out of checking for the same amount within 3 days, whose name
- *   says payment or card and doesn't name another of your cards.
+ *   and money out of checking for the same amount within 3 days that pays a
+ *   card: its name says card, credit or autopay, or the bank files it as a
+ *   credit card payment. A payment to a person (Zelle, Venmo, Cash App,
+ *   PayPal) never is. When it names the card's last four ("ending in 8811")
+ *   they must be this card's, and it never names another of your cards.
  *
  * A pair is made only when each row has exactly one possible match. A row
  * with two or more is a tie: you pick. Rows already paired, pending, dropped
@@ -20,6 +23,7 @@
  * income"; on a side pairing would make a transfer) are left alone. A category alone doesn't stop a pair.
  */
 import { daysBetween } from "./dates";
+import { asIsType } from "./ledger";
 import { ME, type Account, type AccountId, type Labels, type Row, type RowId, type Settlement } from "./types";
 
 /** How far apart (in days, by the day each row posted) the two rows of a pair may be. */
@@ -73,8 +77,34 @@ export function namedAccount(words: string | undefined, accounts: Account[]): Na
 }
 
 const namesVenmo = (r: Row) => /venmo/i.test(r.name);
+/** A payment to or from a person through a payment app: never a card payment. */
+const toAPerson = (r: Row) => /zelle|venmo|cash ?app|paypal|apple cash/i.test(r.name);
+/** Money out of checking that pays a credit card, by its words or the bank's category. */
+const paysACard = (r: Row) => r.bankDetail === "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" || /\b(card|credit|crd|autopay)\b/i.test(r.name);
+/** The last four a row names for the card it pays ("card ending in 8811", "ACCT XXXX8811"), if it names them. */
+const namedFour = (r: Row): string | null => /(?:ending(?:\s+in)?|card|acct|account|x{2,}|\*+|\.{2,}|··)\s*#?\s*(\d{4})\b/i.exec(r.name)?.[1] ?? null;
 /** A Venmo row that moves your own money: a transfer to or from your bank, a cash out, money added. */
 const movesMoney = (r: Row) => /transfer|cash ?out|add(ed)? (money|funds)/i.test(r.name);
+
+/**
+ * The card rule's evidence, on its own: `card` is a card's payment (money in
+ * on a credit card, its name says payment) and `out` is money out of checking,
+ * for the same amount, that pays this card (by its words or the bank's credit
+ * card payment category; never a payment to a person; its last four, if named,
+ * this card's; never another of your cards). The window and "exactly one
+ * match" are the caller's.
+ */
+export function paysThisCard(out: Row, card: Row, accounts: Account[]): boolean {
+  const kind = (r: Row) => accounts.find((a) => a.id === r.accountId)?.kind;
+  if (kind(card) !== "credit" || card.amount <= 0 || !/payment|autopay/i.test(card.name) || toAPerson(card)) return false;
+  if (kind(out) !== "checking" || out.amount !== -card.amount || toAPerson(out) || !paysACard(out)) return false;
+  const mask = accounts.find((a) => a.id === card.accountId)?.mask ?? null;
+  const four = namedFour(out);
+  if (four !== null && mask !== null && four !== mask) return false; // it names another card's last four
+  const cardMasks = accounts.filter((a) => a.kind === "credit" && a.mask).map((a) => a.mask ?? "");
+  const fours: string[] = out.name.match(/\d{4}/g) ?? [];
+  return !fours.some((f) => f !== mask && cardMasks.includes(f)); // it pays another of your cards
+}
 
 /** Every pair of rows that could be the same money right now, before counting how many each row has. */
 export function possibleMatches(input: PairingInput): Match[] {
@@ -88,7 +118,7 @@ export function possibleMatches(input: PairingInput): Match[] {
     if (linked.has(r.id)) return true;
     const l = input.labels[r.id];
     if (!l || l.type === "Transfer") return false;
-    return l.type !== (r.amount < 0 ? "Spending" : "Payback") || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined || l.restIsIncome === true;
+    return l.type !== asIsType(r) || l.shares.some((s) => s.person !== ME) || l.refundOf !== undefined || l.restIsIncome === true;
   };
   const keptApart = (a: RowId, b: RowId) => (input.apart[a] ?? []).includes(b) || (input.apart[b] ?? []).includes(a);
   const rows = input.rows.filter(free);
@@ -121,7 +151,6 @@ export function possibleMatches(input: PairingInput): Match[] {
     matches.push({ hidden: hidden.id, counted: counted.id, rule });
   };
 
-  const cardMasks = input.accounts.filter((a) => a.kind === "credit" && a.mask).map((a) => a.mask ?? "");
   for (const r of rows) {
     if (kind.get(r.accountId) === "venmo") {
       const named = namedAccount(r.namedAccount, input.accounts);
@@ -137,15 +166,8 @@ export function possibleMatches(input: PairingInput): Match[] {
         add(bank, r, "venmo");
       }
     }
-    if (kind.get(r.accountId) === "credit" && r.amount > 0 && /payment|autopay/i.test(r.name)) {
-      const mask = input.accounts.find((a) => a.id === r.accountId)?.mask ?? null;
-      for (const out of sameSize(r)) {
-        if (kind.get(out.accountId) !== "checking" || out.amount !== -r.amount || namesVenmo(out)) continue;
-        if (!/payment|autopay|card|credit/i.test(out.name)) continue;
-        const fours: string[] = out.name.match(/\d{4}/g) ?? [];
-        if (fours.some((f) => f !== mask && cardMasks.includes(f))) continue; // it pays another of your cards
-        add(out, r, "card");
-      }
+    if (kind.get(r.accountId) === "credit" && r.amount > 0) {
+      for (const out of sameSize(r)) if (paysThisCard(out, r, input.accounts)) add(out, r, "card");
     }
   }
   return matches;
