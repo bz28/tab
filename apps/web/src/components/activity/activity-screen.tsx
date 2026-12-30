@@ -366,7 +366,7 @@ export function ActivityScreen() {
       ) : tab.rows.length === 0 ? (
         // Connected, nothing synced yet (or an account with no payments): no second Connect.
         <EmptyState title="Your payments are on their way">
-          <p>Your bank is connected. Payments show up here as soon as it sends them.</p>
+          <p>Your accounts are connected. Payments show up here as soon as they come in.</p>
         </EmptyState>
       ) : rows.length === 0 ? (
         reviewing && !anyFilter ? (

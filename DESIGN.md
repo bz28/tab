@@ -132,7 +132,7 @@ Gently rounded (14px base radius; cards 18px). Buttons and chips are pills. Frie
 
 ## Components
 
-shadcn/ui (new-york) restyled with these tokens; add components with the shadcn skill or MCP (`cd apps/web && pnpm dlx shadcn@latest add <name>`), use their variants before custom styles.
+shadcn/ui (new-york) restyled with these tokens; add components with the shadcn skill or MCP (`cd apps/web && pnpm dlx shadcn@4.24.1 add <name>`), use their variants before custom styles.
 
 - **Buttons:** ink pill for the one main action; quiet pill for the rest. A press gives a little (`press`: 0.97 for 160ms, ease-out), not on things used constantly.
 - **Forms:** start with a sensible default (the full amount, an even split, today). **Never disable the submit button**: let it be pressed and say what's missing. Errors appear only after someone tries (submit or leaving the field), next to the field, in plain words.
@@ -143,7 +143,7 @@ shadcn/ui (new-york) restyled with these tokens; add components with the shadcn 
 
 From Emil Kowalski's rules (`.claude/skills/improve-animations/RULES.md`): animate only what helps you follow a change; UI motion under 300ms (sheets and notices are the documented exceptions); ease-out for anything entering or leaving (Tab's curve `cubic-bezier(0.22, 1, 0.36, 1)`), never ease-in; only transform and opacity; never `transition: all`; every animation can be interrupted mid-way (a sheet you drag follows the finger and can be caught). **Reduced motion means instant**: `globals.css` cuts every animation and transition to 0.01ms when the device asks for less motion, and nothing may undo that.
 
-**The one celebration:** settling up (a friend's card at $0.00 after a payback) is rare and plays once per payment, so it gets Emil's first-time delight budget: the balance counts down in 600ms and the check's tick draws in over 350ms (`stroke-dashoffset` on a 24px icon, after a 250ms scale-and-fade of its circle). Nothing else in the app goes past 300ms.
+**The one celebration:** settling up (a friend's card at $0.00 after a payback) is rare and plays once per payment, so it gets Emil's first-time delight budget: the balance counts down in 600ms and its circle scales and fades in over 250ms, and 150ms into that the check's tick starts drawing, over 350ms (`stroke-dashoffset` on a 24px icon). Nothing else in the app goes past 300ms.
 
 ## Voice
 

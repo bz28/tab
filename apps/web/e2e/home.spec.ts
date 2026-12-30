@@ -253,6 +253,7 @@ test("Activity with a bank connected but nothing synced yet says it's on its way
   await runDecember(workerEmail, "--no-rows");
   await open(page, "/activity");
   await expect(page.getByText("Your payments are on their way")).toBeVisible();
+  await expect(page.getByText("Your accounts are connected. Payments show up here as soon as they come in.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Your spending lands here" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Connect a bank" })).toHaveCount(0);
 });
