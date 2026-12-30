@@ -4,7 +4,7 @@
 
 ## Decision
 
-A card's "Payment Thank You" can be the same money as a checking row only when that row pays a card: its words say card, credit or autopay, or the bank files it as a credit card payment. A payment to or from a person through an app (Zelle, Venmo, Cash App, PayPal) never is, on either side. When the checking row names a card's last four ("ending in 8811"), they must be this card's; it also never names another of your cards. "Payment" alone is no longer enough. Pairs and ties are worked out again on every read, so rows already in Tab follow the new rule as soon as it ships.
+A card's "Payment Thank You" can be the same money as a checking row only when that row pays a card: its words say card, credit or autopay, or the bank files it as a credit card payment. A payment to or from a person through an app (Zelle, Venmo, Cash App, PayPal) never is, on either side. When the checking row names a card's last four ("ending in 8811"), they must be this card's; it also never names another of your cards. "Payment" alone is no longer enough. Ties are worked out on every read, so they follow the new rule as soon as it ships. Pairs are stored: at each sync, a card-payment pair Tab made that the rule no longer allows comes apart (unpaired through the write path as the sync, with history), so each row counts by its own type again. Pairs you made by hand stay.
 
 ## Why
 

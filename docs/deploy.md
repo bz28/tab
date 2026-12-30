@@ -93,4 +93,4 @@ Accounts that existed before Tab's starting categories get them at their next sy
 DATABASE_URL="$DATABASE_URL_UNPOOLED" pnpm --filter @tab/web categories:backfill
 ```
 
-Nothing else needs running: the migration (`0005`) drops the stored "before Tab" flag, and the start date, transfer pairs, ties and the card-payment rule are worked out again on every read.
+Nothing else needs running: the migration (`0005`) drops the stored "before Tab" flag; the start date and ties are worked out on every read; and the next sync (a ping or the daily cron) takes apart any card-payment pair the older, looser rule made, with history.

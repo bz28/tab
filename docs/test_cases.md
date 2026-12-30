@@ -73,7 +73,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | D6 | Same amount, 5 days apart | Not paired |
 | D7 | Unpair by hand | Both count by type; history notes it |
 | D8 | Venmo paid from your Venmo balance | Counts as spend; no bank row expected |
-| D9 | A card's "Payment Thank You" +$300 the day of two $300 Zelles to people and a $300 payment to another card ("ending in 8811") | No match, no tie: only a checking row that pays this card (its words or the bank's credit card payment category, its last four if named) can be it; a Zelle or Venmo never is |
+| D9 | A card's "Payment Thank You" +$300 the day of two $300 Zelles to people and a $300 payment to another card ("ending in 8811") | No match, no tie: only a checking row that pays this card (its words or the bank's credit card payment category, its last four if named) can be it; a Zelle or Venmo never is. A pair the older rule made that this one doesn't allow comes apart at the next sync |
 
 **E. Sync, pending and tips**
 
