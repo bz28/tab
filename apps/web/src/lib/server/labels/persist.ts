@@ -17,8 +17,9 @@ import { fromRowType } from "./load";
  * them, and removed ones go at the end, once nothing points at them.
  */
 
-/** `priorPairs`: the stored pairs this change rewrites, read before it writes (who made each). */
-type Ctx = { tx: UserTx; userId: string; who: Who; priorPairs?: { hidden: string; counted: string; pairedBy: "rule" | "user" }[] };
+type PairedBy = "rule" | "user";
+/** `owners`: who made each pair the patches leave (`pairOwners`), by its hidden row. */
+type Ctx = { tx: UserTx; userId: string; who: Who; owners?: Map<string, PairedBy> };
 
 const personCol = (person: string) => (person === ME ? null : person);
 
@@ -87,23 +88,47 @@ async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | u
 }
 
 /**
- * Every pair patch of a change at once (a pairing run can make hundreds): the
- * pairs these rows hid go in one delete, then the new ones in one insert, so
- * a pair moving to a row's next version never meets itself on the way.
+ * Who made each pair `steps` leave: you, or Tab. Worked out change by change,
+ * in order, from the pairs stored before: a pair a change only moves to a row's
+ * next version (carryOver moves the hidden row, the counted one, or both) keeps
+ * who made it, so a pair you picked never turns into one Tab's rules may take
+ * apart later; any other pair is the maker's (`who`). Step by step, so a batch
+ * that moves both rows of a pair (two carries in one sync) keeps it too.
+ */
+export function pairOwners(prior: { hidden: string; counted: string; pairedBy: PairedBy }[], steps: Patch[][], who: Who): Map<string, PairedBy> {
+  let live = new Map(prior.map((p) => [p.hidden, { counted: p.counted, by: p.pairedBy }]));
+  for (const step of steps) {
+    const before = [...live];
+    const next = new Map(live);
+    for (const p of step) {
+      if (p.slot.k !== "pair") continue;
+      const hidden = p.slot.rowId;
+      next.delete(hidden);
+      if (typeof p.after !== "string") continue;
+      const counted = p.after;
+      const moved = before.find(([h, old]) => h === hidden || old.counted === counted)?.[1];
+      next.set(hidden, { counted, by: who === "user" ? "user" : (moved?.by ?? "rule") });
+    }
+    live = next;
+  }
+  return new Map([...live].map(([hidden, { by }]) => [hidden, by]));
+}
+
+/**
+ * Every pair patch at once (a pairing run can make hundreds): the pairs these
+ * rows hid go in one delete, then the new ones in one insert, so a pair moving
+ * to a row's next version never meets itself on the way.
  */
 async function writePairs(ctx: Ctx, patches: Patch[]) {
-  const { tx, userId, who } = ctx;
+  const { tx, userId } = ctx;
   if (patches.length === 0) return;
   const hidden = patches.flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId] : []));
   await tx.delete(s.transferPairs).where(and(eq(s.transferPairs.userId, userId), inArray(s.transferPairs.hiddenTransactionId, hidden)));
   const made = patches.flatMap((p) => {
     if (p.slot.k !== "pair" || typeof p.after !== "string") return [];
-    // You made it, or Tab did. A pair the sync only moves to a row's next version (carryOver) keeps who made it,
-    // so a pair you picked never turns into one Tab's rules may take apart later.
-    const rowId = p.slot.rowId;
-    const moved = ctx.priorPairs?.find((old) => old.hidden === rowId || old.counted === p.after);
-    const pairedBy = who === "user" ? ("user" as const) : (moved?.pairedBy ?? "rule");
-    return [{ userId, hiddenTransactionId: rowId, countedTransactionId: p.after, pairedBy }];
+    const by = ctx.owners?.get(p.slot.rowId);
+    if (!by) throw new Error("persist: a pair with no maker");
+    return [{ userId, hiddenTransactionId: p.slot.rowId, countedTransactionId: p.after, pairedBy: by }];
   });
   if (made.length > 0) await tx.insert(s.transferPairs).values(made);
 }
@@ -220,15 +245,20 @@ async function writeOne(ctx: Ctx, p: Patch) {
   }
 }
 
-export async function persist(tx: UserTx, userId: string, who: Who, patches: Patch[]) {
-  const pairSlots = patches.flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId, ...[p.before, p.after].filter((v): v is string => typeof v === "string")] : []));
-  const priorPairs = pairSlots.length
+/**
+ * Writes `patches` (a change's, or a batch's net patches). `steps`: each
+ * change's own patches, in order, when a batch wrote several; they say who
+ * made each pair (`pairOwners`).
+ */
+export async function persist(tx: UserTx, userId: string, who: Who, patches: Patch[], steps: Patch[][] = [patches]) {
+  const pairIds = steps.flat().flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId, ...[p.before, p.after].filter((v): v is string => typeof v === "string")] : []));
+  const prior = pairIds.length
     ? await tx
         .select({ hidden: s.transferPairs.hiddenTransactionId, counted: s.transferPairs.countedTransactionId, pairedBy: s.transferPairs.pairedBy })
         .from(s.transferPairs)
-        .where(and(eq(s.transferPairs.userId, userId), or(inArray(s.transferPairs.hiddenTransactionId, pairSlots), inArray(s.transferPairs.countedTransactionId, pairSlots))))
+        .where(and(eq(s.transferPairs.userId, userId), or(inArray(s.transferPairs.hiddenTransactionId, pairIds), inArray(s.transferPairs.countedTransactionId, pairIds))))
     : [];
-  const ctx: Ctx = { tx, userId, who, priorPairs };
+  const ctx: Ctx = { tx, userId, who, owners: pairOwners(prior, steps, who) };
   const settlements = patches.filter((p) => p.slot.k === "settlement");
   const things = patches.filter((p) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance");
   const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));

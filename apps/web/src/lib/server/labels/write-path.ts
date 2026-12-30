@@ -128,8 +128,14 @@ async function commitAll(tx: UserTx, userId: string, who: Who, state: TabState, 
   if (changes.length === 0) return { entries: [], refused: [], state };
   const outcome = applyChanges(state, changes, { who, at: new Date().toISOString(), newId: randomUUID });
   if (outcome.entries.length === 0) return { entries: [], refused: outcome.refused, state };
-  // The net patches: a slot two changes touched is written once, as the last left it.
-  await persist(tx, userId, who, diff(state, outcome.state));
+  // The net patches: a slot two changes touched is written once, as the last left it. Each change's own say who made each pair.
+  await persist(
+    tx,
+    userId,
+    who,
+    diff(state, outcome.state),
+    outcome.entries.map((e) => e.patches),
+  );
   const entries = await recordAll(
     tx,
     userId,
