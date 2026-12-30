@@ -17,6 +17,8 @@ export function ConnectFirst({ title, children }: { title: string; children: Rea
   const router = useRouter();
   const [notice, setNotice] = useState("");
   const plaid = usePlaidWindow({
+    // Nothing is connected yet. An OAuth bank comes back to Accounts, which picks the window up there.
+    accounts: [],
     onConnected: () => {
       setNotice("Connected. Your payments are on their way.");
       router.refresh();
