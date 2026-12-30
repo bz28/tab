@@ -47,6 +47,8 @@ export const rowType = pgEnum("row_type", ["spending", "income", "transfer", "pa
 export const actor = pgEnum("actor", ["user", "rule", "sync"]);
 export const plaidItemStatus = pgEnum("plaid_item_status", ["ok", "login_required"]);
 export const pairedBy = pgEnum("paired_by", ["rule", "user"]);
+/** How far Plaid's first pull of a login's history has got: nothing yet, the last few weeks, or all of it. */
+export const historyStatus = pgEnum("history_status", ["pulling", "recent", "complete"]);
 
 /**
  * One Plaid connection (a bank login). The access token is AES-GCM encrypted
@@ -68,6 +70,10 @@ export const plaidItems = pgTable(
     /** The day you connected: rows before your first connection's day are "before Tab". */
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    /** Plaid's first pull of this login's history: "pulling" until its first rows are ready, "recent" with the last weeks in, "complete" once it all is. */
+    historyStatus: historyStatus("history_status").notNull().default("pulling"),
+    /** The Plaid error code the last sync stopped on (e.g. INTERNAL_SERVER_ERROR); none once a sync works. Never a message or a token. */
+    syncError: text("sync_error"),
     /** Set when you disconnect: Plaid's access is revoked and the token is gone. */
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -143,8 +149,6 @@ export const transactions = pgTable(
     /** Set once, when a newer version of this row arrives. Current rows have none. */
     supersededById: uuid("superseded_by_id"),
     removed: boolean("removed").notNull().default(false),
-    /** Dated before the day you connected: kept as the bank labeled it. */
-    beforeTab: boolean("before_tab").notNull(),
     /**
      * Why Tab couldn't read this row (e.g. an amount that isn't whole cents). It's kept, as sent,
      * out of every total, and the Accounts screen names it. Never rounded, never guessed.
