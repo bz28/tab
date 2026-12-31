@@ -17,7 +17,9 @@ import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { yearIn } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
+import { draftLine } from "@/lib/tab/review";
 import { useTabSaving, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
@@ -53,6 +55,11 @@ const isTyping = (target: EventTarget | null) =>
  */
 export function ActivityScreen() {
   const tab = useTabView();
+  // Each payment's answer from To review not saved yet, in words: its row says so, and its numbers stay what's saved.
+  const unsaved = useMemo(() => {
+    const thisYear = yearIn(new Date());
+    return new Map(tab.drafts.filter((d) => d.status !== "dropped").map((d) => [d.rowId, d.status === "look" ? "look again" : (draftLine(tab, d.rowId, d.draft, thisYear)?.what ?? "")]));
+  }, [tab]);
   const saving = useTabSaving();
   const router = useRouter();
   const pathname = usePathname();
@@ -380,6 +387,7 @@ export function ActivityScreen() {
                         view={view}
                         href={hrefOf(view.row.id)}
                         selected={i === selected}
+                        unsaved={unsaved.get(view.row.id) ?? null}
                       />
                     );
                   })}

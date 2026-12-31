@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Money } from "@/components/money";
 import { Sheet } from "@/components/sheet";
 import { draftLine, type QueueCard } from "@/lib/tab/review";
+import { yearIn } from "@/lib/dates";
 import { useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -49,10 +50,10 @@ function useLeaving(queue: readonly QueueCard[]): { card: QueueCard; leaving: bo
   return shown;
 }
 
-/** One card's mark: ○ to do, ● drafted, ⚠ look again. */
+/** One card's mark: ○ to do, ● answered, not saved yet, ⚠ look again. */
 function Mark({ state }: { state: QueueCard["state"] }) {
   if (state === "look") return <AlertTriangle className="size-3.5 shrink-0 text-attention" aria-label="Look again" />;
-  if (state === "drafted") return <span role="img" aria-label="Drafted" className="mx-[3px] size-2 shrink-0 rounded-full bg-primary" />;
+  if (state === "drafted") return <span role="img" aria-label="Not saved yet" className="mx-[3px] size-2 shrink-0 rounded-full bg-primary" />;
   return <Circle className="size-3.5 shrink-0 text-muted-foreground" aria-label="To do" />;
 }
 
@@ -63,15 +64,15 @@ function Mark({ state }: { state: QueueCard["state"] }) {
 export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCard[]; current: string | null; onOpen: (rowId: string) => void }) {
   const tab = useTabView();
   const shown = useLeaving(queue);
+  const thisYear = yearIn(new Date());
   return (
     <ol aria-label="Cards left" className="flex flex-col">
       {shown.map(({ card, leaving }) => {
         const v = rowById(tab, card.rowId);
         if (!v) return null;
         const on = card.rowId === current;
-        const line = card.draft ? draftLine(tab, card.rowId, card.draft.draft) : null;
         // What it will do, without its own name again.
-        const words = line?.words.replace(`${v.row.name} `, "").replace(/^→ /, "") ?? null;
+        const words = card.draft ? (draftLine(tab, card.rowId, card.draft.draft, thisYear)?.what ?? null) : null;
         return (
           <li
             key={card.rowId}
@@ -97,7 +98,7 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate">{v.row.name}</span>
                   {card.state === "look" ? (
-                    <span className="truncate text-caption font-normal text-attention">Changed since you drafted</span>
+                    <span className="truncate text-caption font-normal text-attention">Changed since you answered</span>
                   ) : words ? (
                     <span className="truncate text-caption font-normal text-muted-foreground">{words}</span>
                   ) : null}
@@ -112,9 +113,9 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
   );
 }
 
-/** The counts above a list: how many to do, drafted and to look at again. */
+/** The counts above a list: how many to do, answered but not saved yet, and to look at again. */
 export function countWords(c: { toDo: number; drafted: number; look: number }): string {
-  return [`${c.toDo} to do`, ...(c.drafted ? [`${c.drafted} drafted`] : []), ...(c.look ? [`${c.look} to look at again`] : [])].join(" · ");
+  return [`${c.toDo} to do`, ...(c.drafted ? [`${c.drafted} not saved yet`] : []), ...(c.look ? [`${c.look} to look at again`] : [])].join(" · ");
 }
 
 /** The laptop's queue: its own column that scrolls on its own. */

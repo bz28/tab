@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { AddedRowSection, RowGone } from "@/components/activity/added-row-section";
 import { CategoryPicker } from "@/components/activity/category-picker";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
+import { RowDraft } from "@/components/activity/row-draft";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice } from "@/components/activity/row-sections";
 import { TieCard } from "@/components/activity/tie-card";
 import { HistoryList } from "@/components/history-list";
@@ -54,7 +55,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
   // Opened on a change just saved to a row you added (Add, or an edit's next version): say so, with Undo.
   const done = params.get("done");
   const said = params.get("said");
-  const { notice, change, undo } = useRowNotice(store, done && isSaid(said) ? { text: SAID[said], undo: done } : null);
+  const { notice, change, undo, say, fail } = useRowNotice(store, done && isSaid(said) ? { text: SAID[said], undo: done } : null);
   // The list's filters, without the one-time notice.
   const listQuery = withoutNotice(params);
   useEffect(() => {
@@ -84,6 +85,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
   const unpairing = unpairFor ? pairBreaks(state, row.id, unpairFor) : null;
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
   const refundOf = labels.refundOf ? rowById(tab, labels.refundOf) : undefined;
+  const draft = tab.drafts.find((d) => d.rowId === row.id && d.status !== "dropped");
 
   return (
     <div className="flex flex-col gap-6">
@@ -117,7 +119,10 @@ export function RowDetail({ rowId }: { rowId: string }) {
       {view.tie && <TieCard rowId={row.id} />}
       {view.pendingPick && <PendingPickCard rowId={row.id} />}
 
-      {view.toReview && !view.tie && !view.pendingPick && (
+      {/* Your answer from To review, not saved yet: said here, with Save and Discard, instead of "until you say". */}
+      {draft && <RowDraft tab={tab} store={store} draft={draft} say={say} fail={fail} />}
+
+      {!draft && view.toReview && !view.tie && !view.pendingPick && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-attention-soft/70 p-4">
           <p className="text-caption">
             <span className="font-medium">In <Term name="toReview" />.</span>{" "}

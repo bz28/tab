@@ -13,9 +13,11 @@ import { cn } from "@/lib/utils";
 /**
  * One row in a list: the merchant's logo (or its initial), who, which account,
  * its category, the amount and its badges. It opens the row's own screen;
- * reviewing new rows happens one card at a time, in To review (/review).
+ * reviewing new rows happens one card at a time, in To review (/review). An
+ * answer from To review not saved yet (`unsaved`, what it does in words) is
+ * a tag under it; the row shows what's saved until you save.
  */
-export function RowItem({ view, href, selected }: { view: RowView; href: string; selected: boolean }) {
+export function RowItem({ view, href, selected, unsaved = null }: { view: RowView; href: string; selected: boolean; unsaved?: string | null }) {
   const { row, labels, category } = view;
   const counted = labels.type === "Spending" || labels.type === "Refund" || labels.type === "Income";
   // "Added by you · Cash" for a row you added: it's on no account.
@@ -50,6 +52,12 @@ export function RowItem({ view, href, selected }: { view: RowView; href: string;
               </>
             )}
           </span>
+          {unsaved !== null && (
+            <span data-testid="row-unsaved" className="flex min-w-0 items-center gap-1.5 text-caption font-medium text-attention">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-attention" />
+              <span className="truncate">Not saved yet{unsaved ? `: ${unsaved}` : ""}</span>
+            </span>
+          )}
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <Money
