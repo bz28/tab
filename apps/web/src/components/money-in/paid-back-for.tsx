@@ -234,6 +234,17 @@ export function PaidBackFor({
           <ul aria-label={`${first}'s open shares`} data-testid="open-shares" className="-mx-1 flex flex-col divide-y px-1">
             {open.map(line)}
           </ul>
+          {/* Said right under the line you tapped, not after the whole list. */}
+          {draftedNote && (
+            <p role="alert" className="text-caption font-medium text-attention">
+              {first}&apos;s share of {draftedNote.name} is drafted in To review, not saved yet, so it can&apos;t be linked here.{" "}
+              {reviewHref && (
+                <Link href={reviewHref(draftedNote.id, person ?? "")} className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
+                  Open in To review
+                </Link>
+              )}
+            </p>
+          )}
         </section>
       )}
       <section aria-labelledby="all-purchases" className="flex flex-col gap-2">
@@ -269,16 +280,6 @@ export function PaidBackFor({
           </ul>
         )}
       </section>
-      {draftedNote && (
-        <p role="alert" className="text-caption font-medium text-attention">
-          {first}&apos;s share of {draftedNote.name} is drafted in To review, not saved yet, so it can&apos;t be linked here.{" "}
-          {reviewHref && (
-            <Link href={reviewHref(draftedNote.id, person ?? "")} className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
-              Open in To review
-            </Link>
-          )}
-        </p>
-      )}
       {note && (
         <p role="alert" className="text-caption font-medium text-attention">
           {note}
