@@ -11,6 +11,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -459,5 +460,32 @@ export const labelEvents = pgTable(
     foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
     index("label_events_user_created_idx").on(t.userId, t.createdAt),
     index("label_events_entity_idx").on(t.entityId),
+  ],
+);
+
+/**
+ * A To review card's answer that isn't confirmed yet: what Confirm will send
+ * through the write path for this row (`draft`: the changes, integer cents),
+ * as the row and its labels were when you drafted it (`row_version`, a
+ * fingerprint, and the amount then). Drafts are never labels: nothing that
+ * counts (totals, balances, People, history) reads them; only To review does.
+ * One per row. When the bank replaces the row (a pending charge posts, a new
+ * version), the draft moves with the labels, and a fingerprint that no longer
+ * matches asks you to look again: a draft is never adjusted on its own.
+ */
+export const reviewDrafts = pgTable(
+  "review_drafts",
+  {
+    userId: userId(),
+    transactionId: uuid("transaction_id").notNull(),
+    rowVersion: text("row_version").notNull(),
+    /** The row's amount when you drafted it (integer cents), to say what changed. */
+    draftedAmountCents: cents("drafted_amount_cents"),
+    draft: jsonb("draft").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: "review_drafts_pkey", columns: [t.userId, t.transactionId] }),
+    foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
   ],
 );
