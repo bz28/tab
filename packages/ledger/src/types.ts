@@ -86,6 +86,11 @@ export interface Row {
    * money in such a row that could be a person stays quiet (`asIsType`).
    */
   beforeTab?: boolean;
+  /**
+   * Who the money went to or came from, as the row names them (a Venmo row's person, the "Alex Chen" in
+   * "Zelle from Alex Chen"), read when Tab loads the row. The money-in sender match reads it.
+   */
+  party?: string;
 }
 
 /** The part of a row that's one person's. Same sign as the row. */
@@ -137,7 +142,16 @@ export interface StartingBalance {
  */
 export type Settlement =
   | { kind: "link"; paymentRowId: RowId; share: ShareRef; amount: Cents }
-  | { kind: "cash"; share: ShareRef; amount: Cents }
+  | {
+      kind: "cash";
+      share: ShareRef;
+      amount: Cents;
+      /**
+       * The payment another way (cash, a Zelle Tab doesn't see…) this piece belongs to, when you recorded one:
+       * one payment can cover several shares, each its own piece. None on a share marked paid in cash on its own.
+       */
+      cashPaymentId?: string;
+    }
   | { kind: "onMe"; share: ShareRef; amount: Cents };
 
 /** Everything the math needs. Pure data; every function returns a new one. */
@@ -178,7 +192,13 @@ export type LedgerError =
   /** A refund of a charge is split the way that charge is; change the charge (`rowId`) instead. */
   | { code: "refund-follows-charge"; rowId: RowId }
   /** "On me" needs a purchase to count in; a starting balance has none. */
-  | { code: "starting-balance-not-on-me" };
+  | { code: "starting-balance-not-on-me" }
+  /** A payment another way covers more than the shares it can go to have open. */
+  | { code: "paid-over"; over: Cents }
+  /** Only a purchase (money out, Spending) can be what a payback paid for. */
+  | { code: "not-a-purchase"; rowId: RowId }
+  /** A new share bigger than your own part of the purchase: you can only hand over what's yours. */
+  | { code: "more-than-yours"; rowId: RowId; over: Cents };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 export const fail = (error: LedgerError): Result<never> => ({ ok: false, error });

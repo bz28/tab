@@ -68,6 +68,18 @@ export function invalid(state: TabState): Invalid[] {
   for (const b of state.ledger.startingBalances) {
     if (!people.has(b.person)) problems.push({ key: `balance-person-gone:${b.id}`, words: "A starting balance belongs to someone who's gone" });
   }
+  const cashPayments = new Map(state.cashPayments.map((c) => [c.id, c]));
+  for (const c of state.cashPayments) {
+    if (!people.has(c.person)) problems.push({ key: `cash-person-gone:${c.id}`, words: "A payment another way belongs to someone who's gone" });
+  }
+  for (const s of state.ledger.settlements) {
+    if (s.kind !== "cash" || !s.cashPaymentId) continue;
+    const payment = cashPayments.get(s.cashPaymentId);
+    const share = s.share;
+    const person = "rowId" in share ? share.person : state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
+    if (!payment) problems.push({ key: `cash-payment-gone:${s.cashPaymentId}`, words: "Paid in cash points at a payment that's gone" });
+    else if (person !== payment.person) problems.push({ key: `cash-payment-other-person:${s.cashPaymentId}`, words: "A payment another way can only cover its own person's shares" });
+  }
   // A row is in one pair at most: hidden once, or counted once, never both.
   const uses = counts([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
   for (const [rowId, n] of uses) {
@@ -152,12 +164,21 @@ export interface ApplyContext extends PlanContext {
   at: Instant;
 }
 
+/**
+ * A payment another way exists only while it covers something: once its last piece comes off (the share
+ * shrank, or was unsettled), it goes too, in the same change, so no empty payment is left in a person's history.
+ */
+export function withoutEmptyCashPayments(state: TabState): TabState {
+  const used = new Set(state.ledger.settlements.flatMap((s) => (s.kind === "cash" && s.cashPaymentId ? [s.cashPaymentId] : [])));
+  return state.cashPayments.every((c) => used.has(c.id)) ? state : { ...state, cashPayments: state.cashPayments.filter((c) => used.has(c.id)) };
+}
+
 /** The one write path. Every change goes through here; one that changes nothing writes no history. */
 export function applyChange(state: TabState, change: Change, ctx: ApplyContext): Outcome {
   const planned: Planned | string = plan(state, change, ctx);
   if (typeof planned === "string") return { ok: false, error: planned };
   // Ties are derived (never a patch): recomputed from scratch on the result, so no change can leave one stale.
-  const next = stamp(withTies(planned.next), ctx.at);
+  const next = stamp(withTies(withoutEmptyCashPayments(planned.next)), ctx.at);
   const patches = diff(state, next);
   if (patches.length === 0) return { ok: true, state, entry: null, loose: [] };
   const problem = refusal(state, next);
@@ -209,7 +230,7 @@ export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyC
         out.refused.push({ change, error: planned });
         continue;
       }
-      const next = stamp(planned.next, at);
+      const next = stamp(withoutEmptyCashPayments(planned.next), at);
       const patches = diff(current, next);
       if (patches.length === 0) continue;
       nextAt(current, next);

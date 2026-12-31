@@ -9,6 +9,7 @@ export * from "./dates";
 export { asIsType, canPayBack, mayBeAPerson, MONEY_IN, effectiveLabels, OWN_MONEY_MOVES, findRow, indexLedger, openOn, owedOn, retype, sameRef, scanLedger, settledOn, trimSettlements, type LedgerIndex } from "./ledger";
 export * from "./split";
 export * from "./links";
+export * from "./payback";
 export * from "./adjust";
 export * from "./totals";
 export * from "./check";

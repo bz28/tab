@@ -169,6 +169,7 @@ function matches(view: RowView, q: string): boolean {
   const haystack = [
     view.row.name,
     view.note ?? "",
+    view.row.venmoNote ?? "",
     view.category?.name ?? "",
     view.account?.name ?? "",
     view.labels.type,

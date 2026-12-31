@@ -51,6 +51,8 @@ export interface SourceRow extends Row {
   beforeTab: boolean;
   /** The merchant's logo the bank sent with the row (Plaid's logo_url), https only. Screens show it in place of an initial. */
   logoUrl?: string;
+  /** A Venmo row's note ("pizza 🍕"), read out of the name Venmo sent (`venmoParty`); the name is then who it's with. */
+  venmoNote?: string;
 }
 
 /**
@@ -65,6 +67,20 @@ export type Loose =
   | { kind: "refund"; of: RowId };
 
 export type Who = "user" | "rule" | "sync";
+
+/**
+ * Someone paid you back off your accounts: cash, or another way you name. What it covers is its cash
+ * settlements (tagged with its id, one per share); its amount is those added up, never stored (rule 4).
+ */
+export interface CashPayment {
+  id: string;
+  person: PersonId;
+  /** The day they paid you. */
+  date: LocalDate;
+  /** "Cash", or your own words for how ("Apple Cash", "paid my rent share"). */
+  how: string;
+  note?: string;
+}
 
 export interface TabState {
   /** Your start date: 7 days before you first connected. Rows bought before it are "before Tab"; from it on, they go through To review. */
@@ -89,6 +105,8 @@ export interface TabState {
   loose: Record<RowId, Loose[]>;
   /** When each settlement was made (by `settlementKey`): it orders them, and newest come loose first. */
   settledAt: Record<string, Instant>;
+  /** Payments another way (cash, other), each with its own day, how and note; their settlements carry their id. */
+  cashPayments: CashPayment[];
 }
 
 /**
@@ -122,7 +140,8 @@ export type Slot =
   | { k: "bankMap"; name: string }
   | { k: "person"; id: PersonId }
   | { k: "startingBalance"; id: string }
-  | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; share: ShareRef };
+  | { k: "cashPayment"; id: string }
+  | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; cashPaymentId?: string; share: ShareRef };
 
 /** A settlement's value in its slot: how much, and when it was made. */
 export interface SettlementValue {
@@ -142,14 +161,15 @@ export interface Patch {
 const refKey = (ref: ShareRef) => ("rowId" in ref ? `row:${ref.rowId}:${ref.person}` : `balance:${ref.startingBalanceId}`);
 
 /** A settlement's identity: at most one of each kind per share (and per payment, for links). */
-export function settlementKey(s: { kind: Settlement["kind"]; paymentRowId?: RowId | undefined; share: ShareRef }): string {
-  return `${s.kind}|${s.kind === "link" ? s.paymentRowId : ""}|${refKey(s.share)}`;
+export function settlementKey(s: { kind: Settlement["kind"]; paymentRowId?: RowId | undefined; cashPaymentId?: string | undefined; share: ShareRef }): string {
+  const via = s.kind === "link" ? s.paymentRowId : s.kind === "cash" ? (s.cashPaymentId ?? "") : "";
+  return `${s.kind}|${via}|${refKey(s.share)}`;
 }
 
 function settlementSlot(s: Settlement): Slot {
-  return s.kind === "link"
-    ? { k: "settlement", kind: s.kind, paymentRowId: s.paymentRowId, share: s.share }
-    : { k: "settlement", kind: s.kind, share: s.share };
+  if (s.kind === "link") return { k: "settlement", kind: s.kind, paymentRowId: s.paymentRowId, share: s.share };
+  if (s.kind === "cash" && s.cashPaymentId) return { k: "settlement", kind: s.kind, cashPaymentId: s.cashPaymentId, share: s.share };
+  return { k: "settlement", kind: s.kind, share: s.share };
 }
 
 /** Settlements in the order they were made (ties keep their order). */
@@ -198,6 +218,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.ledger.people.find((p) => p.id === slot.id);
     case "startingBalance":
       return state.ledger.startingBalances.find((b) => b.id === slot.id);
+    case "cashPayment":
+      return state.cashPayments.find((c) => c.id === slot.id);
     case "settlement": {
       const key = settlementKey(slot);
       const s = state.ledger.settlements.find((x) => settlementKey(x) === key);
@@ -232,6 +254,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
         ...state,
         ledger: { ...ledger, startingBalances: upsertById(ledger.startingBalances, slot.id, value as StartingBalance | undefined) },
       };
+    case "cashPayment":
+      return { ...state, cashPayments: upsertById(state.cashPayments, slot.id, value as CashPayment | undefined) };
     case "settlement": {
       const key = settlementKey(slot);
       const v = value as SettlementValue | undefined;
@@ -240,7 +264,9 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       const s: Settlement =
         slot.kind === "link"
           ? { kind: "link", paymentRowId: slot.paymentRowId ?? "", share: slot.share, amount: v.amount }
-          : { kind: slot.kind, share: slot.share, amount: v.amount };
+          : slot.kind === "cash" && slot.cashPaymentId
+            ? { kind: "cash", share: slot.share, amount: v.amount, cashPaymentId: slot.cashPaymentId }
+            : { kind: slot.kind, share: slot.share, amount: v.amount };
       const settledAt = setKey(state.settledAt, key, v.at);
       return { ...state, ledger: { ...ledger, settlements: sortSettlements([...others, s], settledAt) }, settledAt };
     }
@@ -276,6 +302,7 @@ function slotsOf(state: TabState): Slot[] {
     ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
     ...state.ledger.people.map((p): Slot => ({ k: "person", id: p.id })),
     ...state.ledger.startingBalances.map((b): Slot => ({ k: "startingBalance", id: b.id })),
+    ...state.cashPayments.map((c): Slot => ({ k: "cashPayment", id: c.id })),
     ...state.ledger.settlements.map(settlementSlot),
   ];
 }

@@ -12,6 +12,9 @@
  * `--no-rows` keeps December's accounts but no rows (connected, nothing synced yet).
  * `--split-history` adds Los Tacos twice more: Nov 25, split with Alex (so with Dec 10's
  * split, twice), and Dec 2, new: To review's first card, with Alex pre-ticked (M5).
+ * `--new-sender` adds Island Grind −$173.65 (Dec 26) and a Venmo +$47.00 from Sean Diaz, someone
+ * Tab doesn't know yet, with its note in the name as Plaid sends it (Dec 28): the money-in card's "What did
+ * Sean pay you back for?" (N2).
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
@@ -40,6 +43,7 @@ try {
     s.transferPairs,
     s.onMeMarks,
     s.links,
+    s.cashPayments,
     s.shares,
     s.labels,
     s.startingBalances,
@@ -81,9 +85,29 @@ try {
       const split = await change(db, user.id, "user", { kind: "splitEven", rowId: ids.rows["tacos-nov"] ?? "", people: [ME, ids.people["alex"] ?? ""] });
       if (!split.ok) throw new Error(`e2e-december: ${split.error}`);
     }
+    if (process.argv.includes("--new-sender")) {
+      const arrive = (id: string, account: string, amountCents: number, postedDate: string, merchant: string) => ({
+        userId: user.id,
+        accountId: ids.accounts[account] ?? "",
+        provider: "fixture",
+        providerTransactionId: id,
+        amountCents,
+        currency: "USD",
+        postedDate,
+        pending: false,
+        merchant,
+        bankCategory: amountCents < 0 ? "Restaurants" : null,
+        raw: { fixture: true, name: merchant },
+      });
+      const added = await db
+        .insert(s.transactions)
+        .values([arrive("island-grind", "sapphire", -17365, "2026-12-26", "Island Grind"), arrive("venmo-sean-47", "venmo", 4700, "2026-12-28", 'Sean Diaz "coffee run ☕"')])
+        .returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
+      for (const r of added) ids.rows[r.key] = r.id;
+    }
     if (process.argv.includes("--no-rows")) {
       // Everything that hangs off rows, then the rows: the accounts stay, as right after connecting.
-      const rowTables = [s.labelEvents, s.transferPairs, s.onMeMarks, s.links, s.shares, s.labels, s.startingBalances, s.transactions];
+      const rowTables = [s.labelEvents, s.transferPairs, s.onMeMarks, s.links, s.cashPayments, s.shares, s.labels, s.startingBalances, s.transactions];
       await db.transaction(async (tx) => {
         for (const t of rowTables) await tx.delete(t).where(eq(t.userId, user.id));
       });

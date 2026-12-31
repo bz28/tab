@@ -14,6 +14,7 @@ import {
   findTransfers,
   isLocalDate,
   justMe,
+  leftOnPayment,
   linkToPerson,
   linkToShares,
   ME,
@@ -21,8 +22,11 @@ import {
   notMine,
   notPayback,
   onMe,
+  paidAnotherWay,
+  paidBackFor,
   possibleMatches,
   paidInCash,
+  sameName,
   removePerson,
   retype,
   sameRef,
@@ -39,6 +43,8 @@ import {
   type LocalDate,
   type PairingInput,
   type PersonId,
+  type PaidFor,
+  type Person,
   type Pick,
   type Result,
   type RowId,
@@ -76,6 +82,27 @@ export type Change =
   | { kind: "unsettle"; settlement: "cash" | "onMe"; share: ShareRef }
   | { kind: "setRestIsIncome"; paymentRowId: RowId; restIsIncome: boolean }
   | { kind: "notPayback"; paymentRowId: RowId }
+  /**
+   * "What did Sean pay you back for?": for each purchase picked, the sender gets a share of that much (out of
+   * yours), and the payment is linked to it. The sender is someone of yours, or a name: the one person with
+   * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so.
+   */
+  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidFor[]; leaveRest?: boolean | undefined }
+  /**
+   * Paid back off your accounts: cash, or another way you name. Covers their open shares oldest first, or the
+   * shares you pick, as cash settlements tagged with its id. With `id`: an edit of that payment, all of it.
+   */
+  | {
+      kind: "paidAnotherWay";
+      id?: string | undefined;
+      person: PersonId;
+      amount: Cents;
+      date: LocalDate;
+      how: string;
+      note?: string | undefined;
+      shares?: ShareRef[] | undefined;
+    }
+  | { kind: "removeCashPayment"; id: string }
   // The same money in two places
   | { kind: "pairTransfer"; hiddenRowId: RowId; countedRowId: RowId }
   | { kind: "unpair"; hiddenRowId: RowId }
@@ -94,8 +121,11 @@ export type Change =
   /** The sync only, once per user: Tab's starting categories and where the bank's land, never over yours (default-categories.ts). */
   | { kind: "addDefaultCategories" }
   // People, and debts from before Tab
-  | { kind: "createPerson"; name: string }
+  /** Someone new, and what they already owed you from before Tab when you say (a starting balance), in one change. */
+  | { kind: "createPerson"; name: string; owes?: { amount: Cents; date: LocalDate } | undefined }
   | { kind: "renamePerson"; id: PersonId; name: string }
+  /** Remove someone: only when nothing in Tab mentions them (no share, starting balance or payment), so no history is lost. */
+  | { kind: "deletePerson"; id: PersonId }
   | { kind: "setStartingBalance"; id?: string | undefined; person: PersonId; amount: Cents; date: LocalDate }
   | { kind: "removeStartingBalance"; id: string };
 
@@ -210,6 +240,42 @@ function nameProblem(name: string, taken: string[]): string | null {
 }
 
 const fail = (error: LedgerError) => ledgerErrorWords(error);
+
+/**
+ * Someone new, through the one definition every flow uses (People's + Add person, a payback from someone Tab
+ * doesn't know yet): a name of their own, not one you already have. Returns the state with them in it.
+ */
+function newPerson(state: TabState, name: string, ctx: PlanContext): { state: TabState; person: Person } | string {
+  const problem = nameProblem(name, state.ledger.people.map((p) => p.name));
+  if (problem) return problem;
+  const person = { id: ctx.newId(), name: name.trim() };
+  return { state: withLedger(state, { ...state.ledger, people: [...state.ledger.people, person] }), person };
+}
+
+/** A starting balance's amount and day, or why not: what they owe you, more than $0 in whole cents, on a real day. */
+function balanceProblem(amount: Cents, date: LocalDate): string | null {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return "A starting balance is what they owe you: more than $0, in whole cents";
+  return isLocalDate(date) ? null : "Pick a real date";
+}
+
+/** The person a payback is from: someone of yours, the one person with exactly that name, or someone new. */
+function senderOf(state: TabState, from: { person: PersonId } | { name: string }, ctx: PlanContext): { state: TabState; person: Person } | string {
+  if ("person" in from) {
+    const person = state.ledger.people.find((p) => p.id === from.person && p.id !== ME);
+    return person ? { state, person } : "That person isn't here";
+  }
+  const named = state.ledger.people.filter((p) => p.id !== ME && sameName(p.name, from.name));
+  if (named.length > 1) return `Two people are named ${from.name.trim()}: pick one`;
+  const [person] = named;
+  return person ? { state, person } : newPerson(state, from.name, ctx);
+}
+
+/** How a payment another way was made, in your words: "Cash" or what you typed. */
+function howProblem(how: string, note: string | undefined): string | null {
+  if (!how.trim()) return "Say how they paid you";
+  if (how.trim().length > 40) return "Keep how they paid under 40 characters";
+  return (note ?? "").trim().length > 200 ? "Keep the note under 200 characters" : null;
+}
 
 /** Which types fit which way the money went: Spending is money out; Income, Payback and Refund are money in. */
 function typeFits(type: RowType, amount: Cents): boolean {
@@ -464,6 +530,61 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const flagged = flagLoose(withLedger(clearLoose(state, row.id), result.value.ledger), result.value.loose);
       return { next: markReviewed(flagged.state, row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: "Income", entityId: row.id, rowId: row.id, loose: flagged.loose };
     }
+    case "paidBackFor": {
+      const payment = editableRow(state, change.paymentRowId);
+      if (typeof payment === "string") return payment;
+      if (change.picks.length === 0) return "Pick what they paid you back for";
+      const sender = senderOf(state, change.from, ctx);
+      if (typeof sender === "string") return sender;
+      const left = leftOnPayment(ledger, payment.id);
+      const total = change.picks.reduce((sum, p) => sum + p.amount, 0);
+      if (total < left && !change.leaveRest) return `That adds up to ${money(total)} of ${money(left)}: change an amount, or leave the rest on the payment`;
+      const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, change.picks);
+      if (!result.ok) return fail(result.error);
+      const flagged = flagLoose(withLedger(clearLoose(sender.state, payment.id), result.value.ledger), result.value.loose);
+      const next = change.picks.reduce((st, p) => markReviewed(st, p.rowId), markReviewed(flagged.state, payment.id));
+      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ");
+      return { next, what: "Paid back", before: `${signedMoney(payment.amount)} from ${payment.name}`, after: pieces, entityId: payment.id, rowId: payment.id, loose: flagged.loose };
+    }
+    case "paidAnotherWay": {
+      const person = ledger.people.find((p) => p.id === change.person && p.id !== ME);
+      if (!person) return "That person isn't here";
+      if (!isLocalDate(change.date)) return "Pick a real date";
+      const problem = howProblem(change.how, change.note);
+      if (problem) return problem;
+      const existing = change.id === undefined ? undefined : state.cashPayments.find((c) => c.id === change.id);
+      if (change.id !== undefined && !existing) return "That payment isn't here";
+      if (existing && existing.person !== person.id) return "A payment stays with its person: remove it and add a new one";
+      for (const share of change.shares ?? []) {
+        const known = knownShare(state, share);
+        if (known) return known;
+      }
+      const id = existing?.id ?? ctx.newId();
+      const result = paidAnotherWay(ledger, id, person.id, change.amount, NEW_YORK, change.shares);
+      if (!result.ok) return fail(result.error);
+      const note = change.note?.trim();
+      const record = { id, person: person.id, date: change.date, how: change.how.trim(), ...(note ? { note } : {}) };
+      const cashPayments = existing ? state.cashPayments.map((c) => (c.id === id ? record : c)) : [...state.cashPayments, record];
+      const settled = clearLooseFor({ ...state, cashPayments }, result.value.pieces.map((p) => p.share));
+      const words = (amount: Cents, how: string) => `${how === "Cash" ? "Paid in cash" : `Paid by ${how}`} ${money(amount)}`;
+      const had = existing ? ledger.settlements.filter((x) => x.kind === "cash" && x.cashPaymentId === id).reduce((sum, x) => sum + x.amount, 0) : 0;
+      return {
+        next: withLedger(settled, result.value.ledger),
+        what: existing ? "Payment changed" : "Paid back",
+        before: existing ? words(had, existing.how) : "none",
+        after: `${words(change.amount, record.how)} from ${person.name}`,
+        entityId: id,
+        loose: [],
+      };
+    }
+    case "removeCashPayment": {
+      const existing = state.cashPayments.find((c) => c.id === change.id);
+      if (!existing) return "That payment isn't here";
+      const mine = (x: Settlement) => x.kind === "cash" && x.cashPaymentId === existing.id;
+      const amount = ledger.settlements.filter(mine).reduce((sum, x) => sum + x.amount, 0);
+      const next = withLedger({ ...state, cashPayments: state.cashPayments.filter((c) => c.id !== existing.id) }, { ...ledger, settlements: ledger.settlements.filter((x) => !mine(x)) });
+      return { next, what: "Payment removed", before: `${personName(state, existing.person)} paid ${money(amount)}`, after: "none", entityId: existing.id, loose: [] };
+    }
     case "pairTransfer": {
       const hidden = editableRow(state, change.hiddenRowId);
       if (typeof hidden === "string") return hidden;
@@ -566,10 +687,26 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     case "addDefaultCategories":
       return ctx.who === "sync" ? planDefaults(state, ctx) : "Only Tab adds its starting categories";
     case "createPerson": {
-      const problem = nameProblem(change.name, ledger.people.map((p) => p.name));
-      if (problem) return problem;
-      const person = { id: ctx.newId(), name: change.name.trim() };
-      return { next: withLedger(state, { ...ledger, people: [...ledger.people, person] }), what: "New person", before: "none", after: person.name, entityId: person.id, loose: [] };
+      if (change.owes) {
+        const problem = balanceProblem(change.owes.amount, change.owes.date);
+        if (problem) return problem;
+      }
+      const made = newPerson(state, change.name, ctx);
+      if (typeof made === "string") return made;
+      const { person } = made;
+      const balance = change.owes ? { id: ctx.newId(), person: person.id, amount: change.owes.amount, date: change.owes.date } : null;
+      const next = balance ? withLedger(made.state, { ...made.state.ledger, startingBalances: [...made.state.ledger.startingBalances, balance] }) : made.state;
+      const after = balance ? `${person.name}, who owes ${money(balance.amount)} from before Tab` : person.name;
+      return { next, what: "New person", before: "none", after, entityId: person.id, loose: [] };
+    }
+    case "deletePerson": {
+      const person = ledger.people.find((p) => p.id === change.id && p.id !== ME);
+      if (!person) return "That person isn't here";
+      const onARow = ledger.rows.some((r) => effectiveLabels(ledger, r).shares.some((x) => x.person === person.id));
+      const balance = ledger.startingBalances.some((b) => b.person === person.id);
+      const paid = state.cashPayments.some((c) => c.person === person.id);
+      if (onARow || balance || paid) return `${person.name} is on rows or balances: Tab keeps them so no history is lost`;
+      return { next: withLedger(state, { ...ledger, people: ledger.people.filter((p) => p.id !== person.id) }), what: "Removed", before: person.name, after: "none", entityId: person.id, loose: [] };
     }
     case "renamePerson": {
       const person = ledger.people.find((p) => p.id === change.id);
@@ -581,8 +718,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     }
     case "setStartingBalance": {
       if (!ledger.people.some((p) => p.id === change.person)) return "That person isn't here";
-      if (!Number.isSafeInteger(change.amount) || change.amount <= 0) return "A starting balance is what they owe you: more than $0, in whole cents";
-      if (!isLocalDate(change.date)) return "Pick a real date";
+      const problem = balanceProblem(change.amount, change.date);
+      if (problem) return problem;
       const existing = change.id === undefined ? undefined : ledger.startingBalances.find((b) => b.id === change.id);
       if (change.id !== undefined && !existing) return "That starting balance isn't here";
       if (existing && existing.person !== change.person) return "A starting balance stays with its person: remove it and add a new one";

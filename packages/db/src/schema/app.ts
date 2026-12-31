@@ -311,6 +311,29 @@ export const shares = pgTable(
  * (nothing to link). One link per payment and share, one cash mark per share.
  * Links from one payment never exceeding it is the write path's job (rule 4).
  */
+/**
+ * A payment another way: someone paid you back off your accounts (cash, a Zelle Tab doesn't see, anything else).
+ * What it covers is its cash links (links.cash_payment_id), one per share; its amount is theirs added up, never stored.
+ */
+export const cashPayments = pgTable(
+  "cash_payments",
+  {
+    id: id(),
+    userId: userId(),
+    personId: uuid("person_id").notNull(),
+    /** The day they paid you, as you said it. */
+    paidOn: date("paid_on", { mode: "string" }).notNull(),
+    /** How: "Cash", "Zelle", "Other", or your own words. */
+    how: text("how").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("cash_payments_user_id_id").on(t.userId, t.id),
+    foreignKey({ columns: [t.userId, t.personId], foreignColumns: [people.userId, people.id] }),
+  ],
+);
+
 export const links = pgTable(
   "links",
   {
@@ -319,14 +342,18 @@ export const links = pgTable(
     incomingTransactionId: uuid("incoming_transaction_id"),
     shareId: uuid("share_id"),
     startingBalanceId: uuid("starting_balance_id"),
+    /** On a cash link: the payment another way it's a piece of (none: a share marked paid in cash on its own). */
+    cashPaymentId: uuid("cash_payment_id"),
     amountCents: cents("amount_cents"),
     createdAt: createdAt(),
   },
   (t) => [
     foreignKey({ columns: [t.userId, t.incomingTransactionId], foreignColumns: [transactions.userId, transactions.id] }),
+    foreignKey({ columns: [t.userId, t.cashPaymentId], foreignColumns: [cashPayments.userId, cashPayments.id] }),
+    check("links_cash_payment_is_cash", sql`${t.cashPaymentId} is null or ${t.incomingTransactionId} is null`),
     foreignKey({ columns: [t.userId, t.shareId], foreignColumns: [shares.userId, shares.id] }),
     foreignKey({ columns: [t.userId, t.startingBalanceId], foreignColumns: [startingBalances.userId, startingBalances.id] }),
-    unique("links_one_per_payment_and_share").on(t.userId, t.incomingTransactionId, t.shareId, t.startingBalanceId).nullsNotDistinct(),
+    unique("links_one_per_payment_and_share").on(t.userId, t.incomingTransactionId, t.cashPaymentId, t.shareId, t.startingBalanceId).nullsNotDistinct(),
     check("links_amount_positive", sql`${t.amountCents} > 0`),
     check("links_one_target", sql`(${t.shareId} is null) <> (${t.startingBalanceId} is null)`),
     index("links_share_idx").on(t.shareId),

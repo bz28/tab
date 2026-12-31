@@ -6,6 +6,7 @@ import { bankWords, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters,
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
+  entityId: id,
   at: "2026-12-28T22:00:00.000Z",
   who: "user",
   what: "Type",

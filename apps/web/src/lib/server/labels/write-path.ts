@@ -32,6 +32,8 @@ export interface HistoryEntry {
   what: string;
   before: string;
   after: string;
+  /** The main thing it's about: a row, a person (a new one's id), a starting balance or a payment another way. */
+  entityId: string;
   patches: Patch[];
   /** Rows it's about. */
   rows: string[];
@@ -57,6 +59,7 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
     what: e.what,
     before: e.beforeWords,
     after: e.afterWords,
+    entityId: e.entityId,
     patches,
     // A pair is about both its rows: the hidden one (its slot) and the one that counts (its value).
     rows: [

@@ -47,6 +47,12 @@ export function ledgerErrorWords(error: LedgerError): string {
       return "A refund is split the way its charge is: change the charge's split instead";
     case "starting-balance-not-on-me":
       return "A starting balance can't be on you: change or remove it instead";
+    case "paid-over":
+      return `That's ${money(error.over)} more than they owe: add what they owed before Tab first`;
+    case "not-a-purchase":
+      return "Pick a purchase: money out that's spending";
+    case "more-than-yours":
+      return `That's ${money(error.over)} more than your part of that purchase`;
   }
 }
 

@@ -1,0 +1,101 @@
+import * as fc from "fast-check";
+import { describe, expect, test } from "vitest";
+
+import { check, leftOnPayment, ME, openOn, paidAnotherWay, paidBackFor, personCard, splitCustom, totals, UTC, type Ledger } from "../src";
+import { labelsOf, ledgerOf, must, row } from "./helpers";
+
+const islandGrind = () => ledgerOf([row({ id: "island", amount: -17365, name: "Island Grind" }), row({ id: "sean-47", amount: 4700, name: "Sean Diaz" })]);
+const withSean = (l: Ledger): Ledger => ({ ...l, people: [...l.people, { id: "sean", name: "Sean Diaz" }] });
+
+describe("N. Money in: what did they pay you back for", () => {
+  test("N2 Island Grind −$173.65, Sean pays +$47: Sean's share is $47, linked; your spend on it $126.65, Sean settled", () => {
+    const out = must(paidBackFor(withSean(islandGrind()), "sean-47", "sean", [{ rowId: "island", amount: 4700 }]));
+    expect(labelsOf(out.ledger, "island").shares).toEqual([
+      { person: ME, amount: -12665 },
+      { person: "sean", amount: -4700 },
+    ]);
+    expect(out.links).toEqual([{ kind: "link", paymentRowId: "sean-47", share: { rowId: "island", person: "sean" }, amount: 4700 }]);
+    expect(totals(out.ledger, { tz: UTC }).yourSpend).toBe(12665);
+    expect(personCard(out.ledger, "sean").owesYou).toBe(0);
+    expect(leftOnPayment(out.ledger, "sean-47")).toBe(0);
+    expect(labelsOf(out.ledger, "sean-47").type).toBe("Payback");
+    expect(check(out.ledger)).toEqual([]);
+  });
+
+  test("N3 several purchases, and only out of your own part: more than yours, more than the payment, or not a purchase is refused", () => {
+    const l = withSean(ledgerOf([row({ id: "a", amount: -3000 }), row({ id: "b", amount: -5000 }), row({ id: "pay", amount: 4700 }), row({ id: "in", amount: 900 })]));
+    const two = must(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 2000 }, { rowId: "b", amount: 2700 }]));
+    expect(openOn(two.ledger, { rowId: "a", person: "sean" })).toBe(0);
+    expect(labelsOf(two.ledger, "b").shares).toEqual([{ person: ME, amount: -2300 }, { person: "sean", amount: -2700 }]);
+    expect(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 3001 }])).toMatchObject({ ok: false, error: { code: "more-than-yours", over: 1 } });
+    expect(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 3000 }, { rowId: "b", amount: 1701 }])).toMatchObject({ ok: false, error: { code: "payment-over", over: 1 } });
+    expect(paidBackFor(l, "pay", "sean", [{ rowId: "in", amount: 100 }])).toMatchObject({ ok: false, error: { code: "not-a-purchase" } });
+    expect(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 0 }])).toMatchObject({ ok: false, error: { code: "not-cents" } });
+    // Less than the payment leaves "$X left" on it.
+    expect(leftOnPayment(must(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 1000 }])).ledger, "pay")).toBe(3700);
+  });
+
+  test("N3 someone already owing on the purchase: what they owe is paid first, and only the rest grows their share out of yours", () => {
+    const l = must(splitCustom(withSean(islandGrind()), "island", [{ person: ME, amount: -15365 }, { person: "sean", amount: -2000 }])).ledger;
+    const out = must(paidBackFor(l, "sean-47", "sean", [{ rowId: "island", amount: 4700 }]));
+    expect(labelsOf(out.ledger, "island").shares).toEqual([{ person: ME, amount: -12665 }, { person: "sean", amount: -4700 }]);
+    expect(openOn(out.ledger, { rowId: "island", person: "sean" })).toBe(0);
+    // Paying exactly what they owe on it just links it: the split stays as it was.
+    const exact = must(paidBackFor(l, "sean-47", "sean", [{ rowId: "island", amount: 2000 }]));
+    expect(labelsOf(exact.ledger, "island")).toEqual(labelsOf(l, "island"));
+    expect(openOn(exact.ledger, { rowId: "island", person: "sean" })).toBe(0);
+    // Up to what they owe plus your part, never more.
+    expect(paidBackFor(l, "sean-47", "sean", [{ rowId: "island", amount: 17366 }])).toMatchObject({ ok: false, error: { code: "payment-over" } });
+  });
+
+  test("N11 rule 4, random cases: shares always add up to the row, and links never exceed the payment", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 1, max: 50_000 }), { minLength: 1, maxLength: 4 }),
+        fc.integer({ min: 1, max: 60_000 }),
+        fc.array(fc.integer({ min: 1, max: 60_000 }), { minLength: 1, maxLength: 4 }),
+        (charges, paid, asked) => {
+          const rows = charges.map((c, i) => row({ id: `p${i}`, amount: -c }));
+          const l = withSean(ledgerOf([...rows, row({ id: "pay", amount: paid })]));
+          const picks = asked.slice(0, charges.length).map((amount, i) => ({ rowId: `p${i}`, amount }));
+          const out = paidBackFor(l, "pay", "sean", picks);
+          if (!out.ok) return;
+          for (const r of rows) expect(labelsOf(out.value.ledger, r.id).shares.reduce((s, x) => s + x.amount, 0)).toBe(r.amount);
+          expect(leftOnPayment(out.value.ledger, "pay")).toBeGreaterThanOrEqual(0);
+          expect(check(out.value.ledger)).toEqual([]);
+        },
+      ),
+    );
+  });
+});
+
+describe("N. Paid me back another way", () => {
+  const owing = () => {
+    const l = ledgerOf([row({ id: "older", amount: -4000, postedDate: "2026-12-01" }), row({ id: "newer", amount: -6000, postedDate: "2026-12-05" })]);
+    const a = must(splitCustom(l, "older", [{ person: ME, amount: -2000 }, { person: "alex", amount: -2000 }])).ledger;
+    return must(splitCustom(a, "newer", [{ person: ME, amount: -3000 }, { person: "alex", amount: -3000 }])).ledger;
+  };
+
+  test("N7 covers their open shares oldest first, as cash pieces of one payment; again under its id replaces them", () => {
+    const out = must(paidAnotherWay(owing(), "c1", "alex", 2500, UTC));
+    expect(out.pieces).toEqual([
+      { kind: "cash", share: { rowId: "older", person: "alex" }, amount: 2000, cashPaymentId: "c1" },
+      { kind: "cash", share: { rowId: "newer", person: "alex" }, amount: 500, cashPaymentId: "c1" },
+    ]);
+    expect(personCard(out.ledger, "alex").owesYou).toBe(2500);
+    const edited = must(paidAnotherWay(out.ledger, "c1", "alex", 1000, UTC));
+    expect(edited.ledger.settlements).toEqual([{ kind: "cash", share: { rowId: "older", person: "alex" }, amount: 1000, cashPaymentId: "c1" }]);
+    // Two payments on one share are two pieces, never merged.
+    const second = must(paidAnotherWay(edited.ledger, "c2", "alex", 500, UTC));
+    expect(second.ledger.settlements.filter((s) => s.kind === "cash")).toHaveLength(2);
+  });
+
+  test("N7 the shares you pick, in order; more than they owe, or someone else's share, is refused", () => {
+    const out = must(paidAnotherWay(owing(), "c1", "alex", 3000, UTC, [{ rowId: "newer", person: "alex" }]));
+    expect(openOn(out.ledger, { rowId: "newer", person: "alex" })).toBe(0);
+    expect(openOn(out.ledger, { rowId: "older", person: "alex" })).toBe(2000);
+    expect(paidAnotherWay(owing(), "c1", "alex", 5001, UTC)).toMatchObject({ ok: false, error: { code: "paid-over", over: 1 } });
+    expect(paidAnotherWay(owing(), "c1", "sam", 100, UTC, [{ rowId: "newer", person: "alex" }])).toMatchObject({ ok: false, error: { code: "not-owed" } });
+    expect(paidAnotherWay(owing(), "c1", "alex", 0, UTC)).toMatchObject({ ok: false, error: { code: "not-cents" } });
+  });
+});

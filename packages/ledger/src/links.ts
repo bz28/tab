@@ -32,7 +32,10 @@ export interface Pick {
 /** Adds `amount` to the settlement of this kind (and payment) on the share, or starts one. */
 function addSettlement(ledger: Ledger, s: Settlement): Ledger {
   const same = (x: Settlement) =>
-    x.kind === s.kind && sameRef(x.share, s.share) && (x.kind !== "link" || (s.kind === "link" && x.paymentRowId === s.paymentRowId));
+    x.kind === s.kind &&
+    sameRef(x.share, s.share) &&
+    (x.kind !== "link" || (s.kind === "link" && x.paymentRowId === s.paymentRowId)) &&
+    (x.kind !== "cash" || (s.kind === "cash" && x.cashPaymentId === s.cashPaymentId));
   const existing = ledger.settlements.find(same);
   if (!existing) return { ...ledger, settlements: [...ledger.settlements, s] };
   return {
@@ -201,4 +204,46 @@ export function withMoneyLeft(ledger: Ledger): { rowId: RowId; left: Cents }[] {
     const left = leftOnPayment(ledger, row.id, at);
     return left > 0 ? [{ rowId: row.id, left }] : [];
   });
+}
+
+/**
+ * Paid back another way (cash, a Zelle Tab doesn't see, anything off your
+ * accounts): one payment of `amount` from `person`, spread over their open
+ * shares oldest first, or over the shares you pick, in the order picked.
+ * Each piece is a cash settlement tagged `cashPaymentId`, so the pieces read
+ * as one payment and change together. Recording it again under the same id
+ * (an edit) replaces its pieces. It can't cover more than those shares have
+ * open ("paid-over"): a payment for nothing owed is income, not a payback.
+ */
+export function paidAnotherWay(
+  ledger: Ledger,
+  cashPaymentId: string,
+  person: PersonId,
+  amount: Cents,
+  tz: TimeZone,
+  shares?: readonly ShareRef[],
+): Result<{ ledger: Ledger; pieces: Settlement[] }> {
+  if (!isCents(amount) || amount <= 0) return fail({ code: "not-cents", value: amount });
+  const mine = (s: Settlement) => s.kind === "cash" && s.cashPaymentId === cashPaymentId;
+  let next: Ledger = { ...ledger, settlements: ledger.settlements.filter((s) => !mine(s)) };
+  const targets = shares ?? openSharesOf(next, person, tz);
+  let rest = amount;
+  const pieces: Settlement[] = [];
+  for (const share of targets) {
+    if (refPerson(next, share) !== person) return fail({ code: "not-owed", share });
+    if (pieces.some((p) => sameRef(p.share, share))) continue;
+    const open = openOn(next, share);
+    if (open <= 0) {
+      if (shares) return fail({ code: "not-owed", share });
+      continue;
+    }
+    if (rest === 0) break;
+    const piece = Math.min(rest, open);
+    const s: Settlement = { kind: "cash", share, amount: piece, cashPaymentId };
+    pieces.push(s);
+    next = addSettlement(next, s);
+    rest -= piece;
+  }
+  if (rest > 0) return fail({ code: "paid-over", over: rest });
+  return ok({ ledger: next, pieces });
 }
