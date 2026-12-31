@@ -104,7 +104,7 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
  * Activity's next page for its filters: the rows after `after`, and the slice their numbers read. Only those rows;
  * To review's queue and the rest come with the screen, not with each page.
  */
-export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place"> & { page: TabView["activity"] } {
+export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place" | "likely"> & { page: TabView["activity"] } {
   const page = activityPage(tab, query, ACTIVITY_PAGE, after);
   const rows = sliceRows(tab.state, page.ids, tab.pendingPicks);
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
@@ -113,6 +113,8 @@ export function activityMore(tab: TabRead, query: string, after: Place): Pick<Ta
     state: sliceOf(tab.state, rows),
     rows: tab.rows.filter((r) => rows.has(r.row.id)),
     place: Object.fromEntries([...rows].flatMap((id) => (place.has(id) ? [[id, place.get(id) ?? 0]] : []))),
+    // Every row a view holds carries its likely categories, whichever read brought it.
+    likely: likelyCategories(tab.state, rows),
   };
 }
 

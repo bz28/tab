@@ -14,7 +14,7 @@ import { periodAround } from "@/lib/tab/period";
 import { draftedRows, plannedState, reviewQueue } from "@/lib/tab/review";
 import type { ScreenKey, TabView } from "@/lib/tab/screen";
 
-import { screenOf } from "./screens";
+import { activityMore, screenOf } from "./screens";
 
 /**
  * V1–V3: each screen gets a slice of your state (the rows it shows, one step from them, and their refunds), never
@@ -101,6 +101,16 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
       expect(view.state.categories).toEqual(tab.state.categories);
       expect(JSON.stringify(view)).not.toContain("namedAccount");
     }
+  });
+
+  test("W2 every page of Activity carries the likely categories of its rows, over the whole history", () => {
+    // A page of 2, so the December has pages after it.
+    const first = screenOf(tab, { screen: "activity", query: "", rows: 2, beside: null }, TODAY).activity;
+    expect(first?.after).toBeTruthy();
+    if (!first?.after) return;
+    const more = activityMore(tab, "", first.after);
+    expect(more.page?.ids.length).toBeGreaterThan(0);
+    for (const id of more.page?.ids ?? []) expect(more.likely[id], id).toEqual(likelyCategories(tab.state, [id])[id]);
   });
 
   test("V2 a row's screen holds that row and what its numbers read, not the rest of your history", () => {

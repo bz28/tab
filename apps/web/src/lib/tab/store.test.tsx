@@ -422,10 +422,10 @@ test("V5 the same list with no more rows than it has drawn, or another row besid
 
 test("V6 Activity's next page comes after the rows drawn: its rows join the slice in your history's order, and a change reads them all again", async () => {
   const first = { query: "", ids: ["new"], count: 2, span: null, listed: {}, months: [], after: { date: "2026-12-20", row: { id: "new", postedDate: "2026-12-20", name: "new" } } };
-  const list = screenView(activity(""), [{ id: "new", at: 5 }], { activity: first as never });
+  const list = screenView(activity(""), [{ id: "new", at: 5 }], { activity: first as never, likely: { new: ["coffee"] } });
   actions.moreActivity.mockResolvedValue({
     page: { ...first, ids: ["old"], after: { date: "2026-12-01", row: { id: "old", postedDate: "2026-12-01", name: "old" } } },
-    ...screenView(activity(""), [{ id: "old", at: 1 }]),
+    ...screenView(activity(""), [{ id: "old", at: 1 }], { likely: { old: ["gifts"] } }),
   });
   const store = createServerStore(view);
   store.show(list);
@@ -434,6 +434,8 @@ test("V6 Activity's next page comes after the rows drawn: its rows join the slic
   expect(store.getView().activity?.ids).toEqual(["new", "old"]);
   expect(store.getView().state.ledger.rows.map((r) => r.id)).toEqual(["old", "new"]);
   expect(store.getView().key).toEqual(activity("", 2));
+  // W2: the next page's rows carry their likely categories, the first page's keep theirs.
+  expect(store.getView().likely).toEqual({ new: ["coffee"], old: ["gifts"] });
   // Nothing more to draw: no read.
   expect(await store.more()).toBe(false);
   expect(actions.moreActivity).toHaveBeenCalledTimes(1);
