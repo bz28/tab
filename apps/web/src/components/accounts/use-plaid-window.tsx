@@ -75,9 +75,10 @@ export function usePlaidWindow({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(account ? { itemId: account.itemId } : {}),
       }).catch(() => null);
-      const body = res?.ok ? ((await res.json()) as { linkToken?: string }) : null;
+      // 409: Plaid can't reopen this login (Tab can't read its saved access); the server says why, in words.
+      const body = res?.ok || res?.status === 409 ? ((await res.json().catch(() => null)) as { linkToken?: string; error?: string } | null) : null;
       setBusy(false);
-      if (!body?.linkToken) return onError(TRY_AGAIN);
+      if (!body?.linkToken) return onError(body?.error ?? TRY_AGAIN);
       const saved: SavedWindow = account ? { token: body.linkToken, accountId: account.id } : { token: body.linkToken };
       storage()?.setItem(SAVED_KEY, JSON.stringify(saved));
       setSession({ token: body.linkToken, account });

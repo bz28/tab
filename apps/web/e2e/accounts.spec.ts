@@ -1,5 +1,5 @@
 import { expect, screenshot, test, textContrast } from "./fixtures";
-import { addRowNeedingAttention, seedAccounts } from "./seed-accounts";
+import { addRowNeedingAttention, seedAccounts, setLogin } from "./seed-accounts";
 
 // Each test starts from the same three accounts (disconnecting really changes the database).
 test.beforeEach(async ({ page }) => {
@@ -13,14 +13,20 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
   await expect(rows(page)).toHaveCount(3);
   const checking = rows(page).filter({ hasText: "Chase Checking" });
   await expect(checking).toContainText("··0193");
-  await expect(checking).toContainText("Up to date");
-  await expect(checking).toContainText("Synced Dec 28, 10:52 PM");
+  // Its last good sync was days ago: it says when, and never "Up to date".
+  await expect(checking.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
+  await expect(checking).not.toContainText("Up to date");
   await expect(rows(page).filter({ hasText: "Chase Sapphire" })).toContainText("··4821");
 
   const venmo = rows(page).filter({ hasText: "Venmo" });
   await expect(venmo).toContainText("Sign in again to keep syncing");
   await expect(venmo).toContainText("Last synced Dec 26, 9:14 AM");
+  await expect(venmo.getByTestId("sync-why")).toHaveText("Venmo wants you to sign in again through Plaid. Nothing is lost meanwhile.");
   await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toBeVisible();
+  // Payments, never "rows"; Disconnect is a plain button on each account.
+  await expect(checking).toContainText("0 payments");
+  await expect(page.getByText(/\brows?\b/)).toHaveCount(0);
+  await expect(rows(page).getByRole("button", { name: /^Disconnect / })).toHaveCount(3);
 });
 
 test("E10 a row Plaid sent in part-cents is named on its account, kept out of your totals", async ({ page }) => {
@@ -135,8 +141,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
 });
 
 test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
-  await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
   await expect(dialog).toContainText("Chase Sapphire ··4821 is on the same bank login, so it disconnects too.");
@@ -149,8 +154,7 @@ test("J8 disconnecting and keeping history moves the account to No longer syncin
   await expect(stopped.getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
 
   // A kept history can still be deleted later.
-  await stopped.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
-  await page.getByRole("menuitem", { name: "Delete history…" }).click();
+  await stopped.getByRole("button", { name: "Delete history Chase Checking ··0193" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Chase Checking ··0193's history?" });
   await expect(confirm).toContainText("Chase Sapphire ··4821's history goes too");
   await confirm.getByRole("button", { name: "Delete history" }).click();
@@ -159,8 +163,7 @@ test("J8 disconnecting and keeping history moves the account to No longer syncin
 });
 
 test("J8 disconnecting and deleting history removes the account", async ({ page }) => {
-  await page.getByRole("button", { name: "More for Venmo" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Venmo" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Disconnect Venmo?" });
   await dialog.getByRole("radio", { name: /Delete its history/ }).click();
@@ -173,16 +176,14 @@ test("J8 disconnecting and deleting history removes the account", async ({ page 
 });
 
 test("J8 cancelling a disconnect changes nothing, and the next one starts from Keep", async ({ page }) => {
-  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase Sapphire ··4821" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /Delete its history/ }).click();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(rows(page)).toHaveCount(3);
 
-  await page.getByRole("button", { name: "More for Chase Sapphire ··4821" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase Sapphire ··4821" }).click();
   await expect(page.getByRole("dialog").getByRole("radio", { name: /Keep its history/ })).toBeChecked();
 });
 
@@ -198,8 +199,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     expect(await textContrast(page.getByRole("button", { name: "Connect a bank" }))).toBeGreaterThanOrEqual(4.5);
 
-    await page.getByRole("button", { name: "More for Venmo" }).click();
-    await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+    await page.getByRole("button", { name: "Disconnect Venmo" }).click();
     await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
     const destroy = page.getByRole("button", { name: "Disconnect and delete" });
     expect(await textContrast(destroy)).toBeGreaterThanOrEqual(4.5);
@@ -207,15 +207,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots", async ({ page }, testInfo) => {
-  await page.getByRole("button", { name: "More for Venmo" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Venmo" }).click();
   await page.getByRole("dialog").getByRole("radio", { name: /Delete its history/ }).click();
   await expect(page.getByRole("button", { name: "Disconnect and delete" })).toBeVisible();
   await screenshot(page, testInfo, "disconnect", { fullPage: false });
 
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "More for Chase Checking ··0193" }).click();
-  await page.getByRole("menuitem", { name: "Disconnect…" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
   await expect(page.getByRole("dialog")).toContainText("on the same bank login");
   await screenshot(page, testInfo, "disconnect-same-login", { fullPage: false });
 
@@ -235,4 +233,71 @@ test("J8 every account's icon lines up with the top of its name, even on the tal
     if (!icon || !name) throw new Error("account row has no icon or name");
     expect(Math.abs(icon.y - name.y), await row.getByTestId("account-name").innerText()).toBeLessThanOrEqual(1);
   }
+});
+
+test.describe("a login's state stays until a sync works", () => {
+  // Plaid's 500 for the failing login is the point of these tests.
+  test.use({ expectedConsoleError: /status of 502/ });
+
+  test("L7 a failed sync says so on its accounts and on Home, still after a reload, and Retry clears it", async ({ page }, testInfo) => {
+    await setLogin(page, "Chase", { plaid: "down" });
+    await page.getByTestId("sync-now").locator("visible=true").click();
+    await expect(page.getByRole("status").filter({ hasText: "Chase Checking and Chase Sapphire didn't sync. Tab tries again on its own." })).toBeVisible({ timeout: 30_000 });
+    const checking = rows(page).filter({ hasText: "Chase Checking" });
+    await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");
+    await expect(checking.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
+    await expect(checking.getByTestId("sync-why")).toHaveText(/^Plaid had a problem on its side\. Tab tries again on its own\. Last tried [A-Z][a-z]{2} \d+, \d+:\d\d [AP]M\.$/);
+
+    await page.reload();
+    await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");
+    await expect(checking.getByRole("button", { name: "Retry syncing Chase Checking ··0193" })).toBeVisible();
+    await screenshot(page, testInfo, "accounts-failed");
+
+    await page.goto("/");
+    const banner = page.getByTestId("trouble-banner");
+    await expect(banner).toContainText("Chase didn't sync. Tab tries again on its own.");
+    await expect(banner).toContainText("Venmo needs you to sign in again.");
+    await screenshot(page, testInfo, "home-trouble", { fullPage: false });
+    await banner.getByRole("link", { name: "Accounts ›" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+
+    // Plaid is back: Retry syncs, and the failure goes, here and on Home.
+    await setLogin(page, "Chase", { plaid: "up", askedAgo: "long" });
+    await checking.getByRole("button", { name: "Retry syncing Chase Checking ··0193" }).click();
+    await expect(checking.getByTestId("sync-status")).not.toContainText("Couldn't sync", { timeout: 30_000 });
+    await expect(checking.getByTestId("sync-why")).toHaveCount(0);
+    await page.goto("/");
+    await expect(page.getByTestId("trouble-banner")).not.toContainText("Chase");
+  });
+
+  test("L9 a login whose saved access Tab can't read says so plainly, offers Disconnect, and Disconnect works", async ({ page }, testInfo) => {
+    await setLogin(page, "Chase", { plaid: "unreadable" });
+    await page.getByTestId("sync-now").locator("visible=true").click();
+    await expect(page.getByRole("status").filter({ hasText: "Chase Checking and Chase Sapphire can't sync any more: see below." })).toBeVisible({ timeout: 30_000 });
+    await page.reload();
+    const checking = rows(page).filter({ hasText: "Chase Checking" });
+    await expect(checking.getByTestId("sync-status")).toContainText("Can't sync any more");
+    await expect(checking.getByTestId("sync-why")).toContainText("Tab can't read its saved access to this login any more. Disconnect it, then connect the bank again.");
+    // Nothing to try again: no Retry, and no Sync now (Venmo waits on a sign-in, and Chase can't sync).
+    await expect(checking.getByRole("button", { name: /Retry/ })).toHaveCount(0);
+    await expect(page.getByTestId("sync-now")).toHaveCount(0);
+    await expect(page.getByText(/try again/i)).toHaveCount(0);
+    await screenshot(page, testInfo, "accounts-cant-sync");
+
+    await checking.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
+    const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
+    await expect(dialog).toContainText("Its payments, splits and links stay in Tab");
+    await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
+    await expect(page.getByRole("region", { name: "No longer syncing" }).getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
+  });
+
+  test("L10 Disconnect works while Plaid is down", async ({ page }) => {
+    await setLogin(page, "Venmo", { plaid: "down" });
+    await page.getByRole("button", { name: "Disconnect Venmo" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Venmo is disconnected. Its history stays in Tab.");
+    await page.reload();
+    await expect(page.getByRole("region", { name: "No longer syncing" })).toContainText("Venmo");
+  });
 });

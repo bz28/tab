@@ -24,7 +24,7 @@ export default async function AppLayout({ children, sheet }: Readonly<{ children
       <Sidebar />
       <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">
         <PageWidth>
-          <SyncBanner pulling={fresh.pulling} />
+          <SyncBanner pulling={fresh.pulling} trouble={fresh.trouble} />
           {children}
         </PageWidth>
         {/* Split, Link or a share opened from a screen: a sheet over it (@sheet, intercepting routes). */}
