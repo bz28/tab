@@ -9,7 +9,7 @@ import type { DraftView } from "@/lib/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
 import { draftLine, needs } from "@/lib/tab/review";
 import { rowById } from "@/lib/tab/views";
-import type { TabStore } from "@/lib/tab/store";
+import { undoOfSave, type TabStore } from "@/lib/tab/store";
 
 /**
  * A payment's answer from To review, not saved yet, on its own screen: what you answered, with Save (this one,
@@ -45,8 +45,7 @@ export function RowDraft({
     setBusy(false);
     if ("failed" in run) return fail(run.failed);
     if (!run.confirmed.includes(rowId)) return fail(run.refused.find((r) => r.rowId === rowId)?.error ?? "That couldn't be saved. Try again");
-    const entries = run.entries.map((e) => e.id);
-    say("Saved", () => store.undoSave(entries, [{ rowId, draft: draft.draft }]));
+    say("Saved", undoOfSave(store, run, [{ rowId, draft: draft.draft }]));
   };
   const discard = async () => {
     const result = await store.clearDraft(rowId);

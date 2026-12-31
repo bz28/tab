@@ -14,7 +14,7 @@ import type { Change } from "@/lib/labels/changes";
 import { draftedState, type Draft } from "@/lib/labels/drafts";
 import { yearIn } from "@/lib/dates";
 import { draftLine, firstCard, nextCard, previousCard, queueCounts, reviewQueue, splitSuggestions } from "@/lib/tab/review";
-import { useTabStore, useTabView } from "@/lib/tab/store";
+import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -67,27 +67,27 @@ export function ReviewScreen() {
   const [confirmed, setConfirmed] = useState<SavedLine[] | null>(null);
   const [notice, setNotice] = useState<{ words: string; ok: boolean } | null>(null);
   // What the last Save wrote, for its Undo (5 seconds): undone together, and back to not saved yet.
-  const [justSaved, setJustSaved] = useState<{ words: string; entries: string[]; drafts: { rowId: string; draft: Draft }[]; error?: boolean } | null>(null);
+  const [justSaved, setJustSaved] = useState<{ words: string; undo?: (() => ReturnType<typeof store.undoSave>) | undefined; error?: boolean } | null>(null);
   useEffect(() => {
     if (!justSaved || justSaved.error) return;
     const timer = window.setTimeout(() => setJustSaved(null), 5000);
     return () => window.clearTimeout(timer);
   }, [justSaved]);
   const undoSave = async () => {
-    if (!justSaved) return;
-    const { entries, drafts } = justSaved;
+    if (!justSaved?.undo) return;
+    const undo = justSaved.undo;
     setJustSaved(null);
-    const result = await store.undoSave(entries, drafts);
-    if (!result.ok) return setJustSaved({ words: result.error, entries: [], drafts: [], error: true });
+    const result = await undo();
+    if (!result.ok) return setJustSaved({ words: result.error, error: true });
     setConfirmed(null);
     setNotice(null);
     // Exactly as before Save: the summary, with every answer back.
     setPlace("summary");
-    setJustSaved({ words: `Undone: ${result.restored} not saved yet`, entries: [], drafts: [] });
+    setJustSaved({ words: `Undone: ${result.restored} not saved yet` });
   };
   const savedNotice = (
     <RowNotice
-      notice={justSaved ? { text: justSaved.words, ...(justSaved.entries.length ? { undo: "save" } : {}), ...(justSaved.error ? { error: true } : {}) } : null}
+      notice={justSaved ? { text: justSaved.words, ...(justSaved.undo ? { undo: "save" } : {}), ...(justSaved.error ? { error: true } : {}) } : null}
       onUndo={() => void undoSave()}
     />
   );
@@ -274,7 +274,7 @@ export function ReviewScreen() {
               // What was saved, with Undo for 5 seconds; what couldn't be, said on the screen and kept as it was.
               setNotice(run.refused.length ? { words: `${run.refused.length} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false } : null);
               if (run.confirmed.length > 0) {
-                setJustSaved({ words: `${run.confirmed.length} saved`, entries: run.entries.map((e) => e.id), drafts: lines.map(({ rowId, draft }) => ({ rowId, draft })) });
+                setJustSaved({ words: `${run.confirmed.length} saved`, undo: undoOfSave(store, run, lines) });
               }
             }}
           />

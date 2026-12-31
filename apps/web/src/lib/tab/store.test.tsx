@@ -18,7 +18,7 @@ const actions = vi.hoisted(() => {
 });
 vi.mock("@/lib/server/labels/actions", () => actions);
 
-const { createServerStore, StaleNotice } = await import("./store");
+const { createServerStore, StaleNotice, undoOfSave } = await import("./store");
 
 const view = { rows: [], toReview: [], ties: {}, drafts: [] } as unknown as TabView;
 const saved = { ok: true, entry: { id: "e1", patches: [] }, loose: [] };
@@ -338,4 +338,19 @@ test("S2 a draft put back (Discard's Undo) goes with the row as it was answered,
   await store.saveDraft("r", { answer: { kind: "justMe", rowId: "r" } }, answered);
   expect(actions.saveDraft.mock.calls[0]?.[0]).toMatchObject({ seen: answered });
   expect(store.getView().drafts[0]).toMatchObject({ status: "look", seen: answered });
+});
+
+test("S6 Save's Undo is offered only when the Save wrote something, and undoes exactly the answers it saved", async () => {
+  actions.undoSave.mockResolvedValue({ ok: true, entries: [], restored: ["r"] });
+  const store = createServerStore(withDraft());
+  const drafts = [
+    { rowId: "r", draft: { answer: { kind: "justMe" as const, rowId: "r" } } },
+    { rowId: "s", draft: { answer: { kind: "justMe" as const, rowId: "s" } } },
+  ];
+  const run = (entries: string[], confirmed: string[]) => ({ confirmed, refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: entries.map((id) => ({ id }) as never) });
+  // An answer that changed nothing saves, and writes no history: nothing to undo, so no Undo.
+  expect(undoOfSave(store, run([], ["r"]), drafts)).toBeUndefined();
+  // Otherwise Undo takes back its entries and puts back only the answers it saved.
+  await undoOfSave(store, run(["e1"], ["r"]), drafts)?.();
+  expect(actions.undoSave).toHaveBeenCalledWith({ entries: ["e1"], drafts: [drafts[0]] });
 });

@@ -325,6 +325,17 @@ export function createServerStore(initial: TabView): TabStore {
   };
 }
 
+/**
+ * Save's Undo, the one rule for every Save (the summary's, a payment's own screen): when the Save wrote history
+ * entries, a way to undo them all and put those answers back, not saved yet; when it wrote none (an answer that
+ * changed nothing still saves, and its draft goes), no Undo, since there is nothing to put back.
+ */
+export function undoOfSave(store: TabStore, run: ConfirmRun, drafts: { rowId: string; draft: Draft }[]): (() => ReturnType<TabStore["undoSave"]>) | undefined {
+  const entries = run.entries.map((e) => e.id);
+  const saved = drafts.filter((d) => run.confirmed.includes(d.rowId));
+  return entries.length > 0 ? () => store.undoSave(entries, saved) : undefined;
+}
+
 const StoreContext = createContext<TabStore | null>(null);
 
 /**
