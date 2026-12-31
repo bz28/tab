@@ -446,3 +446,15 @@ flowchart LR
 | Home (laptop) | | ![](design/unsaved/home-laptop.png) |
 | Activity's tags (laptop) | | ![](design/unsaved/activity-laptop.png) |
 | Activity (Night, phone) | | ![](design/unsaved/activity-night-phone.png) |
+
+## Who sent a payment ("Who is this?")
+
+Money in shows its sender as the bank wrote it. Tab knows them: "Sam P is Sam Park · Change". It doesn't: "From Sam P, as the bank wrote it. Who is this?", a search of your people, and Add "Sam P" as a new person. Saving the payback remembers the name, so the next payment from it is theirs by itself; a person's page lists the names they go by, with Remove. ([decision](decisions/2026-12-31_sender_names.md))
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| Who is this? (Link sheet) | ![](design/sender-names/who-is-this-phone.png) | ![](design/sender-names/who-is-this-laptop.png) |
+| Searching your people | ![](design/sender-names/search-phone.png) | |
+| Picked: Tab remembers it when you save | ![](design/sender-names/picked-phone.png) | |
+| The next payment, matched by itself | ![](design/sender-names/remembered-phone.png) | ![](design/sender-names/remembered-night-laptop.png) |
+| Sam's page: names he goes by | ![](design/sender-names/goes-by-phone.png) | |
