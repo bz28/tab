@@ -81,7 +81,7 @@ function PendingPickAsk({
           {row.name} charged {formatCents(Math.abs(row.amount))}. Which tab was it?
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(posted.account)}, {formatDay(posted.date)}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
+          {accountLabel(posted)}, {formatDay(posted.date)}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
           that could have become this one without saying which, so Tab won&apos;t guess. Pick one and its split comes with it.
         </p>
       </div>

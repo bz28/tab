@@ -143,7 +143,7 @@ export function SpendCard({
         ? "Even split. Tap any amount to change it."
         : "Tap a face to split it evenly.";
 
-  const meta = [accountLabel(view.account), formatDay(view.date)].join(" · ");
+  const meta = [accountLabel(view), formatDay(view.date)].join(" · ");
 
   return (
     <div className="flex flex-col gap-4">

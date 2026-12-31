@@ -16,7 +16,7 @@ export const glossary = {
   owedToYou: {
     term: "Owed to you",
     meaning:
-      "Paid for others minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month",
+      "Paid for others, plus friends' shares of payments you added, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month",
   },
   paidBack: {
     term: "Paid back",
@@ -38,6 +38,10 @@ export const glossary = {
     meaning: "The service that connects to your bank, read-only. Your bank password never reaches Tab",
   },
   passkey: { term: "Passkey", meaning: "Signing in with Face ID or Touch ID instead of a password" },
+  addedByYou: {
+    term: "Added by you",
+    meaning: "A payment you added for money your bank won't show, like cash. It's there to split and link paybacks to; it's never in your spend, which counted the money when it left your bank",
+  },
 } as const satisfies Record<string, { term: string; aside?: string; meaning: string }>;
 
 export type GlossaryTerm = keyof typeof glossary;

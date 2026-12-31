@@ -108,9 +108,10 @@ export function paysThisCard(out: Row, card: Row, accounts: Account[]): boolean 
 
 /** Every pair of rows that could be the same money right now, before counting how many each row has. */
 export function possibleMatches(input: PairingInput): Match[] {
-  const kind = new Map(input.accounts.map((a) => [a.id, a.kind]));
+  // A row you added is on no account (null): never one side of the same money.
+  const kind = new Map<string | null, Account["kind"]>(input.accounts.map((a) => [a.id, a.kind]));
   const paired = new Set([...Object.keys(input.pairs), ...Object.values(input.pairs)]);
-  const free = (r: Row) => !r.pending && !r.removed && r.amount !== 0 && !paired.has(r.id);
+  const free = (r: Row) => !r.pending && !r.removed && r.amount !== 0 && !paired.has(r.id) && r.added === undefined;
   // A row you decided about: a type other than the one it has as is (or Transfer), a split, a refund, a link from it,
   // or "the rest is income". A category alone isn't one.
   const linked = new Set(input.settlements.flatMap((s) => (s.kind === "link" ? [s.paymentRowId] : [])));

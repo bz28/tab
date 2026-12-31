@@ -46,6 +46,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
   /** A's payment another way, and someone A added who's on nothing (so A could remove them). */
   let cashPaymentId = "";
   let riley = "";
+  let aAdded = "";
 
   beforeAll(async () => {
     testDb = await createTestDatabase(serverUrl ?? "");
@@ -63,6 +64,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "removePerson", rowId: a.row("dinner-tacos"), person: a.person("alex") });
     cashPaymentId = (await a.ok({ kind: "paidAnotherWay", person: a.person("alex"), amount: 500, date: "2026-12-30", how: "Cash" })).entityId;
     riley = (await a.ok({ kind: "createPerson", name: "Riley Kim" })).entityId;
+    // A row A added themselves (B tries to edit and delete it).
+    aAdded = (await a.ok({ kind: "addRow", amount: -6000, date: "2026-12-12", name: "Dinner at Lupa", how: "Cash" })).entityId;
     // A's $36 bar tab asks which dropped pending tab it replaced (E4).
     await a.splitBarTabsThenDrop();
     // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
@@ -121,6 +124,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     deletePerson: { id: riley },
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
+    addRow: { amount: -1500, date: "2026-12-20", name: "Cab", how: "Cash" },
+    editRow: { rowId: aAdded, amount: -1, date: "2026-12-12", name: "Taken over", how: "Cash" },
+    deleteRow: { rowId: aAdded },
     preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
     saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } }, seen: { version: "0000000000000000", amount: -8640 } },
     clearDraft: a.row("whole-foods"),
@@ -176,8 +182,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
       } else if (name === "confirm" || name === "previewConfirm") {
         // B's Confirm only ever sees B's drafts: A's draft isn't one of them.
         expect(result, name).toMatchObject({ confirmed: [], refused: [], entries: [] });
-      } else if (name === "createPerson") {
-        // Making someone new can't touch A: it lands in B's own data.
+      } else if (name === "createPerson" || name === "addRow") {
+        // Making someone or a row new can't touch A: it lands in B's own data.
         expect(result, name).toMatchObject({ ok: true });
       } else {
         expect(result, name).toMatchObject({ ok: false });

@@ -11,6 +11,7 @@ export * from "./split";
 export * from "./links";
 export * from "./payback";
 export * from "./adjust";
+export * from "./added";
 export * from "./totals";
 export * from "./check";
 export * from "./pairing";

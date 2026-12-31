@@ -185,13 +185,18 @@ export function LinkSheet({
           <Button variant="secondary" onClick={() => void save({ kind: "notPayback", paymentRowId }, "Counted as income: not a payback")}>
             Income or a gift
           </Button>
-          <Button variant="secondary" onClick={() => void save({ kind: "setType", rowId: paymentRowId, type: "Transfer" }, "A transfer between your accounts")}>
-            Transfer
-          </Button>
+          {/* Only what this row can be (`typesFor`): a payment you added is never a transfer or a refund. */}
+          {sheet.row.types.includes("Transfer") && (
+            <Button variant="secondary" onClick={() => void save({ kind: "setType", rowId: paymentRowId, type: "Transfer" }, "A transfer between your accounts")}>
+              Transfer
+            </Button>
+          )}
           {/* "Refund of which charge?" is one list, on its own sheet, wherever you start. */}
-          <Button asChild variant="secondary">
-            <SheetLink href={`/activity/${paymentRowId}/refund?back=${encodeURIComponent(`/activity/${paymentRowId}/link`)}`}>Refund</SheetLink>
-          </Button>
+          {sheet.row.types.includes("Refund") && (
+            <Button asChild variant="secondary">
+              <SheetLink href={`/activity/${paymentRowId}/refund?back=${encodeURIComponent(`/activity/${paymentRowId}/link`)}`}>Refund</SheetLink>
+            </Button>
+          )}
         </div>
       )}
 

@@ -29,7 +29,7 @@ const { SplitSheet } = await import("./split-sheet");
 
 // Fake data only.
 const dinner: RowSheet = {
-  row: { id: "d", name: "Los Tacos No. 1", amount: -9000, date: "2026-12-10", account: "Sapphire", pending: false, type: "Spending" },
+  row: { id: "d", name: "Los Tacos No. 1", amount: -9000, date: "2026-12-10", account: "Sapphire", pending: false, type: "Spending", types: ["Spending", "Transfer"] },
   mode: "even",
   refundOf: null,
   shares: [{ person: "me", name: "You", amount: -9000, owed: 0, open: 0, settled: [] }],

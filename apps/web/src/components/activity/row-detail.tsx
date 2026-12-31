@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { AddedRowSection, RowGone } from "@/components/activity/added-row-section";
 import { CategoryPicker } from "@/components/activity/category-picker";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice } from "@/components/activity/row-sections";
@@ -15,15 +16,20 @@ import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { RowBadge } from "@/components/row-badge";
 import { inputClass } from "@/components/sheet";
-import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import { pairBreaks } from "@/lib/labels/changes";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, formatDay, startWords, rowById, typesFor } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, formatDay, isSaid, rowById, SAID, startWords, typesFor, withoutNotice } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-function typeEffect(type: RowType, category: string | null): string {
+function typeEffect(type: RowType, category: string | null, added: boolean): string {
+  // A row you added counts in no spend total (option A): what it does is say who owes you.
+  if (added) {
+    if (type === "Spending") return "A purchase you added. Split it to say who owes you what.";
+    if (type === "Income") return "Money you got. It counts as income.";
+    return "Money in that pays back shares. Never counted as spend or income on its own.";
+  }
   switch (type) {
     case "Spending":
       return category ? `Your share counts toward your spend, in ${category}.` : "Your share counts toward your spend.";
@@ -45,22 +51,22 @@ export function RowDetail({ rowId }: { rowId: string }) {
   const store = useTabStore();
   const router = useRouter();
   const params = useSearchParams();
-  const { notice, change, undo } = useRowNotice(store);
+  // Opened on a change just saved to a row you added (Add, or an edit's next version): say so, with Undo.
+  const done = params.get("done");
+  const said = params.get("said");
+  const { notice, change, undo } = useRowNotice(store, done && isSaid(said) ? { text: SAID[said], undo: done } : null);
+  // The list's filters, without the one-time notice.
+  const listQuery = withoutNotice(params);
+  useEffect(() => {
+    if (done) router.replace(`/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`, { scroll: false });
+  }, [done, listQuery, rowId, router]);
   // A type that would take a paired row out of its pair waits here until you say to unpair it.
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
-  const backHref = `/activity${params.toString() ? `?${params.toString()}` : ""}`;
+  const backHref = `/activity${listQuery ? `?${listQuery}` : ""}`;
   const view = rowById(tab, rowId);
 
-  if (!view) {
-    return (
-      <div className="flex flex-col gap-6">
-        <PageHeader title="Row" back={{ href: backHref, label: "Activity" }} />
-        <EmptyState title="This row isn't here" action={<Button asChild variant="outline"><Link href="/activity">Back to Activity</Link></Button>}>
-          <p>It may have been removed by the bank.</p>
-        </EmptyState>
-      </div>
-    );
-  }
+  // Not here: a row you added that moved to another version (an edit, an Undo) opens there; one deleted says so, with Undo.
+  if (!view) return <RowGone rowId={rowId} backHref={backHref} listQuery={listQuery} />;
 
   const { labels, row } = view;
   const here = `/activity/${encodeURIComponent(row.id)}`;
@@ -87,7 +93,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
         <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[4rem]" />
         {row.venmoNote && <p data-testid="venmo-note" className="text-muted-foreground">“{row.venmoNote}”</p>}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-          <span>{accountLabel(view.account)}</span>
+          <span>{accountLabel(view)}</span>
           <span aria-hidden>·</span>
           <span>{formatDay(view.date)}</span>
           {badgesOf(view).map((badge) => (
@@ -178,7 +184,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
             </Link>
           </p>
         ) : (
-          <p className="text-caption text-muted-foreground">{typeEffect(labels.type, labels.categoryId ? categoryName(state, labels.categoryId) : null)}</p>
+          <p className="text-caption text-muted-foreground">{typeEffect(labels.type, labels.categoryId ? categoryName(state, labels.categoryId) : null, !!row.added)}</p>
         )}
       </Section>
 
@@ -186,9 +192,12 @@ export function RowDetail({ rowId }: { rowId: string }) {
         <Section title="Category">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <CategoryPicker value={labels.categoryId} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
-            <span className="text-caption text-muted-foreground">
-              {view.bankGuess ? <>The bank says: {view.bankGuess}</> : "The bank gave no category"}
-            </span>
+            {/* A row you added has no bank behind it to guess. */}
+            {!row.added && (
+              <span className="text-caption text-muted-foreground">
+                {view.bankGuess ? <>The bank says: {view.bankGuess}</> : "The bank gave no category"}
+              </span>
+            )}
           </div>
         </Section>
       )}
@@ -197,6 +206,8 @@ export function RowDetail({ rowId }: { rowId: string }) {
         <NoteField key={`${row.id}:${view.note ?? ""}`} initial={view.note ?? ""} onSave={(note) => void change({ kind: "setNote", rowId: row.id, note })} />
       </Section>
 
+      <AddedRowSection view={view} onChange={change} />
+
       <SharesSection view={view} tab={tab} onChange={change} />
 
       <LinksSection view={view} tab={tab} />
@@ -204,7 +215,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
       <PairSection view={view} tab={tab} query={params.toString()} onChange={change} />
 
       <Section title="History">
-        <HistoryList rowId={row.id} empty="Nothing changed yet. It's as the bank sent it." />
+        <HistoryList rowId={row.id} empty={row.added ? "Nothing changed since you added it." : "Nothing changed yet. It's as the bank sent it."} />
       </Section>
 
       <RowNotice notice={notice} onUndo={(id) => void undo(id)} />

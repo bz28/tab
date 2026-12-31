@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
+import { AddRowButton } from "@/components/activity/added-row-sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { RowItem } from "@/components/activity/row-item";
 import { categoryColorClass, CategoryDot } from "@/components/category-dot";
@@ -309,6 +310,7 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
             </Link>
           </Button>
         </div>
+        <div className="flex items-center gap-3">
         <nav aria-label="Period" className="flex rounded-xl bg-secondary p-[3px]">
           {periodKinds.map((k) => {
             const on = period.kind === k.value;
@@ -327,6 +329,9 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
             );
           })}
         </nav>
+          {/* On a laptop, a payment your bank won't show is one click away here too (on a phone it's on Activity). */}
+          <AddRowButton className="hidden lg:inline-flex" label="Add payment" />
+        </div>
       </div>
       {period.kind === "custom" && (
         <form action="/" className="flex flex-wrap items-end gap-2">

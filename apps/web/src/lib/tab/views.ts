@@ -20,7 +20,8 @@ import {
 } from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
-import { deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
+import { canUndo as canUndoPatches } from "@/lib/labels/apply";
+import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
@@ -220,7 +221,8 @@ function matches(state: TabState, view: RowView, q: string): boolean {
     view.note ?? "",
     view.row.venmoNote ?? "",
     view.category?.name ?? "",
-    view.account?.name ?? "",
+    // "cash" finds what you added and paid in cash.
+    accountWords(view.account, view.row),
     view.labels.type,
     formatCents(view.row.amount),
   ]
@@ -287,8 +289,8 @@ const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeri
 export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T12:00:00Z`));
 
 /** "Chase Sapphire ··4821", or just "Venmo". */
-export const accountLabel = (account: Account | undefined) =>
-  account ? (account.mask ? `${account.name} ··${account.mask}` : account.name) : "Unknown account";
+/** Where a row's money was: its account with its last four, or "Added by you · Cash" (`accountWords`). */
+export const accountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, true);
 
 /** The person's name, or "You". */
 export const personName = (state: TabState, id: string) =>
@@ -296,9 +298,48 @@ export const personName = (state: TabState, id: string) =>
 
 // ---------------------------------------------------------------- history
 
-/** Whether an entry can still be undone: everything it touched is still as it left it. */
-export const canUndo = (state: TabState, entry: HistoryEntry) =>
-  entry.patches.length > 0 && entry.patches.every((p) => deepEqual(readSlot(state, p.slot), p.after));
+/** Whether an entry can still be undone: whether the write path's `undoEntry` would do it, so the button shows only when Undo works. */
+export const canUndo = (state: TabState, entry: HistoryEntry) => canUndoPatches(state, entry.patches);
+
+/** What a row's screen says when it opens on a change just saved (`addedRowHref`): Add's and Edit's own words, with Undo. */
+export const SAID = { added: "Added", edited: "Saved", undone: "Undone" } as const;
+export type Said = keyof typeof SAID;
+export const isSaid = (said: string | null): said is Said => said !== null && said in SAID;
+
+/**
+ * A row's screen, opened on a change to a row you added just saved: the entry (for Undo) and what to say, in its
+ * address, since an edit's next version is a row of its own and its screen is a new one. `query` keeps the list's filters.
+ */
+export function addedRowHref(rowId: string, entryId: string, said: Said, query = ""): string {
+  const params = new URLSearchParams(query);
+  params.set("done", entryId);
+  params.set("said", said);
+  return `/activity/${encodeURIComponent(rowId)}?${params.toString()}`;
+}
+
+/** A row's address without its one-time notice (`done`, `said`): the list's filters it keeps, as a query. */
+export function withoutNotice(params: URLSearchParams | { toString(): string }): string {
+  const kept = new URLSearchParams(params.toString());
+  kept.delete("done");
+  kept.delete("said");
+  return kept.toString();
+}
+
+/**
+ * Where a row you added is now, from its history (every version's, `history(rowId)`): the version that's current
+ * (an edit's next one, or the one an Undo brought back), and the newest entry, which moved it there; or `gone` when
+ * none is (deleted, or its Add undone). Null for a row that was never yours to add.
+ */
+export function addedRowNow(view: TabView, entries: HistoryEntry[]): { rowId: string; entry: HistoryEntry } | { gone: HistoryEntry; last: AddedRow | null } | null {
+  const patches = entries.flatMap((e) => e.patches.filter((p) => p.slot.k === "addedRow"));
+  const newest = entries.at(-1);
+  if (!newest || patches.length === 0) return null;
+  const current = patches.find((p) => rowById(view, (p.slot as { rowId: string }).rowId));
+  if (current) return { rowId: (current.slot as { rowId: string }).rowId, entry: newest };
+  // What it was called, as you last entered it (the newest version a change held).
+  const last = [...patches].reverse().flatMap((p) => [p.before, p.after]).find((v): v is AddedRow => typeof v === "object" && v !== null && "name" in v);
+  return { gone: newest, last: last ?? null };
+}
 
 /** Whether an entry's change was undone (and not redone): an undo of it stands that wasn't itself undone. */
 export function isUndone(entries: HistoryEntry[], entryId: string): boolean {
