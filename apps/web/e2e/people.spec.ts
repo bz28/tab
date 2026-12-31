@@ -49,7 +49,7 @@ test("N1 N2 N4 money in from someone new: what did Sean pay you back for? Island
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "money-in-what-for");
   await main(page).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("Sean Diaz → Island Grind $47.00")]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Sean Diaz \+\$47\.00 · \w+ \d+ → Island Grind \$47\.00/)]);
 
   // Sean is on People, settled; Island Grind is split: your part $126.65.
   await open(page, "/people");
@@ -85,7 +85,7 @@ test("N3 several purchases: amounts change, Save waits until they add up, or you
   await page.getByLabel("Amount for Island Grind").fill("20");
   await page.getByText(/Leave the \$7\.00 on the payment/).click();
   await main(page).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/Sean Diaz → Whole Foods \$20\.00, Island Grind \$20\.00 · \$7\.00 left/)]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/Sean Diaz \+\$47\.00 · \w+ \d+ → Whole Foods \$20\.00, Island Grind \$20\.00 · \$7\.00 left/)]);
 });
 
 test("N3 money in from someone who owes: their shares, named by purchase and person; Something else, Income or a gift, Refund", async ({ page, december }) => {
@@ -103,7 +103,7 @@ test("N3 money in from someone who owes: their shares, named by purchase and per
   await expect(card(page)).toContainText("Refund of which charge?");
   await page.getByRole("button", { name: "Not a refund" }).click();
   await page.getByRole("button", { name: /^Income or a gift/ }).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("Zelle from Alex Chen → Income")]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Zelle from Alex Chen \+\$[\d.,]+ · \w+ \d+ → Income/)]);
 });
 
 test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap", async ({ page, december }) => {
