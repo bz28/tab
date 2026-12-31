@@ -24,7 +24,7 @@ import {
 } from "@/lib/tab/period";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
-import { filtersToQuery, formatDay, NO_CATEGORY, startWords } from "@/lib/tab/views";
+import { categoriesHref, filtersToQuery, formatDay, NO_CATEGORY, startWords } from "@/lib/tab/views";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
 
@@ -105,9 +105,14 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         <ReviewBar />
 
         <section aria-labelledby="by-category" className="flex flex-col gap-3">
-          <h2 id="by-category" className="sr-only">
-            By category
-          </h2>
+          <div className="-mb-2 flex items-center justify-between">
+            <h2 id="by-category" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
+              By category
+            </h2>
+            <Link href={categoriesHref("/")} className="tap inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-link">
+              Edit categories
+            </Link>
+          </div>
           {spent ? (
             <>
               <CategoryBar groups={home.groups} other={home.other} />

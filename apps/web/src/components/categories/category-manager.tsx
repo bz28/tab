@@ -10,11 +10,12 @@ import { Button } from "@/components/ui/button";
 import { effectiveLabels } from "@tab/ledger";
 import type { Category, TabState } from "@/lib/labels/state";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { activeCategories, bankWords } from "@/lib/tab/views";
+import { bankWords } from "@/lib/labels/words";
+import { activeCategories } from "@/lib/tab/views";
 
-import { CategorySheet } from "./category-sheet";
+import { CategorySheet, paymentsWord } from "./category-sheet";
 
-/** How many rows sit in each category, a parent counting its children's (removed rows don't count). */
+/** How many payments (rows) sit in each category, a parent counting its children's (removed rows don't count). */
 function rowCounts(state: TabState): { own: Record<string, number>; total: Record<string, number> } {
   const own: Record<string, number> = {};
   const counts: Record<string, number> = {};
@@ -31,13 +32,11 @@ function rowCounts(state: TabState): { own: Record<string, number>; total: Recor
   return { own, total: counts };
 }
 
-const rowsWord = (n: number) => (n === 1 ? "1 row" : `${n} rows`);
-
 /**
  * Your categories: create, rename, nest, color, merge and archive them, and
  * choose which of yours each of the bank's categories becomes.
  */
-export function CategoryManager() {
+export function CategoryManager({ back = { href: "/accounts", label: "Accounts" } }: { back?: { href: string; label: string } }) {
   const { state } = useTabView();
   const store = useTabStore();
   const [editing, setEditing] = useState<Category | "new" | null>(null);
@@ -58,7 +57,7 @@ export function CategoryManager() {
       >
         <CategoryDot color={c.color} className="size-2.5" />
         <span className={`flex-1 truncate ${nested ? "" : "font-medium"}`}>{c.name}</span>
-        <span className="text-caption text-muted-foreground tabular-nums">{rowsWord(counts[c.id] ?? 0)}</span>
+        <span className="text-caption text-muted-foreground tabular-nums">{paymentsWord(counts[c.id] ?? 0)}</span>
         <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
       </button>
     </li>
@@ -68,7 +67,7 @@ export function CategoryManager() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Categories"
-        back={{ href: "/accounts", label: "Accounts" }}
+        back={back}
         action={
           <Button onClick={() => setEditing("new")}>
             <Plus aria-hidden />
@@ -90,14 +89,14 @@ export function CategoryManager() {
       {archived.length > 0 && (
         <section aria-labelledby="archived" className="flex flex-col gap-2">
           <h2 id="archived" className="px-1 text-caption font-medium text-muted-foreground">
-            Archived: kept on old rows, gone from the picker
+            Archived: kept on their payments, gone from the picker
           </h2>
           <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {archived.map((c) => (
               <li key={c.id} className="flex min-h-12 items-center gap-3 py-2 pr-2 pl-4">
                 <CategoryDot color={c.color} className="size-2.5" />
                 <span className="flex-1 truncate text-muted-foreground">{c.name}</span>
-                <span className="text-caption text-muted-foreground tabular-nums">{rowsWord(counts[c.id] ?? 0)}</span>
+                <span className="text-caption text-muted-foreground tabular-nums">{paymentsWord(counts[c.id] ?? 0)}</span>
                 <Button variant="ghost" size="sm" onClick={async () => {
                     const outcome = await store.change({ kind: "archiveCategory", id: c.id, archived: false });
                     setError(outcome.ok ? "" : outcome.error);
@@ -116,7 +115,7 @@ export function CategoryManager() {
             From your bank
           </h2>
           <p className="text-caption text-muted-foreground">
-            New rows arrive in your category for the bank&apos;s. Rows already here keep theirs.
+            New payments arrive in your category for the bank&apos;s. Payments already here keep theirs.
           </p>
         </div>
         <ul className="divide-y overflow-hidden rounded-xl border bg-card">

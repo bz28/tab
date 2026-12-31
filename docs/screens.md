@@ -83,7 +83,7 @@ flowchart LR
 
 - **Activity** (`/activity`): search, filters (account, dates, type, category, person) and three views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter or O opens, S opens Split.
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
-- **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
+- **Categories** (`/accounts/categories`, also from Home's "Edit categories" and the picker's "Edit categories…", whose back link returns there): categories by name with how many payments each; one sheet per category for name, color and parent, with Merge and Archive under "Merge or archive" (Merge always pressable, naming what it moves; Archive asks where the bank's categories that land there go); "From your bank" maps the bank's words to yours for payments that arrive later.
 
 Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half is in `split-link.spec.ts`), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
 

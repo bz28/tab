@@ -7,6 +7,7 @@ import { ME, NEW_YORK, purchaseDate, type Account, type CategoryId, type Row, ty
 
 import type { RowBadgeKind } from "@/components/row-badge";
 import { deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
+import { bankWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
@@ -25,17 +26,24 @@ export interface RowView extends SavedRow {
 
 // ---------------------------------------------------------------- categories
 
-export const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
+/** Categories, opened from somewhere (`?back=` on its address): Home, the row or review card whose picker opened it, or Accounts. Only Tab's own paths, never another site. */
+export function categoriesBack(path: string | undefined): { href: string; label: string } {
+  if (path === "/") return { href: "/", label: "Home" };
+  if (path && /^\/(activity|review)(\/[\w-]+)?$/.test(path)) return { href: path, label: "Back" };
+  return { href: "/accounts", label: "Accounts" };
+}
+
+/** Categories' address, with the way back to `from`. */
+export const categoriesHref = (from: string) => `/accounts/categories?back=${encodeURIComponent(from)}`;
+
+/** Your categories in every list (merged ones are gone), by name, so a list reads the same wherever it is. */
+export const activeCategories = (state: TabState) =>
+  state.categories.filter((c) => !c.mergedInto).sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 export const findCategory = (state: TabState, id: CategoryId | null | undefined) =>
   id ? state.categories.find((c) => c.id === id) : undefined;
 export const categoryName = (state: TabState, id: CategoryId | null | undefined) =>
   findCategory(state, id)?.name ?? "No category";
 
-/** The bank's words as a person would write them: "FOOD_AND_DRINK" → "Food and drink". */
-export function bankWords(words: string): string {
-  const plain = words.replace(/_/g, " ").toLowerCase().trim();
-  return plain.charAt(0).toUpperCase() + plain.slice(1);
-}
 
 // ---------------------------------------------------------------- rows
 

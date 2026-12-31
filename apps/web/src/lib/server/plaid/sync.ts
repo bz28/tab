@@ -2,7 +2,7 @@ import "server-only";
 import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
-import { ensureDefaultCategories } from "@/lib/server/labels/defaults";
+import { ensureDefaultCategories, unmapArchived } from "@/lib/server/labels/defaults";
 import { lockUser, runPairingIn } from "@/lib/server/labels/write-path";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
 import { carryLabels, labeled } from "./carry";
@@ -134,6 +134,8 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
   };
   // Tab's starting categories, once per user, before the rows arrive in them (people who signed up before they existed get them here).
   await ensureDefaultCategories(tx, item.userId);
+  // New rows never land in an archived category: a map from before that rule moves to No category first.
+  await unmapArchived(tx, item.userId);
   const venmo = item.institutionId === VENMO_INSTITUTION;
   // Map fees first, so this sync's own fee rows arrive with the mapping in place (rows already here keep theirs).
   if (venmo && pages.some((p) => [...p.added, ...p.modified].some(isVenmoFee))) await ensureFeesMapping(tx, item.userId);
