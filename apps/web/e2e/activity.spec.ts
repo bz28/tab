@@ -397,14 +397,14 @@ test("Bring back on a category under an archived parent says what to do", async 
   await page.getByLabel("Sits under").selectOption({ label: "Food & drink" });
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  for (const name of ["Bars", "Food & drink"]) {
-    await page.getByTestId("category-row").filter({ hasText: name }).click();
-    await page.getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-  }
+  // A parent archives with the ones under it (P23).
+  await page.getByTestId("category-row").filter({ hasText: "Food & drink" }).click();
+  await page.getByText("Merge or archive").click();
+  await page.getByRole("button", { name: /^Archive Food & drink/ }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const archived = page.getByRole("region", { name: /Archived/ });
   await archived.getByRole("listitem").filter({ hasText: "Bars" }).getByRole("button", { name: "Bring back" }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Bars sits under Food & drink: archive both, or bring both back");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Bars sits under Food & drink: bring back Food & drink instead");
   await expect(archived.getByRole("listitem").filter({ hasText: "Bars" })).toBeVisible();
 });
 
