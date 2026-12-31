@@ -353,7 +353,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       name: "Alex owes: shares (one ticked) → paid back for (Whole Foods) → refund → back → shares → Enter drafts the shares",
       row: ids.rows["venmo-alex-150"] ?? "",
       steps: [
-        // Nothing ticked for you (U2): Enter has nothing to link yet, and says so.
+        // Nothing ticked for you (X2): Enter has nothing to link yet, and says so.
         { see: "shares", lastShare: "unticked" },
         { do: "Enter" },
         { alert: "Tick a share it paid back, or choose Something else." },
