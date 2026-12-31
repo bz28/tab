@@ -220,6 +220,7 @@ export function ReviewScreen() {
           <Summary
             queue={queue}
             onOpen={open}
+            onFailed={(words) => setNotice({ words, ok: false })}
             onConfirmed={(run, lines) => {
               setConfirmed(lines);
               const left = reviewQueue(store.getView());

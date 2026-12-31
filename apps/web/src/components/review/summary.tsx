@@ -57,9 +57,12 @@ export function Summary({
   queue,
   onOpen,
   onConfirmed,
+  onFailed,
 }: {
   queue: readonly QueueCard[];
   onOpen: (rowId: string) => void;
+  /** Confirm didn't go through, or its answer was lost: why, for the screen to say (the summary may be gone by then). */
+  onFailed: (words: string) => void;
   onConfirmed: (run: ConfirmRun, lines: { rowId: string; group: SummaryGroup; words: string }[]) => void;
 }) {
   const tab = useTabView();
@@ -107,7 +110,8 @@ export function Summary({
     setError("");
     const run = await store.confirm(going);
     setBusy(false);
-    if ("failed" in run) return setError(run.failed);
+    // Said once, by the screen, so it shows whether or not drafts (and this summary) are left.
+    if ("failed" in run) return onFailed(run.failed);
     onConfirmed(
       run,
       lines.filter((l) => run.confirmed.includes(l.rowId)),

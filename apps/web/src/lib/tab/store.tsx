@@ -257,20 +257,22 @@ export function createServerStore(initial: TabView): TabStore {
         try {
           run = await inOrder(() => actions.confirm(rowIds));
         } catch {
-          // The reply was lost. Confirm is one transaction that deletes every draft it confirms: if any asked draft
-          // is gone, it committed, and the ones still there were refused; if none is, it didn't land.
+          // The reply was lost. What Confirm did can't be told from which drafts are gone (a draft it dropped, or
+          // one the sync moved, is gone too), so the screen reads back what's true and says so, without guessing.
+          const before = new Set(rowIds.filter((id) => server.has(id)));
           await readDraftsAgain();
-          const gone = rowIds.filter((id) => !server.has(id));
-          if (gone.length === 0) {
+          if ([...before].every((id) => server.has(id))) {
             const why = await failed();
             return { failed: why.ok ? "" : why.error };
           }
-          run = {
-            confirmed: gone,
-            refused: rowIds.filter((id) => server.has(id)).map((id) => ({ rowId: id, error: server.get(id)?.why ?? "Look at it again first" })),
-            changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] },
-            entries: [],
-          };
+          savedSeq += 1;
+          try {
+            await load();
+          } catch {
+            lastLoadFailed = true;
+            notify();
+          }
+          return { failed: "Tab didn't hear back from Confirm. What's still drafted is below; the rest was saved or dropped, and each payment's history says which." };
         }
         // The reply is a reply in the queue: the drafts it confirmed are gone on the server, in the same transaction.
         for (const id of run.confirmed) server.delete(id);

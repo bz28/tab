@@ -223,15 +223,17 @@ test("M7 a server render read before a draft landed never wipes it, even after a
   expect(store.getView().drafts.map((d) => d.rowId)).toEqual(["r"]);
 });
 
-test("M7 a Confirm whose reply was lost, but which landed, is confirmed and read back; one that didn't land says why", async () => {
+test("M7 a Confirm whose reply was lost never guesses: it reads back what's true and says so", async () => {
   actions.confirm.mockRejectedValue(new Error("network"));
+  // Something landed: r's draft is gone (saved, or dropped: the screen can't tell, so it doesn't say which).
   actions.readDrafts.mockResolvedValue([]);
   actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
   const store = createServerStore(withDraft());
   const run = await store.confirm(["r"]);
-  expect(run).toMatchObject({ confirmed: ["r"], refused: [] });
+  expect(run).toEqual({ failed: expect.stringContaining("Tab didn't hear back from Confirm") });
   expect(actions.readTab).toHaveBeenCalled();
-  // Still drafted on the server: it didn't land.
+  expect(store.getView().drafts).toEqual([]);
+  // Nothing landed: every draft is still there, and it says why.
   actions.readDrafts.mockResolvedValue(withDraft().drafts);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ user: {} }) }));
   expect(await createServerStore(withDraft()).confirm(["r"])).toEqual({ failed: "That couldn't be saved. Try again" });
@@ -261,15 +263,4 @@ test("M7 confirmed drafts leave the screen as soon as Confirm answers, before an
   const store = createServerStore(withDraft());
   await store.confirm(["r"]);
   expect(store.getView().drafts).toEqual([]);
-});
-
-test("M7 a Confirm whose reply was lost, that landed with one draft refused: the rest are confirmed and read back", async () => {
-  const two = { ...withDraft(), drafts: [...withDraft().drafts, { rowId: "s", draft: { answer: { kind: "justMe", rowId: "s" } }, status: "ready", why: null }] } as unknown as TabView;
-  actions.confirm.mockRejectedValue(new Error("network"));
-  // After the batch: r confirmed (gone), s refused (still drafted, saying why).
-  actions.readDrafts.mockResolvedValue([{ rowId: "s", draft: { answer: { kind: "justMe", rowId: "s" } }, status: "look", why: "Sam's share was paid since" }]);
-  actions.readTab.mockResolvedValue(two);
-  const store = createServerStore(two);
-  expect(await store.confirm(["r", "s"])).toMatchObject({ confirmed: ["r"], refused: [{ rowId: "s", error: "Sam's share was paid since" }] });
-  expect(actions.readTab).toHaveBeenCalled();
 });

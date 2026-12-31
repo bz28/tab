@@ -81,7 +81,7 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
 /**
  * Saves a change through its server action, then reads the page again from
  * the server (router.refresh): this sheet, and the layout's `readTab`, which
- * starts the app's store afresh on it, so a row's screen shows the change when
+ * is read into the app's one store (`replace`), so a row's screen shows the change when
  * you go back. One read of everything per save. Every save says what it did, with Undo.
  */
 export function useSave() {
