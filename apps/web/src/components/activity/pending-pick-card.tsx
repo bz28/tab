@@ -15,7 +15,9 @@ import type { Change } from "@/lib/labels/changes";
 import { formatCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, formatDay, rowById } from "@/lib/tab/views";
+import { accountLabel, rowById } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 /**
@@ -51,6 +53,7 @@ function PendingPickAsk({
   posted,
   candidates,
 }: PendingPickCardProps & { posted: NonNullable<ReturnType<typeof rowById>>; candidates: string[] }) {
+  const thisYear = useThisYear();
   const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(initial);
@@ -81,7 +84,7 @@ function PendingPickAsk({
           {row.name} charged {formatCents(Math.abs(row.amount))}. Which tab was it?
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(posted)}, {formatDay(posted.date)}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
+          {accountLabel(posted)}, {formatDay(posted.date, thisYear, { weekday: true })}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
           that could have become this one without saying which, so Tab won&apos;t guess. Pick one and its split comes with it.
         </p>
       </div>
@@ -110,7 +113,7 @@ function PendingPickAsk({
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="truncate font-medium">{view.row.name}</span>
                 <span className="flex flex-wrap items-center gap-1.5 text-caption text-muted-foreground">
-                  pending · {formatDay(view.date)}
+                  pending · {formatDay(view.date, thisYear, { weekday: true })}
                   <RowBadge badge={people > 1 ? { kind: "split", people } : { kind: "justMe" }} />
                 </span>
               </span>

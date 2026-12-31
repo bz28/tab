@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
 import { AddPerson } from "@/components/people/add-person";
 import { peopleScreen } from "@/lib/server/labels/sheets";
-import { localDate, NEW_YORK } from "@tab/ledger";
+import { todayIn } from "@/lib/dates";
 import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "People · Tab" };
 export default async function PeoplePage() {
   const { total, people, startDate } = await peopleScreen();
   // A debt from before Tab is dated your start date (before you connect anything: today).
-  const beforeTab = startDate || localDate(new Date().toISOString(), NEW_YORK);
+  const beforeTab = startDate || todayIn(new Date());
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="People" />

@@ -451,5 +451,13 @@ describe.skipIf(!serverUrl)("first real data", () => {
       const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
       expect((await freshness(db, other!.id)).pulling).toEqual([]);
     });
+
+    test("T1 the stamp moves when the day turns in New York, so every screen's today (and this year) moves with it", async () => {
+      const stamp = async (now: Date) => (await freshness(db, userId, now)).stamp;
+      const evening = await stamp(new Date("2026-12-31T21:00:00-05:00"));
+      expect(await stamp(new Date("2026-12-31T23:59:00-05:00"))).toBe(evening);
+      // 00:05 in New York is a new day (and a new year), whatever zone the server runs in.
+      expect(await stamp(new Date("2027-01-01T00:05:00-05:00"))).not.toBe(evening);
+    });
   });
 });

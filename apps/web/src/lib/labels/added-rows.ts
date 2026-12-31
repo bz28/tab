@@ -11,6 +11,7 @@ import type { Change, PlanContext, Planned } from "./changes";
 import { categoryName, categoryProblem, flagLoose, markReviewed, moveRowSlots, withLedger } from "./plan-parts";
 import { addedRowOf, deepEqual, writeSlot, type AddedRow, type SourceRow, type TabState } from "./state";
 import { signedMoney } from "./words";
+import { formatDay } from "@/lib/dates";
 
 export type AddedRowChange = Extract<Change, { kind: "addRow" | "editRow" | "deleteRow" }>;
 
@@ -30,10 +31,10 @@ export function addedRowProblem(fields: { amount: Cents; date: LocalDate; name: 
   return how.length > 40 ? "Keep how it was paid under 40 characters" : null;
 }
 
-/** "Dinner at Lupa · −$60.00 · Dec 12 · Cash", the way history shows a row you added. */
+/** "Dinner at Lupa · −$60.00 · Dec 12, 2026 · Cash", the way history shows a row you added. */
 export function addedRowWords(row: AddedRow): string {
-  const day = new Date(`${row.date}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
-  return `${row.name} · ${signedMoney(row.amount)} · ${day} · ${row.how}`;
+  // Kept in history as written, so always with its year.
+  return `${row.name} · ${signedMoney(row.amount)} · ${formatDay(row.date, null)} · ${row.how}`;
 }
 
 /** A row you added that's here: the only kind Edit and Delete take. */

@@ -12,7 +12,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { OpenBalance, Purchase } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
-import { formatDay } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 /** The money that came in, as the flow needs it. */
@@ -68,6 +69,7 @@ export function PaidBackFor({
   /** Where to start: a drafted answer reopened in To review (who, what was picked and the amounts, leaving the rest). */
   initial?: { name: string; picked: Picked[]; leaveRest: boolean };
 }) {
+  const thisYear = useThisYear();
   const [name, setName] = useState(initial?.name ?? from);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
@@ -227,7 +229,7 @@ export function PaidBackFor({
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate font-medium">{p.name}</span>
                     <span className="truncate text-caption text-muted-foreground">
-                      {formatDay(p.date)}
+                      {formatDay(p.date, thisYear, { weekday: true })}
                       {p.sub ? ` · ${p.sub}` : ""}
                       {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
                     </span>

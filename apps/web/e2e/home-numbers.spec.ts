@@ -43,8 +43,9 @@ test("P37 your spend, total paid, paid for others, pending and Other each open t
     const heading = page.getByTestId("counted-heading");
     await expect(heading).toContainText(`${n.title}:`);
     expect(await cents(page.getByTestId("counted-amount")), n.title).toBe(amount);
-    // The line above says what the rows add up to; the count line under it doesn't repeat amounts.
-    await expect(page.getByTestId("list-totals")).toHaveText(/^\d+ payments?$/);
+    // The line above says what the rows add up to, and the header how many: the line under it doesn't repeat either.
+    await expect(page.getByTestId("activity-summary")).toHaveText(/ · \d+ payments?( · |$)/);
+    await expect(page.getByTestId("list-totals")).toHaveText("");
     await expect(page.getByTestId("activity-row").first()).toBeVisible();
     if (i === 2) await screenshot(page, testInfo, "home-paid-for-others-list", { fullPage: false });
     await expectFitsWidth(page);

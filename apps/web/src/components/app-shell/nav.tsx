@@ -117,6 +117,8 @@ export function PageWidth({ children }: { children: React.ReactNode }) {
   // The screen's own segments, not the address: with a sheet open over Activity the address is the sheet's,
   // but the screen underneath is still Activity and keeps its width.
   const segments = useSelectedLayoutSegments();
-  const wide = segments.length === 0 || (segments.length === 1 && (segments[0] === "activity" || segments[0] === "review"));
-  return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
+  const wide = segments.length === 0 || (segments.length === 1 && segments[0] === "review");
+  // Activity is a table beside a row on a laptop: the widest.
+  const widest = segments.length === 1 && segments[0] === "activity";
+  return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", widest ? "max-w-7xl" : wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
 }

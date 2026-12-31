@@ -15,7 +15,9 @@ import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@ta
 import type { Change } from "@/lib/labels/changes";
 import type { TabView } from "@/lib/server/labels/read";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
-import { accountLabel, formatDay, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
+import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 /** A section of the row screen: a small caption title, an optional action on the right. */
@@ -65,6 +67,9 @@ export function useRowNotice(store: TabStore, initial: Notice | null = null) {
 type UndoWith = () => Promise<{ ok: true } | { ok: false; error: string }>;
 type RowNoticeState = Notice & { undoWith?: UndoWith };
 
+/** Everything a row's notice does: what a panel beside Activity's list keeps for the row it shows. */
+export type RowNotices = ReturnType<typeof useRowNotice>;
+
 /** The row screen's notice: above the phone's tab bar, the same one the sheets show. */
 export function RowNotice({ notice, onUndo }: { notice: Notice | null; onUndo: (entryId: string) => void }) {
   return (
@@ -98,12 +103,14 @@ export function shareStatus(owed: number, settled: { paidBack: number; onMe: num
  * still owed, and the refund it lost), and how an open one ends, in reach:
  * Paid in cash and On me save at once (with Undo); Link opens their share.
  */
-export function SharesSection({ view, tab, onChange }: { view: RowView; tab: TabView; onChange: RowChange }) {
+export function SharesSection({ view, tab, onChange, back: backTo }: { view: RowView; tab: TabView; onChange: RowChange; back?: string }) {
+  const thisYear = useThisYear();
   const state = tab.state;
   const { labels, row } = view;
   if (labels.type !== "Spending" && labels.type !== "Refund") return null;
   const here = `/activity/${encodeURIComponent(row.id)}`;
-  const back = `?back=${encodeURIComponent(here)}`;
+  // Where a sheet opened from here goes back to: the row's own screen, or Activity's list when the row sits beside it.
+  const back = `?back=${encodeURIComponent(backTo ?? here)}`;
   // A refund is split the way its charge is: Split opens the charge's.
   const splitOf = labels.refundOf ?? row.id;
   const refunds = labels.type === "Spending" ? refundsOf(state.ledger, row.id) : [];
@@ -125,7 +132,7 @@ export function SharesSection({ view, tab, onChange }: { view: RowView; tab: Tab
             <Link href={`/activity/${encodeURIComponent(r.id)}`} className="hit font-medium text-link">
               {r.name}
             </Link>
-            {refund && `, ${formatDay(refund.date)}`}. Each share below is less its part of it.
+            {refund && `, ${formatDay(refund.date, thisYear, { weekday: true })}`}. Each share below is less its part of it.
           </p>
         );
       })}
@@ -208,7 +215,8 @@ export function SharesSection({ view, tab, onChange }: { view: RowView; tab: Tab
  * payments linked to its shares. Paid in cash and on me aren't links: they
  * show on the share itself.
  */
-export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
+export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView; back?: string }) {
+  const thisYear = useThisYear();
   const state = tab.state;
   const { row } = view;
   const fromThis = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === row.id);
@@ -219,7 +227,7 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
   const offer = linkOffer(view);
   const linkable = offer.linkable;
   const here = `/activity/${encodeURIComponent(row.id)}`;
-  const linkHref = `${here}/link?back=${encodeURIComponent(here)}`;
+  const linkHref = `${here}/link?back=${encodeURIComponent(back ?? here)}`;
   if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
@@ -260,7 +268,7 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
                   {from && (
                     <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
                       <span className="block truncate">
-                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "")}
+                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "", thisYear, { weekday: true })}
                       </span>
                     </Link>
                   )}
@@ -297,7 +305,8 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
  * the same money", with Undo). A transfer that isn't paired can be paired by
  * hand: Same money as… opens a plain list of rows of the same amount.
  */
-export function PairSection({ view, tab, query, onChange }: { view: RowView; tab: TabView; query: string; onChange: RowChange }) {
+export function PairSection({ view, tab, query, onChange, back }: { view: RowView; tab: TabView; query: string; onChange: RowChange; back?: string }) {
+  const thisYear = useThisYear();
   const { row } = view;
   const otherView = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
   const other = otherView?.row;
@@ -310,7 +319,7 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
           If this is the other side of a payment on another of your accounts (the card payment for this, say), pair them so the money counts once.
         </p>
         <Button asChild variant="outline" className="w-fit">
-          <Link href={`${here}/pair?back=${encodeURIComponent(here)}`}>Same money as…</Link>
+          <Link href={`${here}/pair?back=${encodeURIComponent(back ?? here)}`}>Same money as…</Link>
         </Button>
       </Section>
     );
@@ -325,7 +334,7 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{other.name}</span>
           <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            {accountLabel(otherView)} · {formatDay(otherView.date)}
+            {accountLabel(otherView)} · {formatDay(otherView.date, thisYear, { weekday: true })}
             {otherView.category && (
               <>
                 <span aria-hidden>·</span>

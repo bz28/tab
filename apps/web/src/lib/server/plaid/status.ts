@@ -3,6 +3,7 @@ import { type Db, schema as s, type UserTx, withUser } from "@tab/db";
 import { and, count, eq, isNull, max, sql } from "drizzle-orm";
 
 import { loginState } from "@/lib/plaid/login-state";
+import { todayIn } from "@/lib/dates";
 
 /** A bank login whose first pull of history is still coming in, for the quiet banner on Home and Activity. */
 export interface Pulling {
@@ -23,7 +24,8 @@ export interface Trouble {
  * What the screens need to stay current without a reload, read as you:
  * `stamp` changes whenever anything they show could have (a row arrived,
  * changed or was dropped, a label or category changed, a sync finished, a
- * login was connected, reconnected or disconnected), and `pulling` names the
+ * login was connected, reconnected or disconnected, or the day turned in New
+ * York, which moves what today is on every screen), and `pulling` names the
  * logins still bringing in their history, and `trouble` the ones whose last
  * sync failed (each login's state from login-state.ts, as Accounts shows it).
  * Nothing in it is secret: counts, times, bank names and the kind of trouble.
@@ -70,6 +72,8 @@ export async function freshnessIn(tx: UserTx, userId: string, now: Date = new Da
     tx.select({ all: count(), last: max(s.labelEvents.createdAt) }).from(s.labelEvents).where(eq(s.labelEvents.userId, userId)),
   ]);
   const stamp = JSON.stringify([
+    // The day in New York: when it turns, every screen's "this year", "This week" and today move with it.
+    todayIn(now),
     rows?.all ?? 0,
     rows?.removed ?? 0,
     events?.all ?? 0,

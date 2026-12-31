@@ -4,19 +4,12 @@ import { useEffect, useState } from "react";
 
 import type { Who } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
+import { formatTime } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { canUndo, isUndone } from "@/lib/tab/views";
 
 const whoWords: Record<Who, string> = { user: "You", rule: "Tab", sync: "Bank" };
 
-const when = new Intl.DateTimeFormat("en-US", {
-  timeZone: "America/New_York",
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-/** "Dec 28, 10:52 PM", in New York time. */
-export const formatWhen = (iso: string) => when.format(new Date(iso)).replace(/\u202f/g, " ");
 
 /**
  * Every saved change, newest first: who, when, before → after, and Undo
@@ -36,6 +29,7 @@ export function HistoryList({
   empty?: string;
 }) {
   const { state } = useTabView();
+  const thisYear = useThisYear();
   const store = useTabStore();
   const version = useTabVersion();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
@@ -73,7 +67,7 @@ export function HistoryList({
           <li key={entry.id} data-testid="history-entry" className="flex items-start gap-3 border-l-2 py-2 pl-3">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <p className="text-caption text-muted-foreground">
-                <span className="font-medium text-foreground">{whoWords[entry.who]}</span> · {formatWhen(entry.at)}
+                <span className="font-medium text-foreground">{whoWords[entry.who]}</span> · {formatTime(entry.at, thisYear)}
                 {isUndone(entries, entry.id) && " · undone"}
               </p>
               <p className="text-body">

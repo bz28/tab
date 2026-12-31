@@ -15,7 +15,9 @@ import { inSplitOrder } from "@/lib/people";
 import type { Change } from "@/lib/labels/changes";
 import { firstName, names } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, formatDay, type RowView } from "@/lib/tab/views";
+import { accountLabel, type RowView } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
@@ -39,6 +41,7 @@ export function SpendCard({
   view: RowView;
   suggestion: SplitSuggestion | undefined;
 }) {
+  const thisYear = useThisYear();
   const tab = useTabView();
   const store = useTabStore();
   const { row, labels } = view;
@@ -143,7 +146,7 @@ export function SpendCard({
         ? "Even split. Tap any amount to change it."
         : "Tap a face to split it evenly.";
 
-  const meta = [accountLabel(view), formatDay(view.date)].join(" · ");
+  const meta = [accountLabel(view), formatDay(view.date, thisYear, { weekday: true })].join(" · ");
 
   return (
     <div className="flex flex-col gap-4">

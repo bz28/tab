@@ -1,12 +1,15 @@
 /**
- * The period Home shows: a month, a quarter, a year or a custom range, kept
- * in the address (`?p=quarter&from=2026-10-01`) so Back and a shared link land
- * on the same numbers. Calendar days only (`YYYY-MM-DD`, New York time); no
- * money here.
+ * The period Home shows: a week, a month, a quarter, a year or a custom range,
+ * kept in the address (`?p=quarter&from=2026-10-01`) so Back and a shared link
+ * land on the same numbers, and the date presets Activity offers (This week,
+ * Last month…), which are these same periods. Calendar days only
+ * (`YYYY-MM-DD`, New York time); no money here. A week runs Sunday to Saturday.
  */
 import { daysBetween, isLocalDate, type LocalDate } from "@tab/ledger";
 
-export type PeriodKind = "month" | "quarter" | "year" | "custom";
+import { formatMonth, formatRange, shortMonth } from "@/lib/dates";
+
+export type PeriodKind = "week" | "month" | "quarter" | "year" | "custom";
 
 export interface Period {
   kind: PeriodKind;
@@ -17,6 +20,7 @@ export interface Period {
 }
 
 export const periodKinds: { value: PeriodKind; label: string }[] = [
+  { value: "week", label: "Week" },
   { value: "month", label: "Month" },
   { value: "quarter", label: "Quarter" },
   { value: "year", label: "Year" },
@@ -38,8 +42,19 @@ const addDays = (day: LocalDate, n: number) => {
   return ymd(y, m, d + n);
 };
 
-/** The month, quarter or year that holds `day`. */
+const weekday = (day: LocalDate) => {
+  const [y, m, d] = parts(day);
+  const date = new Date(0);
+  date.setUTCFullYear(y, m - 1, d);
+  return date.getUTCDay();
+};
+
+/** The week (Sunday to Saturday), month, quarter or year that holds `day`. */
 export function periodAround(kind: Exclude<PeriodKind, "custom">, day: LocalDate): Period {
+  if (kind === "week") {
+    const from = addDays(day, -weekday(day));
+    return { kind, from, to: addDays(from, 6) };
+  }
   const [y, m] = parts(day);
   const first = kind === "year" ? 1 : kind === "quarter" ? Math.floor((m - 1) / 3) * 3 + 1 : m;
   const last = kind === "year" ? 12 : kind === "quarter" ? first + 2 : m;
@@ -68,8 +83,9 @@ export function periodHref(period: Period, today: LocalDate): string {
   return `/?${params.toString()}`;
 }
 
-/** The period before (−1) or after (+1): the next month, quarter or year, or a custom range of the same length. */
+/** The period before (−1) or after (+1): the next week, month, quarter or year, or a custom range of the same length. */
 export function shiftPeriod(period: Period, step: -1 | 1): Period {
+  if (period.kind === "week") return periodAround("week", addDays(period.from, step * 7));
   if (period.kind === "custom") {
     const length = daysBetween(period.from, period.to) + 1;
     return { kind: "custom", from: addDays(period.from, step * length), to: addDays(period.to, step * length) };
@@ -79,9 +95,9 @@ export function shiftPeriod(period: Period, step: -1 | 1): Period {
   return periodAround(period.kind, ymd(y, m + step * months, 1));
 }
 
-/** The period these days are: a whole month, quarter or year when they're exactly one, else a custom range. */
+/** The period these days are: a whole week, month, quarter or year when they're exactly one, else a custom range. */
 export function periodOf(from: LocalDate, to: LocalDate): Period {
-  for (const kind of ["month", "quarter", "year"] as const) {
+  for (const kind of ["week", "month", "quarter", "year"] as const) {
     const p = periodAround(kind, from);
     if (p.from === from && p.to === to) return p;
   }
@@ -93,27 +109,38 @@ export function switchPeriod(period: Period, kind: PeriodKind): Period {
   return kind === "custom" ? { ...period, kind } : periodAround(kind, period.from);
 }
 
-const monthName = (day: LocalDate, style: "long" | "short") =>
-  new Intl.DateTimeFormat("en-US", { month: style, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-const shortDay = (day: LocalDate) => `${monthName(day, "short")} ${parts(day)[2]}`;
-
-/** "December 2026", "Oct – Dec 2026", "2026", "Nov 15 – Dec 10, 2026". */
+/** "Dec 27, 2026 – Jan 2, 2027", "December 2026", "Oct – Dec 2026", "2026", "Nov 15 – Dec 10, 2026": a period always names its year. */
 export function periodLabel(period: Period): string {
-  const [fy] = parts(period.from);
-  const [ty] = parts(period.to);
   switch (period.kind) {
     case "month":
-      return `${monthName(period.from, "long")} ${fy}`;
+      return formatMonth(period.from);
     case "quarter":
-      return `${monthName(period.from, "short")} – ${monthName(period.to, "short")} ${fy}`;
+      return `${shortMonth(period.from)} – ${shortMonth(period.to)} ${parts(period.from)[0]}`;
     case "year":
-      return String(fy);
+      return String(parts(period.from)[0]);
+    case "week":
     case "custom":
-      if (period.from === period.to) return `${shortDay(period.from)}, ${fy}`;
-      return fy === ty
-        ? `${shortDay(period.from)} – ${shortDay(period.to)}, ${fy}`
-        : `${shortDay(period.from)}, ${fy} – ${shortDay(period.to)}, ${ty}`;
+      return formatRange(period.from, period.to, null);
   }
+}
+
+/** Activity's quick date ranges, the same periods as Home's: this and last week, this and last month, this year. */
+export function datePresets(today: LocalDate): { label: string; period: Period }[] {
+  return [
+    { label: "This week", period: periodAround("week", today) },
+    { label: "Last week", period: shiftPeriod(periodAround("week", today), -1) },
+    { label: "This month", period: periodAround("month", today) },
+    { label: "Last month", period: shiftPeriod(periodAround("month", today), -1) },
+    { label: "This year", period: periodAround("year", today) },
+  ];
+}
+
+/** A range in words: its preset's name when it's one ("Last month"), else its days ("Nov 3 – Nov 28"). */
+export function rangeWords(from: LocalDate | null, to: LocalDate | null, today: LocalDate): string {
+  const thisYear = today.slice(0, 4);
+  if (from && to) return datePresets(today).find((p) => p.period.from === from && p.period.to === to)?.label ?? formatRange(from, to, thisYear);
+  if (from) return `From ${formatRange(from, from, thisYear)}`;
+  return to ? `Up to ${formatRange(to, to, thisYear)}` : "Any time";
 }
 
 /** How much of the period is before your start date (a week before you connected): all of it, some of it, or none. */

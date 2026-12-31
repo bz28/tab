@@ -7,8 +7,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
-import { yearIn } from "@/lib/dates";
+import { formatMonth } from "@/lib/dates";
 import type { Draft, WhatChanges } from "@/lib/labels/drafts";
+import { useThisYear } from "@/lib/tab/today";
 import { draftLine, needs, SUMMARY_GROUPS, type QueueCard, type SummaryGroup } from "@/lib/tab/review";
 import { useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
@@ -31,13 +32,11 @@ interface Line {
   blocked: string | null;
 }
 
-const monthName = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-
 /** "Your spend in December 2026 $545.15 → $480.15 · Owed to you … · Alex …": only what moves. */
 function Changes({ changes, nameOf }: { changes: WhatChanges | null; nameOf: (id: string) => string }) {
   if (!changes) return <p data-testid="what-changes" className="text-caption text-muted-foreground">Working out what changes…</p>;
   const items = [
-    ...changes.months.map((m) => ({ key: m.month, label: <>Your spend in {monthName.format(new Date(`${m.month}-15T12:00:00Z`))}</>, ...m })),
+    ...changes.months.map((m) => ({ key: m.month, label: <>Your spend in {formatMonth(m.month)}</>, ...m })),
     ...(changes.owedToYou.before !== changes.owedToYou.after ? [{ key: "owed", label: <Term name="owedToYou" label="Owed to you" />, ...changes.owedToYou }] : []),
     ...changes.people.map((p) => ({ key: p.person, label: <>{nameOf(p.person)} owes you</>, ...p })),
   ];
@@ -76,6 +75,7 @@ export function Summary({
   onConfirmed: (run: ConfirmRun, lines: SavedLine[]) => void;
 }) {
   const tab = useTabView();
+  const thisYear = useThisYear();
   const store = useTabStore();
   const drafted = queue.filter((c) => c.draft);
   const [off, setOff] = useState<Set<string>>(() => new Set());
@@ -84,7 +84,6 @@ export function Summary({
   const [busy, setBusy] = useState(false);
 
   const nameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone";
-  const thisYear = yearIn(new Date());
   const base = drafted.flatMap((c): (Line & { draft: NonNullable<QueueCard["draft"]> })[] => {
     const line = c.draft ? draftLine(tab, c.rowId, c.draft.draft, thisYear) : null;
     return line && c.draft ? [{ rowId: c.rowId, group: line.group, words: line.words, draft: c.draft, blocked: c.draft.status === "look" ? (c.draft.why ?? "Changed since you answered") : null }] : [];

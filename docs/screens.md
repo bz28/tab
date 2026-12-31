@@ -375,6 +375,32 @@ flowchart LR
 
 Walking through it as a first-time user (phone 390 and laptop 1440, light and dark) found, and this PR fixed: a refusal ("Type how much it was") that stayed beside a field you'd already fixed; a row you added saying "The bank gave no category" and "Your share counts toward your spend" (neither true of it); Undo after Delete only in the history list below (now a button in the Deleted panel); and Home's bare "Add" beside the month switcher reading like adding a month (now "Add payment").
 
+## Activity you can find things in
+
+Activity a month at a time: a sticky header per month with what it cost you (tap it to jump to any month), a header naming what's listed, a date chip with Home's own periods, split rows that say who, every date with its year when it isn't this one, and on a laptop a table with the whole row beside it ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md)).
+
+```mermaid
+flowchart LR
+  A["Activity<br/>“uber” · Last month · 4 payments · Nov 3 – Nov 28"] -->|date chip| D["Dates<br/>This week · Last week · This month · Last month · This year · From/To"]
+  A -->|"December 2026 ▾"| M["Jump to a month<br/>by year, with counts"]
+  M -->|"Mar 2025"| A
+  A -->|"phone: tap a row"| R["Row screen"]
+  A -->|"laptop: click a row"| P["The row beside the list<br/>editable, Saved with Undo"]
+  P -->|Open, Enter, O| R
+```
+
+Tests: T1–T6 in `apps/web/e2e/activity-find.spec.ts`; T1 `src/lib/dates.test.ts` and the stamp in `src/lib/server/plaid/first-real-data.test.ts`; T2 `src/lib/tab/period.test.ts`; T4, T5 `src/lib/tab/views.test.ts`.
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| Before | ![](design/activity-find-before-phone.png) | ![](design/activity-find-before-laptop.png) |
+| A 2025 payment, with its year | ![](design/T1-activity-2025-phone.png) | ![](design/T1-activity-2025-laptop.png) |
+| Dates | ![](design/T2-dates-sheet-phone.png) | ![](design/T2-dates-sheet-laptop.png) |
+| Jump to a month | ![](design/T5-month-picker-phone.png) | ![](design/T5-month-picker-laptop.png) |
+| After the jump | ![](design/T5-jumped-to-november-phone.png) | ![](design/T5-jumped-to-november-laptop.png) |
+| The table, a row beside it | | ![](design/T6-laptop-table-laptop.png) |
+| A payback card, 2025 share | ![](design/T1-payback-card-2025-phone.png) | ![](design/T1-payback-card-2025-laptop.png) |
+
 ## Finding anyone to split with (the people picker)
 
 "Who was this for?" is one picker on To review's card and the Split sheet: the four people you split with most (and anyone ticked), **See all N** for everyone, and **Find someone…** under the faces. Type any part of a name, case and accents aside, and tap to tick; when no one has the name, **Add "Name" as a new person** is the last option. On a laptop, / goes to the search and ↵ ticks the top match. The old "+ Add" circle is gone. ([decision](decisions/2026-12-31_people_picker.md))

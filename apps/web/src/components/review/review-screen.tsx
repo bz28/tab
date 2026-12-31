@@ -12,7 +12,7 @@ import { TieCard } from "@/components/activity/tie-card";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import { draftedState, type Draft } from "@/lib/labels/drafts";
-import { yearIn } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { draftLine, firstCard, nextCard, previousCard, queueCounts, reviewQueue, splitSuggestions } from "@/lib/tab/review";
 import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
@@ -46,6 +46,7 @@ type Place = { card: string } | "summary";
  */
 export function ReviewScreen() {
   const tab = useTabView();
+  const thisYear = useThisYear();
   const store = useTabStore();
   const router = useRouter();
   const params = useSearchParams();
@@ -284,7 +285,7 @@ export function ReviewScreen() {
     );
   }
 
-  const line = draft ? draftLine(tab, view.row.id, draft.draft, yearIn(new Date())) : null;
+  const line = draft ? draftLine(tab, view.row.id, draft.draft, thisYear) : null;
   const props = {
     draft,
     onAnswer: answer,

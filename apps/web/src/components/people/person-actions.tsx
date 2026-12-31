@@ -13,7 +13,8 @@ import type { Change } from "@/lib/labels/changes";
 import type { MoneyIn, OpenShare } from "@/lib/labels/sheets";
 import type { CashPayment } from "@/lib/labels/state";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
-import { formatDay } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 /** What a person's page knows that its buttons need. */
@@ -196,6 +197,7 @@ const field = "tap h-11 w-full rounded-lg border border-input bg-card px-3 outli
 
 /** Link a transaction · Cash · Other: exactly these three. */
 function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing: Editing; busy: boolean; run: Run }) {
+  const thisYear = useThisYear();
   const first = facts.name.split(" ")[0] ?? facts.name;
   const [way, setWay] = useState<"link" | "cash" | "other">(editing ? (editing.how === "Cash" ? "cash" : "other") : "link");
   const [q, setQ] = useState("");
@@ -305,7 +307,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-medium">{m.name}</span>
                         <span className="truncate text-caption text-muted-foreground">
-                          {formatDay(m.date)} · {m.account}
+                          {formatDay(m.date, thisYear, { weekday: true })} · {m.account}
                           {m.left < m.amount ? ` · ${formatCents(m.left)} left` : ""}
                         </span>
                       </span>
@@ -387,7 +389,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate">{s.what}</span>
-                          {s.date && <span className="text-caption text-muted-foreground">{formatDay(s.date)}</span>}
+                          {s.date && <span className="text-caption text-muted-foreground">{formatDay(s.date, thisYear, { weekday: true })}</span>}
                         </span>
                         {s.open > 0 && <Money cents={s.open} className="tabular-nums text-muted-foreground" />}
                       </button>

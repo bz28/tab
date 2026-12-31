@@ -79,7 +79,18 @@ export function AddedRowSection({ view, onChange }: { view: RowView; onChange: R
  * deleted (or whose Add you undid) says so, with its history and Undo; anything else isn't here. Worked out from
  * what's saved, so it holds however the row moved: a sheet, a notice's Undo, the history's, or an old address.
  */
-export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHref: string; listQuery: string }) {
+export function RowGone({
+  rowId,
+  backHref,
+  listQuery,
+  onMoved,
+}: {
+  rowId: string;
+  backHref: string;
+  listQuery: string;
+  /** Beside Activity's list: follow the row there (the panel opens its next version, saying so) instead of opening its screen. */
+  onMoved?: (rowId: string, entryId: string, said: "edited" | "undone") => void;
+}) {
   const tab = useTabView();
   const store = useTabStore();
   const version = useTabVersion();
@@ -99,16 +110,23 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const now = entries ? addedRowNow(tab, entries) : null;
   const moved = now && "rowId" in now ? now : null;
   const target = moved ? addedRowHref(moved.rowId, moved.entry.id, moved.entry.undoes ? "undone" : "edited", listQuery) : null;
+  const said = moved?.entry.undoes ? "undone" : "edited";
+  const movedTo = moved?.rowId ?? null;
+  const movedBy = moved?.entry.id ?? null;
   useEffect(() => {
-    if (target) router.replace(target, { scroll: false });
-  }, [target, router]);
+    if (!movedTo || !movedBy) return;
+    if (onMoved) onMoved(movedTo, movedBy, said);
+    else if (target) router.replace(target, { scroll: false });
+  }, [movedTo, movedBy, onMoved, said, target, router]);
 
   const back = (
     <Button asChild variant="outline">
       <Link href={backHref}>Back to Activity</Link>
     </Button>
   );
-  const header = (title: string) => <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
+  // Beside the list, a heading of its own (the page has Activity's); on its screen, the page's.
+  const header = (title: string) =>
+    onMoved ? <h2 className="text-title font-semibold">{title}</h2> : <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
     // Whether the write path would undo it: the same call History's button makes.

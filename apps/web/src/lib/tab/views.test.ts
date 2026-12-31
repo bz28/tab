@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor, views } from "./views";
+import { byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -92,4 +92,64 @@ test("R12 the Filters count leaves out the dates: a Home link's period is the li
   const { activeFilterCount } = await import("./views");
   expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31" })).toBe(0);
   expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31", category: "c1" })).toBe(1);
+});
+
+describe("T4 who a row is about", () => {
+  const state = (people: { id: string; name: string }[], settlements: unknown[] = []) =>
+    ({ ledger: { people, settlements } }) as unknown as Parameters<typeof shortName>[0];
+  const people = [
+    { id: "alex", name: "Alex Chen" },
+    { id: "sam", name: "Sam Park" },
+    { id: "alex2", name: "alex Kim" },
+  ];
+  test("a first name, unless someone else has it too", () => {
+    expect(shortName(state(people), "sam")).toBe("Sam");
+    expect(shortName(state(people), "alex")).toBe("Alex Chen");
+    expect(shortName(state(people.slice(0, 2)), "alex")).toBe("Alex");
+  });
+  test("the people in its shares, and whose shares a payment pays back, never you", () => {
+    const row = { id: "tacos" } as never;
+    const split = { row, labels: { shares: [{ person: "me" }, { person: "sam" }, { person: "alex" }] } } as never;
+    expect(peopleOn(state(people), split)).toEqual(["sam", "alex"]);
+    const venmo = { row: { id: "venmo" }, labels: { shares: [] } } as never;
+    expect(peopleOn(state(people, [{ kind: "link", paymentRowId: "venmo", share: { rowId: "tacos", person: "alex" } }]), venmo)).toEqual(["alex"]);
+  });
+});
+
+test("T5 rows by month, newest first, as the list gives them", () => {
+  const rows = ["2027-01-02", "2026-12-31", "2026-12-01", "2025-03-04"].map((date) => ({ date })) as never[];
+  expect(byMonth(rows).map((m) => [m.month, m.rows.length])).toEqual([
+    ["2027-01", 1],
+    ["2026-12", 2],
+    ["2025-03", 1],
+  ]);
+});
+
+describe("T6 J and K beside the list", () => {
+  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id } }) as never;
+  const [n, a, b, c, d] = [v("n", "2026-12-30"), v("a", "2026-12-20"), v("b", "2026-12-15"), v("c", "2026-12-10"), v("d", "2026-12-05")];
+  test("one row on from the picked one; nothing past either end", () => {
+    expect(stepFrom([a, b, c], b, "j")).toBe(2);
+    expect(stepFrom([a, b, c], b, "k")).toBe(0);
+    expect(stepFrom([a, b, c], c, "j")).toBe(-1);
+    expect(stepFrom([a, b, c], a, "k")).toBe(-1);
+    expect(stepFrom([a, b], undefined, "j")).toBe(0);
+    expect(stepFrom([a, b], undefined, "k")).toBe(-1);
+    expect(stepFrom([], a, "j")).toBe(-1);
+  });
+  test("a picked row an edit took out goes on from where it would sort now, whatever arrived above it since", () => {
+    // C was third; N arrived on top; an edit took C out: J is D (below it), K is B (above it).
+    expect(stepFrom([n, a, b, d], c, "j")).toBe(3);
+    expect(stepFrom([n, a, b, d], c, "k")).toBe(2);
+    // The top row taken out: K has nowhere to go; the bottom one: J hasn't.
+    expect(stepFrom([b, c], a, "k")).toBe(-1);
+    expect(stepFrom([a, b], c, "j")).toBe(-1);
+  });
+});
+
+test("T6 a picked row that's gone altogether (deleted) is placed by the place kept for it", () => {
+  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id } }) as never;
+  const [a, c] = [v("a", "2026-12-12"), v("c", "2026-12-10")];
+  expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "j")).toBe(1);
+  expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "k")).toBe(0);
 });

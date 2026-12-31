@@ -21,6 +21,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
+| T. Finding things in Activity | feat/activity-find |
 
 **A. Money math**
 
@@ -329,3 +330,14 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S6 | The Split sheet: find Priya, tick, Save split | The same picker; the tick is the sheet's draft, saved only by Save split |
 | S7 | A name the write path refuses, added from the picker, on People's + Add person, or in a person's sheet (a bad Venmo username) | Why, said once, where you typed it; never again in the page's notice |
 | S8 | The Split sheet's faces, with Jordan on more splits than anyone | The review card's order (the people you split with most first): Jordan first, not the order people were added |
+
+**T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| T1 | A payment from another year (Jan 14, 2025), split with Alex, on every screen it shows on: Activity (list, header, laptop table), its row, Split, Alex's page, Home's oldest, a payback card; a sync time and a change in history from last year | Every date says "2025" ("Tue, Jan 14, 2025"); this year's say none; a range names both years when they differ ("Nov 20, 2026 – Jan 2, 2027"); one formatter, with this year read once on the server |
+| T2 | Activity's date chip and Filters on Thu, Dec 31, 2026; Home's period control | Any time · This week (Sun Dec 27 – Sat Jan 2) · Last week · This month · Last month · This year, the same periods as Home's, which gains Week (its arrows move a week); the chip and the header name the preset ("This month"), else the days; × takes the dates off |
+| T3 | The header over Activity | Names what's listed, then how many and when: "All payments · 897 payments · Jan 1, 2025 – Jan 2, 2027", "“whole foods” · 2 payments · Nov 20 – Dec 8", "“whole foods” · Transfers · 0 payments"; the totals line under it doesn't repeat the count |
+| T4 | A split row; a person filter | "with Alex, Sam" on a phone, a People column on a laptop (first names, whole names when two share one); with Alex's filter, "Alex's share $70.00" |
+| T5 | Months on Activity | A sticky header per month with the month's your spend (a Home number's own amount when opened from one), the same as Home's for that month; tapping it lists every month by year with its count, and picking one scrolls the list there, drawing it down first |
+| T6 | A laptop, then a phone | A table: Date · Name · Category · People · Amount (Account too from 1440px wide), sticky column names, the badges the columns don't already say under the amount; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |

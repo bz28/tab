@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { yearIn } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import type { DraftView } from "@/lib/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
 import { draftLine, needs } from "@/lib/tab/review";
@@ -30,9 +30,10 @@ export function RowDraft({
   say: (text: string, undoWith?: () => Promise<{ ok: true } | { ok: false; error: string }>) => void;
   fail: (text: string) => void;
 }) {
+  const thisYear = useThisYear();
   const [busy, setBusy] = useState(false);
   const { rowId } = draft;
-  const what = draftLine(tab, rowId, draft.draft, yearIn(new Date()))?.what ?? null;
+  const what = draftLine(tab, rowId, draft.draft, thisYear)?.what ?? null;
   const look = draft.status === "look";
   // A payback on a share only another answer's split makes can't stand alone: it's saved with that answer, from the
   // summary, which checks the two together (the same rule, `needs`). Here, Save is only ever this one answer: one unit,

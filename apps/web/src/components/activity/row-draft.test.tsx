@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest";
 import type { DraftView } from "@/lib/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
 import type { ConfirmRun, TabStore } from "@/lib/tab/store";
+import { TodayProvider } from "@/lib/tab/today";
 
 vi.mock("@/lib/server/labels/actions", async (real) => Object.fromEntries(Object.keys(await real<object>()).map((n) => [n, vi.fn()])));
 const { RowDraft } = await import("./row-draft");
@@ -22,7 +23,7 @@ async function pressSave(entries: string[]) {
   const say = vi.fn();
   const el = document.createElement("div");
   const root = createRoot(el);
-  await act(async () => root.render(<RowDraft tab={tab} store={store} draft={draft} say={say} fail={vi.fn()} />));
+  await act(async () => root.render(<TodayProvider today="2026-12-31"><RowDraft tab={tab} store={store} draft={draft} say={say} fail={vi.fn()} /></TodayProvider>));
   await act(async () => (el.querySelector("[data-testid=row-draft-save]") as HTMLButtonElement).click());
   await act(async () => root.unmount());
   return { store, say };
@@ -45,7 +46,7 @@ test("U2 Discard's Undo puts the answer back as it was answered (its seen), neve
   const say = vi.fn();
   const el = document.createElement("div");
   const root = createRoot(el);
-  await act(async () => root.render(<RowDraft tab={tab} store={store} draft={draft} say={say} fail={vi.fn()} />));
+  await act(async () => root.render(<TodayProvider today="2026-12-31"><RowDraft tab={tab} store={store} draft={draft} say={say} fail={vi.fn()} /></TodayProvider>));
   await act(async () => (el.querySelector("[data-testid=row-draft-discard]") as HTMLButtonElement).click());
   await act(async () => root.unmount());
   expect(store.clearDraft).toHaveBeenCalledWith("r");

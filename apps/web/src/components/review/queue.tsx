@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Money } from "@/components/money";
 import { Sheet } from "@/components/sheet";
+import { useThisYear } from "@/lib/tab/today";
 import { draftLine, type QueueCard } from "@/lib/tab/review";
-import { yearIn } from "@/lib/dates";
 import { useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -63,8 +63,8 @@ function Mark({ state }: { state: QueueCard["state"] }) {
  */
 export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCard[]; current: string | null; onOpen: (rowId: string) => void }) {
   const tab = useTabView();
+  const thisYear = useThisYear();
   const shown = useLeaving(queue);
-  const thisYear = yearIn(new Date());
   return (
     <ol aria-label="Cards left" className="flex flex-col">
       {shown.map(({ card, leaving }) => {

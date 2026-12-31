@@ -3,17 +3,12 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { Drawer } from "vaul";
 
+import { useLaptop } from "@/lib/laptop";
 import { cn } from "@/lib/utils";
 
-const LAPTOP = "(min-width: 1024px)";
-const subscribe = (onChange: () => void) => {
-  const query = window.matchMedia(LAPTOP);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
 
 /**
  * Split, Link or a share opened from a screen in Tab: a sheet over that
@@ -25,7 +20,7 @@ const subscribe = (onChange: () => void) => {
 export function SheetRoute({ title, back, body }: { title: string; back: string; body: React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(true);
-  const laptop = useSyncExternalStore(subscribe, () => window.matchMedia(LAPTOP).matches, () => false);
+  const laptop = useLaptop();
   return (
     <Drawer.Root
       open={open}
