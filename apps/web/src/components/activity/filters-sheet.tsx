@@ -5,10 +5,11 @@ import { useState } from "react";
 import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 import { datePresets } from "@/lib/tab/period";
 import { useToday } from "@/lib/tab/today";
-import { activeCategories, filterRows, NO_CATEGORY, type Filters } from "@/lib/tab/views";
+import { showWords, useActivityCount } from "@/components/activity/use-activity-count";
+import { activeCategories, NO_CATEGORY, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
@@ -39,7 +40,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
   const state = tab.state;
   const [draft, setDraft] = useState(filters);
   const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
-  const count = filterRows(tab, draft).length;
+  const count = useActivityCount(draft);
   const categories = activeCategories(state);
   const tops = categories.filter((c) => !c.parentId);
 
@@ -116,7 +117,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
         >
           Clear
         </Button>
-        <Button onClick={() => onApply(draft)}>{count === 1 ? "Show 1 payment" : `Show ${count} payments`}</Button>
+        <Button onClick={() => onApply(draft)}>{showWords(count)}</Button>
       </div>
     </>
   );
@@ -167,30 +168,28 @@ export function DatesSheet({
   open,
   onOpenChange,
   filters,
-  tab,
   onApply,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   filters: Filters;
-  tab: TabView;
   onApply: (dates: { from: string | null; to: string | null }) => void;
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Dates">
-      {open && <DatesForm filters={filters} tab={tab} onApply={onApply} />}
+      {open && <DatesForm filters={filters} onApply={onApply} />}
     </Sheet>
   );
 }
 
-function DatesForm({ filters, tab, onApply }: { filters: Filters; tab: TabView; onApply: (dates: { from: string | null; to: string | null }) => void }) {
+function DatesForm({ filters, onApply }: { filters: Filters; onApply: (dates: { from: string | null; to: string | null }) => void }) {
   const [dates, setDates] = useState({ from: filters.from, to: filters.to });
-  const count = filterRows(tab, { ...filters, ...dates }).length;
+  const count = useActivityCount({ ...filters, ...dates });
   return (
     <>
       <DatesField titled from={dates.from} to={dates.to} onChange={(from, to) => setDates({ from, to })} />
       <div className="flex justify-end">
-        <Button onClick={() => onApply(dates)}>{count === 1 ? "Show 1 payment" : `Show ${count} payments`}</Button>
+        <Button onClick={() => onApply(dates)}>{showWords(count)}</Button>
       </div>
     </>
   );

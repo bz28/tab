@@ -299,3 +299,21 @@ for (const colorScheme of ["light", "dark"] as const) {
     await screenshot(page, testInfo, colorScheme === "light" ? "home-december" : "home-december-dark");
   });
 }
+
+test("V7 Back to Home from another month, and from a row, shows Home's own numbers for its period", async ({ page }) => {
+  await open(page, "/?p=month&from=2026-12-01");
+  await expect(page.getByTestId("period")).toContainText("December 2026");
+  const spend = await page.getByTestId("your-spend").innerText();
+  const owed = await page.getByTestId("owed-to-you").innerText();
+  await page.getByRole("link", { name: "Previous month" }).click();
+  await expect(page.getByTestId("period")).toContainText("November 2026");
+  await page.goBack();
+  await expect(page.getByTestId("period")).toContainText("December 2026");
+  await expect(page.getByTestId("your-spend")).toHaveText(spend);
+  await expect(page.getByTestId("owed-to-you")).toHaveText(owed);
+  await page.getByRole("list", { name: "Recent rows" }).getByRole("link").first().click();
+  await page.waitForURL(/\/activity\/[0-9a-f-]{36}/);
+  await page.goBack();
+  await expect(page.getByTestId("your-spend")).toHaveText(spend);
+  await expect(page.getByTestId("owed-to-you")).toHaveText(owed);
+});

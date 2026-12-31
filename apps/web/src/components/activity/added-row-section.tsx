@@ -13,8 +13,8 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
-import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
-import { addedRowHref, addedRowNow, canUndo, type RowView } from "@/lib/tab/views";
+import { useTabStore, useTabVersion, type ShownHistory } from "@/lib/tab/store";
+import { addedRowHref, addedRowNow, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -91,23 +91,24 @@ export function RowGone({
   /** Beside Activity's list: follow the row there (the panel opens its next version, saying so) instead of opening its screen. */
   onMoved?: (rowId: string, entryId: string, said: "edited" | "undone") => void;
 }) {
-  const tab = useTabView();
   const store = useTabStore();
   const version = useTabVersion();
   const router = useRouter();
-  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [read, setRead] = useState<ShownHistory | null>(null);
   const [again, setAgain] = useState(false);
   useEffect(() => {
     let live = true;
-    store.history(rowId).then(
-      (found) => live && setEntries(found),
-      () => live && setEntries([]),
+    store.history({ rowId }).then(
+      (found) => live && setRead(found),
+      () => live && setRead({ entries: [], here: [] }),
     );
     return () => {
       live = false;
     };
   }, [store, rowId, version]);
-  const now = entries ? addedRowNow(tab, entries) : null;
+  const entries = read?.entries ?? null;
+  // Which of its versions is here now is the server's answer (`here`), over your whole history.
+  const now = read ? addedRowNow((id) => read.here.includes(id), read.entries) : null;
   const moved = now && "rowId" in now ? now : null;
   const target = moved ? addedRowHref(moved.rowId, moved.entry.id, moved.entry.undoes ? "undone" : "edited", listQuery) : null;
   const said = moved?.entry.undoes ? "undone" : "edited";
@@ -129,8 +130,8 @@ export function RowGone({
     onMoved ? <h2 className="text-title font-semibold">{title}</h2> : <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
-    // Whether the write path would undo it: the same call History's button makes.
-    const undoable = canUndo(tab.state, now.gone);
+    // Whether the write path would undo it: the server's answer, the same History's button reads.
+    const undoable = read?.entries.find((e) => e.id === now.gone.id)?.undoable ?? false;
     return (
       <div className="flex flex-col gap-6">
         {header(now.last?.name ?? "Row")}

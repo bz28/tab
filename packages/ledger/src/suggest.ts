@@ -197,7 +197,7 @@ export function suggestPayback(ledger: Ledger, paymentRowId: RowId, tz: TimeZone
   const who = person ?? senderOf(ledger, row);
   const budget = leftOnPayment(ledger, paymentRowId, at);
   if (!who) return { person: null, shares: [], ticked: [], budget };
-  const shares = openSharesOf(ledger, who, tz).map((share) => ({ share, open: openWith(ledger, at, share) }));
+  const shares = openSharesOf(ledger, who, tz, at).map((share) => ({ share, open: openWith(ledger, at, share) }));
   const ticked = fillShares(shares, () => true, budget).picks.map((p) => p.share);
   return { person: who, shares, ticked, budget };
 }

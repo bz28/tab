@@ -184,7 +184,7 @@ export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
 }
 
 /** A share's key: one per row and person, or per starting balance. */
-const refKey = (ref: ShareRef) => ("startingBalanceId" in ref ? `b:${ref.startingBalanceId}` : `r:${ref.rowId}:${ref.person}`);
+export const refKey = (ref: ShareRef) => ("startingBalanceId" in ref ? `b:${ref.startingBalanceId}` : `r:${ref.rowId}:${ref.person}`);
 
 /**
  * One ledger's lookups, built in a single pass: rows by id, each charge's
@@ -284,8 +284,8 @@ export function settledBy(ledger: Ledger, ref: ShareRef): { paidBack: Cents; onM
 }
 
 /** What's still open on a share: owed, less what's been linked, paid in cash or put on you. */
-export function openOn(ledger: Ledger, ref: ShareRef): Cents {
-  return owedOn(ledger, ref) - settledOn(ledger, ref);
+export function openOn(ledger: Ledger, ref: ShareRef, at: LedgerIndex = scanLedger(ledger)): Cents {
+  return owedOn(ledger, ref, at) - at.settledOn(ref);
 }
 
 /** Every share ref that can owe you: other people's shares on rows, and starting balances. */

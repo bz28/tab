@@ -7,7 +7,6 @@
  * are simply not in their state, and are refused as "isn't here".
  */
 import { withUser } from "@tab/db";
-import type { LocalDate } from "@tab/ledger";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
 import { ownerDb } from "@/lib/server/db";
@@ -15,10 +14,16 @@ import { authedAction, type SignedInUser } from "@/lib/server/session";
 
 import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
+import { canUndo } from "@/lib/labels/apply";
 import type { Draft } from "@/lib/labels/drafts";
+import { parseKey, parsePlace, readScreen as readScreenOf, readWhole } from "@/lib/server/screens/read";
+import { filterRows } from "@/lib/server/screens/activity";
+import { activityMore, moneyInLists } from "@/lib/server/screens/screens";
+import type { HistoryAsk, ScreenKey, ShownHistory } from "@/lib/tab/screen";
+import { filtersFrom, type Place } from "@/lib/tab/views";
 
 import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
-import { readTab as read } from "./read";
+import { readState } from "./read";
 import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
@@ -106,12 +111,44 @@ export const preview = authedAction((user, input: Change) => previewOf(ownerDb()
 
 // History
 export const undo = authedAction((user, entryId: string) => undoOf(ownerDb(), user.id, "user", entryId));
-export const history = authedAction((user, rowId?: string) => historyOf(ownerDb(), user.id, typeof rowId === "string" ? rowId : undefined));
+/**
+ * A row's history (every version's), or the recent changes to your categories: newest last, at most `limit`
+ * (the newest), each with whether Undo would work on it now (the write path's own answer, over your whole state),
+ * and which of the rows its added-row versions name are still here (where a row you added is now).
+ */
+export const history = authedAction(async (user, ask?: HistoryAsk): Promise<ShownHistory> => {
+  const rowId = typeof ask?.rowId === "string" ? ask.rowId : undefined;
+  const limit = typeof ask?.limit === "number" && Number.isInteger(ask.limit) && ask.limit > 0 ? ask.limit : undefined;
+  if (!rowId && ask?.about !== "categories") return { entries: [], here: [] };
+  const all = await historyOf(ownerDb(), user.id, rowId);
+  const about = rowId ? all : all.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap"));
+  const entries = limit ? about.slice(-limit) : about;
+  const state = await readState(ownerDb(), user.id);
+  const rows = new Set(state.ledger.rows.map((r) => r.id));
+  const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
+  return {
+    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches) })),
+    here: [...new Set(named)].filter((id) => rows.has(id)),
+  };
+});
 
-// Reading: everything the screens show, with totals for a range (by purchase day, New York time).
-export const readTab = authedAction((user, range?: { from?: LocalDate; to?: LocalDate }) =>
-  read(ownerDb(), user.id, {
-    ...(typeof range?.from === "string" ? { from: range.from } : {}),
-    ...(typeof range?.to === "string" ? { to: range.to } : {}),
-  }),
-);
+// Reading: one screen's view (only what it shows), and Activity's next page.
+export const readScreen = authedAction(async (user, key: ScreenKey) => {
+  const parsed = parseKey(key);
+  if (!parsed) throw new Error("That isn't a screen Tab knows");
+  return readScreenOf(user.id, parsed);
+});
+export const moreActivity = authedAction(async (user, input: { query: string; after: Place }) => {
+  const after = parsePlace(input?.after);
+  const query = typeof input?.query === "string" && input.query.length <= 2_000 ? input.query : null;
+  if (!after || query === null) throw new Error("That isn't a place in Activity");
+  return activityMore((await readWhole(user.id)).tab, query, after);
+});
+/** How many rows Activity would list for the filters in `query` (the Filters and Dates sheets' "Show N payments"). */
+export const activityCount = authedAction(async (user, query: string) => {
+  if (typeof query !== "string" || query.length > 2_000) throw new Error("Those aren't filters Tab knows");
+  return filterRows((await readWhole(user.id)).tab, filtersFrom(new URLSearchParams(query))).length;
+});
+/** The lists a money-in card picks from (every purchase, every charge), as saved: read when one is on screen. */
+export const moneyIn = authedAction(async (user) => moneyInLists(await readState(ownerDb(), user.id)));
+

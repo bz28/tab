@@ -1,10 +1,9 @@
 "use client";
 
-import { countedIn, NEW_YORK, totals, ME, type Counted } from "@tab/ledger";
+import { ME, type Counted } from "@tab/ledger";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 
 import { MerchantTile } from "@/components/avatar";
 import { CategoryDot } from "@/components/category-dot";
@@ -15,7 +14,7 @@ import { Sheet } from "@/components/sheet";
 import { formatDay, formatMonth, shortMonth } from "@/lib/dates";
 import { accountWords } from "@/lib/labels/state";
 import { isLaptop } from "@/lib/laptop";
-import type { TabView } from "@/lib/server/labels/read";
+import type { ActivityPage, TabView } from "@/lib/tab/screen";
 import { useThisYear } from "@/lib/tab/today";
 import { badgesOf, byDay, byMonth, peopleOn, shortName, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -40,7 +39,7 @@ const accountColumn = "hidden min-[90rem]:block";
  */
 export function ActivityList({
   tab,
-  rows,
+  page,
   drawn,
   selected,
   besideId,
@@ -54,17 +53,17 @@ export function ActivityList({
   listRef,
 }: {
   tab: TabView;
-  /** Every row the list shows, for the months' totals and the month picker. */
-  rows: RowView[];
-  /** The rows drawn so far (the first pages of `rows`). */
+  /** The list as the server worked it out: every month with a match, its count and what it adds up to. */
+  page: ActivityPage;
+  /** The rows drawn so far (the first pages of the list). */
   drawn: RowView[];
   selected: number;
   /** The row shown beside the list on a laptop. */
   besideId: string | null;
   hrefOf: (rowId: string) => string;
   onSelect: (index: number) => void;
-  /** Draw at least this many rows (a jump to a month further down). */
-  onReveal: (count: number) => void;
+  /** Draw at least this many rows (a jump to a month further down): done once they're here. */
+  onReveal: (count: number) => Promise<void>;
   /** What a month's header adds up: Home's number the list is about, else your spend (said only when some month adds to it). */
   counted: Counted;
   /** The person filter: each row says that person's share. */
@@ -76,14 +75,14 @@ export function ActivityList({
   listRef: React.RefObject<HTMLUListElement | null>;
 }) {
   const thisYear = useThisYear();
-  const months = useMemo(() => byMonth(rows), [rows]);
-  // What each month's rows add up to: the ledger's totals for exactly those rows, so a month says what Home would.
+  const months = page.months;
+  // What each month's rows add up to (the ledger's totals for exactly those rows, on the server), so a month says what Home would.
   const monthTotals = useMemo(() => {
-    const each = new Map(months.map((m) => [m.month, countedIn(totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(m.rows.map((v) => v.row.id)) }), counted)]));
+    const each = new Map(months.map((m) => [m.month, m.counted[counted]]));
     // A list that never adds to the number (transfers, paybacks, income) says nothing, rather than $0.00 on every month.
     return [...each.values()].some((cents) => cents !== 0) ? each : new Map<string, number>();
-  }, [months, counted, tab]);
-  const position = useMemo(() => new Map(rows.map((v, i) => [v.row.id, i])), [rows]);
+  }, [months, counted]);
+  const position = useMemo(() => new Map(drawn.map((v, i) => [v.row.id, i])), [drawn]);
   const [picking, setPicking] = useState(false);
   // The month picked, until the picker has closed and the list can scroll to it.
   const jump = useRef<string | null>(null);
@@ -116,7 +115,7 @@ export function ActivityList({
         <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-4 lg:gap-0">
           {drawnMonths.map((m) => {
             const all = months.find((x) => x.month === m.month);
-            const count = all?.rows.length ?? m.rows.length;
+            const count = all?.count ?? m.rows.length;
             const amount = monthTotals.get(m.month);
             return (
               <li key={m.month} id={`month-${m.month}`} data-testid="month" data-month={m.month} className="flex scroll-mt-0 flex-col gap-2 lg:scroll-mt-9 lg:gap-0">
@@ -185,11 +184,13 @@ export function ActivityList({
         }}
       >
         <MonthPicker
-          months={months.map((m) => ({ month: m.month, count: m.rows.length }))}
-          onPick={(month) => {
-            // Draw every row down to the month's first now, so it's there to scroll to once the picker closes.
-            const first = rows.findIndex((v) => v.date.startsWith(month));
-            flushSync(() => onReveal(first + 1));
+          months={months.map((m) => ({ month: m.month, count: m.count }))}
+          onPick={async (month) => {
+            // Draw every row down to the month's first (read from the server when it isn't drawn yet), so it's there to
+            // scroll to once the picker closes.
+            const at = months.findIndex((m) => m.month === month);
+            const first = months.slice(0, Math.max(0, at)).reduce((sum, m) => sum + m.count, 0);
+            await onReveal(first + 1);
             jump.current = month;
             setPicking(false);
           }}
@@ -200,8 +201,10 @@ export function ActivityList({
 }
 
 /** Every month the list has, newest first, by year: how many payments each holds. */
-function MonthPicker({ months, onPick }: { months: { month: string; count: number }[]; onPick: (month: string) => void }) {
+function MonthPicker({ months, onPick }: { months: { month: string; count: number }[]; onPick: (month: string) => Promise<void> }) {
   const years = [...new Set(months.map((m) => m.month.slice(0, 4)))];
+  // A month far down is read from the server first: the tile you tapped says so until it's there.
+  const [going, setGoing] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-4">
       {years.map((year) => (
@@ -214,12 +217,16 @@ function MonthPicker({ months, onPick }: { months: { month: string; count: numbe
                 <li key={m.month}>
                   <button
                     type="button"
-                    onClick={() => onPick(m.month)}
+                    onClick={() => {
+                      setGoing(m.month);
+                      void onPick(m.month).finally(() => setGoing(null));
+                    }}
+                    aria-busy={going === m.month}
                     aria-label={`${formatMonth(m.month)}, ${m.count === 1 ? "1 payment" : `${m.count} payments`}`}
                     className="tap press flex h-14 w-full flex-col items-center justify-center rounded-xl bg-secondary text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                   >
                     <span className="font-medium">{shortMonth(m.month)}</span>
-                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{m.count}</span>
+                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{going === m.month ? "Opening…" : m.count}</span>
                   </button>
                 </li>
               ))}

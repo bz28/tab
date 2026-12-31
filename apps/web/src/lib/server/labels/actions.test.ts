@@ -136,8 +136,11 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     confirm: [a.row("whole-foods")],
     undo: "", // filled in with A's newest history entry
     undoSave: { entries: [], drafts: [{ rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } } }] }, // entries: A's newest
-    history: a.row("tickets"),
-    readTab: {},
+    history: { rowId: a.row("tickets") },
+    readScreen: { screen: "row", rowId: a.row("tickets") },
+    moreActivity: { query: "", after: { date: "2026-12-31", row: { id: a.row("tickets"), postedDate: "2026-12-31", name: "Ticketmaster" } } },
+    activityCount: `?person=${a.person("alex")}`,
+    moneyIn: undefined,
   });
 
   test("I1 every exported action has an isolation case", () => {
@@ -167,14 +170,17 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     for (const [name, input] of Object.entries(cases)) {
       const result = await (actions[name as keyof typeof actions] as Action)(...([input] as never[]));
       if (name === "history") {
-        expect(result, name).toEqual([]);
+        expect(result, name).toEqual({ entries: [], here: [] });
+      } else if (name === "activityCount") {
+        // Counted over B's rows only: A's person is no one of B's, so nothing matches.
+        expect(result, name).toBe(0);
       } else if (name === "findPairs") {
         // B's run sees only B's rows: nothing of A's in what it returns.
         const json = JSON.stringify(result);
         for (const id of Object.values(a.ids.rows)) expect(json, name).not.toContain(id);
-      } else if (name === "readTab") {
-        // B reads only B's: none of A's ids show up.
-        const json = JSON.stringify(result);
+      } else if (name === "readScreen" || name === "moreActivity" || name === "moneyIn") {
+        // B reads only B's: none of A's ids show up (past the screen's key, which is B's own question, said back).
+        const json = JSON.stringify({ ...(result as object), key: null });
         for (const id of [...Object.values(a.ids.rows), ...Object.values(a.ids.people), ...Object.values(a.ids.categories)]) expect(json, name).not.toContain(id);
       } else if (name === "readDrafts") {
         // B reads only B's drafts: none.

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 
 // Every server action, stood in for (the real list, so a new action never needs adding here).
 vi.mock("@/lib/server/labels/actions", async (real) => Object.fromEntries(Object.keys(await real<object>()).map((n) => [n, vi.fn()])));

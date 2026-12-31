@@ -7,8 +7,9 @@ import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
-import { purchasesWithDrafts, type OpenBalance, type RowSheet } from "@/lib/labels/sheets";
-import { draftedShareHref, plannedState } from "@/lib/tab/review";
+import { purchasesWithDrafts, type Purchase } from "@/lib/labels/lists";
+import type { OpenBalance, RowSheet } from "@/lib/labels/sheets";
+import { draftedRows, draftedShareHref, plannedState } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -36,6 +37,7 @@ export function LinkSheet({
   match,
   balances,
   people,
+  purchases,
 }: {
   sheet: RowSheet;
   /** The sender as the row names them, and whether that's a person's name (`party`) or the bank's own words. */
@@ -45,6 +47,8 @@ export function LinkSheet({
   match: { person: string; how: SenderHow } | null;
   balances: OpenBalance[];
   people: { id: string; name: string }[];
+  /** Every purchase it could have paid for, as saved (`purchasesFor`, on the server over your whole history). */
+  purchases: Purchase[];
 }) {
   // Ticked at once; the save behind it follows (and a refusal puts it back).
   const [restIsIncome, setRestIsIncome] = useState(sheet.restIsIncome);
@@ -187,6 +191,7 @@ export function LinkSheet({
           balances={balances}
           people={people}
           onAsked={onAsked}
+          saved={purchases}
         />
         </div>
       )}
@@ -240,11 +245,12 @@ export function LinkSheet({
  * payment's card while it has one, else the card whose draft makes the share), never a link to a share that doesn't
  * exist. A saved share a draft would change shows as saved, and links as saved.
  */
-function PlannedPaidBackFor(props: Omit<React.ComponentProps<typeof PaidBackFor>, "purchases" | "inQueue" | "reviewHref">) {
+function PlannedPaidBackFor({ saved, ...props }: Omit<React.ComponentProps<typeof PaidBackFor>, "purchases" | "inQueue" | "reviewHref"> & { saved: Purchase[] }) {
   const tab = useTabView();
   const paymentId = props.payment.id;
-  // What's owed is what's saved; a share only drafted shows too, marked, never linkable here.
-  const purchases = useMemo(() => purchasesWithDrafts(tab.state, plannedState(tab, paymentId)), [tab, paymentId]);
+  // What's owed is what's saved; a share only drafted shows too, marked, never linkable here: the drafts are laid on
+  // the rows they touch, read from this screen's slice with them planned in.
+  const purchases = useMemo(() => purchasesWithDrafts(saved, tab.state, plannedState(tab, paymentId), draftedRows(tab)), [saved, tab, paymentId]);
   return (
     <PaidBackFor
       {...props}

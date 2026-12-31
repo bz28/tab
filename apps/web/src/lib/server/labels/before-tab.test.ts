@@ -3,8 +3,9 @@ import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { moneyInFor, rowSheet } from "@/lib/labels/sheets";
-import { homeView } from "@/lib/tab/home";
-import { filterRows, linkOffer, NO_CATEGORY, noFilters, rowById } from "@/lib/tab/views";
+import { homeView } from "@/lib/server/screens/home";
+import { filterRows } from "@/lib/server/screens/activity";
+import { linkOffer, NO_CATEGORY, noFilters, rowById } from "@/lib/tab/views";
 
 import { december, type December } from "./test-helpers";
 

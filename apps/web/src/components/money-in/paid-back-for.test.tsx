@@ -3,7 +3,7 @@ import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
-import type { Purchase } from "@/lib/labels/sheets";
+import type { Purchase } from "@/lib/labels/lists";
 
 import { TodayProvider } from "@/lib/tab/today";
 

@@ -3,48 +3,47 @@
 import { useEffect, useState } from "react";
 
 import type { Who } from "@/lib/labels/state";
-import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
+import { useTabStore, useTabVersion, type ShownEntry } from "@/lib/tab/store";
 import { formatTime } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
-import { canUndo, isUndone } from "@/lib/tab/views";
+import { isUndone } from "@/lib/tab/views";
 
 const whoWords: Record<Who, string> = { user: "You", rule: "Tab", sync: "Bank" };
 
 
 /**
- * Every saved change, newest first: who, when, before → after, and Undo
- * where it still applies. Read from the server, and again after each change.
+ * A row's saved changes, or your categories', newest first: who, when, before → after, and Undo where it still
+ * applies (the server's answer). Read from the server (only the newest `limit`), and again after each change.
  */
 export function HistoryList({
   rowId,
-  only,
+  about,
   limit,
   empty = "No changes yet.",
 }: {
   /** Only changes about this row. */
   rowId?: string;
-  /** Only changes this says yes to. */
-  only?: (entry: HistoryEntry) => boolean;
+  /** Or only changes to your categories. */
+  about?: "categories";
   limit?: number;
   empty?: string;
 }) {
-  const { state } = useTabView();
   const thisYear = useThisYear();
   const store = useTabStore();
   const version = useTabVersion();
-  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [entries, setEntries] = useState<ShownEntry[] | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let live = true;
-    store.history(rowId).then(
-      (all) => live && setEntries(all),
+    store.history({ ...(rowId ? { rowId } : {}), ...(about ? { about } : {}), ...(limit ? { limit } : {}) }).then(
+      (read) => live && setEntries(read.entries),
       () => live && setError("History couldn't be loaded. Reload to try again."),
     );
     return () => {
       live = false;
     };
-  }, [store, rowId, version]);
+  }, [store, rowId, about, limit, version]);
 
   if (entries === null) {
     return error ? (
@@ -55,10 +54,7 @@ export function HistoryList({
       <p className="text-caption text-muted-foreground">Loading history…</p>
     );
   }
-  const shown = entries
-    .filter((e) => !only || only(e))
-    .reverse()
-    .slice(0, limit);
+  const shown = [...entries].reverse();
   if (shown.length === 0) return <p className="text-caption text-muted-foreground">{empty}</p>;
   return (
     <div className="flex flex-col gap-2">
@@ -81,7 +77,7 @@ export function HistoryList({
                 )}
               </p>
             </div>
-            {canUndo(state, entry) && (
+            {entry.undoable && (
               <button
                 type="button"
                 aria-label={`Undo ${entry.what.toLowerCase()}: ${entry.after}`}

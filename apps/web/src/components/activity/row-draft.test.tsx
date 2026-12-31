@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
 import type { DraftView } from "@/lib/labels/drafts";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 import type { ConfirmRun, TabStore } from "@/lib/tab/store";
 import { TodayProvider } from "@/lib/tab/today";
 

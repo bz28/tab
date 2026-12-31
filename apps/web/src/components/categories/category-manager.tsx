@@ -7,41 +7,25 @@ import { CategoryDot } from "@/components/category-dot";
 import { HistoryList } from "@/components/history-list";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { effectiveLabels } from "@tab/ledger";
-import type { Category, TabState } from "@/lib/labels/state";
+import type { Category } from "@/lib/labels/state";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { bankWords } from "@/lib/labels/words";
 import { activeCategories } from "@/lib/tab/views";
 
 import { CategorySheet, paymentsWord } from "./category-sheet";
 
-/** How many payments (rows) sit in each category, a parent counting its children's (removed rows don't count). */
-function rowCounts(state: TabState): { own: Record<string, number>; total: Record<string, number> } {
-  const own: Record<string, number> = {};
-  const counts: Record<string, number> = {};
-  for (const row of state.ledger.rows) {
-    if (row.removed) continue;
-    const id = effectiveLabels(state.ledger, row).categoryId;
-    if (!id) continue;
-    own[id] = (own[id] ?? 0) + 1;
-    counts[id] = (counts[id] ?? 0) + 1;
-    // A parent's count includes the rows under it.
-    const parent = state.categories.find((c) => c.id === id)?.parentId;
-    if (parent) counts[parent] = (counts[parent] ?? 0) + 1;
-  }
-  return { own, total: counts };
-}
-
 /**
  * Your categories: create, rename, nest, color, merge and archive them, and
  * choose which of yours each of the bank's categories becomes.
  */
 export function CategoryManager({ back = { href: "/accounts", label: "Accounts" } }: { back?: { href: string; label: string } }) {
-  const { state } = useTabView();
+  const tab = useTabView();
+  const { state } = tab;
   const store = useTabStore();
   const [editing, setEditing] = useState<Category | "new" | null>(null);
   const [error, setError] = useState("");
-  const { own, total: counts } = rowCounts(state);
+  // How many payments sit in each category, over your whole history (counted on the server).
+  const { own, total: counts } = tab.categoryUse ?? { own: {}, total: {} };
   const active = activeCategories(state);
   const live = active.filter((c) => !c.archived);
   const archived = active.filter((c) => c.archived);
@@ -153,7 +137,7 @@ export function CategoryManager({ back = { href: "/accounts", label: "Accounts" 
           Recent changes
         </h2>
         <HistoryList
-          only={(e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap")}
+          about="categories"
           limit={6}
           empty="No changes to categories yet."
         />

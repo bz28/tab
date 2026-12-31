@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
 import { typesFor } from "@/lib/labels/changes";
-import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
+import { refundChoices } from "@/lib/labels/lists";
+import { pairChoices, rowSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { history, preview } from "./write-path";

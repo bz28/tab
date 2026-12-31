@@ -1,8 +1,8 @@
 import * as fc from "fast-check";
-import { ME, splitEven, type Ledger, type Row } from "@tab/ledger";
+import { ME, NEW_YORK, splitEven, suggestSplits, type Ledger, type Row } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
@@ -19,7 +19,7 @@ const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   bankCategoryId: null,
 });
 
-/** Enough of `readTab` for the queue: rows, To review, and the ledger. */
+/** Enough of a screen's view for the queue: rows, To review, the ledger, and each card's suggestion as the server works it out. */
 function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger = (l) => l, drafts: DraftView[] = []): TabView {
   const ledger = labeled({
     rows,
@@ -38,6 +38,7 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
     ties: {},
     pendingPicks: {},
     drafts,
+    suggestions: suggestSplits(ledger, [...toReview, ...drafts.map((d) => d.rowId)], NEW_YORK),
   } as unknown as TabView;
 }
 

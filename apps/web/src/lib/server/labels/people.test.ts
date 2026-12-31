@@ -2,7 +2,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME, personCard, suggestPayback, NEW_YORK } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { purchasesFor } from "@/lib/labels/sheets";
+import { purchasesFor } from "@/lib/labels/lists";
 
 import { december, type December } from "./test-helpers";
 

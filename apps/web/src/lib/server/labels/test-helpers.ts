@@ -7,7 +7,10 @@ import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 
 import { addRows, bankDrops, loadDecember, type DecemberIds } from "./december";
-import { readTab } from "./read";
+import { screenOf } from "@/lib/server/screens/screens";
+import type { ScreenKey, TabView } from "@/lib/tab/screen";
+
+import { readTab, type TabRead } from "./read";
 import { change, runPairing, undo, type HistoryEntry } from "./write-path";
 
 /** A fresh fake user with the made-up December loaded, and short ways to change and read it. Tests only. */
@@ -42,6 +45,8 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
     change: (c: Change | unknown) => change(db, user.id, "user", c),
     undo: (entryId: string) => undo(db, user.id, "user", entryId),
     view: (range: { from?: string; to?: string } = {}) => readTab(db, user.id, range),
+    /** A screen as the browser gets it: only what it shows. */
+    screen: async (key: ScreenKey = { screen: "shell" }) => screenFrom(await readTab(db, user.id), key),
     state: async (): Promise<TabState> => (await readTab(db, user.id)).state,
     open: async (ref: ShareRef) => openOn((await readTab(db, user.id)).state.ledger, ref),
     december: () => readTab(db, user.id, { from: "2026-12-01", to: "2026-12-31" }),
@@ -99,4 +104,18 @@ function need(map: Record<string, string>, key: string): string {
   const v = map[key];
   if (!v) throw new Error(`no fixture id ${key}`);
   return v;
+}
+
+/** The made-up December's today, for the screens read in tests. */
+export const TODAY = "2026-12-31";
+
+/** A screen as the browser gets it (`screenOf`): only what it shows. */
+export const screenFrom = (tab: TabRead, key: ScreenKey = { screen: "shell" }): TabView => screenOf(tab, key, TODAY);
+
+/**
+ * A screen holding every row (a slice that's the whole state), for tests of what the screens work out from a view,
+ * whatever slice it is: the slice tests pin that each screen's slice answers the same as this.
+ */
+export function whole(tab: TabRead, key: ScreenKey = { screen: "shell" }): TabView {
+  return { ...screenOf(tab, key, TODAY), state: tab.state, rows: tab.rows, place: Object.fromEntries(tab.state.ledger.rows.map((r, i) => [r.id, i])) };
 }

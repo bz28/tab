@@ -3,7 +3,8 @@ import { effectiveLabels, findRow, ME, type RowType } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { pairBreaks, typesFor } from "@/lib/labels/changes";
-import { pairChoices, refundChoices } from "@/lib/labels/sheets";
+import { refundChoices } from "@/lib/labels/lists";
+import { pairChoices } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { history, preview } from "./write-path";

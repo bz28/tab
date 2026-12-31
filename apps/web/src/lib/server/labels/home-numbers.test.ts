@@ -3,9 +3,11 @@ import { COUNTED, countedIn, ME, NEW_YORK, rowTotals, totals, UNCATEGORIZED, typ
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { peopleList } from "@/lib/labels/sheets";
-import { countedHeading, homeView, periodFilters } from "@/lib/tab/home";
+import { homeView } from "@/lib/server/screens/home";
+import { filterRows } from "@/lib/server/screens/activity";
+import { countedHeading, periodFilters } from "@/lib/tab/home";
 import type { Period } from "@/lib/tab/period";
-import { filterRows, filtersFrom, filtersToQuery, rowDate, type Filters } from "@/lib/tab/views";
+import { filtersFrom, filtersToQuery, rowDate, type Filters } from "@/lib/tab/views";
 
 import { december, type December } from "./test-helpers";
 

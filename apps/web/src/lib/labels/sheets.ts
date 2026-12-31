@@ -20,10 +20,11 @@ import {
   pairSides,
   personCard,
   purchaseDate,
-  refundedCharges,
-  indexLedger,
   sameRef,
+  scanLedger,
   suggestSplits,
+  indexLedger,
+  type LedgerIndex,
   type Cents,
   type LocalDate,
   type PersonCard,
@@ -143,12 +144,12 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
 }
 
 /** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or a starting balance. */
-export function shareWhat(state: TabState, share: ShareRef): string {
+export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): string {
   if ("startingBalanceId" in share) {
     const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
     return b ? "Starting balance" : "A starting balance";
   }
-  const row = findRow(state.ledger, share.rowId);
+  const row = at.row(share.rowId);
   // Not here any more: a payment you added that was deleted.
   return row ? purchaseWords(state, row) : "a payment that's gone";
 }
@@ -259,27 +260,29 @@ export interface OpenShare {
 /** Everyone who owes you something, each with their open shares oldest first: what money in can be linked to. */
 export function openShares(state: TabState): { person: PersonId; name: string; owes: Cents; shares: OpenShare[] }[] {
   const ledger = state.ledger;
+  // One index for every lookup: a scan per share would read every row for each.
+  const at = indexLedger(ledger);
   return ledger.people
     .filter((p) => p.id !== ME)
     .map((p) => {
-      const shares = openSharesOf(ledger, p.id, NEW_YORK).map(
+      const shares = openSharesOf(ledger, p.id, NEW_YORK, at).map(
         (share): OpenShare => ({
           share,
           person: p.id,
           name: p.name,
-          what: shareWhat(state, share),
-          date: refDate(state, share),
-          open: openOn(ledger, share),
+          what: shareWhat(state, share, at),
+          date: refDate(state, share, at),
+          open: openOn(ledger, share, at),
         }),
       );
-      return { person: p.id, name: p.name, owes: personCard(ledger, p.id).owesYou, shares };
+      return { person: p.id, name: p.name, owes: personCard(ledger, p.id, at).owesYou, shares };
     })
     .filter((p) => p.shares.length > 0);
 }
 
-function refDate(state: TabState, share: ShareRef): LocalDate {
+function refDate(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): LocalDate {
   if ("startingBalanceId" in share) return state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.date ?? "";
-  const row = findRow(state.ledger, share.rowId);
+  const row = at.row(share.rowId);
   return row ? purchaseDate(row, NEW_YORK) : "";
 }
 
@@ -493,96 +496,6 @@ export function previewOf(before: TabState, after: TabState, rowId: RowId | unde
   return { ok: true, changed, sheet, pieces };
 }
 
-/** A purchase money in could have paid for: what it was, and how much of it can still be paid back. */
-export interface Purchase {
-  id: RowId;
-  name: string;
-  date: LocalDate;
-  account: string;
-  /** What it cost, positive cents. */
-  amount: Cents;
-  /** Your own part of it, positive cents: what a payback can still take a share of. */
-  yours: Cents;
-  /** What each person still owes on it, by person (only those who owe something). */
-  owedBy: Record<PersonId, Cents>;
-  /** It has a refund: a payback can pay what someone already owes on it, but a share is grown only on its own screen. */
-  refunded: boolean;
-  /** People whose open share on it is still only drafted in To review (a split not confirmed yet): "Drafted in To review". */
-  drafted: PersonId[];
-  logoUrl?: string;
-}
-
-/**
- * "What did Sean pay you back for?": every purchase (money out that's
- * spending, not a refund, not dropped by the bank, not the hidden side of a
- * pair), named as every screen names a purchase (`purchaseWords`), all
- * history, newest first, as long as some of it can still be paid back (your
- * part, or what someone owes on it). No ranking or guessing: the list is the
- * same whoever sent the money; `owedBy` says what each person owes on each,
- * so the screen reads it for whoever sent it. Given `saved` (when `state` has
- * To review's drafts planned on top), `drafted` says whose share is still only
- * a draft.
- */
-export function purchasesFor(state: TabState, saved: TabState = state): Purchase[] {
-  const ledger = state.ledger;
-  const accounts = new Map(state.accounts.map((a) => [a.id, a]));
-  // The hidden side of a pair is the same money as a row that's already listed (a Venmo and the bank row that paid it).
-  const hidden = new Set(Object.keys(state.pairs));
-  const refunded = refundedCharges(ledger);
-  const out: Purchase[] = [];
-  for (const row of ledger.rows) {
-    if (row.removed || row.amount >= 0 || hidden.has(row.id)) continue;
-    const labels = effectiveLabels(ledger, row);
-    if (labels.type !== "Spending" || labels.refundOf !== undefined) continue;
-    const yours = Math.max(0, -(labels.shares.find((s) => s.person === ME)?.amount ?? 0));
-    const owedBy: Record<PersonId, Cents> = {};
-    for (const s of labels.shares) {
-      if (s.person === ME) continue;
-      const open = openOn(ledger, { rowId: row.id, person: s.person });
-      if (open > 0) owedBy[s.person] = open;
-    }
-    if (yours <= 0 && Object.keys(owedBy).length === 0) continue;
-    // `state` with To review's drafts on top (`plannedState`): a share that isn't saved at all is only drafted.
-    const drafted = saved === state ? [] : Object.keys(owedBy).filter((person) => onlyDrafted(saved, { rowId: row.id, person }));
-    out.push({
-      id: row.id,
-      name: purchaseWords(state, row),
-      date: purchaseDate(row, NEW_YORK),
-      account: accountWords(accounts.get(row.accountId ?? ""), row),
-      amount: -row.amount,
-      yours,
-      owedBy,
-      refunded: refunded.has(row.id),
-      drafted,
-      ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
-    });
-  }
-  return out.sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
-}
-
-/**
- * Whether a share exists only in To review's drafts: what's saved has no share for that person on that row (the
- * split that makes it isn't confirmed). A saved share that a draft would change is still a real, saved share.
- */
-export function onlyDrafted(saved: TabState, share: ShareRef): boolean {
-  if (!("rowId" in share)) return false;
-  const row = findRow(saved.ledger, share.rowId);
-  return !row || !effectiveLabels(saved.ledger, row).shares.some((s) => s.person === share.person);
-}
-
-/**
- * Every purchase as saved, for a payback list outside To review (the Link sheet): what each person owes is what's
- * saved, never a draft's; a share only drafted there (`planned`) is added, marked, so it shows but isn't linked.
- */
-export function purchasesWithDrafts(saved: TabState, planned: TabState): Purchase[] {
-  const drafts = new Map(purchasesFor(planned, saved).map((p) => [p.id, p]));
-  return purchasesFor(saved).map((p) => {
-    const d = drafts.get(p.id);
-    if (!d || d.drafted.length === 0) return p;
-    return { ...p, owedBy: { ...p.owedBy, ...Object.fromEntries(d.drafted.map((person) => [person, d.owedBy[person] ?? 0])) }, drafted: d.drafted };
-  });
-}
-
 /** What someone owed you before Tab and still owes: a payback can pay it off too. */
 export interface OpenBalance {
   id: string;
@@ -600,41 +513,7 @@ export function openBalances(state: TabState): OpenBalance[] {
 }
 
 
-const newestFirst = (a: RowLine, b: RowLine) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
-
-/**
- * "Refund of which charge?": money in, and every charge it could refund, as a
- * plain list, newest first. A charge is a purchase (Spending) from on or before
- * the refund's day with room for it (its amount, less its other refunds). The
- * write path checks the same when you pick (`applyRefund`).
- */
-export interface RefundChoices {
-  refund: RowLine;
-  /** The charge it refunds now, if it's a refund already. */
-  current: RowId | null;
-  charges: RowLine[];
-}
-
-export function refundChoices(state: TabState, rowId: RowId): RefundChoices | null {
-  const ledger = state.ledger;
-  const row = findRow(ledger, rowId) as SourceRow | undefined;
-  if (!row || row.removed || row.amount <= 0) return null;
-  const refund = rowLine(state, row);
-  const current = effectiveLabels(ledger, row).refundOf ?? null;
-  // Each charge's refunds from one pass over the rows (the ledger's index), never a scan per charge.
-  const at = indexLedger(ledger);
-  const charges = ledger.rows
-    // A row you added is never refunded (the ledger's check holds it): not a charge to pick.
-    .filter((r) => !r.removed && !r.added && r.amount < 0 && effectiveLabels(ledger, r).type === "Spending")
-    .filter((r) => {
-      const others = at.refundsOf(r.id).filter((x) => x.id !== row.id);
-      return -r.amount - others.reduce((total, x) => total + x.amount, 0) >= row.amount;
-    })
-    .map((r) => rowLine(state, r as SourceRow))
-    .filter((r) => r.date <= refund.date)
-    .sort(newestFirst);
-  return { refund, current, charges };
-}
+export const newestFirst = (a: RowLine, b: RowLine) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
 /**
  * "Same money as which row?": a row and every row it could be paired with by

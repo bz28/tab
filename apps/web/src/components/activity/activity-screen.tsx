@@ -1,6 +1,5 @@
 "use client";
 
-import { countedIn, NEW_YORK, totals } from "@tab/ledger";
 import { CalendarDays, ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -21,14 +20,15 @@ import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
 import { draftLine } from "@/lib/tab/review";
-import { useTabSaving, useTabView } from "@/lib/tab/store";
+import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
 import { useLaptop } from "@/lib/laptop";
 import { useToday } from "@/lib/tab/today";
 import {
+  ACTIVITY_MOST,
+  ACTIVITY_PAGE,
   activeFilterCount,
   categoryName,
   NO_CATEGORY,
-  filterRows,
   filtersFrom,
   filtersToQuery,
   noFilters,
@@ -41,9 +41,8 @@ import {
 } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-/** Payments drawn per page of the list. */
-const PAGE = 150;
-
+/** How long the search box waits for you to stop typing before it reads the list again, in ms. */
+const TYPING = 150;
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
@@ -55,6 +54,7 @@ const isTyping = (target: EventTarget | null) =>
  */
 export function ActivityScreen() {
   const tab = useTabView();
+  const store = useTabStore();
   const laptop = useLaptop();
   const today = useToday();
   const thisYear = today.slice(0, 4);
@@ -113,7 +113,10 @@ export function ActivityScreen() {
   }, [filters]);
   const shown = filters;
   const query = filtersToQuery(shown);
-  const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
+  // The list for these filters, worked out on the server (only the rows drawn so far come): until the list for new
+  // filters is here, the last one stays on screen.
+  const page = tab.activity;
+  const rows = useMemo(() => (page ? page.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [page, tab]);
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
@@ -128,19 +131,33 @@ export function ActivityScreen() {
   const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
   // Set by J and K: the row they pick, to take focus once it's drawn.
   const focusPicked = useRef<string | null>(null);
-  // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
-  const [pages, setPages] = useState(1);
-  const drawn = rows.slice(0, Math.max(pages * PAGE, selected + 1));
+  // Years of history are thousands of payments: the server sends a page at a time, the next as you near its end.
+  const drawn = rows;
+  const count = page?.count ?? 0;
   const more = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = more.current;
     if (!el) return;
     const seen = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) setPages((p) => p + 1);
+      if (entries.some((e) => e.isIntersecting)) void store.more();
     }, { rootMargin: "800px" });
     seen.observe(el);
     return () => seen.disconnect();
-  }, [drawn.length, rows.length]);
+  }, [store, drawn.length, count]);
+  // The list on screen is for these filters, these many rows drawn, and the row beside it: the screen the store reads
+  // again after a change. New filters read the list again (the search once you stop typing); a pick only says which row.
+  const besideId = picked?.id ?? rows[0]?.row.id ?? null;
+  const drawnCount = page && page.query === query ? Math.max(page.ids.length, ACTIVITY_PAGE) : ACTIVITY_PAGE;
+  useEffect(() => {
+    const next = { screen: "activity" as const, query, rows: drawnCount, beside: picked?.id ?? null };
+    const typing = page !== null && page.query !== query && filtersFrom(new URLSearchParams(page.query)).q !== filters.q;
+    if (!typing) {
+      void store.setScreen(next);
+      return;
+    }
+    const wait = window.setTimeout(() => void store.setScreen(next), TYPING);
+    return () => window.clearTimeout(wait);
+  }, [store, query, drawnCount, picked?.id, page, filters.q]);
   // Matches to pick wait in To review; the list says so, once.
   // Only on the whole list: never above a list a filter, a search or one of Home's numbers narrowed (it's about other rows).
   const whole = filters.view === "all" && !filters.q.trim() && activeFilterCount(filters) === 0 && !filters.from && !filters.to && filters.counts === null && filters.groups === null;
@@ -181,7 +198,11 @@ export function ActivityScreen() {
         event.preventDefault();
         // One row on; nowhere to go (past either end, an empty list) moves nothing, so the row beside the list stays.
         const next = list[stepFrom(list, picked?.place, key)];
-        if (!next) return;
+        // Past the last row drawn: the next page, then the row after it.
+        if (!next) {
+          if (key === "j" && drawn.length < count) void store.more();
+          return;
+        }
         focusPicked.current = next.row.id;
         setPicked(next.row.id);
         return;
@@ -222,16 +243,11 @@ export function ActivityScreen() {
   // Narrowed at all (dates included: the badge leaves them out, the list's own line doesn't).
   const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null;
   const heading = countedHeading(tab, filters);
-  // What the rows on screen add up to (the ledger's totals for exactly these rows), so a number on Home matches its list.
-  const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
-
-  // On a laptop the picked row (a click, J/K), or the first, sits beside the list, all of it.
-  const besideId = picked?.id ?? rows[0]?.row.id ?? null;
+  // What every row that matches adds up to (the ledger's totals for exactly those rows, on the server), so a number on
+  // Home matches its list.
+  const listed = page?.listed;
   // What the list covers: its first and last day, with the years when they aren't this one.
-  const days = rows.map((v) => v.date).sort();
-  const first = days[0];
-  const last = days.at(-1);
-  const span = first && last ? formatRange(first, last, thisYear) : null;
+  const span = page?.span ? formatRange(page.span.first, page.span.last, thisYear) : null;
   // Each filter that's on, by name, and what taking it off leaves.
   const personNameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name ?? "Someone";
   const dated = !!(filters.from || filters.to);
@@ -249,7 +265,9 @@ export function ActivityScreen() {
     dated ? rangeWords(filters.from, filters.to, today) : null,
     ...onFilters.map((f) => f.label),
   ].filter(Boolean);
-  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", rows.length === 1 ? "1 payment" : `${rows.length} payments`, span].filter(Boolean).join(" · ");
+  // The list for other filters is on its way from the server: the header says so, rather than the last list's count.
+  const finding = !!page && page.query !== query;
+  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(finding ? ["Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
   const beforeNote = (
     <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
       Before {formatDay(tab.state.startDate, thisYear)}, a week before you connected: shown as the bank labeled them. You can still open and change any of
@@ -282,7 +300,7 @@ export function ActivityScreen() {
       {heading && (
         <p data-testid="counted-heading" className="-mt-2 text-pretty">
           <span className="font-semibold">
-            {heading.title}: <span data-testid="counted-amount"><Money cents={countedIn(listed, heading.counted)} /></span>
+            {heading.title}: <span data-testid="counted-amount"><Money cents={listed?.[heading.counted] ?? 0} /></span>
           </span>
           <span className="text-muted-foreground"> · {heading.meaning}</span>
         </p>
@@ -358,12 +376,12 @@ export function ActivityScreen() {
               <>
                 <span className="inline-flex items-baseline gap-1">
                   <Term name="yourSpend" label="your spend" />
-                  <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed.yourSpend} /></span>
+                  <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed?.yourSpend ?? 0} /></span>
                 </span>
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-baseline gap-1">
                   <Term name="totalPaid" label="total paid" />
-                  <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed.totalPaid} /></span>
+                  <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed?.totalPaid ?? 0} /></span>
                 </span>
               </>
             )}
@@ -396,11 +414,11 @@ export function ActivityScreen() {
         </Link>
       )}
 
-      {tab.rows.length === 0 && tab.state.accounts.length === 0 ? (
+      {!tab.anyRows && tab.state.accounts.length === 0 ? (
         <ConnectFirst title="Your spending lands here">
           <p>Connect a card or Venmo and every payment shows up, sorted by category and ready to split with friends.</p>
         </ConnectFirst>
-      ) : tab.rows.length === 0 ? (
+      ) : !tab.anyRows ? (
         // An account but no payments yet: still syncing, or a login that needs you (Accounts says which). No second Connect.
         <EmptyState
           title="No payments yet"
@@ -412,20 +430,20 @@ export function ActivityScreen() {
         >
           <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
-      ) : rows.length === 0 ? (
+      ) : !page || count === 0 ? (
         <EmptyState title="Nothing matches">
           <p>Try another search, or clear the filters.</p>
         </EmptyState>
       ) : (
         <ActivityList
           tab={tab}
-          rows={rows}
+          page={page}
           drawn={drawn}
           selected={selected}
           besideId={laptop ? besideId : null}
           hrefOf={hrefOf}
           onSelect={(i) => setPicked(rows[i]?.row.id ?? null)}
-          onReveal={(count) => setPages((p) => Math.max(p, Math.ceil(count / PAGE)))}
+          onReveal={(needed) => store.setScreen({ screen: "activity", query, rows: Math.min(Math.max(needed + ACTIVITY_PAGE, drawn.length), count, ACTIVITY_MOST), beside: picked?.id ?? null })}
           counted={heading?.counted ?? "yourSpend"}
           person={filters.person}
           unsaved={unsaved}
@@ -433,9 +451,9 @@ export function ActivityScreen() {
           listRef={listRef}
         />
       )}
-      {drawn.length < rows.length && (
+      {page && drawn.length < count && (
         <div ref={more} data-testid="more-rows" className="py-4 text-center text-caption text-muted-foreground">
-          Showing {drawn.length} of {rows.length}…
+          Showing {drawn.length} of {count}…
         </div>
       )}
 
@@ -455,7 +473,6 @@ export function ActivityScreen() {
         open={datesOpen}
         onOpenChange={setDatesOpen}
         filters={shown}
-        tab={tab}
         onApply={(dates) => {
           setDatesOpen(false);
           go(dates);

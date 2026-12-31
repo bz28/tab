@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { Screen } from "@/components/app-shell/screen";
 import { CategoryManager } from "@/components/categories/category-manager";
 import { categoriesBack } from "@/lib/tab/views";
 
@@ -12,6 +13,10 @@ export const metadata: Metadata = { title: "Categories · Tab" };
  */
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ back?: string | string[] }> }) {
   const { back } = await searchParams;
-  return <CategoryManager back={categoriesBack(typeof back === "string" ? back : undefined)} />;
+  return (
+    <Screen screen={{ screen: "categories" }}>
+      <CategoryManager back={categoriesBack(typeof back === "string" ? back : undefined)} />
+    </Screen>
+  );
 }
 
