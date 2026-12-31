@@ -13,7 +13,7 @@ import { SaveNotice, type Notice } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";

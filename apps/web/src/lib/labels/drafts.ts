@@ -112,6 +112,32 @@ export function retarget(draft: Draft, rowId: RowId): Draft {
   return { ...draft, answer };
 }
 
+/**
+ * The rows a draft is on or names: its own row, the purchases a payback links or pays back for, the charge a refund
+ * is of, the match it picks and the pending row it carries labels from. Planning it changes only these and what's on
+ * them, so a screen holding them (and one step from them, `sliceRows`) plans it as the whole state would.
+ */
+export function draftRows(rowId: RowId, draft: Draft): RowId[] {
+  const a = draft.answer;
+  const named = (() => {
+    switch (a?.kind) {
+      case "link":
+        return a.picks.flatMap((p) => ("rowId" in p.share ? [p.share.rowId] : []));
+      case "paidBackFor":
+        return a.picks.flatMap((p) => ("rowId" in p ? [p.rowId] : []));
+      case "refund":
+        return [a.of];
+      case "pickTie":
+        return a.pick ? [a.pick] : [];
+      case "carryOver":
+        return [a.fromRowId];
+      default:
+        return [];
+    }
+  })();
+  return [...new Set([rowId, ...named])];
+}
+
 /** What Confirm sends for a draft, as one unit: the answer, then the category. */
 export function draftUnit(rowId: RowId, draft: Draft): Change[] {
   return [

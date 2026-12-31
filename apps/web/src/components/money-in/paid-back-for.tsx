@@ -9,7 +9,8 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
 import type { Change } from "@/lib/labels/changes";
-import type { OpenBalance, Purchase } from "@/lib/labels/sheets";
+import type { Purchase } from "@/lib/labels/lists";
+import type { OpenBalance } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
 import { formatDay } from "@/lib/dates";
@@ -58,6 +59,7 @@ export function PaidBackFor({
   initial,
   inQueue,
   reviewHref,
+  loading = false,
 }: {
   payment: Payment;
   /** Who sent it, as "Who is this?" says (`WhoIsThis`): one of your people, someone new by name, or not said yet. */
@@ -79,6 +81,8 @@ export function PaidBackFor({
   inQueue: boolean;
   /** Where "Open in To review" goes for the sender's drafted share of this purchase. */
   reviewHref?: (purchaseId: string, person: string) => string;
+  /** Your purchases are still on their way from the server: the list says so, rather than that there are none. */
+  loading?: boolean;
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
@@ -266,7 +270,9 @@ export function PaidBackFor({
         </label>
         {shown.length === 0 ? (
           <p className="py-6 text-center text-muted-foreground">
-            {items.length === 0
+            {loading
+              ? "Finding your purchases…"
+              : items.length === 0
               ? "No purchases yet."
               : !needle
                 ? "No other purchases."

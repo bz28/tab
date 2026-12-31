@@ -5,14 +5,15 @@
  * read; nothing about them is stored. Your place in the queue (cards done and
  * skipped this run) lives in the browser only (`useReviewRun`).
  */
-import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type Ledger, type PersonId, type SplitSuggestion } from "@tab/ledger";
+import { evenShares, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
 
-import { draftedState, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
-import { onlyDrafted } from "@/lib/labels/sheets";
+import { draftedState, draftRows, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { neighbourIndex } from "@/lib/labels/slice";
+import { onlyDrafted } from "@/lib/labels/lists";
 import type { TabState } from "@/lib/labels/state";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 
 import { rowDate, type RowView } from "./views";
 
@@ -100,6 +101,17 @@ export function draftCardFor(tab: TabView, share: { rowId: string; person: strin
   return maker ?? share.rowId;
 }
 
+/**
+ * The rows To review's drafts can change (each draft's own row, the rows it names, `draftRows`, and one step from
+ * those, `neighbourIndex`): every one is in each screen's slice, and a long list read as saved (every purchase,
+ * every charge) is right everywhere else once the drafts are laid on these (`withDrafted`).
+ */
+export function draftedRows(tab: TabView): Set<RowId> {
+  const near = neighbourIndex(tab.state, tab.pendingPicks);
+  const named = tab.drafts.filter((d) => d.status !== "dropped").flatMap((d) => draftRows(d.rowId, d.draft));
+  return new Set(named.flatMap((id) => [id, ...near(id)]));
+}
+
 /** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */
 const placeholderIds = () => {
   let n = 0;
@@ -150,18 +162,13 @@ export function previousCard(queue: readonly QueueCard[], current: string | null
   return i > 0 ? (queue[i - 1]?.rowId ?? null) : null;
 }
 
-/** The suggestions for every money-out row in To review, and any `also` (the card on screen once it's left To review), by the ledger's rule in one pass. */
-export function splitSuggestions(tab: TabView, also: readonly string[] = []): Record<string, SplitSuggestion> {
-  return suggestSplits(tab.state.ledger, [...new Set([...tab.toReview, ...also])], NEW_YORK);
-}
-
 /** Home's review bar: the queue's own count, about how long what's waiting takes, and how many of those look like splits (the rule that pre-ticks a face). */
 export function reviewBar(tab: TabView): ReturnType<typeof queueCounts> & { minutes: number; splits: number } {
   const queue = reviewQueue(tab);
   const counts = queueCounts(queue);
   const todo = queue.filter((c) => c.state === "todo").map((c) => c.rowId);
-  const suggestions = splitSuggestions(tab);
-  const splits = todo.filter((id) => !tab.ties[id] && !tab.pendingPicks[id] && looksLikeSplit(suggestions[id])).length;
+  // Each card's suggestion, by the ledger's rule over your whole history (worked out on the server).
+  const splits = todo.filter((id) => !tab.ties[id] && !tab.pendingPicks[id] && looksLikeSplit(tab.suggestions[id])).length;
   return { ...counts, minutes: Math.max(1, Math.round(((counts.toDo + counts.look) * SECONDS_PER_CARD) / 60)), splits };
 }
 

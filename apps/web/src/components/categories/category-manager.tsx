@@ -153,7 +153,7 @@ export function CategoryManager({ back = { href: "/accounts", label: "Accounts" 
           Recent changes
         </h2>
         <HistoryList
-          only={(e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap")}
+          about="categories"
           limit={6}
           empty="No changes to categories yet."
         />

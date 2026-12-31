@@ -12,13 +12,14 @@ import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
-import { onlyDrafted, openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
+import { onlyDrafted, plannedCharges, plannedPurchases, refundChoicesFrom } from "@/lib/labels/lists";
+import { openBalances, purchaseWords } from "@/lib/labels/sheets";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
 import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
-import { firstName } from "@/lib/tab/review";
-import { useTabView } from "@/lib/tab/store";
+import { draftedRows, firstName } from "@/lib/tab/review";
+import { useMoneyIn, useTabView } from "@/lib/tab/store";
 import { accountLabel, rowDate, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
@@ -53,7 +54,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const ledger = state.ledger;
   // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
   // never names them by that id, and their planned shares aren't offered (Confirm makes them with their real id).
-  const savedState = useTabView().state;
+  const tab = useTabView();
+  const savedState = tab.state;
   const saved = savedState.ledger.people;
   const a = draft?.draft.answer;
   // Who sent it: as you drafted it, else who Tab knows them to be (a name you told it before, or their own), else
@@ -87,10 +89,13 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     setAsked(a);
     setProblem("");
   }, []);
-  // Every purchase with the other cards' drafts on top, each share that's only drafted marked so.
-  const purchases = useMemo(() => purchasesFor(state, savedState), [state, savedState]);
-  // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
-  const refundable = useMemo(() => refundChoices(state, row.id), [state, row.id]);
+  // Every purchase and every charge, as saved (read from the server when a money-in card is on screen), with the other
+  // cards' drafts laid on the rows they touch: each share that's only drafted marked so.
+  const lists = useMoneyIn();
+  const draftsOn = useMemo(() => draftedRows(tab), [tab]);
+  const purchases = useMemo(() => (lists ? plannedPurchases(lists.purchases, savedState, state, draftsOn) : null), [lists, savedState, state, draftsOn]);
+  // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads; undefined until it's here.
+  const refundable = useMemo(() => (lists ? refundChoicesFrom(state, row.id, plannedCharges(lists.charges, state, draftsOn)) : undefined), [lists, state, row.id, draftsOn]);
   const balances = useMemo(() => openBalances(state), [state]);
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
@@ -258,7 +263,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <div {...viewBox("refund")}>
             <div className="flex flex-col gap-3">
               <h3 className="text-title font-semibold">Refund of which charge?</h3>
-              {refundable ? (
+              {refundable === undefined ? (
+                <p className="text-muted-foreground">Finding your charges…</p>
+              ) : refundable ? (
                 <RefundList
                   choices={refundable}
                   picked={a?.kind === "refund" ? a.of : null}
@@ -279,7 +286,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               left: suggestion?.budget ?? row.amount,
             }}
             sender={sender}
-            purchases={purchases}
+            purchases={purchases ?? []}
+            loading={purchases === null}
             balances={balances}
             people={people}
             onAsked={onAsked}

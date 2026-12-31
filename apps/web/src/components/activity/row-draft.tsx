@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useThisYear } from "@/lib/tab/today";
 import type { DraftView } from "@/lib/labels/drafts";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 import { draftLine, needs } from "@/lib/tab/review";
 import { rowById } from "@/lib/tab/views";
 import { undoOfSave, type TabStore } from "@/lib/tab/store";

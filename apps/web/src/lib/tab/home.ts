@@ -1,16 +1,15 @@
 /**
- * What Home shows for a period, read from what the server read (`readTab`).
- * Every number comes from the ledger (`totals`, `spendGroups`, owed to you,
- * "$X left"); this only picks them out and names them.
+ * What Home shows for a period (`HomeView`, worked out on the server by `lib/server/screens/home.ts`, every number the
+ * ledger's), and the words and links around its numbers: what each one opens in Activity, and the line over Activity
+ * when it lists one of them.
  */
-import { daysBetween, NEW_YORK, spendGroups, totals, UNCATEGORIZED, type Cents, type Counted, type LocalDate, type Totals } from "@tab/ledger";
+import { UNCATEGORIZED, type Cents, type Counted, type LocalDate, type Totals } from "@tab/ledger";
 
-import { openShares } from "@/lib/labels/sheets";
 import type { Category } from "@/lib/labels/state";
-import type { TabView } from "@/lib/server/labels/read";
+import type { TabView } from "@/lib/tab/screen";
 
-import { beforeTab, periodLabel, periodOf, type Period } from "./period";
-import { categoryName, filterRows, findCategory, NO_CATEGORY, noFilters, parentsOf, type Filters, type RowView } from "./views";
+import { periodLabel, periodOf, type Period } from "./period";
+import { categoryName, NO_CATEGORY, noFilters, type Filters, type RowView } from "./views";
 
 /** The category bar shows this many categories; the rest go in Other. */
 export const TOP_CATEGORIES = 5;
@@ -67,57 +66,6 @@ export const periodFilters = (period: Period, more: Partial<Filters> = {}): Filt
   ...more,
 });
 
-export function homeView(tab: TabView, period: Period, today: LocalDate): HomeView {
-  const { state } = tab;
-  const t = totals(state.ledger, { from: period.from, to: period.to, tz: NEW_YORK });
-  // A subcategory's spend counts toward its parent, as Activity's category filter shows it.
-  const { groups, other, rest } = spendGroups(t.yourSpendByCategory, parentsOf(state), TOP_CATEGORIES);
-  const before = beforeTab(period, state.startDate);
-  const open = openShares(state);
-  const oldest = open
-    .flatMap((p) => (p.owes > 0 ? p.shares : []))
-    .filter((x) => x.date !== "")
-    .reduce<(typeof open)[number]["shares"][number] | null>((a, b) => (a && a.date <= b.date ? a : b), null);
-  return {
-    totals: t,
-    groups: groups.map((g) => ({
-      ...g,
-      category: g.categoryId === UNCATEGORIZED ? undefined : findCategory(state, g.categoryId),
-    })),
-    other,
-    otherGroups: rest.map((g) => g.categoryId),
-    owedToYou: tab.owedToYou.total,
-    moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
-    // The latest that count: the half of a pair counted once is in Activity, not here.
-    recent: filterRows(tab, periodFilters(period)).filter((v) => !v.hidden).slice(0, RECENT_ROWS),
-    beforeTab: before,
-    noAccounts: state.accounts.length === 0,
-    owing: open
-      .filter((p) => p.owes > 0)
-      .sort((a, b) => b.owes - a.owes || a.name.localeCompare(b.name))
-      .map((p) => ({
-        person: p.person,
-        name: p.name,
-        owes: p.owes,
-        what: [...new Set(p.shares.map((x) => x.what))].join(" + "),
-        venmoHandle: tab.venmoHandles[p.person] ?? null,
-      })),
-    oldest: oldest ? { what: oldest.what, date: oldest.date, daysAgo: daysBetween(oldest.date, today) } : null,
-    needCategory: needCategory(tab, period),
-  };
-}
-
-/**
- * Home's "N payments ($X) need a category": exactly the period's No category
- * list (which leaves out rows as the bank labeled them), and the ledger's your
- * spend over those rows, so the nudge adds up to the list it opens.
- */
-function needCategory(tab: TabView, period: Period): HomeView["needCategory"] {
-  const rows = filterRows(tab, periodFilters(period, { category: NO_CATEGORY }));
-  const t = totals(tab.state.ledger, { from: period.from, to: period.to, tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) });
-  return { payments: rows.length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 };
-}
-
 /** Each of Home's numbers in words: its name, and what it is of the rows listed under it. */
 const countedWords: Record<Counted, { name: string; meaning: string }> = {
   yourSpend: { name: "Your spend", meaning: "your share of these payments" },
@@ -131,7 +79,7 @@ const countedWords: Record<Counted, { name: string; meaning: string }> = {
  * and what that number is of these rows. The amount beside it is the ledger's total for the rows listed, so it is
  * the number on Home. None once another filter or a search narrows the list (then it's no longer that number).
  */
-export function countedHeading(tab: TabView, f: Filters): { title: string; meaning: string; counted: Counted } | null {
+export function countedHeading(tab: { state: TabView["state"] }, f: Filters): { title: string; meaning: string; counted: Counted } | null {
   if (!f.counts || f.view !== "all" || f.q.trim() || f.account || f.type || f.person || (f.category && f.groups)) return null;
   // Category groups are your spend's: under another number they'd name the wrong thing.
   if ((f.groups || f.category) && f.counts !== "yourSpend") return null;

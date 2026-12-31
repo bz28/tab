@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { Draft } from "@/lib/labels/drafts";
 import { useThisYear } from "@/lib/tab/today";
-import { cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue, splitSuggestions } from "@/lib/tab/review";
+import { cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
@@ -109,7 +109,8 @@ export function ReviewScreen() {
   // What the card would answer now, while you change things on it without pressing a button.
   const working = useRef<{ rowId: string; answer: Change | null } | null>(null);
 
-  const suggestions = useMemo(() => splitSuggestions(tab, current ? [current] : []), [tab, current]);
+  // Each card's suggestion, by the ledger's rule over your whole history (worked out on the server for every card).
+  const suggestions = tab.suggestions;
   // A money-in card reads your state with the other cards' drafts on top: the shares a drafted split makes.
   const planned = useMemo(() => (view && view.row.amount > 0 ? plannedState(tab, view.row.id) : tab.state), [tab, view]);
 

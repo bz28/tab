@@ -2,15 +2,17 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, purchasesFor, purchasesWithDrafts, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { purchasesFor, purchasesWithDrafts, refundChoices } from "@/lib/labels/lists";
+import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 
-import { december, type December } from "./test-helpers";
+import { december, whole, type December } from "./test-helpers";
 import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
 
 import { draftedState } from "@/lib/labels/drafts";
-import { homeView } from "@/lib/tab/home";
+import { homeView } from "@/lib/server/screens/home";
+import { filterRows } from "@/lib/server/screens/activity";
 import { draftCardFor, draftedShareHref } from "@/lib/tab/review";
-import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
+import { NO_CATEGORY, noFilters } from "@/lib/tab/views";
 
 import { readTab } from "./read";
 import { history, preview } from "./write-path";
@@ -81,19 +83,21 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     let n = 0;
     const planned = draftedState(saved, [{ rowId, draft: { answer: { kind: "splitEven", rowId, people: [ME, d.person("sam")] } } }], { who: "user", newId: () => `planned-${n++}` });
     expect(purchasesFor(planned, saved).find((p) => p.id === rowId)?.drafted).toEqual([]);
-    const outside = purchasesWithDrafts(saved, planned).find((p) => p.id === rowId);
+    // Every row laid on as planned: the same as the drafts laid on the rows they touch (the slice tests pin that).
+    const all = (s: typeof saved) => new Set(s.ledger.rows.map((r) => r.id));
+    const outside = purchasesWithDrafts(purchasesFor(saved), saved, planned, all(saved)).find((p) => p.id === rowId);
     expect(outside?.owedBy[d.person("sam")]).toBe(2000);
     expect(outside?.drafted).toEqual([]);
     // A share only drafted shows outside too, marked, with what the draft would make.
     const jordan = draftedState(saved, [{ rowId: d.row("nov-whole-foods"), draft: { answer: { kind: "splitEven", rowId: d.row("nov-whole-foods"), people: [ME, d.person("jordan")] } } }], { who: "user", newId: () => `planned-${n++}` });
-    const added = purchasesWithDrafts(saved, jordan).find((p) => p.id === d.row("nov-whole-foods"));
+    const added = purchasesWithDrafts(purchasesFor(saved), saved, jordan, all(saved)).find((p) => p.id === d.row("nov-whole-foods"));
     expect(added?.drafted).toEqual([d.person("jordan")]);
     expect(added?.owedBy[d.person("jordan")]).toBe(4320);
   });
 
   test("S16 Open in To review goes to the card whose draft makes the share: a split drafted on the purchase, or a payback that grows the sender a share, never a card whose answer has nothing to do with it", async () => {
     await fresh();
-    const tab = await d.view();
+    const tab = whole(await d.view());
     const seen = { version: "v", amount: 0 };
     const dl = d.row("whole-foods");
     const pay = d.row("venmo-alex-150");

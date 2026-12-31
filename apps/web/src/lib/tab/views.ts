@@ -4,14 +4,10 @@
  * server, computed by the ledger; nothing here does money math.
  */
 import {
-  addsTo,
   COUNTED,
-  indexLedger,
   ME,
   NEW_YORK,
   purchaseDate,
-  rowTotals,
-  spendGroupOf,
   type Account,
   type CategoryId,
   type Counted,
@@ -20,11 +16,9 @@ import {
 } from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
-import { canUndo as canUndoPatches } from "@/lib/labels/apply";
 import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
-import { formatCents } from "@/lib/money";
-import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
+import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 export interface RowView extends SavedRow {
@@ -70,7 +64,10 @@ export { typesFor } from "@/lib/labels/changes";
 
 export const rowDate = (row: Row) => purchaseDate(row, NEW_YORK);
 
-export function rowView(view: TabView, saved: SavedRow): RowView {
+/** What the screens read rows from: a screen's view, or the server's whole read. */
+export type Rows = { state: TabState; rows: readonly SavedRow[] };
+
+export function rowView(view: Pick<Rows, "state">, saved: SavedRow): RowView {
   const { state } = view;
   const row = saved.row;
   return {
@@ -84,7 +81,7 @@ export function rowView(view: TabView, saved: SavedRow): RowView {
   };
 }
 
-export const rowById = (view: TabView, id: string): RowView | undefined => {
+export const rowById = (view: Rows, id: string): RowView | undefined => {
   const saved = view.rows.find((r) => r.row.id === id);
   return saved ? rowView(view, saved) : undefined;
 };
@@ -185,6 +182,16 @@ export function filtersToQuery(filters: Filters): string {
   return query ? `?${query}` : "";
 }
 
+/** Rows Activity draws at a time: the first page arrives with the screen, the next as you near its end. */
+export const ACTIVITY_PAGE = 150;
+
+/** Activity's filters in a page's search params, as the one query string the list is read for (`filtersToQuery`). */
+export function activityQuery(params: Record<string, string | string[] | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (typeof value === "string") search.set(key, value);
+  return filtersToQuery(filtersFrom(search));
+}
+
 /**
  * How many filters past the view are on, for the Filters button. The dates aren't counted: they're the list's
  * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
@@ -207,58 +214,6 @@ export function shortName(state: TabState, id: string): string {
   const first = name.split(" ")[0] ?? name;
   const twin = state.ledger.people.some((p) => p.id !== id && (p.name.split(" ")[0] ?? p.name).toLowerCase() === first.toLowerCase());
   return twin ? name : first;
-}
-
-function matches(state: TabState, view: RowView, q: string): boolean {
-  const needle = q.trim().toLowerCase();
-  if (!needle) return true;
-  const haystack = [
-    view.row.name,
-    // "alex" finds Los Tacos when Alex has a share of it, not only rows with Alex in the name.
-    ...peopleOn(state, view).map((id) => state.ledger.people.find((p) => p.id === id)?.name ?? ""),
-    view.note ?? "",
-    view.row.venmoNote ?? "",
-    view.category?.name ?? "",
-    // "cash" finds what you added and paid in cash.
-    accountWords(view.account, view.row),
-    view.labels.type,
-    formatCents(view.row.amount),
-  ]
-    .join(" ")
-    .toLowerCase();
-  return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
-}
-
-/** Rows newest first, filtered: every row, the half of a pair that's counted once included (a number's own list leaves it out: it adds nothing). Rows the bank removed never show. */
-export function filterRows(tab: TabView, filters: Filters): RowView[] {
-  const { state } = tab;
-  // What each row adds to Home's numbers, from the one definition the totals add up (`rowTotals`).
-  const at = indexLedger(state.ledger);
-  const parentOf = parentsOf(state);
-  const groups = filters.groups ? new Set(filters.groups) : null;
-  return tab.rows
-    .filter((r) => !r.row.removed)
-    .map((r) => rowView(tab, r))
-    .filter((v) => {
-      if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
-      if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
-      if (filters.account && v.row.accountId !== filters.account) return false;
-      if (filters.type && v.labels.type !== filters.type) return false;
-      const counted = filters.counts || groups || filters.category === NO_CATEGORY ? rowTotals(state.ledger, v.row, at) : null;
-      if (filters.counts && counted && addsTo(counted, filters.counts) === 0) return false;
-      if (groups && counted && (counted.yourSpend === 0 || !groups.has(spendGroupOf(counted.categoryId, parentOf)))) return false;
-      if (filters.category === NO_CATEGORY) {
-        // Payments to sort: no category, not as the bank labeled them, and adding to your spend (as the nudge on Home counts them).
-        if (v.category || v.asBankLabeled || counted?.yourSpend === 0) return false;
-      } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
-        return false;
-      }
-      if (filters.person && !peopleOn(state, v).includes(filters.person)) return false;
-      if (filters.from && v.date < filters.from) return false;
-      if (filters.to && v.date > filters.to) return false;
-      return matches(state, v, filters.q);
-    })
-    .sort(newestFirst);
 }
 
 /** Where a row sorts in Activity's list: what its one order reads. Kept for a picked row, which may since have gone. */
@@ -326,9 +281,6 @@ export const personName = (state: TabState, id: string) =>
 
 // ---------------------------------------------------------------- history
 
-/** Whether an entry can still be undone: whether the write path's `undoEntry` would do it, so the button shows only when Undo works. */
-export const canUndo = (state: TabState, entry: HistoryEntry) => canUndoPatches(state, entry.patches);
-
 /** What a row's screen says when it opens on a change just saved (`addedRowHref`): Add's and Edit's own words, with Undo. */
 export const SAID = { added: "Added", edited: "Saved", undone: "Undone" } as const;
 export type Said = keyof typeof SAID;
@@ -358,11 +310,11 @@ export function withoutNotice(params: URLSearchParams | { toString(): string }):
  * (an edit's next one, or the one an Undo brought back), and the newest entry, which moved it there; or `gone` when
  * none is (deleted, or its Add undone). Null for a row that was never yours to add.
  */
-export function addedRowNow(view: TabView, entries: HistoryEntry[]): { rowId: string; entry: HistoryEntry } | { gone: HistoryEntry; last: AddedRow | null } | null {
+export function addedRowNow(here: (rowId: string) => boolean, entries: HistoryEntry[]): { rowId: string; entry: HistoryEntry } | { gone: HistoryEntry; last: AddedRow | null } | null {
   const patches = entries.flatMap((e) => e.patches.filter((p) => p.slot.k === "addedRow"));
   const newest = entries.at(-1);
   if (!newest || patches.length === 0) return null;
-  const current = patches.find((p) => rowById(view, (p.slot as { rowId: string }).rowId));
+  const current = patches.find((p) => here((p.slot as { rowId: string }).rowId));
   if (current) return { rowId: (current.slot as { rowId: string }).rowId, entry: newest };
   // What it was called, as you last entered it (the newest version a change held).
   const last = [...patches].reverse().flatMap((p) => [p.before, p.after]).find((v): v is AddedRow => typeof v === "object" && v !== null && "name" in v);

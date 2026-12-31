@@ -1,3 +1,4 @@
+import { Screen } from "@/components/app-shell/screen";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
@@ -13,9 +14,11 @@ export default async function RefundPage({ params, searchParams }: { params: Pro
   const route = await refundRoute(rowId, await searchParams);
   if (!route) notFound();
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={route.title} back={{ href: route.back, label: "Back" }} />
-      <SheetPageFrame>{route.body}</SheetPageFrame>
-    </div>
+    <Screen screen={{ screen: "shell" }}>
+      <div className="flex flex-col gap-6">
+        <PageHeader title={route.title} back={{ href: route.back, label: "Back" }} />
+        <SheetPageFrame>{route.body}</SheetPageFrame>
+      </div>
+    </Screen>
   );
 }

@@ -3,7 +3,8 @@
 import { useState } from "react";
 
 import { inputClass } from "@/components/sheet";
-import type { RefundChoices, RowLine } from "@/lib/labels/sheets";
+import type { RefundChoices } from "@/lib/labels/lists";
+import type { RowLine } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 
 import { PickRowList } from "./pick-row-list";

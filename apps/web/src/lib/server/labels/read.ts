@@ -51,7 +51,11 @@ export interface RowView {
   loose: Loose[];
 }
 
-export interface TabView {
+/**
+ * Your whole state as the server reads it, with every row as the screens show it and every total: what each screen's
+ * view is worked out from (`lib/server/screens`), on the server. Never sent to the browser as it is (`TabView` is).
+ */
+export interface TabRead {
   state: TabState;
   rows: RowView[];
   /** The range's totals (by purchase day in New York time). */
@@ -96,8 +100,8 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
   return withUser(db, userId, (tx) => loadState(tx, userId));
 }
 
-/** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
-export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
+/** Your whole state, read as you: rows with labels, and every total computed by the ledger (never stored). Server only. */
+export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabRead> {
   const [loaded, picks, stored] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx), await loadDrafts(tx, userId)] as const);
   // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
   const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));

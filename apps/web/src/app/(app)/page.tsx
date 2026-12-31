@@ -1,6 +1,7 @@
 import { todayIn } from "@/lib/dates";
 import type { Metadata } from "next";
 
+import { Screen } from "@/components/app-shell/screen";
 import { HomeScreen } from "@/components/home/home-screen";
 import { periodFrom } from "@/lib/tab/period";
 
@@ -11,5 +12,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(key, value);
   // "This month" is New York's today, read once here so the page and the browser agree on it.
   const today = todayIn(new Date());
-  return <HomeScreen period={periodFrom(params, today)} today={today} />;
+  const period = periodFrom(params, today);
+  return (
+    <Screen screen={{ screen: "home", period }}>
+      <HomeScreen period={period} today={today} />
+    </Screen>
+  );
 }

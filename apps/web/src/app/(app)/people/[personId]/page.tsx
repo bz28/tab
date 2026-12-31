@@ -1,3 +1,4 @@
+import { Screen } from "@/components/app-shell/screen";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -65,84 +66,86 @@ export default async function PersonPage({
     goesBy: sheet.goesBy,
   };
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader title={name} back={{ href: "/people", label: "People" }} />
-      <PersonActions facts={facts} opened={venmo === "1" ? "venmo" : null}>
-        {newest?.kind === "link" && (
-          <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
-            <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />
-            <p className="text-center text-muted-foreground">
-              The {formatCents(newest.payment.amount)} from {newest.payment.name} on {newest.payment.account} covered:
+    <Screen screen={{ screen: "shell" }}>
+      <div className="flex flex-col gap-6">
+        <PageHeader title={name} back={{ href: "/people", label: "People" }} />
+        <PersonActions facts={facts} opened={venmo === "1" ? "venmo" : null}>
+          {newest?.kind === "link" && (
+            <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
+              <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />
+              <p className="text-center text-muted-foreground">
+                The {formatCents(newest.payment.amount)} from {newest.payment.name} on {newest.payment.account} covered:
+              </p>
+              <ul data-testid="covered" className="flex flex-col gap-2.5 rounded-[20px] border bg-card p-4">
+                {covered.map((item) =>
+                  item.kind === "link" ? (
+                    <li key={item.key} className="flex items-center gap-3">
+                      <CircleCheck className="size-4.5 shrink-0 text-positive" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{item.what}</span>
+                      <Money cents={item.amount} />
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+              <Link href={`/activity/${newest.payment.id}`} className="tap mx-auto inline-flex min-h-11 items-center text-caption font-semibold text-link">
+                Undo or see history
+              </Link>
+            </section>
+          )}
+
+          <section data-testid="person-card" className="flex flex-col items-center gap-2 text-center">
+            {!newest && (
+              <>
+                <Avatar name={name} size="xl" />
+                <p className="font-semibold">{card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}</p>
+                <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
+              </>
+            )}
+            <p data-testid="card-sum" className="max-w-sm text-caption text-muted-foreground tabular-nums">
+              {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
+              {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}
             </p>
-            <ul data-testid="covered" className="flex flex-col gap-2.5 rounded-[20px] border bg-card p-4">
-              {covered.map((item) =>
-                item.kind === "link" ? (
-                  <li key={item.key} className="flex items-center gap-3">
-                    <CircleCheck className="size-4.5 shrink-0 text-positive" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate">{item.what}</span>
-                    <Money cents={item.amount} />
-                  </li>
-                ) : null,
-              )}
-            </ul>
-            <Link href={`/activity/${newest.payment.id}`} className="tap mx-auto inline-flex min-h-11 items-center text-caption font-semibold text-link">
-              Undo or see history
-            </Link>
+            <dl className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-[18px] border bg-card p-4 text-left sm:grid-cols-4">
+              <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" testId="card-paid-for" />
+              <Figure label={<Term name="paidBack" />} cents={card.paidBack} testId="card-paid-back" />
+              <Figure label={<Term name="onMe" />} cents={card.onMe} hint="now your spend" testId="card-on-me" />
+              <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
+            </dl>
           </section>
-        )}
 
-        <section data-testid="person-card" className="flex flex-col items-center gap-2 text-center">
-          {!newest && (
-            <>
-              <Avatar name={name} size="xl" />
-              <p className="font-semibold">{card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}</p>
-              <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
-            </>
+          <PersonUnsaved personId={personId} first={first} />
+
+          <PersonButtons />
+
+          <GoesBy first={first} />
+
+          {request && (
+            <Button asChild size="lg" className="w-full">
+              <a href={request} target="_blank" rel="noopener noreferrer" data-testid="venmo-request">
+                Request {formatCents(card.owesYou)} on Venmo
+              </a>
+            </Button>
           )}
-          <p data-testid="card-sum" className="max-w-sm text-caption text-muted-foreground tabular-nums">
-            {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
-            {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}
-          </p>
-          <dl className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-[18px] border bg-card p-4 text-left sm:grid-cols-4">
-            <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" testId="card-paid-for" />
-            <Figure label={<Term name="paidBack" />} cents={card.paidBack} testId="card-paid-back" />
-            <Figure label={<Term name="onMe" />} cents={card.onMe} hint="now your spend" testId="card-on-me" />
-            <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
-          </dl>
-        </section>
 
-        <PersonUnsaved personId={personId} first={first} />
-
-        <PersonButtons />
-
-        <GoesBy first={first} />
-
-        {request && (
-          <Button asChild size="lg" className="w-full">
-            <a href={request} target="_blank" rel="noopener noreferrer" data-testid="venmo-request">
-              Request {formatCents(card.owesYou)} on Venmo
-            </a>
-          </Button>
-        )}
-
-        <section aria-labelledby="history" className="flex flex-col gap-1">
-          <h2 id="history" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
-            Why: with {first}, newest first
-          </h2>
-          {sheet.items.length === 0 ? (
-            <p className="rounded-xl border bg-card p-4 text-muted-foreground">Nothing with {first} yet.</p>
-          ) : (
-            <ul className="divide-y border-y">
-              {sheet.items.map((item) => (
-                <li key={item.key} data-testid="person-item" data-kind={item.kind}>
-                  <Item item={item} personId={personId} back={here} year={year} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </PersonActions>
-    </div>
+          <section aria-labelledby="history" className="flex flex-col gap-1">
+            <h2 id="history" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
+              Why: with {first}, newest first
+            </h2>
+            {sheet.items.length === 0 ? (
+              <p className="rounded-xl border bg-card p-4 text-muted-foreground">Nothing with {first} yet.</p>
+            ) : (
+              <ul className="divide-y border-y">
+                {sheet.items.map((item) => (
+                  <li key={item.key} data-testid="person-item" data-kind={item.kind}>
+                    <Item item={item} personId={personId} back={here} year={year} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </PersonActions>
+      </div>
+    </Screen>
   );
 }
 

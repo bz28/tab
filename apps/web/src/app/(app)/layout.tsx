@@ -1,9 +1,7 @@
 import { LiveData, SyncBanner } from "@/components/app-shell/live-data";
 import { BottomBar, PageWidth, Sidebar } from "@/components/app-shell/nav";
 import { UnsavedBar } from "@/components/app-shell/unsaved-bar";
-import { ownerDb } from "@/lib/server/db";
-import { readTab } from "@/lib/server/labels/read";
-import { freshness } from "@/lib/server/plaid/status";
+import { readScreen, readWhole } from "@/lib/server/screens/read";
 import { requireUser } from "@/lib/server/session";
 import { todayIn } from "@/lib/dates";
 import { TabProvider } from "@/lib/tab/store";
@@ -16,12 +14,12 @@ import { TodayProvider } from "@/lib/tab/today";
  */
 export default async function AppLayout({ children, sheet }: Readonly<{ children: React.ReactNode; sheet: React.ReactNode }>) {
   const user = await requireUser();
-  // What's changed and what's still syncing: read first, so a change landing mid-render shows as a new stamp (L1).
-  // One moment for both: the stamp names today, so the day turning refreshes today on every screen (LiveData).
-  const now = new Date();
-  const fresh = await freshness(ownerDb(), user.id, now);
-  // Everything the screens show, read as you (your rows only); changes go through the write path's actions.
-  const view = await readTab(ownerDb(), user.id);
+  // What's changed and what's still syncing, read before your state, so a change landing mid-render shows as a new
+  // stamp (L1); one moment for both: the stamp names today, so the day turning refreshes today on every screen (LiveData).
+  // The page reads the same state (one read per request, `readWhole`) for its own screen.
+  const { fresh, now } = await readWhole(user.id);
+  // What every screen shows (To review's queue and drafts), read as you; each page brings its own screen's view.
+  const view = await readScreen(user.id, { screen: "shell" });
   // Today in New York, read once here: every date on every screen says its year when it isn't this one.
   const today = todayIn(now);
   return (

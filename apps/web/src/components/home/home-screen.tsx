@@ -13,7 +13,7 @@ import { ReviewBar } from "@/components/home/review-bar";
 import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { homeView, periodFilters, type HomeGroup } from "@/lib/tab/home";
+import { periodFilters, type HomeGroup } from "@/lib/tab/home";
 import {
   periodHref,
   periodKinds,
@@ -42,7 +42,9 @@ const unitOf: Record<PeriodKind, string> = { week: "week", month: "month", quart
 export function HomeScreen({ period, today }: { period: Period; today: string }) {
   const thisYear = useThisYear();
   const tab = useTabView();
-  const home = homeView(tab, period, today);
+  // Worked out on the server for this period, from your whole history (`lib/server/screens/home.ts`).
+  const home = tab.home;
+  if (!home) return null;
   const label = periodLabel(period);
   const activity = (more?: Parameters<typeof periodFilters>[1]) => `/activity${filtersToQuery(periodFilters(period, more))}`;
 
