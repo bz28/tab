@@ -113,8 +113,7 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
     // The write path's own answer: null when Undo works, else why not (the same call History's button makes).
-    const refused = undoRefusal(tab.state, now.gone.patches);
-    const undoable = refused === null;
+    const undoable = undoRefusal(tab.state, now.gone.patches) === null;
     return (
       <div className="flex flex-col gap-6">
         {header(now.last?.name ?? "Row")}
@@ -130,14 +129,14 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
         >
           <p>
             {now.gone.what === "Deleted" ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
-            {/* Undo is promised only while it works; otherwise it names where the change since is, to undo it there. */}
+            {/* Undo is promised only while it works (the write path's own answer, `undoRefusal`). */}
             {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
-          {/* Something changed since (a payback relinked, someone on its split removed): the write path's own reason, and
-              a way on that always works, adding it again as you last had it. */}
+          {/* Something changed since (a payback's flag answered, someone on its split removed): say so plainly, and offer the
+              way on that always works, adding it again with its amount, day, name and how you paid. */}
           {!undoable && (
             <div data-testid="undo-blocked" className="mt-3 flex flex-col items-center gap-3">
-              <p>{`It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`}</p>
+              <p>Something it was linked to, or someone on its split, changed since, so it can&apos;t come back as it was. Add it again to start over.</p>
               {now.last && (
                 <Button variant="outline" onClick={() => setAgain(true)}>
                   Add it again

@@ -189,7 +189,7 @@ test("Q18 a Delete that can't be undone (someone on only its split removed since
   await page.getByRole("button", { name: "Remove Riley" }).click();
   await page.waitForURL((url) => url.pathname === "/people");
   await open(page, `/activity/${id}`);
-  await expect(page.getByTestId("undo-blocked")).toContainText("It can't come back as it was: that person isn't in Tab");
+  await expect(page.getByTestId("undo-blocked")).toHaveText("Something it was linked to, or someone on its split, changed since, so it can't come back as it was. Add it again to start over.Add it again");
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Add it again" }).click();
   const sheet = page.getByRole("dialog", { name: "Add a payment" });
