@@ -324,7 +324,13 @@ export function createServerStore(initial: TabView): TabStore {
         notify();
         return;
       }
-      const read = await actions.readScreen(next);
+      let read: TabView;
+      try {
+        read = await actions.readScreen(next);
+      } catch {
+        // Couldn't be read (offline, signed out): the screen stays as it was, and the next read after a change reads this key.
+        return;
+      }
       // A newer screen asked for since: this one is never shown.
       if (!sameScreen(next, key)) return;
       view = take(read);

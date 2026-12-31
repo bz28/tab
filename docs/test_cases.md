@@ -23,6 +23,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | P. Editing a row, categories and Home | feat/editing |
 | S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14), feat/payback-drafts (S15–S18) |
 | T. Finding things in Activity | feat/activity-find |
+| V. Each screen gets only what it shows | perf/screen-views |
 
 **A. Money math**
 
@@ -352,3 +353,15 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | T4 | A split row; a person filter | "with Alex, Sam" on a phone, a People column on a laptop (first names, whole names when two share one); with Alex's filter, "Alex's share $70.00" |
 | T5 | Months on Activity | A sticky header per month with the month's your spend (a Home number's own amount when opened from one), the same as Home's for that month; tapping it lists every month by year with its count, and picking one scrolls the list there, drawing it down first |
 | T6 | A laptop, then a phone | A table: Date · Name · Category · People · Amount (Account too from 1440px wide), sticky column names, the badges the columns don't already say under the amount; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |
+
+**V. Each screen gets only what it shows** ([decision](decisions/2026-12-31_screens_read_what_they_show.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| V1 | Every screen (Home, Activity and its search, To review with and without a card asked for, a row's screen for every row, Categories, the rest) on the made-up December with splits, a payback, cash, a refund and a note | Every row the screen holds reads as it does in your whole state: its labels, what's owed and settled on each share, "$X left", its refunds, its fingerprint for drafts, its sheet; To review's queue is the whole state's; people, categories and starting balances whole; no provider's own words |
+| V2 | Ticketmaster's screen | Holds Ticketmaster, the Venmo linked to Alex's share and To review's cards; not a row with nothing to do with it |
+| V3 | Random sets of To review drafts (splits, paybacks to shares and to purchases, someone new, a refund, a type), planned on a screen's slice | Every purchase (the money-in card's and the Link sheet's), every charge a refund could be of, a person's drafted shares and who a payment pays back, oldest share first: exactly as on the whole state |
+| V4 | A made-up user at a real user's size (two years, about 3,150 rows) and the same with one year | Each screen's bytes about the same at both (under 250 KB; To review under 400 KB), the whole state twice as big at two years |
+| V5 | A change on a row's screen; Activity's search typed fast; a pick beside the list | Only that screen is read again, by its key; a reply for older filters never shows; picking a row that's here reads nothing |
+| V6 | Scrolling to the end of Activity's first page | The next page comes after the last row drawn, its rows joining the screen's in your history's order; nothing more to draw, no read |
+| V7 | A new server render (a sheet saved, a sync) while a screen is on | The layout's read (To review's queue) is laid over the screen's: its own rows and numbers stay |

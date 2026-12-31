@@ -6,10 +6,8 @@ import { accountWords, type TabState } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
 import type { TabRead } from "@/lib/server/labels/read";
 import type { ActivityPage } from "@/lib/tab/screen";
-import { ACTIVITY_PAGE, byMonth, filtersFrom, NO_CATEGORY, newestFirst, parentsOf, peopleOn, rowView, type Filters, type Place, type RowView } from "@/lib/tab/views";
+import { ACTIVITY_MOST, ACTIVITY_PAGE, byMonth, filtersFrom, NO_CATEGORY, newestFirst, parentsOf, peopleOn, rowView, type Filters, type Place, type RowView } from "@/lib/tab/views";
 
-/** The most rows one read of Activity draws (a jump to a month far down asks for that many). */
-export const ACTIVITY_MOST = 5_000;
 
 function matches(state: TabState, view: RowView, q: string): boolean {
   const needle = q.trim().toLowerCase();
@@ -92,4 +90,4 @@ export function activityPage(tab: TabRead, query: string, limit: number, after: 
   };
 }
 
-export { ACTIVITY_PAGE };
+export { ACTIVITY_MOST, ACTIVITY_PAGE };

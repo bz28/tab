@@ -50,9 +50,10 @@ export function parseKey(input: unknown): ScreenKey | null {
       return { screen: "home", period: { kind, from: p.from, to: p.to } };
     }
     case "activity": {
-      if (!text(k.query, 2_000) || typeof k.rows !== "number" || !Number.isInteger(k.rows) || k.rows < 1 || k.rows > ACTIVITY_MOST) return null;
+      if (!text(k.query, 2_000) || typeof k.rows !== "number" || !Number.isInteger(k.rows) || k.rows < 1) return null;
       if (k.beside !== null && !id(k.beside)) return null;
-      return { screen: "activity", query: k.query, rows: k.rows, beside: k.beside ?? null };
+      // A jump far down a long history asks for many rows: at most this many come in one read.
+      return { screen: "activity", query: k.query, rows: Math.min(k.rows, ACTIVITY_MOST), beside: k.beside ?? null };
     }
     case "row":
       return id(k.rowId) ? { screen: "row", rowId: k.rowId } : null;

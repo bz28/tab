@@ -203,6 +203,8 @@ export function ActivityList({
 /** Every month the list has, newest first, by year: how many payments each holds. */
 function MonthPicker({ months, onPick }: { months: { month: string; count: number }[]; onPick: (month: string) => Promise<void> }) {
   const years = [...new Set(months.map((m) => m.month.slice(0, 4)))];
+  // A month far down is read from the server first: the tile you tapped says so until it's there.
+  const [going, setGoing] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-4">
       {years.map((year) => (
@@ -215,12 +217,16 @@ function MonthPicker({ months, onPick }: { months: { month: string; count: numbe
                 <li key={m.month}>
                   <button
                     type="button"
-                    onClick={() => void onPick(m.month)}
+                    onClick={() => {
+                      setGoing(m.month);
+                      void onPick(m.month).finally(() => setGoing(null));
+                    }}
+                    aria-busy={going === m.month}
                     aria-label={`${formatMonth(m.month)}, ${m.count === 1 ? "1 payment" : `${m.count} payments`}`}
                     className="tap press flex h-14 w-full flex-col items-center justify-center rounded-xl bg-secondary text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                   >
                     <span className="font-medium">{shortMonth(m.month)}</span>
-                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{m.count}</span>
+                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{going === m.month ? "Opening…" : m.count}</span>
                   </button>
                 </li>
               ))}

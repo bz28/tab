@@ -184,6 +184,8 @@ export function filtersToQuery(filters: Filters): string {
 
 /** Rows Activity draws at a time: the first page arrives with the screen, the next as you near its end. */
 export const ACTIVITY_PAGE = 150;
+/** The most rows one read of Activity draws (a jump to a month far down asks for that many). */
+export const ACTIVITY_MOST = 5_000;
 
 /** Activity's filters in a page's search params, as the one query string the list is read for (`filtersToQuery`). */
 export function activityQuery(params: Record<string, string | string[] | undefined>): string {

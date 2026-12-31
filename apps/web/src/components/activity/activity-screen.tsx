@@ -24,6 +24,7 @@ import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
 import { useLaptop } from "@/lib/laptop";
 import { useToday } from "@/lib/tab/today";
 import {
+  ACTIVITY_MOST,
   ACTIVITY_PAGE,
   activeFilterCount,
   categoryName,
@@ -264,7 +265,9 @@ export function ActivityScreen() {
     dated ? rangeWords(filters.from, filters.to, today) : null,
     ...onFilters.map((f) => f.label),
   ].filter(Boolean);
-  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", count === 1 ? "1 payment" : `${count} payments`, span].filter(Boolean).join(" · ");
+  // The list for other filters is on its way from the server: the header says so, rather than the last list's count.
+  const finding = !!page && page.query !== query;
+  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(finding ? ["Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
   const beforeNote = (
     <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
       Before {formatDay(tab.state.startDate, thisYear)}, a week before you connected: shown as the bank labeled them. You can still open and change any of
@@ -440,7 +443,7 @@ export function ActivityScreen() {
           besideId={laptop ? besideId : null}
           hrefOf={hrefOf}
           onSelect={(i) => setPicked(rows[i]?.row.id ?? null)}
-          onReveal={(needed) => store.setScreen({ screen: "activity", query, rows: Math.min(Math.max(needed + ACTIVITY_PAGE, drawn.length), count), beside: picked?.id ?? null })}
+          onReveal={(needed) => store.setScreen({ screen: "activity", query, rows: Math.min(Math.max(needed + ACTIVITY_PAGE, drawn.length), count, ACTIVITY_MOST), beside: picked?.id ?? null })}
           counted={heading?.counted ?? "yourSpend"}
           person={filters.person}
           unsaved={unsaved}

@@ -1,6 +1,6 @@
 # lib/server/screens: each screen's view, worked out on the server
 
-Your whole history stays on the server. Each screen gets only what it shows: the rows on it and what their numbers read (a slice of your state), To review's queue and drafts (every screen counts them), and its own numbers, worked out here by the ledger over everything (`screenOf`). A change reads the screen on screen again, by its key, never the whole history. Why: at a real user's size (about 3,000 payments) every screen used to get 2.4 MB and read it again after each change ([decision](../../../../../../docs/decisions/2026-12-31_screens_read_what_they_show.md)).
+Your whole history stays on the server. Each screen gets only what it shows: the rows on it and what their numbers read (a slice of your state), To review's queue and drafts (every screen counts them), and its own numbers, worked out here by the ledger over everything (`screenOf`). A change reads the screen on screen again, by its key, never the whole history. Why: at a real user's size (3,169 made-up rows over two years) every screen used to get about 3 MB and read it again after each change ([decision](../../../../../../docs/decisions/2026-12-31_screens_read_what_they_show.md)).
 
 ```mermaid
 flowchart LR

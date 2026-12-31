@@ -49,6 +49,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [One people picker](2026-12-31_people_picker.md) | "Who was this for?" is one picker on the card and the Split sheet: the four you split with most, See all N, and a Find someone… search (any part of a name, case and accents aside) with Add "Name" as a new person last |
 | [Who sent a payment](2026-12-31_sender_names.md) | Money in asks "Who is this?" (search your people, or add the name as someone new); saving the payback remembers the name they go by (`person_names`, one person per name, through the write path), so the next payment from it is theirs by itself |
 | [Drafted shares in payback lists](2026-12-31_drafted_shares.md) | The sender's open shares first in every payback list, drafted ones marked; in To review linking to one is a draft (Save saves the split first), elsewhere it says so and offers Open in To review; Link on money in opens its To review card when that card is its payback card (a tie or a pending pick opens the Link sheet) |
+| [Each screen gets only what it shows](2026-12-31_screens_read_what_they_show.md) | The server works out each screen's view and sends only its rows and numbers; a change reads the screen on screen again, never your whole history |
 
 ## Adding a decision
 
