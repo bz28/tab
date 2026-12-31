@@ -204,12 +204,19 @@ describe("one table for every row; the start date only quiets money that could b
     const offered = beforeTabRows.filter((r) => canPayBack(twoMonths, rowOf(twoMonths, r.id))).map((r) => r.id);
     // Income can always pay a share back, as from the start date on.
     expect(offered).toEqual(["nov-paycheck", "nov-casino", "nov-venmo-sam-income", "nov-zelle-jordan-income", "nov-venmo-alex", "nov-zelle-sam"]);
-    // A category (or a pair's own Transfer label) leaves it its quiet type: still linkable by hand. A type you pick isn't.
+    // Its quiet type, whoever wrote it (a category, a pair's label, a Transfer you pick), keeps it linkable by hand;
+    // Payback or Income always can; any other type can't.
     const zelle = rowOf(twoMonths, "nov-zelle-sam");
     const categorized: Labels = { ...effectiveLabels(twoMonths, zelle), categoryId: "gifts" };
     expect(canPayBack({ ...twoMonths, labels: { "nov-zelle-sam": categorized } }, zelle)).toBe(true);
     const income: Labels = { ...effectiveLabels(twoMonths, zelle), type: "Income" };
     expect(canPayBack({ ...twoMonths, labels: { "nov-zelle-sam": income } }, zelle)).toBe(true);
+    const transfer: Labels = { ...effectiveLabels(twoMonths, zelle), type: "Transfer" };
+    expect(canPayBack({ ...twoMonths, labels: { "nov-zelle-sam": transfer } }, zelle)).toBe(true);
+    // One filed as INCOME is quiet as Income: a Transfer you pick isn't its quiet type, so it can't.
+    const asIncome = rowOf(twoMonths, "nov-zelle-jordan-income");
+    const picked: Labels = { ...effectiveLabels(twoMonths, asIncome), type: "Transfer" };
+    expect(canPayBack({ ...twoMonths, labels: { "nov-zelle-jordan-income": picked } }, asIncome)).toBe(false);
     const refund: Labels = { ...effectiveLabels(twoMonths, zelle), type: "Refund" };
     expect(canPayBack({ ...twoMonths, labels: { "nov-zelle-sam": refund } }, zelle)).toBe(false);
   });

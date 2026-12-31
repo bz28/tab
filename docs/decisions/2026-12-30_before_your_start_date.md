@@ -33,7 +33,7 @@ What it does depends on the start date:
 
 Money in that can't be a person keeps its type on any date, and it doesn't ask in To review while it still has that type.
 
-A row from before your start date that you haven't edited (every edit of yours marks it reviewed; the sync's own pairing doesn't) is shown grey, "as the bank labeled it", and left out of "need a category". An old Zelle or Venmo stays linkable by hand while its type is still its quiet type (a Transfer, or Income for INCOME), whoever wrote that type: a category, a pair's own label, an unpair or a Transfer you pick all leave it linkable. Only another type (a Refund) takes it out. Pairing still runs over all history.
+A row from before your start date that you haven't edited (every edit of yours marks it reviewed; the sync's own pairing doesn't) is shown grey, "as the bank labeled it", and left out of "need a category". An old Zelle or Venmo stays linkable by hand while its type is still its quiet type (a Transfer, or Income for INCOME), whoever wrote that type: a category, a pair's own label, an unpair or a Transfer you pick all leave it linkable. Any other type takes it out: a Refund, or a Transfer on one filed as INCOME, whose quiet type is Income. Pairing still runs over all history.
 
 ## Why
 
