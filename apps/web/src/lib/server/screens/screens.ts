@@ -3,6 +3,7 @@ import "server-only";
 import { effectiveLabels, indexLedger, NEW_YORK, openOn, ME, suggestSplits, type LocalDate, type RowId } from "@tab/ledger";
 
 import { draftRows } from "@/lib/labels/drafts";
+import { likelyCategories } from "@/lib/labels/likely";
 import { chargeLines, purchasesFor } from "@/lib/labels/lists";
 import { sliceOf, sliceRows } from "@/lib/labels/slice";
 import type { TabState } from "@/lib/labels/state";
@@ -68,6 +69,7 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pi
     owedToYou: tab.owedToYou,
     // Over your whole history (who you split with before, here and anywhere), for every card that can be on screen.
     suggestions: suggestSplits(tab.state.ledger, [...new Set([...queue, ...also])], NEW_YORK, tab.toReview),
+    likely: likelyCategories(tab.state, rows),
     drafts: tab.drafts,
     home: screen.home ?? null,
     activity: screen.activity ?? null,

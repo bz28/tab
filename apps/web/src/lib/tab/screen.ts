@@ -75,6 +75,8 @@ export interface TabView {
   owedToYou: { total: Cents; byPerson: Record<string, Cents> };
   /** To review's split suggestion for each money-out card (the ledger's `suggestSplits`, over your whole history). */
   suggestions: Record<RowId, SplitSuggestion>;
+  /** The categories each row it holds most likely is, for the top of the picker (`likelyCategories`, over your whole history). */
+  likely: Record<RowId, CategoryId[]>;
   /** To review's drafts, with whether each still stands. Read only by To review and its counts: nothing that counts reads them. */
   drafts: DraftView[];
   /** Home's numbers for its period. */

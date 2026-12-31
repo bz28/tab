@@ -38,7 +38,7 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
     ties: {},
     pendingPicks: {},
     drafts,
-    suggestions: suggestSplits(ledger, [...toReview, ...drafts.map((d) => d.rowId)], NEW_YORK),
+    suggestions: suggestSplits(ledger, [...toReview, ...drafts.map((d) => d.rowId)], NEW_YORK, toReview),
   } as unknown as TabView;
 }
 

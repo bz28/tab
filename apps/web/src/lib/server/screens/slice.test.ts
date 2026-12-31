@@ -3,6 +3,7 @@ import { effectiveLabels, indexLedger, leftOnPayment, ME, NEW_YORK, openOn, open
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { likelyCategories } from "@/lib/labels/likely";
 import { rowVersion, type Draft, type DraftView } from "@/lib/labels/drafts";
 import { chargeLines, onlyDrafted, plannedCharges, plannedPurchases, purchasesFor, purchasesWithDrafts } from "@/lib/labels/lists";
 import { rowSheet, openShares } from "@/lib/labels/sheets";
@@ -90,6 +91,8 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
       // Every row the screen is about is there, with its sheet as the whole state gives it.
       const about = key.screen === "row" ? [key.rowId] : key.screen === "activity" ? (view.activity?.ids ?? []) : [];
       for (const id of [...about, ...reviewQueue(view).map((c) => c.rowId)]) expect(rowSheet(view.state, id), id).toEqual(rowSheet(tab.state, id));
+      // W2: the picker's likely categories for each of them, worked out over the whole history, never the slice.
+      for (const id of [...about, ...reviewQueue(view).map((c) => c.rowId)]) expect(view.likely[id], id).toEqual(likelyCategories(tab.state, [id])[id]);
       // What every screen counts, as the whole read has it.
       expect(reviewQueue(view)).toEqual(reviewQueue(whole(tab)));
       // Your people, categories, accounts and starting balances are always whole; the provider's own words never come.
