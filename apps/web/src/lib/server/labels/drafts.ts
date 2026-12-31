@@ -15,6 +15,7 @@ import {
   rowVersion,
   whatChanges,
   type DraftView,
+  type Seen,
   type StoredDraft,
   type WhatChanges,
 } from "@/lib/labels/drafts";
@@ -46,7 +47,7 @@ export async function loadDrafts(tx: UserTx, userId: string): Promise<StoredDraf
 
 /** Each stored draft with whether it still stands (`draftStatus`). */
 export const draftViews = (state: TabState, pendingPicks: Record<RowId, RowId[]>, stored: StoredDraft[]): DraftView[] =>
-  stored.map((d) => ({ rowId: d.rowId, draft: d.draft, ...draftStatus(state, pendingPicks, d) }));
+  stored.map((d) => ({ rowId: d.rowId, draft: d.draft, seen: { version: d.rowVersion, amount: d.draftedAmount }, ...draftStatus(state, pendingPicks, d) }));
 
 /** Your drafts, with whether each still stands, as the server holds them now: what the screen shows after a draft write it couldn't hear back from, or a read that may predate one. */
 export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
@@ -55,13 +56,9 @@ export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
 
 const picksOf = async (tx: UserTx) => Object.fromEntries((await pendingToPick(tx)).map((q) => [q.postedRowId, q.pendingRowIds]));
 
-export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };
+export type { Seen };
 
-/** The row as the screen showed it when you answered: what you decided about it (`rowVersion`) and its amount. */
-export interface Seen {
-  version: string;
-  amount: number;
-}
+export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };
 
 const isSeen = (v: unknown): v is Seen =>
   typeof v === "object" && v !== null && typeof (v as Seen).version === "string" && (v as Seen).version.length <= 64 && Number.isSafeInteger((v as Seen).amount);
@@ -91,7 +88,7 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
       .insert(s.reviewDrafts)
       .values(values)
       .onConflictDoUpdate({ target: [s.reviewDrafts.userId, s.reviewDrafts.transactionId], set: { rowVersion: values.rowVersion, draftedAmountCents: values.draftedAmountCents, draft, updatedAt: values.updatedAt } });
-    return { ok: true, draft: { rowId, draft, ...status } };
+    return { ok: true, draft: { rowId, draft, seen: { version: stored.rowVersion, amount: stored.draftedAmount }, ...status } };
   });
 }
 

@@ -83,7 +83,7 @@ export function ReviewScreen() {
     setNotice(null);
     // Exactly as before Save: the summary, with every answer back.
     setPlace("summary");
-    setJustSaved({ words: `Undone: ${drafts.length} not saved yet`, entries: [], drafts: [] });
+    setJustSaved({ words: `Undone: ${result.restored} not saved yet`, entries: [], drafts: [] });
   };
   const savedNotice = (
     <RowNotice

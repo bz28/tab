@@ -68,7 +68,7 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect(after.state.ledger.labels).toEqual(before.state.ledger.labels);
     expect((await history(testDb.db, d.userId)).length).toBe(entries);
     // Another device reads the same draft: it's on the server, not in the browser.
-    expect(after.drafts).toEqual([{ rowId: d.row("dinner-tacos"), draft: tacosWithAlex(d), status: "ready", why: null }]);
+    expect(after.drafts).toEqual([{ rowId: d.row("dinner-tacos"), draft: tacosWithAlex(d), seen: expect.objectContaining({ version: expect.any(String) }), status: "ready", why: null }]);
     // Saving again replaces it (one per row); clearing makes the card To do again.
     await okSave(d, d.row("dinner-tacos"), { answer: { kind: "justMe", rowId: d.row("dinner-tacos") } });
     expect(await draftsOf(d)()).toHaveLength(1);
@@ -161,7 +161,7 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     const view = await d.view();
     expect(view.toReview).not.toContain(d.row("whole-foods"));
     expect(view.toReview).toContain(d.row("dinner-tacos"));
-    expect(view.drafts).toEqual([{ rowId: d.row("dinner-tacos"), draft: tacosWithAlex(d), status: "ready", why: null }]);
+    expect(view.drafts).toEqual([{ rowId: d.row("dinner-tacos"), draft: tacosWithAlex(d), seen: expect.objectContaining({ version: expect.any(String) }), status: "ready", why: null }]);
   });
 
   test("R5 a payback drafted on a share only a drafted split makes: the preview says what moves, and Confirm writes the split first", async () => {
@@ -351,5 +351,19 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect(await undoSave(testDb.db, d.userId, [tacosEntry], [])).toMatchObject({ ok: false });
     expect(await undoSave(testDb.db, d.userId, [], [])).toEqual({ ok: false, error: "There's nothing to undo" });
     expect(await undoSave(testDb.db, d.userId, ["not-an-id"], [])).toEqual({ ok: false, error: "There's nothing to undo" });
+  });
+
+  test("S2 a draft says the row as it was answered (seen); saved again with it after a discard, a row changed since still asks you to look again", async () => {
+    const d = await fresh();
+    const tacos = d.row("dinner-tacos");
+    const asked = await okSave(d, tacos, tacosWithAlex(d));
+    // What the screen gets back is what it sent: the row as you answered it.
+    expect(asked.seen).toEqual(await seenNow(d, tacos));
+    // Discarded, then put back with the row as it was answered (Discard's Undo), when it was answered on an older version of
+    // the row: look again, never ready, and it keeps that version.
+    await clearDraft(testDb.db, d.userId, tacos);
+    const older = { ...asked.seen, version: "0000000000000000" };
+    const back = await save(d, tacos, tacosWithAlex(d), older);
+    expect(back).toMatchObject({ ok: true, draft: { status: "look", seen: older } });
   });
 });

@@ -124,3 +124,38 @@ test("S6 the summary's Save says 'N saved' with Undo, which puts every answer ba
   await expect(page.getByTestId("your-spend")).toHaveText(spend);
   await expect(page.getByTestId("not-saved")).toHaveText("2");
 });
+
+test("S2 a payment changed since you answered: its screen sends you to look again, with no Save or Discard", async ({ page, december }) => {
+  const jordan = december.rows["venmo-to-jordan"] ?? "";
+  await splitJordanWithSam(page, jordan);
+  // Changed on its own screen after you answered: look again.
+  await open(page, `/activity/${jordan}`);
+  await page.getByRole("button", { name: /^Category:/ }).first().click();
+  await page.getByRole("option", { name: /Bars/ }).click();
+  await expect(page.getByTestId("history-entry").first()).toContainText("Category");
+  await open(page, `/activity/${jordan}`);
+  await expect(page.getByTestId("row-draft")).toContainText("Look again.");
+  await expect(page.getByTestId("row-draft-save")).toHaveCount(0);
+  await expect(page.getByTestId("row-draft-discard")).toHaveCount(0);
+  await page.getByTestId("row-draft").getByRole("link", { name: "Look at it" }).click();
+  await page.waitForURL(/\/review\?row=/);
+  await expect(page.getByTestId("draft-note")).toContainText("Look again.");
+});
+
+test("S2 Save on a payback whose share only another answer's split makes saves both, never a refusal", async ({ page, december }) => {
+  const venmo = december.rows["venmo-sam-jan2"] ?? "";
+  // Jordan Lee −$30.00 split with Sam, then Sam's $70.00 ticks his new share of it: both answers, neither saved.
+  await splitJordanWithSam(page, december.rows["venmo-to-jordan"] ?? "");
+  await open(page, `/review?row=${venmo}`);
+  const shares = page.getByRole("list", { name: "Sam Park's open shares" });
+  for (const box of await shares.getByRole("checkbox").all()) if ((await box.getAttribute("aria-checked")) === "true") await box.click();
+  await shares.getByRole("checkbox", { name: /Jordan Lee/ }).click();
+  await page.getByTestId("main-action").click();
+  await draftsLanded(page);
+  await open(page, `/activity/${venmo}`);
+  await expect(page.getByTestId("row-draft")).toContainText("It pays a share your answer on Jordan Lee makes");
+  await expect(page.getByTestId("row-draft-save")).toHaveText("Save 2");
+  await page.getByTestId("row-draft-save").click();
+  await expect(page.getByTestId("row-notice")).toContainText("2 saved");
+  await expect(page.getByTestId("unsaved-bar")).toHaveCount(0);
+});

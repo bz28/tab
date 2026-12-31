@@ -41,7 +41,9 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
   } as unknown as TabView;
 }
 
-const drafted = (rowId: string, status: DraftView["status"] = "ready"): DraftView => ({ rowId, draft: { answer: { kind: "justMe", rowId } }, status, why: status === "ready" ? null : "why" });
+/** The row as it was answered: the queue never reads it. */
+const seen = { version: "v", amount: 0 };
+const drafted = (rowId: string, status: DraftView["status"] = "ready"): DraftView => ({ rowId, draft: { answer: { kind: "justMe", rowId } }, seen, status, why: status === "ready" ? null : "why" });
 
 describe("M3 the queue: oldest first, drafts stay until confirmed, Next goes to the next card still to do", () => {
   test("M3 oldest first by purchase day, then posted day, name and id", () => {
@@ -161,14 +163,14 @@ describe("R7 the summary says what each draft will do", () => {
   });
 
   test("S1 the cards not saved yet: drafted and look again, never to do", () => {
-    const look: DraftView = { rowId: "alex", draft: { answer: { kind: "notPayback", paymentRowId: "alex" } }, status: "look", why: "changed" };
+    const look: DraftView = { rowId: "alex", draft: { answer: { kind: "notPayback", paymentRowId: "alex" } }, seen, status: "look", why: "changed" };
     const withDrafts = tabOf(rows, ["tacos", "alex", "deposit"], undefined, [drafted("tacos"), look]);
     expect(notSaved(reviewQueue(withDrafts)).map((c) => c.rowId)).toEqual(["tacos", "alex"]);
     expect(notSaved(reviewQueue(tab))).toEqual([]);
   });
 
   test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {
-    const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, status: "ready", why: null }]);
+    const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "ready", why: null }]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
     expect(needs(withDraft, link)).toEqual(["tacos"]);
     expect(needs(tab, link)).toEqual([]);

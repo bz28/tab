@@ -12,7 +12,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
-import { rowVersion, sameDraft, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { rowVersion, sameDraft, type Draft, type DraftView, type Seen } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
 import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
@@ -80,14 +80,14 @@ export interface TabStore {
    * nothing to wait for) and goes to the server in the background, in order; a refusal puts the draft back
    * as the server has it and says why.
    */
-  saveDraft(rowId: string, draft: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
+  saveDraft(rowId: string, draft: Draft, seen?: Seen): Promise<{ ok: true } | { ok: false; error: string }>;
   clearDraft(rowId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
   previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
   /** Save: the drafts through the one write path in one batch; then everything is read again. */
   confirm(rowIds: string[]): Promise<ConfirmRun | { failed: string }>;
   /** Save's Undo: the entries that Save wrote, undone together, and those answers back as drafts; then everything is read again. */
-  undoSave(entries: string[], drafts: { rowId: string; draft: Draft }[]): Promise<{ ok: true } | { ok: false; error: string }>;
+  undoSave(entries: string[], drafts: { rowId: string; draft: Draft }[]): Promise<{ ok: true; restored: number } | { ok: false; error: string }>;
 }
 
 export function createServerStore(initial: TabView): TabStore {
@@ -101,13 +101,13 @@ export function createServerStore(initial: TabView): TabStore {
    * every write, instead. A write or Confirm whose reply was lost is settled the same way.
    */
   let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
-  type DraftWrite = { rowId: string; draft: Draft | null };
+  type DraftWrite = { rowId: string; draft: Draft | null; seen?: Seen };
   const queued: DraftWrite[] = [];
   const shownDrafts = (): DraftView[] => {
     const shown = new Map(server);
     for (const w of queued) {
       shown.delete(w.rowId);
-      if (w.draft) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, status: "ready", why: null });
+      if (w.draft && w.seen) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, seen: w.seen, status: "ready", why: null });
     }
     return [...shown.values()];
   };
@@ -256,12 +256,12 @@ export function createServerStore(initial: TabView): TabStore {
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
-    saveDraft(rowId, draft) {
+    saveDraft(rowId, draft, given) {
       const row = view.rows.find((r) => r.row.id === rowId)?.row;
       if (!row) return Promise.resolve({ ok: false, error: "That row isn't here" });
-      // The row as this screen shows it: a change made somewhere else since asks you to look again.
-      const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
-      return write({ rowId, draft }, () => actions.saveDraft({ rowId, draft, seen }));
+      // The row as this screen shows it (or, putting a draft back, as it was answered): a change made somewhere else since asks you to look again.
+      const seen = given ?? { version: rowVersion(view.state, rowId), amount: row.amount };
+      return write({ rowId, draft, seen }, () => actions.saveDraft({ rowId, draft, seen }));
     },
     clearDraft: (rowId) => write({ rowId, draft: null }, () => actions.clearDraft(rowId)),
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
@@ -282,7 +282,8 @@ export function createServerStore(initial: TabView): TabStore {
         if (!result.ok) return result;
         await readDraftsAgain();
         await loadBack(true);
-        return { ok: true };
+        // How many answers are back, not saved yet: the server's count, never what was asked.
+        return { ok: true, restored: result.restored.length };
       } finally {
         saving -= 1;
         notify();

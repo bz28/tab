@@ -321,7 +321,7 @@ test("S6 Save's Undo waits behind every draft write before it, then shows the se
   expect(actions.undoSave).not.toHaveBeenCalled();
   finishSave({ ok: true, draft: { rowId: "r", draft: { answer: { kind: "notMine", rowId: "r", people: ["alex"] } }, status: "ready", why: null } });
   await pending;
-  expect(await undone).toEqual({ ok: true });
+  expect(await undone).toEqual({ ok: true, restored: 1 });
   expect(actions.undoSave).toHaveBeenCalledWith({ entries: ["e1"], drafts: [{ rowId: "r", draft: back.draft }] });
   expect(actions.readTab).toHaveBeenCalled();
   expect(store.getView().drafts).toEqual([back]);
@@ -329,4 +329,13 @@ test("S6 Save's Undo waits behind every draft write before it, then shows the se
   // A refusal says why, and changes nothing on screen.
   actions.undoSave.mockResolvedValue({ ok: false, error: "This changed again since: undo the newer change first" });
   expect(await store.undoSave(["e1"], [])).toEqual({ ok: false, error: "This changed again since: undo the newer change first" });
+});
+
+test("S2 a draft put back (Discard's Undo) goes with the row as it was answered, never as the screen shows it now", async () => {
+  actions.saveDraft.mockImplementation(async ({ rowId, draft, seen }: { rowId: string; draft: unknown; seen: unknown }) => ({ ok: true, draft: { rowId, draft, seen, status: "look", why: "changed" } }));
+  const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const answered = { version: "as-answered", amount: -1000 };
+  await store.saveDraft("r", { answer: { kind: "justMe", rowId: "r" } }, answered);
+  expect(actions.saveDraft.mock.calls[0]?.[0]).toMatchObject({ seen: answered });
+  expect(store.getView().drafts[0]).toMatchObject({ status: "look", seen: answered });
 });

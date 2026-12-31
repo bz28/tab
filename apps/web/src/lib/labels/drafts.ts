@@ -33,10 +33,18 @@ export interface StoredDraft {
 /** Ready to confirm; changed underneath, so look again (it waits out of Confirm until you press Next on it again); or gone with its row. */
 export type DraftStatus = "ready" | "look" | "dropped";
 
+/** The row as the screen showed it when you answered: what you'd decided about it (`rowVersion`) and its amount. */
+export interface Seen {
+  version: string;
+  amount: Cents;
+}
+
 /** A draft as the screens see it. */
 export interface DraftView {
   rowId: RowId;
   draft: Draft;
+  /** The row as you answered it: putting this draft back (Discard's Undo) keeps it, so a changed row still asks you to look again. */
+  seen: Seen;
   status: DraftStatus;
   /** Why it needs another look, or why it was dropped, in words. */
   why: string | null;
