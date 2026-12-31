@@ -171,7 +171,7 @@ describe.skipIf(!serverUrl)("before your start date", () => {
     }
   });
 
-  test("G19 a category on an old Zelle in, or a pair undone on it, leaves it linkable by hand", async () => {
+  test("G19 a category on an old Zelle in, a pair undone on it, or a Transfer you pick leaves it linkable by hand (its quiet type)", async () => {
     await fresh();
     await d.ok({ kind: "setCategory", rowId: d.row("nov-zelle-sam"), categoryId: d.category("gifts") });
     let state = await d.state();
