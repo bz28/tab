@@ -101,7 +101,7 @@ describe.skipIf(!serverUrl)("the write path in bulk", () => {
       ["unpair", "Unpaired"],
       ["carryOver", "Carried over"],
     ]);
-    expect(batch.entries.map((e) => ({ ...e, at: undefined, kind: undefined, patches: e.patches.map(timeless) }))).toEqual(
+    expect(batch.entries.map((e) => ({ ...e, at: undefined, kind: undefined, index: undefined, patches: e.patches.map(timeless) }))).toEqual(
       single.entries.map((e) => ({ ...e, at: undefined, kind: undefined, patches: e.patches.map(timeless) })),
     );
     sameEnd(batch.state, single.state);

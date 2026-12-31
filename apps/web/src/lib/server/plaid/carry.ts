@@ -2,6 +2,7 @@ import "server-only";
 import type { UserTx } from "@tab/db";
 import { type SQLWrapper, sql } from "drizzle-orm";
 
+import { carryDrafts } from "@/lib/server/labels/drafts";
 import { changesIn } from "@/lib/server/labels/write-path";
 import { log } from "./log";
 
@@ -35,6 +36,8 @@ export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from l
  */
 export async function carryLabels(tx: UserTx, userId: string, moves: { fromRowId: string; toRowId: string }[]): Promise<number> {
   if (moves.length === 0) return 0;
+  // A To review draft follows its row exactly as labels do (it isn't a label: it writes no history).
+  await carryDrafts(tx, userId, moves);
   const ids = [...new Set(moves.map((m) => m.fromRowId))];
   const found = await tx.execute<{ id: string }>(sql`select moved.row_id::text as id from unnest(array[${sql.join(
     ids.map((id) => sql`${id}::uuid`),

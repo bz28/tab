@@ -7,7 +7,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 
 import { findTransfers, indexLedger, paysThisCard, type RowId } from "@tab/ledger";
 
-import { applyChange, applyChanges, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
+import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
 import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
@@ -123,14 +123,22 @@ export interface BatchRun {
 }
 
 /**
- * Many sync changes on `state`, inside the caller's locked transaction: planned
- * and checked together (`applyChanges`), then their patches written at once and
- * a history row for each in one insert. A batch of any size is a few queries.
+ * Units on `state`, inside the caller's locked transaction: planned and checked
+ * together (`applyUnits`), then their patches written at once and a history row
+ * for each in one insert. A batch of any size is a few queries. Each entry keeps
+ * its unit's place in the batch (`index`).
  */
-async function commitAll(tx: UserTx, userId: string, who: Who, state: TabState, changes: SyncChange[]): Promise<BatchRun & { state: TabState }> {
-  if (changes.length === 0) return { entries: [], refused: [], state };
-  const outcome = applyChanges(state, changes, { who, at: new Date().toISOString(), newId: randomUUID });
-  if (outcome.entries.length === 0) return { entries: [], refused: outcome.refused, state };
+export async function commitUnits(
+  tx: UserTx,
+  userId: string,
+  who: Who,
+  state: TabState,
+  units: readonly (readonly Change[])[],
+): Promise<{ entries: (HistoryEntry & { index: number })[]; refused: { index: number; error: string }[]; state: TabState }> {
+  if (units.length === 0) return { entries: [], refused: [], state };
+  const outcome = applyUnits(state, units, { who, at: new Date().toISOString(), newId: randomUUID });
+  const refused = outcome.refused.map(({ index, error }) => ({ index, error }));
+  if (outcome.entries.length === 0) return { entries: [], refused, state };
   // The net patches: a slot two changes touched is written once, as the last left it. Each change's own say who made each pair.
   await persist(
     tx,
@@ -139,13 +147,31 @@ async function commitAll(tx: UserTx, userId: string, who: Who, state: TabState, 
     diff(state, outcome.state),
     outcome.entries.map((e) => e.patches),
   );
-  const entries = await recordAll(
+  const written = await recordAll(
     tx,
     userId,
     who,
-    outcome.entries.map(({ at, kind, ...entry }) => ({ entity: kind, entry, at })),
+    outcome.entries.map(({ at, kind, index: _, ...entry }) => ({ entity: kind, entry, at })),
   );
-  return { entries, refused: outcome.refused, state: outcome.state };
+  // recordAll returns them oldest first, as the batch made them: the same order as its entries.
+  const entries = written.map((e, i) => ({ ...e, index: outcome.entries[i]?.index ?? -1 }));
+  return { entries, refused, state: outcome.state };
+}
+
+/** Many sync changes on `state`, a unit each (`commitUnits`). */
+async function commitAll(tx: UserTx, userId: string, who: Who, state: TabState, changes: SyncChange[]): Promise<BatchRun & { state: TabState }> {
+  const run = await commitUnits(
+    tx,
+    userId,
+    who,
+    state,
+    changes.map((c) => [c]),
+  );
+  return {
+    entries: run.entries.map(({ index: _, ...e }) => e),
+    refused: run.refused.flatMap(({ index, error }) => (changes[index] ? [{ change: changes[index], error }] : [])),
+    state: run.state,
+  };
 }
 
 /**

@@ -12,13 +12,15 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
+import type { Draft, DraftView } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
+import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
 import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { failed } from "./failed";
 
-export type { ChangeResult, HistoryEntry };
+export type { ChangeResult, ConfirmRun, HistoryEntry };
 
 /** A change's result, as the screens see it. */
 export type SavedResult = ChangeResult;
@@ -66,6 +68,17 @@ export interface TabStore {
   pickPending(choice: { postedRowId: string; pendingRowId: string }): Promise<SavedResult>;
   undo(entryId: string): Promise<SavedResult>;
   history(rowId?: string): Promise<HistoryEntry[]>;
+  /**
+   * To review's drafts. Saving or clearing one shows at once (nothing that counts reads drafts, so there's
+   * nothing to wait for) and goes to the server in the background, in order; a refusal puts the draft back
+   * as the server has it and says why.
+   */
+  saveDraft(rowId: string, draft: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
+  clearDraft(rowId: string): Promise<void>;
+  /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
+  previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
+  /** Confirm: the drafts through the one write path in one batch; then everything is read again. */
+  confirm(rowIds: string[]): Promise<ConfirmRun | { failed: string }>;
 }
 
 export function createServerStore(initial: TabView): TabStore {
@@ -121,6 +134,17 @@ export function createServerStore(initial: TabView): TabStore {
     notify();
     return result;
   };
+  const setDrafts = (next: (drafts: DraftView[]) => DraftView[]) => {
+    view = { ...view, drafts: next(view.drafts) };
+    notify();
+  };
+  // Draft saves go one after another, so the last one you made is the one the server keeps.
+  let draftQueue: Promise<unknown> = Promise.resolve();
+  const inOrder = <T,>(send: () => Promise<T>): Promise<T> => {
+    const run = draftQueue.then(send, send);
+    draftQueue = run.catch(() => undefined);
+    return run;
+  };
   return {
     getView: () => view,
     getVersion: () => version,
@@ -139,6 +163,58 @@ export function createServerStore(initial: TabView): TabStore {
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
+    async saveDraft(rowId, draft) {
+      const had = view.drafts.find((d) => d.rowId === rowId);
+      setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), { rowId, draft, status: "ready", why: null }]);
+      try {
+        const result = await inOrder(() => actions.saveDraft({ rowId, draft }));
+        if (result.ok) {
+          setDrafts((all) => all.map((d) => (d.rowId === rowId && d.draft === draft ? result.draft : d)));
+          return { ok: true };
+        }
+        setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
+        return { ok: false, error: result.error };
+      } catch {
+        setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
+        const why = await failed();
+        return { ok: false, error: why.ok ? "" : why.error };
+      }
+    },
+    async clearDraft(rowId) {
+      setDrafts((all) => all.filter((d) => d.rowId !== rowId));
+      await inOrder(() => actions.clearDraft(rowId)).catch(() => undefined);
+    },
+    previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
+    async confirm(rowIds) {
+      saving += 1;
+      notify();
+      try {
+        let run: ConfirmRun;
+        try {
+          run = await inOrder(() => actions.confirm(rowIds));
+        } catch {
+          const why = await failed();
+          return { failed: why.ok ? "" : why.error };
+        }
+        if (run.entries.length > 0 || run.confirmed.length > 0) {
+          savedSeq += 1;
+          try {
+            await load();
+          } catch {
+            try {
+              await load();
+            } catch {
+              lastLoadFailed = true;
+              notify();
+            }
+          }
+        }
+        return run;
+      } finally {
+        saving -= 1;
+        notify();
+      }
+    },
   };
 }
 
