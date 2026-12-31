@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
+import { byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, likelyCategories, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -152,4 +152,21 @@ test("T6 a picked row that's gone altogether (deleted) is placed by the place ke
   const [a, c] = [v("a", "2026-12-12"), v("c", "2026-12-10")];
   expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "j")).toBe(1);
   expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "k")).toBe(0);
+});
+
+describe("W2 the picker's likely categories", () => {
+  const r = (id: string, day: string, bank: string | null, name = "Amazon") =>
+    ({ id, accountId: "sapphire", amount: -2000, currency: "USD", name, postedDate: day, pending: false, bankCategoryId: bank }) as const;
+  const cat = (id: string, archived = false) => ({ id, name: id, parentId: null, color: "gray" as const, archived });
+  const labeled = (categoryId: string) => ({ type: "Spending" as const, categoryId, mode: "even" as const, shares: [{ person: "me", amount: -2000 }] });
+  const state = (rows: ReturnType<typeof r>[], labels: Record<string, ReturnType<typeof labeled>>, categories = ["shopping", "gifts", "home", "old"].map((c) => cat(c, c === "old"))) =>
+    ({ ledger: { rows, labels, people: [], startingBalances: [], settlements: [] }, categories }) as unknown as Parameters<typeof likelyCategories>[0];
+
+  test("W2 the bank's guess, then this merchant's last two categories, newest first, each once; never an archived one or another merchant's", () => {
+    const rows = [r("a", "2026-11-01", "shopping"), r("b", "2026-11-20", "shopping"), r("c", "2026-12-01", "shopping"), r("d", "2026-12-05", "shopping"), r("x", "2026-12-06", "shopping", "Target"), r("new", "2026-12-28", "shopping", "AMAZON ")];
+    const s = state(rows, { b: labeled("home"), c: labeled("gifts"), d: labeled("old"), x: labeled("home") });
+    // Bank: Shopping. Amazon newest first: d (Old, archived: skipped), c Gifts, b Home, a Shopping.
+    expect(likelyCategories(s, "new")).toEqual(["shopping", "gifts", "home"]);
+    expect(likelyCategories(s, "nope")).toEqual([]);
+  });
 });

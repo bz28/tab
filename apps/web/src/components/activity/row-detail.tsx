@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import { pairBreaks } from "@/lib/labels/changes";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, isSaid, likelyCategories, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
@@ -227,7 +227,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       {hasCategory && (
         <Section title="Category">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <CategoryPicker value={labels.categoryId} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
+            <CategoryPicker value={labels.categoryId} suggested={likelyCategories(state, row.id)} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
             {/* A row you added has no bank behind it to guess. */}
             {!row.added && (
               <span className="text-caption text-muted-foreground">

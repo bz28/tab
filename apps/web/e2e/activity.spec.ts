@@ -268,13 +268,46 @@ test("G5 archive a category: it stays on old rows and leaves the picker; + New m
   await page.getByRole("button", { name: /Category: Bars/ }).click();
   await expect(page.getByRole("listbox", { name: "Categories" }).getByRole("option", { name: "Bars" })).toHaveCount(0);
   // Typing an archived name offers it back, not a duplicate.
-  const find = page.getByRole("textbox", { name: "Find or create a category" });
+  const find = page.getByRole("combobox", { name: "Find or create a category" });
   await find.fill("bars");
-  await expect(page.getByRole("button", { name: "Bring back “Bars”" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^New/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Bring back “Bars”" })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Create/ })).toHaveCount(0);
   await find.fill("Treats");
-  await page.getByRole("button", { name: "New “Treats”" }).click();
+  await page.getByRole("option", { name: "Create “Treats”" }).click();
   await expect(page.getByRole("button", { name: "Category: Treats", exact: true })).toBeVisible();
+});
+
+test("W1 W2 the category search: likely ones first, Enter picks the highlighted match, Create only when nothing matches", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["nye-bar"]}`);
+  await page.getByRole("button", { name: /^Category: / }).click();
+  const list = page.getByRole("listbox", { name: "Categories" });
+  const find = page.getByRole("combobox", { name: "Find or create a category" });
+  // W2: the bank's guess on top, under Suggested.
+  await expect(list).toContainText(/^Suggested/);
+  await expect(list.getByRole("option").first()).toHaveText("Bars");
+  // W1: "gift" with Gifts listed: Enter picks Gifts, and creates nothing.
+  await find.fill("gift");
+  await expect(list.getByRole("option", { name: "Gifts" })).toHaveAttribute("data-active", "true");
+  await expect(list.getByRole("option", { name: "Create “gift”" })).toBeVisible();
+  await find.press("Enter");
+  await expect(page.getByRole("button", { name: "Category: Gifts", exact: true })).toBeVisible();
+  await open(page, "/accounts/categories");
+  await expect(page.getByTestId("category-row").filter({ hasText: /^gift$/ })).toHaveCount(0);
+  // ↓ moves the highlight; Enter picks it.
+  await open(page, `/activity/${december.rows["nye-bar"]}`);
+  await page.getByRole("button", { name: /^Category: / }).click();
+  await expect(list.getByRole("option").nth(0)).toHaveAttribute("data-active", "true");
+  await find.press("ArrowDown");
+  const second = list.getByRole("option").nth(1);
+  await expect(second).toHaveAttribute("data-active", "true");
+  const name = (await second.innerText()).trim();
+  await find.press("Enter");
+  await expect(page.getByRole("button", { name: `Category: ${name}`, exact: true })).toBeVisible();
+  // Nothing matches: Enter creates it.
+  await page.getByRole("button", { name: /^Category: / }).click();
+  await find.fill("Pet stuff");
+  await find.press("Enter");
+  await expect(page.getByRole("button", { name: "Category: Pet stuff", exact: true })).toBeVisible();
 });
 
 test("G3 G4 rename, then merge, and every row follows", async ({ page, december }, testInfo) => {

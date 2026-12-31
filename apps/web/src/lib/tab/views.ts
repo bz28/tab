@@ -5,7 +5,9 @@
  */
 import {
   COUNTED,
+  effectiveLabels,
   ME,
+  nameKey,
   NEW_YORK,
   purchaseDate,
   type Account,
@@ -52,6 +54,25 @@ export const findCategory = (state: TabState, id: CategoryId | null | undefined)
   id ? state.categories.find((c) => c.id === id) : undefined;
 export const categoryName = (state: TabState, id: CategoryId | null | undefined) =>
   findCategory(state, id)?.name ?? "No category";
+/**
+ * The categories a row most likely is, for the top of the picker: the bank's guess, then this merchant's last two
+ * (its other rows, newest first, by name as `sameName` reads it), each once, only ones still in the picker.
+ */
+export function likelyCategories(state: TabState, rowId: string): CategoryId[] {
+  const row = state.ledger.rows.find((r) => r.id === rowId);
+  if (!row) return [];
+  const bank = row.bankCategoryId;
+  const name = nameKey(row.name);
+  const usable = new Set(state.categories.filter((c) => !c.archived && !c.mergedInto).map((c) => c.id));
+  const recent = state.ledger.rows
+    .filter((r) => r.id !== rowId && !r.removed && nameKey(r.name) === name)
+    .sort((a, b) => rowDate(b).localeCompare(rowDate(a)) || b.postedDate.localeCompare(a.postedDate))
+    .map((r) => effectiveLabels(state.ledger, r).categoryId)
+    .filter((id): id is CategoryId => !!id && usable.has(id));
+  const merchant = [...new Set(recent)].slice(0, 2);
+  return [...new Set([...(bank && usable.has(bank) ? [bank] : []), ...merchant])];
+}
+
 /** Each subcategory's parent: its your spend rolls into the parent on Home (`spendGroupOf`) and in the category filter. */
 export const parentsOf = (state: TabState): Record<CategoryId, CategoryId> =>
   Object.fromEntries(state.categories.flatMap((c) => (c.parentId ? [[c.id, c.parentId]] : [])));
