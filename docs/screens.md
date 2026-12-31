@@ -478,10 +478,11 @@ A money-in card ticks nothing for you: the sender's open shares, newest first, a
 flowchart LR
   A["Money in"] --> B{"Who sent it?"}
   B -- "no one yet" --> C["What's this $500.00?<br/>Income or a gift · Next"]
-  C -- "Who is this? → Sam" --> D
-  B -- "Alex, who owes" --> D["Is this Alex paying you back?<br/>newest first, none ticked"]
+  C -- "Who is this? → someone" --> B
+  B -- "someone who owes you" --> D["Is this (them) paying you back?<br/>newest first, none ticked"]
+  B -- "someone who owes nothing" --> F
   D -- "tick a share" --> E["Yes, link $40.00 · Next"]
-  D -- "Something else" --> F["What did Alex pay you back for?<br/>25 at a time"]
+  D -- "Something else" --> F["What did (they) pay you back for?<br/>25 at a time"]
 ```
 
 | | Before (phone) | Phone | Laptop | Phone, Night | Laptop, Night |
