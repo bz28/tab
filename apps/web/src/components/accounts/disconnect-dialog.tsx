@@ -14,12 +14,12 @@ const choices: { value: HistoryChoice; title: string; detail: string }[] = [
   {
     value: "keep",
     title: "Keep its history",
-    detail: "Its rows, splits and links stay in Tab, marked as no longer syncing.",
+    detail: "Its payments, splits and links stay in Tab, marked as no longer syncing. Nothing new comes in.",
   },
   {
     value: "delete",
     title: "Delete its history",
-    detail: "Its rows and everything on them leave Tab. This can't be undone.",
+    detail: "Its payments and everything on them (splits, links, history) leave Tab. This can't be undone.",
   },
 ];
 
@@ -66,13 +66,13 @@ function DisconnectForm({
 }) {
   const [history, setHistory] = useState<HistoryChoice>("keep");
   // Already disconnected with its history kept: the one thing left is deleting that history.
-  if (account.status === "disconnected") {
+  if (account.state.kind === "disconnected") {
     return (
       <>
         <div className="flex flex-col gap-1.5">
           <Dialog.Title className="text-title font-semibold">Delete {displayName(account)}&apos;s history?</Dialog.Title>
           <Dialog.Description className="text-muted-foreground">
-            Its rows and everything on them leave Tab. This can&apos;t be undone.
+            Its payments and everything on them (splits, links, history) leave Tab. This can&apos;t be undone.
             {account.sameLogin.length > 0 && ` ${account.sameLogin.join(" and ")}'s history goes too: same bank login.`}
           </Dialog.Description>
         </div>

@@ -48,7 +48,9 @@ const cases = [...readFileSync(join(repo, "docs/test_cases.md"), "utf8").matchAl
 describe("every test case is named by a test", () => {
   const all = titles();
   /** A title names a case when it starts with a run of case IDs that includes it ("B1 B4 add a 4th person…"). */
-  const names = (title: string, id: string) => (/^(?:[A-P]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).includes(id);
+  /** The case IDs a title starts with ("B1 B4 add a 4th person…" names B1 and B4). */
+  const idsIn = (title: string) => (/^(?:[A-P]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).filter(Boolean);
+  const names = (title: string, id: string) => idsIn(title).includes(id);
 
   test("the cases are read from docs/test_cases.md", () => {
     expect(cases.length).toBeGreaterThan(70);
@@ -63,6 +65,11 @@ describe("every test case is named by a test", () => {
 
   test("no screen test is parked as fixme", () => {
     for (const file of files(join(repo, "apps/web/e2e"))) expect(readFileSync(file, "utf8"), relative(repo, file)).not.toMatch(/\.fixme\(/);
+  });
+
+  test("every case a test is named with is in docs/test_cases.md", () => {
+    const named = all.flatMap((t) => idsIn(t.title).map((id) => ({ id, file: t.file })));
+    for (const { id, file } of named) expect(cases, `${file} names ${id}`).toContain(id);
   });
 
   test("every case listed as not automated is a real case", () => {

@@ -61,7 +61,7 @@ test("L1 L2 connect a bank: Home says its history is on its way, then shows it, 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Accounts/ }).first().click();
   const account = page.getByTestId("account-row").filter({ hasText: "Test Checking" });
   await expect(account.getByTestId("sync-status")).toContainText("Up to date");
-  await expect(account.getByTestId("sync-status")).toContainText("2 rows");
+  await expect(account.getByTestId("sync-status")).toContainText("2 payments");
   await screenshot(page, testInfo, "accounts-up-to-date");
   expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 });
