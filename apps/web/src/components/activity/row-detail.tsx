@@ -18,6 +18,7 @@ import { inputClass } from "@/components/sheet";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
+import { pairBreaks } from "@/lib/labels/changes";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { accountLabel, badgesOf, categoryName, formatDay, startWords, rowById, typesFor } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -67,12 +68,14 @@ export function RowDetail({ rowId }: { rowId: string }) {
   const pairedWith = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
   const pickType = (type: RowType) => {
     setUnpairFor(null);
+    if (type === labels.type && type !== "Refund") return;
+    // A type its pair can't keep asks first, the write path's own rule (Refund too).
+    if (pairBreaks(state, row.id, type)) return setUnpairFor(type);
     // A refund is a refund of a charge: pick which one (picking it again changes the charge).
     if (type === "Refund") return router.push(refundHref);
-    if (type === labels.type) return;
-    if (pairedWith && type !== "Transfer") return setUnpairFor(type);
     void change({ kind: "setType", rowId: row.id, type });
   };
+  const unpairing = unpairFor ? pairBreaks(state, row.id, unpairFor) : null;
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
   const refundOf = labels.refundOf ? rowById(tab, labels.refundOf) : undefined;
 
@@ -140,20 +143,23 @@ export function RowDetail({ rowId }: { rowId: string }) {
             </button>
           ))}
         </div>
-        {unpairFor && pairedWith ? (
+        {unpairFor && unpairing && pairedWith ? (
           <div role="group" aria-label="Unpair to change the type" data-testid="unpair-to-retype" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
             <p>
               This is paired with <span className="font-medium">{pairedWith.row.name}</span> as the same money, so it&apos;s a transfer. Making it{" "}
-              {unpairFor} unpairs them: both count on their own again.
+              {unpairFor === "Refund" ? "a refund" : unpairFor} unpairs them: both count on their own again.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => {
                   setUnpairFor(null);
-                  void change({ kind: "setType", rowId: row.id, type: unpairFor, unpair: true });
+                  // A refund is picked with its charge: unpair, then pick it.
+                  if (unpairFor === "Refund") {
+                    void change({ kind: "unpair", hiddenRowId: unpairing.hidden }).then((r) => r.ok && router.push(refundHref));
+                  } else void change({ kind: "setType", rowId: row.id, type: unpairFor, unpair: true });
                 }}
               >
-                Unpair and make it {unpairFor}
+                {unpairFor === "Refund" ? "Unpair and pick the charge" : `Unpair and make it ${unpairFor}`}
               </Button>
               <Button variant="ghost" onClick={() => setUnpairFor(null)}>
                 Keep it paired

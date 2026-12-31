@@ -189,6 +189,21 @@ function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
   return amount === undefined ? `${whose} share of ${row?.name ?? "a row"}` : `${whose} ${money(amount)} on ${row?.name ?? "a row"}`;
 }
 
+/**
+ * The pair a new type would break, if any: a pair holds while its hidden row is a Transfer, and its counted row
+ * too when the money moved between your accounts (opposite ways; apply.ts checks the same). The counted side
+ * of the same payment seen twice (a Venmo and the bank row that funded it) can be any type. The one rule the
+ * row screen asks before and the write path refuses by.
+ */
+export function pairBreaks(state: TabState, rowId: RowId, type: RowType): { hidden: RowId; other: RowId } | null {
+  const pair = pairOf(state, rowId);
+  if (!pair || type === "Transfer") return null;
+  if (pair.hidden === rowId) return pair;
+  const row = findRow(state.ledger, rowId);
+  const other = findRow(state.ledger, pair.other);
+  return row && other && row.amount * other.amount < 0 ? pair : null;
+}
+
 /** The pair a row is in, either side: the hidden row's id (what Unpair takes) and the other row. */
 export function pairOf(state: TabState, rowId: RowId): { hidden: RowId; other: RowId } | null {
   const counted = state.pairs[rowId];
@@ -420,11 +435,11 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       }
       if (change.type === "Refund") return "Pick the charge it refunds";
       const before = effectiveLabels(ledger, row).type;
-      // A paired row stays a Transfer while it's paired: changing its type means unpairing it, said out loud.
-      const pair = pairOf(state, row.id);
+      // A type the pair can't keep means unpairing it, said out loud (`pairBreaks`).
+      const pair = pairBreaks(state, row.id, change.type);
       let from = state;
       let unpaired = "";
-      if (pair && change.type !== "Transfer") {
+      if (pair) {
         const other = findRow(ledger, pair.other);
         if (!change.unpair) return `It's paired with ${other?.name ?? "another row"} as the same money: unpair it to make it ${change.type}`;
         const planned = plan(state, { kind: "unpair", hiddenRowId: pair.hidden }, ctx);
@@ -497,6 +512,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     case "refund": {
       const row = editableRow(state, change.rowId);
       if (typeof row === "string") return row;
+      const pair = pairBreaks(state, row.id, "Refund");
+      if (pair) return `It's paired with ${findRow(ledger, pair.other)?.name ?? "another row"} as the same money: unpair it to make it a refund`;
       const charge = findRow(ledger, change.of);
       if (!charge) return "That charge isn't here";
       const result = applyRefund(ledger, row.id, change.of);

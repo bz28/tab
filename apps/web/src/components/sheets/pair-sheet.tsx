@@ -19,7 +19,7 @@ export function PairSheet({ screen, year }: { screen: PairChoices; year: string 
   return (
     <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-4">
       <p className="text-muted-foreground">
-        Pick the row on your other account that&apos;s this same money. They&apos;ll count once, as a transfer between your accounts.
+        Pick the payment on your other account that&apos;s this same money. They&apos;ll count once, as a transfer between your accounts.
       </p>
       <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
       {pairedWith ? (
@@ -29,11 +29,11 @@ export function PairSheet({ screen, year }: { screen: PairChoices; year: string 
         </p>
       ) : choices.length === 0 ? (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">
-          No other row of {formatCents(Math.abs(row.amount))} within {PAIR_BY_HAND_DAYS} days that isn&apos;t paired already.
+          No other payment of {formatCents(Math.abs(row.amount))} within {PAIR_BY_HAND_DAYS} days that isn&apos;t paired already.
         </p>
       ) : (
         <PickRowList
-          label="Rows of the same amount"
+          label="Payments of the same amount"
           rows={choices.map((c) => c.row)}
           picked={null}
           year={year}

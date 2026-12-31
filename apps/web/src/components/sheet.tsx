@@ -56,4 +56,4 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 }
 
 export const inputClass =
-  "tap h-10 w-full rounded-lg border border-input bg-card px-3 text-body outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring";
+  "tap h-10 w-full rounded-lg border border-input bg-card px-3 text-base outline-none md:text-body transition-colors placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring";

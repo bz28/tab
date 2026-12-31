@@ -2,7 +2,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { effectiveLabels, findRow, ME, type RowType } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { typesFor } from "@/lib/labels/changes";
+import { pairBreaks, typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
@@ -96,6 +96,42 @@ describe.skipIf(!serverUrl)("editing a row", () => {
     // Paired: nothing to pick, it says what it's paired with (from either side).
     expect(pairChoices(await d.state(), d.row("card-payment-in"))?.pairedWith?.id).toBe(d.row("card-payment-out"));
     expect(pairChoices(await d.state(), d.row("card-payment-in"))?.choices).toEqual([]);
+  });
+
+  test("P7 pairing by hand from a transfer to a purchase going the same way hides the transfer: the money still counts once", async () => {
+    await fresh();
+    const transfer = await d.arrive({ amount: -20000, name: "Online transfer", bankCategory: null, date: "2026-12-05", account: "checking" });
+    const hotel = await d.arrive({ amount: -20000, name: "Hotel Fake", bankCategory: null, date: "2026-12-08" });
+    await d.ok({ kind: "setType", rowId: transfer, type: "Transfer" });
+    const before = (await d.december()).totals;
+    const choice = pairChoices(await d.state(), transfer)?.choices.find((c) => c.row.id === hotel);
+    expect(choice).toEqual(expect.objectContaining({ hidden: transfer, counted: hotel }));
+    await d.ok({ kind: "pairTransfer", hiddenRowId: choice?.hidden ?? "", countedRowId: choice?.counted ?? "" });
+    const after = (await d.december()).totals;
+    expect(after.totalPaid).toBe(before.totalPaid);
+    expect(after.yourSpend).toBe(before.yourSpend);
+    expect(before.totalPaid).toBeGreaterThanOrEqual(20000);
+  });
+
+  test("P8 the counted side of the same payment seen twice (a Venmo and the bank row that funded it) changes type without unpairing", async () => {
+    await fresh();
+    const venmo = d.row("venmo-sam-sushi");
+    expect((await d.state()).pairs[d.row("chase-venmo-sushi")]).toBe(venmo);
+    await d.ok({ kind: "setType", rowId: venmo, type: "Transfer" });
+    const entry = await d.ok({ kind: "setType", rowId: venmo, type: "Spending" });
+    expect(entry.after).toBe("Spending");
+    expect((await d.state()).pairs[d.row("chase-venmo-sushi")]).toBe(venmo);
+    expect(pairBreaks(await d.state(), venmo, "Spending")).toBeNull();
+    // The hidden bank row is what the pair needs a Transfer: that one asks.
+    expect(pairBreaks(await d.state(), d.row("chase-venmo-sushi"), "Spending")).not.toBeNull();
+  });
+
+  test("P8 a refund on a paired row is refused by its pair, in the same words, until it's unpaired", async () => {
+    await fresh();
+    expect(pairBreaks(await d.state(), d.row("card-payment-in"), "Refund")).not.toBeNull();
+    expect(await d.refused({ kind: "refund", rowId: d.row("card-payment-in"), of: d.row("tickets") })).toBe(
+      "It's paired with Payment to Chase card ending 4821 as the same money: unpair it to make it a refund",
+    );
   });
 
   test("P6 P8 a paired row's type: refused with why until you say unpair; then one change, one Undo, both count again", async () => {

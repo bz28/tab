@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 
 import { Money } from "./money";
 import { RowBadge } from "./row-badge";
+import { inputClass } from "./sheet";
 
 test("each row badge says what it is", () => {
   const text = (badge: Parameters<typeof RowBadge>[0]["badge"]) =>
@@ -22,4 +23,9 @@ test("money in is green only when asked; money out never is", () => {
   expect(renderToStaticMarkup(<Money cents={-8640} signed colorIn />)).not.toContain("text-positive");
   expect(renderToStaticMarkup(<Money cents={21500} />)).not.toContain("text-positive");
   expect(renderToStaticMarkup(<Money cents={-8640} />)).toContain("−$86.40");
+});
+
+test("J8 every text field is 16px on a phone (no iOS zoom), the body size from a laptop up", () => {
+  expect(inputClass.split(" ")).toEqual(expect.arrayContaining(["text-base", "md:text-body"]));
+  expect(inputClass.split(" ")).not.toContain("text-body");
 });

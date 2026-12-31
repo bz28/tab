@@ -310,11 +310,14 @@ describe("P. Pairing by hand", () => {
   const r = (id: string, accountId: string, amount: number, postedDate = "2026-12-10") =>
     ({ id, accountId, amount, postedDate, currency: "USD", name: id, pending: false, bankCategoryId: null }) as const;
 
-  test("P7 which side a pair made by hand hides: the bank's beside a Venmo, the side money left between banks, else the later", () => {
-    expect(pairSides(r("v", "venmo", -3200), r("b", "checking", -3200), accounts)).toEqual({ hidden: "b", counted: "v" });
+  test("P7 which side a pair made by hand hides: the row you start from when both go the same way, else the bank's beside a Venmo, else the side money left", () => {
+    // The same payment seen twice: the transfer you start from is the copy; the other counts as what it is.
+    expect(pairSides(r("t", "checking", -20000, "2026-12-05"), r("buy", "card", -20000, "2026-12-08"), accounts)).toEqual({ hidden: "t", counted: "buy" });
+    expect(pairSides(r("v", "venmo", -3200), r("b", "checking", -3200), accounts)).toEqual({ hidden: "v", counted: "b" });
+    // Between your accounts.
     expect(pairSides(r("b", "checking", 5000), r("v", "venmo", -5000), accounts)).toEqual({ hidden: "b", counted: "v" });
+    expect(pairSides(r("v", "venmo", -5000), r("b", "checking", 5000), accounts)).toEqual({ hidden: "b", counted: "v" });
     expect(pairSides(r("in", "card", 30000), r("out", "checking", -30000), accounts)).toEqual({ hidden: "out", counted: "in" });
-    expect(pairSides(r("a", "checking", 100, "2026-12-11"), r("b", "savings", 100, "2026-12-10"), accounts)).toEqual({ hidden: "a", counted: "b" });
-    expect(pairSides(r("b", "savings", 100, "2026-12-10"), r("a", "checking", 100, "2026-12-11"), accounts)).toEqual({ hidden: "a", counted: "b" });
+    expect(pairSides(r("out", "checking", -30000), r("in", "card", 30000), accounts)).toEqual({ hidden: "out", counted: "in" });
   });
 });

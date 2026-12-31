@@ -89,6 +89,8 @@ test("P39 everyone who owes you has Remind; Jordan, with no Venmo username, has 
   const sheet = page.getByRole("dialog", { name: "Jordan's Venmo username" });
   await expect(sheet).toBeVisible();
   const field = sheet.getByLabel("Venmo username");
+  // 16px on a phone, so iOS doesn't zoom in on it (DESIGN.md).
+  if (testInfo.project.name === "phone") expect(await field.evaluate((e) => getComputedStyle(e).fontSize)).toBe("16px");
   // Not a username: the sheet stays open and says why.
   await field.fill("jl");
   await sheet.getByRole("button", { name: "Save" }).click();

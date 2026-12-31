@@ -510,7 +510,7 @@ function VenmoUsername({ facts, busy, run, done }: { facts: PersonFacts; busy: b
             // Their own name as a username shows the shape ("jordan-lee"), never someone else's.
             placeholder={facts.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}
             onChange={(e) => setHandle(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-body text-foreground outline-none placeholder:text-muted-foreground"
+            className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-body"
           />
         </span>
       </label>

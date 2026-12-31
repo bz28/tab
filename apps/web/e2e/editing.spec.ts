@@ -118,6 +118,15 @@ test("P6 P8 a paired transfer shows its pair with Unpair; changing its type expl
   await expect(typeRadio(page, "Spending")).toHaveAttribute("aria-checked", "true");
 });
 
+test("P8 Refund on a paired row asks to unpair first, then picks the charge", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["card-payment-in"]}`);
+  await typeRadio(page, "Refund").click();
+  await expect(page.getByTestId("unpair-to-retype")).toContainText("Making it a refund unpairs them");
+  await page.getByRole("button", { name: "Unpair and pick the charge" }).click();
+  await page.waitForURL(/\/refund/);
+  await expect(page.getByRole("heading", { level: 1, name: "Refund of which charge?" })).toBeVisible();
+});
+
 test("P7 a transfer pairs by hand: Same money as… lists rows of the same amount; pick one", async ({ page, december }, testInfo) => {
   const out = december.rows["card-payment-out"];
   await open(page, `/activity/${out}`);
@@ -131,6 +140,7 @@ test("P7 a transfer pairs by hand: Same money as… lists rows of the same amoun
   await page.getByRole("link", { name: "Same money as…" }).click();
   await page.waitForURL(/\/pair/);
   await expect(page.getByRole("heading", { level: 1, name: "Same money as…" })).toBeVisible();
+  await expect(page.getByText("Pick the payment on your other account that's this same money.")).toBeVisible();
   const choice = page.getByTestId("pick-row").filter({ hasText: "Payment thank you" });
   await expect(choice).toContainText("+$1,500.00");
   await expectFitsWidth(page);

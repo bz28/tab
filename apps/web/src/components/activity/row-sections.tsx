@@ -299,7 +299,7 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
     return (
       <Section title="Same money">
         <p className="text-caption text-muted-foreground">
-          If this is the other side of a row on another of your accounts (the card payment for this, say), pair them so the money counts once.
+          If this is the other side of a payment on another of your accounts (the card payment for this, say), pair them so the money counts once.
         </p>
         <Button asChild variant="outline" className="w-fit">
           <Link href={`${here}/pair?back=${encodeURIComponent(here)}`}>Same money as…</Link>
@@ -330,10 +330,10 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
       </Link>
       <p className="text-caption text-muted-foreground">
         {view.hidden
-          ? "This row is the same money as that one, so it's a transfer: kept, but out of your totals."
+          ? "This is the same money as that payment, so it's a transfer: kept, but out of your totals."
           : view.labels.type === "Transfer"
-            ? "Money moved between your accounts: both rows are transfers, out of your totals."
-            : "The other row for the same money is a transfer, so this one is counted only once."}
+            ? "Money moved between your accounts: both are transfers, out of your totals."
+            : "The other payment for the same money is a transfer, so this one is counted only once."}
       </p>
       <Button variant="outline" className="w-fit" onClick={() => void onChange({ kind: "unpair", hiddenRowId })}>
         Not the same money: unpair

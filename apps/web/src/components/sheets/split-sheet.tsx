@@ -300,7 +300,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
                     <span className="truncate font-medium">{names[person]}</span>
                   )}
                   <span className="text-caption text-muted-foreground">
-                    {person === ME && mode === "custom" && draft.kind === "edit" && !draft.pinned ? "the rest" : status(person, line)}
+                    {person === ME && mode === "custom" && draft.kind === "edit" && !draft.pinned ? "the rest" : shareLineStatus(person, line)}
                   </span>
                 </div>
                 {mode === "custom" && draft.kind === "edit" ? (
@@ -414,11 +414,16 @@ function overBy(row: number, draft: Extract<Draft, { kind: "edit" }>): number {
   return mine * row < 0 ? Math.abs(mine) : 0;
 }
 
-function status(person: string, line: ShareLine | undefined): string {
+export function shareLineStatus(person: string, line: ShareLine | undefined): string {
   if (!line) return "not in it yet";
   if (person === ME) return "your spend";
   if (line.owed === 0) return "owes nothing";
-  if (line.open === 0) return line.settled.every((s) => s.kind === "onMe") ? "on me" : "paid back";
+  if (line.open === 0) {
+    // From how it was settled, as the row screen says it: on me is never "paid back".
+    const onMe = line.settled.filter((s) => s.kind === "onMe").reduce((sum, s) => sum + s.amount, 0);
+    const back = line.settled.filter((s) => s.kind !== "onMe").reduce((sum, s) => sum + s.amount, 0);
+    return onMe === 0 ? "paid back" : back === 0 ? "on me" : `paid back ${formatCents(back)} · ${formatCents(onMe)} on me`;
+  }
   return line.settled.length ? `owes ${formatCents(line.open)} more` : "owes you";
 }
 

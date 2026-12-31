@@ -195,18 +195,19 @@ export function findTransfers(input: PairingInput): Pairing {
 }
 
 /**
- * Two rows you say are the same money, paired by hand: which one leaves your
- * totals and the main list (`hidden`) and which one counts, the way the rules
- * pair them. A Venmo row and a bank row: the bank's row is hidden (the Venmo
- * one says who and why). Money moving between two of your banks or cards: the
- * side it left is hidden (a card payment hides the checking row). Otherwise
- * the later one is hidden.
+ * Two rows you say are the same money, paired by hand from `start` (a row you
+ * marked a Transfer): which one leaves your totals and the main list
+ * (`hidden`) and which one counts. Both going the same way is the same payment
+ * seen twice, and `start` is the copy, so it's hidden and `other` counts as
+ * whatever it is (hiding `other` instead would leave the money counted
+ * nowhere). Opposite ways is money between your accounts, a Transfer on both
+ * sides, hidden the way the rules hide it: the bank's row beside a Venmo one,
+ * else the side the money left.
  */
-export function pairSides(a: Row, b: Row, accounts: readonly Account[]): { hidden: RowId; counted: RowId } {
-  const venmo = (r: Row) => accounts.find((x) => x.id === r.accountId)?.kind === "venmo";
+export function pairSides(start: Row, other: Row, accounts: readonly Account[]): { hidden: RowId; counted: RowId } {
   const hide = (hidden: Row, counted: Row) => ({ hidden: hidden.id, counted: counted.id });
-  if (venmo(a) !== venmo(b)) return venmo(a) ? hide(b, a) : hide(a, b);
-  if (a.amount * b.amount < 0) return a.amount < 0 ? hide(a, b) : hide(b, a);
-  const later = a.postedDate === b.postedDate ? a.id > b.id : a.postedDate > b.postedDate;
-  return later ? hide(a, b) : hide(b, a);
+  if (start.amount * other.amount > 0) return hide(start, other);
+  const venmo = (r: Row) => accounts.find((x) => x.id === r.accountId)?.kind === "venmo";
+  if (venmo(start) !== venmo(other)) return venmo(start) ? hide(other, start) : hide(start, other);
+  return start.amount < 0 ? hide(start, other) : hide(other, start);
 }
