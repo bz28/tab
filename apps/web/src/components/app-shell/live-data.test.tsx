@@ -12,10 +12,9 @@ import type { Freshness } from "@/lib/server/plaid/status";
  */
 
 let finishSave: (v: unknown) => void = () => {};
-vi.mock("@/lib/server/labels/actions", () => ({
-  ...Object.fromEntries(
-    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "clearDraft", "previewConfirm", "confirm", "pickPending", "readDrafts"].map((n) => [n, vi.fn()]),
-  ),
+// Every server action, stood in for (the real list, so a new action never needs adding here), the draft save held open.
+vi.mock("@/lib/server/labels/actions", async (real) => ({
+  ...Object.fromEntries(Object.keys(await real<object>()).map((n) => [n, vi.fn()])),
   saveDraft: vi.fn(() => new Promise((resolve) => (finishSave = resolve))),
 }));
 const refresh = vi.fn();

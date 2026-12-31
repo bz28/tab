@@ -3,11 +3,8 @@ import { expect, test, vi } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
 
-vi.mock("@/lib/server/labels/actions", () =>
-  Object.fromEntries(
-    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "saveDraft", "clearDraft", "readDrafts", "previewConfirm", "confirm", "pickPending"].map((n) => [n, vi.fn()]),
-  ),
-);
+// Every server action, stood in for (the real list, so a new action never needs adding here).
+vi.mock("@/lib/server/labels/actions", async (real) => Object.fromEntries(Object.keys(await real<object>()).map((n) => [n, vi.fn()])));
 vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
 
 const { TabProvider } = await import("@/lib/tab/store");
