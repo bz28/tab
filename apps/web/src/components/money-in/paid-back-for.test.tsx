@@ -98,3 +98,35 @@ test("S16 outside To review a drafted share ticked before you said who sent it d
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("S16 a drafted share's 'not saved yet' says so right under the line you tapped, before any newer open share", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const dinner = { ...purchase("dl", "Dinner at Lupa"), date: "2026-12-27", owedBy: { sam: 4500 }, drafted: ["sam"] };
+  const bar = { ...purchase("bg", "Bar Goto"), date: "2026-12-31", owedBy: { sam: 2000 } };
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor
+          payment={{ id: "p", name: "Sam Park", left: 3000 }}
+          sender={{ person: "sam" }}
+          purchases={[bar, dinner]}
+          balances={[]}
+          people={[{ id: "sam", name: "Sam Park" }]}
+          onAsked={vi.fn()}
+          inQueue={false}
+          reviewHref={() => "/review?row=dl"}
+        />
+      </TodayProvider>,
+    ),
+  );
+  const lines = [...el.querySelectorAll('[data-testid="open-shares"] [data-testid="purchase"]')];
+  expect(lines.map((l) => l.textContent?.includes("Dinner at Lupa"))).toEqual([true, false]);
+  await act(async () => (lines[0]?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  const alert = el.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain("not saved yet");
+  expect(alert?.closest('[data-testid="purchase"]')).toBe(lines[0]);
+  await act(async () => root.unmount());
+  el.remove();
+});
