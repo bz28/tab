@@ -455,6 +455,6 @@ Money in shows its sender as the bank wrote it. Tab knows them: "Sam P is Sam Pa
 | --- | --- | --- |
 | Who is this? (Link sheet) | ![](design/sender-names/who-is-this-phone.png) | ![](design/sender-names/who-is-this-laptop.png) |
 | Searching your people | ![](design/sender-names/search-phone.png) | |
-| Picked: Tab remembers it when you save | ![](design/sender-names/picked-phone.png) | |
+| Picked: Tab remembers it when you save what they paid you back for | ![](design/sender-names/picked-phone.png) | |
 | The next payment, matched by itself | ![](design/sender-names/remembered-phone.png) | ![](design/sender-names/remembered-night-laptop.png) |
 | Sam's page: names he goes by | ![](design/sender-names/goes-by-phone.png) | |

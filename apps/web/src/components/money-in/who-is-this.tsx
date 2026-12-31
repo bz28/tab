@@ -68,13 +68,13 @@ export function WhoIsThis({
                 "From someone new, "
               )}
               <span className="font-semibold">{"name" in sender ? sender.name : ""}</span>
-              <span className="block text-caption text-muted-foreground">Added to People when you save.</span>
+              <span className="block text-caption text-muted-foreground">Added to People when you save what they paid you back for.</span>
             </>
           ) : (
             <>
               <span className="font-semibold">{sentAs}</span> is <span className="font-semibold">{person.name}</span>
               {/* Not remembered yet: says when it will be. */}
-              {how !== "remembered" && <span className="block text-caption text-muted-foreground">Tab remembers this when you save.</span>}
+              {how !== "remembered" && <span className="block text-caption text-muted-foreground">Tab remembers this when you save what they paid you back for.</span>}
             </>
           )}
         </p>

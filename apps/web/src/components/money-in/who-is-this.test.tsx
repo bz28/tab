@@ -35,7 +35,8 @@ test("S12 another person's own name picked as Alex: no promise to remember it (i
   expect(el.textContent).not.toContain("Tab remembers");
   const named = await render({ sentAs: "Sam P", isName: true, sender: { person: "sam" } });
   expect(named.el.textContent).toContain("Sam P is Sam Park");
-  expect(named.el.textContent).toContain("Tab remembers this when you save.");
+  // Only a payback says who sent it, so the promise names that answer, never "Income or a gift" or a transfer.
+  expect(named.el.textContent).toContain("Tab remembers this when you save what they paid you back for.");
   await named.done();
   await done();
 });
@@ -53,5 +54,8 @@ test("S11 someone new by a name the write path refuses says why where it was typ
   await act(async () => add?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   expect(el.querySelector('[role="alert"]')?.textContent).toBe("Keep the name under 40 characters");
   expect(onChange).not.toHaveBeenCalled();
+  const fine = await render({ sentAs: "Riles", isName: true, sender: { name: "Riley Stone" } });
+  expect(fine.el.textContent).toContain("Added to People when you save what they paid you back for.");
+  await fine.done();
   await done();
 });

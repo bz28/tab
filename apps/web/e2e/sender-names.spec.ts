@@ -32,7 +32,7 @@ test("S9 S10 pick Sam Park for a payment from Sam P; the next payment from Sam P
   await search(page).fill("sam");
   await whoIs(page).getByRole("checkbox", { name: "Sam Park", exact: true }).click();
   await expect(whoIs(page)).toContainText("Sam P is Sam Park");
-  await expect(whoIs(page)).toContainText("Tab remembers this when you save.");
+  await expect(whoIs(page)).toContainText("Tab remembers this when you save what they paid you back for.");
   await expect(page.getByTestId("purchase").filter({ hasText: "Ticketmaster" })).toContainText("Sam owes $70.00");
   await page.getByTestId("purchase").filter({ hasText: "Ticketmaster" }).getByRole("checkbox").click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -70,14 +70,14 @@ test("S11 add someone new from the sender, with the name changed first: not save
   await search(page).fill("Riley Stone");
   await whoIs(page).getByRole("button", { name: "Add “Riley Stone” as a new person" }).click();
   await expect(whoIs(page)).toContainText("Riles is someone new, Riley Stone");
-  await expect(whoIs(page)).toContainText("Added to People when you save.");
+  await expect(whoIs(page)).toContainText("Added to People when you save what they paid you back for.");
   await expect(card(page)).toContainText("What did Riley pay you back for?");
   await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
   await main(page).click();
   // Not saved yet: Riley isn't on People until Save.
   await open(page, "/people");
   await expect(page.getByTestId("person").filter({ hasText: "Riley Stone" })).toHaveCount(0);
-  expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringContaining("Riles → Whole Foods $25.00")]));
+  expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^Riles \+\$25\.00 .*→ Whole Foods \$25\.00/)]));
   await open(page, "/people");
   await expect(page.getByTestId("person").filter({ hasText: "Riley Stone" })).toHaveCount(1);
   // The second payment from Riles is Riley's by itself.
@@ -103,11 +103,11 @@ test("S12 change the match: a payment from Sam P that Tab takes to be Sam is Jor
   await search(page).fill("jordan");
   await whoIs(page).getByRole("checkbox", { name: "Jordan Lee", exact: true }).click();
   await expect(whoIs(page)).toContainText("Sam P is Jordan Lee");
-  await expect(whoIs(page)).toContainText("Tab remembers this when you save.");
+  await expect(whoIs(page)).toContainText("Tab remembers this when you save what they paid you back for.");
   // Jordan owes you: the card asks about his open shares now, and linking to them is the answer.
   await expect(card(page)).toContainText("Is this Jordan paying you back?");
   await main(page).click();
-  expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringContaining("Sam P →")]));
+  expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^Sam P \+\$20\.00 .*→/)]));
   await open(page, `/people/${december.people["jordan"]}`);
   await expect(page.getByTestId("goes-by")).toHaveText(/Sam P/);
   await open(page, `/people/${december.people["sam"]}`);
