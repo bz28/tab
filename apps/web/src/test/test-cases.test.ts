@@ -43,13 +43,13 @@ function titles(): { title: string; file: string }[] {
   return found;
 }
 
-const cases = [...readFileSync(join(repo, "docs/test_cases.md"), "utf8").matchAll(/^\| ([A-P]\d+) \|/gm)].map((m) => m[1] ?? "");
+const cases = [...readFileSync(join(repo, "docs/test_cases.md"), "utf8").matchAll(/^\| ([A-Z]\d+) \|/gm)].map((m) => m[1] ?? "");
 
 describe("every test case is named by a test", () => {
   const all = titles();
   /** A title names a case when it starts with a run of case IDs that includes it ("B1 B4 add a 4th person…"). */
   /** The case IDs a title starts with ("B1 B4 add a 4th person…" names B1 and B4). */
-  const idsIn = (title: string) => (/^(?:[A-P]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).filter(Boolean);
+  const idsIn = (title: string) => (/^(?:[A-Z]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).filter(Boolean);
   const names = (title: string, id: string) => idsIn(title).includes(id);
 
   test("the cases are read from docs/test_cases.md", () => {

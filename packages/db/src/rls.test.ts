@@ -25,6 +25,7 @@ const dataTables: PgTable[] = [
   s.onMeMarks,
   s.transferPairs,
   s.labelEvents,
+  s.reviewDrafts,
 ];
 const authOnlyTables = ["sessions", "auth_accounts", "verifications", "passkeys", "plaid_revokes_owed"];
 
@@ -104,12 +105,13 @@ async function fillEverything(db: Db, userId: string) {
     await tx.insert(s.onMeMarks).values({ userId, shareId: alexShare.id, amountCents: 1000 });
     await tx.insert(s.transferPairs).values({ userId, countedTransactionId: venmoIn.id, hiddenTransactionId: cardPayment.id, pairedBy: "rule" });
     await tx.insert(s.labelEvents).values({ userId, actor: "user", entity: "labels", entityId: tickets.id, transactionId: tickets.id, before: null, after: { type: "spending" } });
+    await tx.insert(s.reviewDrafts).values({ userId, transactionId: tickets.id, rowVersion: "fake", draftedAmountCents: -20000, draft: { answer: null, categoryId: null } });
     return { itemId, accountId: account.id, ticketsId: tickets.id, alexId: alex.id, alexShareId: alexShare.id, categoryId: category.id };
   });
 }
 
-/** Reads a table's ids without selecting columns tab_app can't read (plaid_items' token). */
-const idsOf = (table: PgTable) => sql`select id from ${table}`;
+/** Reads a table's rows by their owner, without selecting columns tab_app can't read (plaid_items' token). Every data table has user_id. */
+const idsOf = (table: PgTable) => sql`select user_id from ${table}`;
 
 describe.skipIf(!serverUrl)("row-level security", () => {
   let db: Db;
