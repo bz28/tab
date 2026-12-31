@@ -9,6 +9,7 @@ import {
   applyRefund,
   carryOver,
   check,
+  effectiveLabels,
   findRow,
   indexLedger,
   leftOnPayment,
@@ -306,6 +307,82 @@ describe("G15 G16 G18 random rows from before your start date", () => {
         expect(owedToYou(l).total).toBe(0);
         expect(check(l)).toEqual([]);
       }),
+    );
+  });
+});
+
+describe("Q. Rows you add (option A)", () => {
+  /** What happens to a row you added: who it's for, paybacks linked to it, cash or on me on its shares, and, if it's money in, what it pays back. */
+  const onAdded = fc.oneof(
+    fc.record({ k: fc.constant("even"), people }),
+    fc.record({ k: fc.constant("linkTo"), pay: pick(PAYMENTS), person: pick(PEOPLE), amount: maybeAmount }),
+    fc.record({ k: fc.constant("cash"), person: pick(PEOPLE), amount: maybeAmount }),
+    fc.record({ k: fc.constant("onMe"), person: pick(PEOPLE), amount: maybeAmount }),
+    fc.record({ k: fc.constant("unlink"), pay: pick(PAYMENTS), person: pick(PEOPLE) }),
+    fc.record({ k: fc.constant("pays"), picks: fc.array(fc.record({ share: ref, amount: maybeAmount }), { maxLength: 3 }) }),
+    fc.record({ k: fc.constant("rest"), on: fc.boolean() }),
+  );
+  type OnAdded = typeof onAdded extends fc.Arbitrary<infer T> ? T : never;
+  function applyAdded(l: Ledger, o: OnAdded): Ledger {
+    const share = (person: string) => ({ rowId: "added", person });
+    switch (o.k) {
+      case "even":
+        return value(splitEven(l, "added", o.people), l);
+      case "linkTo": {
+        // Linking from money in that isn't a Payback yet would retype that bank row too (a refund stops being one): not this row's doing.
+        const pay = findRow(l, o.pay);
+        if (!pay || effectiveLabels(l, pay).type !== "Payback") return l;
+        return value(linkToShares(l, o.pay, [{ share: share(o.person), amount: o.amount }]), l);
+      }
+      case "cash":
+        return value(paidInCash(l, share(o.person), o.amount), l);
+      case "onMe":
+        return value(onMe(l, share(o.person), o.amount), l);
+      case "unlink":
+        return unlink(l, o.pay, share(o.person));
+      case "pays":
+        return value(linkToShares(l, "added", o.picks), l);
+      case "rest":
+        return value(setRestIsIncome(l, "added", o.on), l);
+    }
+  }
+  const spendOf = (t: ReturnType<typeof totals>) => ({
+    yourSpend: t.yourSpend,
+    totalPaid: t.totalPaid,
+    paidForOthers: t.paidForOthers,
+    byCategory: t.yourSpendByCategory,
+    pending: t.pending,
+  });
+
+  test("Q2 2,000 random ledgers: adding a row (split, linked, paid in cash, on me, or paying shares back) never changes your spend or total paid", () => {
+    fc.assert(
+      fc.property(
+        start,
+        fc.array(op, { maxLength: 12 }),
+        fc.integer({ min: -100000, max: 100000 }).filter((a) => a !== 0),
+        day,
+        fc.array(onAdded, { maxLength: 8 }),
+        (l0, ops, amount, date, after) => {
+          const l = ops.reduce(apply, l0);
+          const added = { ...row({ id: "added", amount, postedDate: date, bankCategoryId: "restaurants" }), accountId: null, added: { how: "Cash" } };
+          const withAdded = after.reduce(applyAdded, { ...l, rows: [...l.rows, added] });
+          for (const range of [{ tz: UTC }, { from: "2026-12-10", to: "2026-12-20", tz: UTC }]) {
+            expect(spendOf(totals(withAdded, range))).toEqual(spendOf(totals(l, range)));
+          }
+          // The money rules hold, and it adds nothing to any of Home's numbers.
+          expect(check(withAdded)).toEqual([]);
+          for (const c of COUNTED) expect(addsTo(rowTotals(withAdded, added), c)).toBe(0);
+          // Owed to you counts other people's shares of it: paid for others + their shares of rows you added + starting − paid back.
+          const all = totals(withAdded, { tz: UTC });
+          const theirs = sum(
+            (withAdded.labels.added?.shares ?? []).filter((s) => s.person !== ME && s.amount < 0).map((s) => -s.amount),
+          ) - sum(withAdded.settlements.filter((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === "added").map((s) => s.amount));
+          const paidBack = sum(withAdded.settlements.filter((s) => s.kind !== "onMe").map((s) => s.amount));
+          const starting = sum(withAdded.startingBalances.map((b) => b.amount));
+          expect(owedToYou(withAdded).total).toBe(all.paidForOthers + theirs + starting - paidBack);
+        },
+      ),
+      { numRuns: 2_000 },
     );
   });
 });

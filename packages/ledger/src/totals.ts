@@ -1,3 +1,4 @@
+import { countsInSpend } from "./added";
 import { purchaseDate, type TimeZone } from "./dates";
 import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refPerson, sameRef } from "./ledger";
 import { leftOnPayment } from "./links";
@@ -24,7 +25,8 @@ export interface Range {
  * - paidForOthers: other people's shares you paid, less what you put on you.
  * - totalPaid: what left your accounts for purchases; always yourSpend + paidForOthers.
  * - pending: the part of yourSpend and totalPaid still pending, so screens can mark it.
- * Transfers count nowhere; paybacks change none of these.
+ * Transfers count nowhere; paybacks change none of these; a row you added
+ * counts in none of the spend figures (`countsInSpend`), only in income.
  */
 export interface Totals {
   yourSpend: Cents;
@@ -47,7 +49,8 @@ function inRange(row: Row, range: Range): boolean {
 /**
  * What one row adds to each total, with `Totals`' signs: the one definition
  * `totals` adds up and Activity lists by (`addsTo`), so a number on Home and
- * the rows it opens can't drift apart. A row the bank removed adds nothing.
+ * the rows it opens can't drift apart. A row the bank removed adds nothing;
+ * a row you added adds only income (`countsInSpend`).
  */
 export interface RowTotals {
   yourSpend: Cents;
@@ -68,6 +71,8 @@ export function rowTotals(ledger: Ledger, row: Row, at: LedgerIndex = indexLedge
   if (labels.type === "Income") t.income += row.amount;
   if (labels.type === "Payback" && labels.restIsIncome) t.income += leftOnPayment(ledger, row.id, at);
   if (labels.type !== "Spending" && labels.type !== "Refund") return t;
+  // Money you added left your bank already (the ATM withdrawal): it counts there, never twice.
+  if (!countsInSpend(row)) return t;
   t.totalPaid -= row.amount;
   for (const share of labels.shares) {
     if (share.person === ME) t.yourSpend -= share.amount;
