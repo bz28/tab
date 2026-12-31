@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import type { Freshness, Pulling } from "@/lib/server/plaid/status";
+import type { Freshness, Pulling, Trouble } from "@/lib/server/plaid/status";
 import { useTabStore } from "@/lib/tab/store";
 
 /** How often to ask what's changed: often while a bank's history is coming in, now and then otherwise. */
@@ -52,27 +53,58 @@ export function LiveData({ fresh }: { fresh: Freshness }) {
   return null;
 }
 
-/** "Pulling your Chase history… 412 rows so far." */
+/** "Pulling your Chase history… 412 payments so far." */
 export function pullingWords(p: Pulling): string {
-  const rows = p.rows === 0 ? "" : ` ${new Intl.NumberFormat("en-US").format(p.rows)} ${p.rows === 1 ? "row" : "rows"} so far.`;
-  return `Pulling your ${p.institution} history…${rows}`;
+  const so = p.rows === 0 ? "" : ` ${new Intl.NumberFormat("en-US").format(p.rows)} ${p.rows === 1 ? "payment" : "payments"} so far.`;
+  return `Pulling your ${p.institution} history…${so}`;
 }
 
-/** The quiet note on Home and Activity while a bank's first pull runs (L2): it isn't broken, it's on its way. */
-export function SyncBanner({ pulling }: { pulling: Pulling[] }) {
+/** "Chase needs you to sign in again.", in the words Accounts uses for the same state. */
+export function troubleWords(t: Trouble): string {
+  if (t.kind === "signInAgain") return `${t.institution} needs you to sign in again.`;
+  return t.retrying ? `${t.institution} didn't sync. Tab tries again on its own.` : `${t.institution} can't sync any more.`;
+}
+
+/**
+ * Home's and Activity's notes about your banks (L2): a quiet one while a
+ * bank's first pull runs (it isn't broken, it's on its way), and one for each
+ * login whose last sync failed, which stays until a sync works, with the way
+ * to Accounts, where it says why and what to do.
+ */
+export function SyncBanner({ pulling, trouble }: { pulling: Pulling[]; trouble: Trouble[] }) {
   const path = usePathname();
-  if (pulling.length === 0 || (path !== "/" && path !== "/activity")) return null;
+  if (path !== "/" && path !== "/activity") return null;
   return (
-    <div role="status" data-testid="sync-banner" className="mb-4 flex items-start gap-2.5 rounded-xl border bg-card px-4 py-3 text-caption text-muted-foreground">
-      <span className="mt-1.5 inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-link" aria-hidden />
-      <span>
-        {pulling.map((p) => (
-          <span key={p.institution} className="block font-medium text-foreground tabular-nums">
-            {pullingWords(p)}
+    <>
+      {trouble.length > 0 && (
+        <div data-testid="trouble-banner" className="mb-4 flex items-start gap-2.5 rounded-xl border border-attention/30 bg-attention-soft px-4 py-3 text-caption">
+          <span className="mt-1.5 inline-block size-1.5 shrink-0 rounded-full bg-attention" aria-hidden />
+          <span className="flex min-w-0 flex-1 flex-col">
+            {/* By place: two logins can be at the same bank. */}
+            {trouble.map((t, i) => (
+              <span key={i} className="font-medium text-attention">
+                {troubleWords(t)}
+              </span>
+            ))}
           </span>
-        ))}
-        <span className="block">Rows show up here as they arrive. It can take a few minutes.</span>
-      </span>
-    </div>
+          <Link href="/accounts" className="tap -my-1 shrink-0 rounded-md px-1 py-1 font-medium text-link underline-offset-4 hover:underline">
+            Accounts ›
+          </Link>
+        </div>
+      )}
+      {pulling.length > 0 && (
+        <div role="status" data-testid="sync-banner" className="mb-4 flex items-start gap-2.5 rounded-xl border bg-card px-4 py-3 text-caption text-muted-foreground">
+          <span className="mt-1.5 inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-link" aria-hidden />
+          <span>
+            {pulling.map((p, i) => (
+              <span key={i} className="block font-medium text-foreground tabular-nums">
+                {pullingWords(p)}
+              </span>
+            ))}
+            <span className="block">Payments show up here as they arrive. It can take a few minutes.</span>
+          </span>
+        </div>
+      )}
+    </>
   );
 }

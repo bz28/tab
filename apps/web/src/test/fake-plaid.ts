@@ -58,6 +58,7 @@ export class FakeBank implements PlaidApi {
   }
   async syncTransactions(accessToken: string, cursor: string | null): Promise<SyncPage> {
     this.cursorsAsked.push(cursor);
+    if (this.down) throw new PlaidApiError(this.down);
     if (accessToken !== this.accessToken) throw new PlaidApiError("INVALID_ACCESS_TOKEN");
     const failure = this.failures.shift();
     if (failure) throw new PlaidApiError(failure);
@@ -74,7 +75,10 @@ export class FakeBank implements PlaidApi {
       ...(this.updateStatus ? { update_status: this.updateStatus } : {}),
     };
   }
+  /** Plaid can't be reached: every call fails with this code (a 5xx, a timeout). */
+  down: string | null = null;
   async removeItem(accessToken: string) {
+    if (this.down) throw new PlaidApiError(this.down);
     if (accessToken !== this.accessToken) throw new PlaidApiError("INVALID_ACCESS_TOKEN");
     this.removedTokens.push(accessToken);
   }

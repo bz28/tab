@@ -92,11 +92,11 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | E6 | The bank drops a pending charge | Row marked removed; its links are flagged |
 | E7 | The bank renames a merchant or changes its category | Your labels stay; the bank's version is kept underneath |
 | E8 | First connect: 2 years of rows over many pages | Every row exactly once |
-| E9 | Plaid says your login expired | Reconnect shown; nothing lost |
+| E9 | Plaid says your login expired | Reconnect shown; nothing lost; the sync after you sign in again clears it (L8) |
 | E10 | Plaid's signs | Money out is always negative in Tab |
 | E11 | The daily sync at a real user's size: about 3,150 rows on 6 accounts and 2 logins, and a year of Venmo (200+ pairs) to pair at once | Well under 10 seconds; the same number of database round trips at one year of history as at two, however many pairs it makes; one history entry per pair; checking the ledger reads its rows a few times over, never once per row |
 | E12 | The sync's changes in bulk (pairs made and taken apart, labels moving to a new version) | The same entries, patches and end state as making them one at a time, each with its own time; one that would break a rule is refused on its own and the rest go through |
-| E13 | One login fails or Plaid doesn't answer during the daily sync | The other logins still sync; the failed one keeps its error (Accounts shows Retry); the run answers 500 with what each login did; a Plaid call stops after 30 seconds |
+| E13 | One login fails or Plaid doesn't answer during the daily sync | The other logins still sync; the failed one keeps its error (Accounts shows it, L7); logins waiting on a sign-in or that can't sync again aren't tried (L8, L9); the run answers 500 with what each login did; a Plaid call stops after 30 seconds |
 
 **F. Connecting accounts**
 
@@ -105,7 +105,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | F1 | Look up Venmo in Plaid's list of supported institutions (checked first, in PR 5) | Venmo is listed with transactions. If not, I stop and tell you before building further |
 | F2 | Connect through Plaid's window | The key Plaid hands back is swapped on the server and stored encrypted; the browser never sees it |
 | F3 | A fake "new data" ping that didn't come from Plaid | Ignored; only pings signed by Plaid start a sync |
-| F4 | Disconnect an account | Plaid access is revoked; its history stays, or is deleted if you choose |
+| F4 | Disconnect an account | Plaid access is revoked; its history stays, or is deleted if you choose; it works even with Plaid down or a token Tab can't read (L10) |
 | F5 | A $1.75 Venmo instant transfer fee | Its own row, under Fees |
 
 **G. Types, categories, review, history**
@@ -187,10 +187,16 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | L1 | Rows arrive after the screen loaded (Plaid's ping, the daily sync, another tab) | Home, Activity and every screen show them with no reload |
-| L2 | Connect a bank whose history isn't ready yet | Accounts: "Pulling your Chase history…", rows so far, then "Up to date · N rows" and the last sync; Home and Activity: a quiet banner meanwhile; a failed sync says so with Retry (yours only) |
+| L2 | Connect a bank whose history isn't ready yet | Accounts: "Pulling your Chase history…", rows so far, then "Up to date · N payments" and the last sync; Home and Activity: a quiet banner meanwhile; a failed sync says so with Retry (yours only) |
 | L3 | A new user, and one who signed up before | Tab's starting categories, nested, with Plaid's mapped to them (finer where it splits better: coffee → Coffee); once, as the sync, in history, undoable; never over your mappings, labels or categories |
 | L4 | Untouched card payment, move to savings, Zelle to a friend, car loan | Transfer, Transfer, Spending, Spending in Loan payments; your own label always wins |
 | L5 | A month shaped like real Chase data | Home's spend counts each dollar once (card payments and savings out), To review holds exactly the rows from your start date that need you |
+| L7 | A sync fails for a while (Plaid's 5xx, a timeout, the network, a failed save) | The login's accounts say "Couldn't sync", why in words (never the code) and when it last tried, with Retry; the same after a reload; Home and Activity say so with a way to Accounts; it stays until a sync works, which clears it everywhere; the daily sync tries it again |
+| L8 | The bank needs your sign-in (ITEM_LOGIN_REQUIRED, a locked login…) | "Sign in again to keep syncing" with Reconnect (Plaid's window for that login); Home says so; the daily sync leaves it alone; the sync after you sign in clears it |
+| L9 | A login that can't sync again (Tab can't read its saved token; Plaid no longer has the login) | "Can't sync any more", why in words, with Disconnect; no Retry, no Sync now for it, never "try again"; Reconnect's window isn't offered and says why if asked; the daily sync leaves it alone |
+| L10 | Disconnect with Plaid down, or with a token Tab can't read | It works: the login's token goes, the login is No longer syncing, its history kept or deleted as you chose; never an error about Plaid; with Plaid down the revoke is owed (the token kept encrypted, owner only) and the daily sync gives it up at Plaid once it answers, also for a refused second connection (F2); an unreadable token owes nothing; the sheet says what happens to its payments before you confirm |
+| L11 | How fresh a login looks | "Up to date" only when a sync worked in the last 25 hours, else "Last synced Dec 8"; "Checking now…" while a sync runs (one that started over 5 minutes ago is ignored); pulling while Plaid's first pull runs |
+| L12 | Every sync error code | Sorted once, in one place, into temporary (Tab tries again), needs you (Reconnect) or permanent (Disconnect); a code Tab hasn't met is temporary; the words say what to do and never show the code |
 
 **M. To review, card by card** ([decision](decisions/2026-12-30_review_cards.md))
 

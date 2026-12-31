@@ -368,15 +368,15 @@ describe.skipIf(!serverUrl)("sync", () => {
     await sync();
     bank.failNext(LOGIN_REQUIRED);
     expect(await sync()).toEqual({ status: "login_required" });
-    const [item] = await withUser(db, userId, (tx) => tx.select({ status: s.plaidItems.status }).from(s.plaidItems));
-    expect(item?.status).toBe("login_required");
+    const [item] = await withUser(db, userId, (tx) => tx.select({ syncError: s.plaidItems.syncError }).from(s.plaidItems));
+    expect(item?.syncError).toBe(LOGIN_REQUIRED);
     expect(await rows()).toHaveLength(1);
 
     expect(await linkToken(deps, userId, itemId)).toBe("link-sandbox-update-fake");
     bank.add(plaidTxn({ id: "t-new", account: SAPPHIRE, amount: 5, name: "Coffee", date: "2026-12-21" }));
     expect(await reconnected(deps, userId, itemId)).toBe(true);
-    const [after] = await withUser(db, userId, (tx) => tx.select({ status: s.plaidItems.status }).from(s.plaidItems));
-    expect(after?.status).toBe("ok");
+    const [after] = await withUser(db, userId, (tx) => tx.select({ syncError: s.plaidItems.syncError, syncErrorAt: s.plaidItems.syncErrorAt }).from(s.plaidItems));
+    expect(after).toEqual({ syncError: null, syncErrorAt: null });
     expect(await rows()).toHaveLength(2);
   });
 

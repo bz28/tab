@@ -9,6 +9,8 @@
  * the history isn't ready yet, and once a test says so (`/e2e/release`) the
  * rows are there and Plaid's signed ping (`/e2e/sign` signs one with this
  * fake's own key, which it publishes like Plaid's) tells the app to sync.
+ * A login whose token is DOWN_TOKEN gets Plaid's 500 on every call, for
+ * the tests of a failed sync and of disconnecting with Plaid down (L7, L10).
  * Every name, id and token here is made up.
  */
 import { createServer } from "node:http";
@@ -23,6 +25,9 @@ const jwk = await exportJWK(publicKey);
 const accounts = [
   { account_id: "e2e-live-checking", name: "Test Checking", mask: "5150", official_name: null, type: "depository", subtype: "checking", balances: { iso_currency_code: "USD" } },
 ];
+
+/** The access token of a login whose every call fails as if Plaid were down (seed-accounts.ts's plaidDown). */
+const DOWN_TOKEN = "access-sandbox-e2e-down";
 
 /** Each connection: whether its history is ready yet. */
 const ready = new Map<string, boolean>();
@@ -59,6 +64,8 @@ createServer((req, res) => {
     if (req.method === "GET") return reply(200, { ok: true }); // Playwright's readiness check
     const input = (body ? JSON.parse(body) : {}) as Record<string, string | undefined>;
     const token = input.access_token ?? "";
+    // A login the tests point at Plaid being down (DOWN_TOKEN): every call for it fails as Plaid's 5xx does.
+    if (token === DOWN_TOKEN) return reply(500, { error_type: "API_ERROR", error_code: "INTERNAL_SERVER_ERROR", error_message: "fake outage", request_id: "fake" });
     switch (req.url) {
       case "/item/remove":
         return reply(200, { request_id: "fake" });
