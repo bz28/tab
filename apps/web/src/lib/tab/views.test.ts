@@ -2,7 +2,9 @@ import { describe, expect, test } from "vitest";
 
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
-import { bankWords, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor, views } from "./views";
+import { bankWords } from "@/lib/labels/words";
+
+import { filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -38,7 +40,7 @@ describe("G13 undone", () => {
 test("a row offers only the types that fit its direction (as the write path allows)", () => {
   const row = { id: "r", accountId: "a", currency: "USD" as const, name: "x", postedDate: "2026-12-01", pending: false, bankCategoryId: null };
   expect(typesFor({ ...row, amount: -100 })).toEqual(["Spending", "Transfer"]);
-  expect(typesFor({ ...row, amount: 100 })).toEqual(["Income", "Payback", "Transfer"]);
+  expect(typesFor({ ...row, amount: 100 })).toEqual(["Income", "Payback", "Refund", "Transfer"]);
 });
 
 test("the bank's category words read like a person wrote them", () => {
@@ -73,4 +75,15 @@ describe("the Activity chips say real things", () => {
     expect(views.map((v) => v.label)).toEqual(["All", "Transfers", "Not linked"]);
     for (const v of views) expect(v.label).not.toMatch(/\$X/);
   });
+});
+
+test("P28 Categories' back link goes where you came from, and only to Tab's own pages", async () => {
+  const { categoriesBack, categoriesHref } = await import("./views");
+  expect(categoriesHref("/activity/abc-123")).toBe("/accounts/categories?back=%2Factivity%2Fabc-123");
+  expect(categoriesBack("/")).toEqual({ href: "/", label: "Home" });
+  expect(categoriesBack("/activity/abc-123")).toEqual({ href: "/activity/abc-123", label: "Back" });
+  expect(categoriesBack("/review")).toEqual({ href: "/review", label: "Back" });
+  for (const elsewhere of [undefined, "//evil.example", "https://evil.example", "/activity/../x", "/accounts"]) {
+    expect(categoriesBack(elsewhere)).toEqual({ href: "/accounts", label: "Accounts" });
+  }
 });

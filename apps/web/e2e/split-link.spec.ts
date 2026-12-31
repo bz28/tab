@@ -198,30 +198,75 @@ test("B6 a Save tapped before the preview is back holds the sheet still, then sa
   await expect(line(page, "Alex Chen")).toHaveCount(0);
 });
 
-test("B2 custom you $100, Alex $60, Sam $40; remove Sam: you $125, Alex $75", async ({ page, december }) => {
+test("B2 P2 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
-  await page.getByLabel("You's share").fill("100");
+  // You take whatever the others leave: it always adds up, nothing to work out.
   await page.getByLabel("Alex Chen's share").fill("60");
-  // Amounts that don't add up yet show the gap as quiet help while you type (not an error before you try);
-  // Save (never greyed out) then calls it out and saves nothing until they do.
-  await expect(page.getByTestId("split-help")).toContainText("$30.00 gap");
-  await expect(page.getByTestId("split-problem")).toHaveCount(0);
-  await expect(bar(page)).toBeEnabled();
-  await bar(page).click();
-  await expect(page.getByTestId("split-problem")).toContainText("$30.00 gap");
-  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
   await page.getByLabel("Sam Park's share").fill("40");
+  await expect(page.getByLabel("Your share")).toHaveValue("100.00");
+  await expect(line(page, "You")).toContainText("the rest");
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(page.getByTestId("split-help")).toHaveCount(0);
   await bar(page).click();
   await saved(page, "Split saved");
   await expect(page.getByText("No changes")).toBeVisible();
   // Alex's $70 Venmo paid more than his $60 share: it came loose, flagged with a way to relink it.
   await expect(page.getByTestId("loose")).toContainText("Alex Chen's $70.00 payback is no longer linked");
+  // P1: Sam's $40.00 spreads evenly over everyone left, $20.00 each.
   await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
-  await expect(line(page, "You")).toContainText("$125.00");
-  await expect(line(page, "Alex Chen")).toContainText("$75.00");
+  await expect(line(page, "You")).toContainText("$120.00");
+  await expect(line(page, "Alex Chen")).toContainText("$80.00");
+  await expect(page.getByText("Sam Park's share spreads evenly over everyone left, you included.")).toBeVisible();
   await bar(page).click();
   await saved(page, "Removed Sam Park");
+});
+
+test("P2 typing your own share stops you taking the rest: what's left over is said, Save calls it out", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await page.getByLabel("Your share").fill("100");
+  await page.getByLabel("Alex Chen's share").fill("60");
+  await page.getByLabel("Sam Park's share").fill("10");
+  // Quiet help while you type (not an error before you try); Save (never greyed out) then calls it out and saves nothing.
+  await expect(page.getByTestId("split-help")).toHaveText("$30.00 still to assign");
+  await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(bar(page)).toBeEnabled();
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toHaveText("$30.00 still to assign");
+  await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
+  await page.getByLabel("Sam Park's share").fill("40");
+  await bar(page).click();
+  await saved(page, "Split saved");
+});
+
+test("P2 others typed past what it cost: how far over, before you save", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await page.getByLabel("Alex Chen's share").fill("150");
+  await expect(page.getByLabel("Your share")).toHaveValue("0.00");
+  await expect(page.getByTestId("split-help")).toHaveText("$20.00 over: the shares add up to more than it cost");
+  await bar(page).click();
+  await expect(page.getByTestId("split-problem")).toHaveText("$20.00 over: the shares add up to more than it cost");
+});
+
+test("P3 Even → Custom starts from the even amounts on screen, to the cent, and Sam's line is in it", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/split`);
+  await addSomeone(page, "Sam Park");
+  await expect(line(page, "Sam Park")).toContainText("$26.66");
+  await page.getByRole("radio", { name: "Custom" }).click();
+  await expect(page.getByLabel("Your share")).toHaveValue("26.67");
+  await expect(page.getByLabel("Alex Chen's share")).toHaveValue("26.67");
+  await expect(page.getByLabel("Sam Park's share")).toHaveValue("26.66");
+  await expect(line(page, "Sam Park")).not.toContainText("not in it yet");
+  // Change Alex's: you take the difference.
+  await page.getByLabel("Alex Chen's share").fill("20");
+  await expect(page.getByLabel("Your share")).toHaveValue("33.34");
+  // P1 in the draft: taking Sam out spreads his $26.66 evenly, $13.33 to Alex and $13.33 to you.
+  await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
+  await expect(page.getByLabel("Alex Chen's share")).toHaveValue("33.33");
+  await expect(page.getByLabel("Your share")).toHaveValue("46.67");
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await expect(page.getByLabel("Your share")).toHaveValue("46.67");
 });
 
 test("B5 remove everyone but you: it becomes just me", async ({ page, december }) => {
@@ -272,7 +317,7 @@ test("C12 C13 a share paid in cash, another on me (now your spend)", async ({ pa
   await saved(page, "Alex Chen's share is on you");
   await expect(page.getByTestId("settled")).toContainText("now your spend");
   // C9: taking it off puts it back.
-  await page.getByTestId("settled").getByRole("button", { name: "Undo" }).click();
+  await page.getByTestId("settled").getByRole("button", { name: "Remove" }).click();
   await saved(page, "No longer on you");
   await expect(page.getByText("Still owes", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: /On me/ })).toBeVisible();

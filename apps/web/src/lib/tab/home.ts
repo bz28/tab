@@ -3,14 +3,14 @@
  * Every number comes from the ledger (`totals`, `spendGroups`, owed to you,
  * "$X left"); this only picks them out and names them.
  */
-import { daysBetween, NEW_YORK, spendGroups, totals, UNCATEGORIZED, type Cents, type LocalDate, type Totals } from "@tab/ledger";
+import { daysBetween, NEW_YORK, spendGroups, totals, UNCATEGORIZED, type Cents, type Counted, type LocalDate, type Totals } from "@tab/ledger";
 
 import { openShares } from "@/lib/labels/sheets";
 import type { Category } from "@/lib/labels/state";
 import type { TabView } from "@/lib/server/labels/read";
 
-import { beforeTab, type Period } from "./period";
-import { filterRows, findCategory, NO_CATEGORY, noFilters, type Filters, type RowView } from "./views";
+import { beforeTab, periodLabel, periodOf, type Period } from "./period";
+import { categoryName, filterRows, findCategory, NO_CATEGORY, noFilters, parentsOf, type Filters, type RowView } from "./views";
 
 /** The category bar shows this many categories; the rest go in Other. */
 export const TOP_CATEGORIES = 5;
@@ -29,6 +29,8 @@ export interface HomeView {
   groups: HomeGroup[];
   /** Your spend in every other category (it can be below $0 when refunds outweigh it). */
   other: Cents;
+  /** The groups Other adds up (category ids, or UNCATEGORIZED): what its line opens. */
+  otherGroups: string[];
   /** Today's balance, all time: the same whatever the period. */
   owedToYou: Cents;
   /** "$X left": what's not linked yet across every payment (all time, like owed to you), and how many payments it's on. */
@@ -54,7 +56,10 @@ export interface Owing {
   venmoHandle: string | null;
 }
 
-/** Activity's filters for a period's rows: what "See all" and a category open. */
+/**
+ * Activity's filters for a period's rows: what "See all" opens, and with
+ * `counts`, what each of Home's numbers opens: exactly the rows it adds up.
+ */
 export const periodFilters = (period: Period, more: Partial<Filters> = {}): Filters => ({
   ...noFilters,
   from: period.from,
@@ -66,8 +71,7 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
   const { state } = tab;
   const t = totals(state.ledger, { from: period.from, to: period.to, tz: NEW_YORK });
   // A subcategory's spend counts toward its parent, as Activity's category filter shows it.
-  const parentOf = Object.fromEntries(state.categories.flatMap((c) => (c.parentId ? [[c.id, c.parentId]] : [])));
-  const { groups, other } = spendGroups(t.yourSpendByCategory, parentOf, TOP_CATEGORIES);
+  const { groups, other, rest } = spendGroups(t.yourSpendByCategory, parentsOf(state), TOP_CATEGORIES);
   const before = beforeTab(period, state.startDate);
   const open = openShares(state);
   const oldest = open
@@ -81,6 +85,7 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
       category: g.categoryId === UNCATEGORIZED ? undefined : findCategory(state, g.categoryId),
     })),
     other,
+    otherGroups: rest.map((g) => g.categoryId),
     owedToYou: tab.owedToYou.total,
     moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
     recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),
@@ -110,4 +115,32 @@ function needCategory(tab: TabView, period: Period): HomeView["needCategory"] {
   const rows = filterRows(tab, periodFilters(period, { category: NO_CATEGORY }));
   const t = totals(tab.state.ledger, { from: period.from, to: period.to, tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) });
   return { payments: rows.length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 };
+}
+
+/** Each of Home's numbers in words: its name, and what it is of the rows listed under it. */
+const countedWords: Record<Counted, { name: string; meaning: string }> = {
+  yourSpend: { name: "Your spend", meaning: "your share of these payments" },
+  totalPaid: { name: "Total paid", meaning: "what these payments took from your accounts" },
+  paidForOthers: { name: "Paid for others", meaning: "other people's shares of these payments" },
+  pending: { name: "Pending", meaning: "your spend the bank hasn't finished yet" },
+};
+
+/**
+ * The line over Activity when it lists exactly one of Home's numbers (`counts`): "Your spend in December 2026",
+ * and what that number is of these rows. The amount beside it is the ledger's total for the rows listed, so it is
+ * the number on Home. None once another filter or a search narrows the list (then it's no longer that number).
+ */
+export function countedHeading(tab: TabView, f: Filters): { title: string; meaning: string; counted: Counted } | null {
+  if (!f.counts || f.view !== "all" || f.q.trim() || f.account || f.type || f.person || (f.category && f.groups)) return null;
+  // Category groups are your spend's: under another number they'd name the wrong thing.
+  if ((f.groups || f.category) && f.counts !== "yourSpend") return null;
+  const when = f.from && f.to ? ` in ${periodLabel(periodOf(f.from, f.to))}` : "";
+  const { state } = tab;
+  const groupName = (id: string) => (id === UNCATEGORIZED ? "No category" : categoryName(state, id));
+  if (f.groups?.length === 1) return { title: `${groupName(f.groups[0] ?? "")}${when}`, meaning: "your spend", counted: f.counts };
+  if (f.groups) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };
+  if (f.category && f.category !== NO_CATEGORY) return { title: `${categoryName(state, f.category)}${when}`, meaning: "your spend", counted: f.counts };
+  if (f.category) return null;
+  const words = countedWords[f.counts];
+  return { title: `${words.name}${when}`, meaning: words.meaning, counted: f.counts };
 }

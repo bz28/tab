@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { categoryColorClass } from "@/components/category-dot";
@@ -8,6 +8,7 @@ import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import { categoryColors, type Category, type CategoryColor } from "@/lib/labels/state";
+import { bankWords } from "@/lib/labels/words";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { activeCategories } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,20 @@ export function CategorySheet({
   );
 }
 
+/** "1 payment", "3 payments". */
+export const paymentsWord = (n: number) => (n === 1 ? "1 payment" : `${n} payments`);
+
+type Where = "save" | "merge" | "archive";
+
+/** What a merge moves, in words: "Its 2 payments and the category under it move there, and Travel goes away." */
+function mergeHint(name: string, payments: number, under: number): string {
+  const moving = [payments > 0 && `its ${paymentsWord(payments)}`, under > 0 && `the ${under === 1 ? "category" : `${under} categories`} under it`].filter(Boolean);
+  if (moving.length === 0) return `It has no payments, so nothing moves; ${name} goes away. You can undo it.`;
+  const what = moving.join(" and ");
+  const verb = payments === 1 && under === 0 ? "moves" : "move";
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${verb} there, and ${name} goes away. You can undo it.`;
+}
+
 function CategoryForm({ editing, counts, onClose }: { editing: Category | "new"; counts: Record<string, number>; onClose: () => void }) {
   const { state } = useTabView();
   const [saving, setSaving] = useState(false);
@@ -40,24 +55,30 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
   const [name, setName] = useState(existing?.name ?? "");
   const [color, setColor] = useState<CategoryColor>(existing?.color ?? "blue");
   const [parentId, setParentId] = useState<string | null>(existing?.parentId ?? null);
+  const [more, setMore] = useState(false);
   const [mergeInto, setMergeInto] = useState("");
-  const [error, setError] = useState("");
+  const [bankTo, setBankTo] = useState("");
+  const [error, setError] = useState<{ at: Where; words: string } | null>(null);
 
   const live = activeCategories(state).filter((c) => !c.archived);
-  const hasChildren = existing ? live.some((c) => c.parentId === existing.id) : false;
+  const under = existing ? live.filter((c) => c.parentId === existing.id) : [];
   const parents = live.filter((c) => !c.parentId && c.id !== existing?.id);
   const mergeTargets = live.filter((c) => c.id !== existing?.id && c.parentId !== existing?.id);
   const count = existing ? (counts[existing.id] ?? 0) : 0;
   const target = mergeTargets.find((c) => c.id === mergeInto);
+  // Archiving takes the categories under it along, and the bank's categories that land in any of them move.
+  const group = new Set([existing?.id, ...under.map((c) => c.id)]);
+  const landing = Object.entries(state.bankMap).filter(([, id]) => id !== null && group.has(id)).map(([words]) => bankWords(words));
+  const bankTargets = live.filter((c) => !group.has(c.id));
 
-  /** Each change is its own history entry; stop at the first that can't be saved. */
-  const run = async (changes: Change[]) => {
+  /** Each change is its own history entry; stop at the first that can't be saved, and say so next to what was pressed. */
+  const run = async (at: Where, changes: Change[]) => {
     setSaving(true);
     for (const change of changes) {
       const outcome = await store.change(change);
       if (!outcome.ok) {
         setSaving(false);
-        setError(outcome.error);
+        setError({ at, words: outcome.error });
         return;
       }
     }
@@ -67,14 +88,27 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
 
   const save = () => {
     if (!existing) {
-      return run([{ kind: "createCategory", name, parentId, color }]);
+      return run("save", [{ kind: "createCategory", name, parentId, color }]);
     }
     const changes: Change[] = [];
     if (name.trim() !== existing.name) changes.push({ kind: "renameCategory", id: existing.id, name });
     if (color !== existing.color) changes.push({ kind: "setColor", id: existing.id, color });
     if (parentId !== existing.parentId) changes.push({ kind: "setParent", id: existing.id, parentId });
-    return run(changes);
+    return run("save", changes);
   };
+
+  const merge = () => {
+    if (!existing) return;
+    if (!target) return setError({ at: "merge", words: "Pick a category to merge into" });
+    return run("merge", [{ kind: "mergeCategory", from: existing.id, into: target.id }]);
+  };
+
+  const errorAt = (at: Where) =>
+    error?.at === at && (
+      <p role="alert" className="text-caption text-destructive">
+        {error.words}
+      </p>
+    );
 
   return (
     <form
@@ -108,10 +142,10 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
         </div>
       </fieldset>
 
-      <Field label="Sits under" hint={hasChildren ? "It has categories under it, so it stays at the top." : undefined}>
+      <Field label="Sits under" hint={under.length > 0 ? "It has categories under it, so it stays at the top." : undefined}>
         <select
           value={parentId ?? ""}
-          disabled={hasChildren}
+          disabled={under.length > 0}
           onChange={(e) => setParentId(e.target.value || null)}
           className={inputClass}
         >
@@ -124,11 +158,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
         </select>
       </Field>
 
-      {error && (
-        <p role="alert" className="text-caption text-destructive">
-          {error}
-        </p>
-      )}
+      {errorAt("save")}
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" onClick={onClose}>
@@ -138,40 +168,76 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
       </div>
 
       {existing && (
-        <div className="flex flex-col gap-4 border-t pt-5">
-          <div className="flex flex-col gap-2">
-            <Field
-              label="Merge into"
-              hint={
-                target
-                  ? `Its ${count === 1 ? "1 row moves" : `${count} rows move`} to ${target.name}, and ${existing.name} goes away. Each row's history notes it; you can undo it.`
-                  : "Its rows move to the category you pick."
-              }
-            >
-              <select value={mergeInto} onChange={(e) => setMergeInto(e.target.value)} className={inputClass}>
-                <option value="">Pick a category</option>
-                {mergeTargets.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!target || saving}
-              onClick={() => run([{ kind: "mergeCategory", from: existing.id, into: mergeInto }])}
-            >
-              {target ? `Merge into ${target.name}` : "Merge"}
-            </Button>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-caption text-muted-foreground">Archive: it stays on old rows but leaves the picker.</p>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => run([{ kind: "archiveCategory", id: existing.id, archived: true }])}>
-              Archive
-            </Button>
-          </div>
+        <div className="flex flex-col gap-4 border-t pt-2">
+          <button
+            type="button"
+            aria-expanded={more}
+            aria-controls="category-more"
+            onClick={() => setMore((m) => !m)}
+            className="tap -mx-2 flex min-h-11 items-center justify-between rounded-lg px-2 text-left font-medium hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Merge or archive
+            <ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200 ease-out", more && "rotate-180")} aria-hidden />
+          </button>
+          {more && (
+            <div id="category-more" className="flex flex-col gap-6">
+              <section aria-label="Merge" className="flex flex-col gap-2">
+                <Field
+                  label="Merge into"
+                  hint={mergeHint(existing.name, count, under.length)}
+                >
+                  <select
+                    value={mergeInto}
+                    onChange={(e) => {
+                      setMergeInto(e.target.value);
+                      setError(null);
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="">Pick a category</option>
+                    {mergeTargets.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {errorAt("merge")}
+                <Button type="button" variant="secondary" disabled={saving} onClick={merge}>
+                  {target ? (count > 0 ? `Merge ${paymentsWord(count)} into ${target.name}` : `Merge into ${target.name}`) : "Merge"}
+                </Button>
+              </section>
+              <section aria-label="Archive" className="flex flex-col gap-2">
+                <p className="text-caption text-muted-foreground">
+                  Archive: its payments keep it, but it leaves the picker{under.length > 0 ? `, and so ${under.length === 1 ? "does the category" : "do the categories"} under it` : ""}.
+                </p>
+                {landing.length > 0 && (
+                  <Field
+                    label={`${landing.length === 1 ? "1 bank category lands" : `${landing.length} bank categories land`} here. Move ${landing.length === 1 ? "it" : "them"} to`}
+                    hint={`The bank's ${landing.join(", ")}: new payments go there. Payments already here keep theirs.`}
+                  >
+                    <select value={bankTo} onChange={(e) => setBankTo(e.target.value)} className={inputClass}>
+                      <option value="">No category</option>
+                      {bankTargets.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.parentId ? `  ${c.name}` : c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {errorAt("archive")}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => run("archive", [{ kind: "archiveCategory", id: existing.id, archived: true, bankTo: bankTo || null }])}
+                >
+                  {under.length > 0 ? `Archive ${existing.name} and the ${under.length} under it` : `Archive ${existing.name}`}
+                </Button>
+              </section>
+            </div>
+          )}
         </div>
       )}
     </form>

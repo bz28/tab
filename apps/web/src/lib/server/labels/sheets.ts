@@ -1,10 +1,8 @@
 import "server-only";
 
-import { schema as s, withUser } from "@tab/db";
 import { findRow, ME, senderOf } from "@tab/ledger";
-import { and, eq } from "drizzle-orm";
 
-import { moneyInRows, openBalances, personSheet, peopleList, purchasesFor, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -54,15 +52,22 @@ export async function personScreen(personId: string) {
   const db = ownerDb();
   const state = await readState(db, user.id);
   const sheet = personSheet(state, personId);
-  // Only someone of yours (found above) is looked up, as you: row-level security backs the user check.
   if (!sheet) return null;
-  const [row] = await withUser(db, user.id, (tx) =>
-    tx.select({ handle: s.people.venmoHandle }).from(s.people).where(and(eq(s.people.userId, user.id), eq(s.people.id, personId))),
-  );
-  return { ...sheet, venmoHandle: row?.handle ?? null, moneyIn: moneyInRows(state), startDate: state.startDate };
+  const venmoHandle = state.ledger.people.find((p) => p.id === personId)?.venmoHandle ?? null;
+  return { ...sheet, venmoHandle, moneyIn: moneyInRows(state), startDate: state.startDate };
 }
 
 export async function peopleScreen() {
   const s = await state();
   return { ...peopleList(s), startDate: s.startDate };
+}
+
+/** "Refund of which charge?" for money in. */
+export async function refundScreen(rowId: string) {
+  return refundChoices(await state(), rowId);
+}
+
+/** "Same money as which row?" for a row that isn't paired. */
+export async function pairScreen(rowId: string) {
+  return pairChoices(await state(), rowId);
 }

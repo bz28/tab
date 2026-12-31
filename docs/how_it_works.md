@@ -27,6 +27,8 @@ Below that is a bar of your spend by category (Restaurants, Travel, Groceries, C
 
 The app has four tabs at the bottom: Home, Activity, People, Accounts.
 
+Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, Paid for others or Pending and Activity lists the month's rows that add to that number, under a line saying which number it is: "Paid for others in December 2026: $230.00 · other people's shares of these payments". A category line, No category and Other do the same for your spend in them (Other lists the categories it groups). Each row adds to a number by one definition, the same one the totals add up, so a list and its number can't drift apart ([decision](decisions/2026-12-31_home_numbers_open_their_rows.md)). On Home, everyone who owes you has **Remind** (a Venmo request filled in for you to check and send), or **Add Venmo username** in its place when you haven't saved theirs.
+
 ## Words
 
 | Word | Means |
@@ -42,7 +44,7 @@ The app has four tabs at the bottom: Home, Activity, People, Accounts.
 | **Link** | Attaching money that came in to the share(s) it pays back |
 | **Payback** | Money in that's linked to shares, or waiting to be ("$X left") |
 | **Transfer** ("between my accounts") | Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted |
-| **Pending** | A charge your bank shows but hasn't finished. Counted, and marked |
+| **Pending** | A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it |
 | **To review** | New rows waiting for you to check them |
 | **"$X left"** | The part of a payment that isn't linked to any share yet |
 | **Plaid** | The service that connects to your bank, read-only. Your bank password never reaches Tab |
@@ -132,7 +134,7 @@ Activity stays the place to browse and fix anything: a row's own screen, Split, 
 
 You split a $200 Ticketmaster charge four ways: you, Alex, Sam and Jordan. Each share is $50.
 
-Then you remove Jordan. His $50 is spread across everyone left, you included, in proportion to their shares. An even split stays even:
+Then you remove Jordan. His $50 is spread evenly over everyone left, you included. An even split stays even:
 
 | Person | Before | After removing Jordan |
 | --- | --- | --- |
@@ -142,14 +144,14 @@ Then you remove Jordan. His $50 is spread across everyone left, you included, in
 | Jordan | $50 | removed |
 | **Total** | **$200** | **$200** |
 
-Shares always add up to the row, to the cent. The odd cent goes to one person.
+Shares always add up to the row, to the cent. The odd cent goes to you first (you paid it). A custom split works the same way: with you $100, Alex $60 and Sam $40, removing Sam gives you $120 and Alex $80 ([decision](decisions/2026-12-31_editing_a_row.md)).
 
 If Jordan had already paid you back, his payment comes loose. It waits for you to link it again. No total changes on its own.
 
 Split modes:
 
 - **Even**: split to the cent.
-- **Custom amounts**: you type each share. They must add up to the row.
+- **Custom amounts**: start from the amounts on screen (switching from Even keeps the even amounts). You type everyone else's; **you take whatever is left**, so they always add up. Type your own and that stops: then the sheet says what's still to assign, or how far over the shares go.
 - **Just me**: the whole row is yours.
 - **Not mine**: bought entirely for someone else. Your share is $0.
 
@@ -221,6 +223,8 @@ You can change any amount. Whatever isn't covered stays owed. Here, Sam still ow
 
 #### Other ways a share ends
 
+On a purchase's screen, each open share shows **Paid in cash** and **On me** as buttons (each saves at once, with Undo), and **Link a payment**, which opens their share. A share says how it ended: "Paid back $20.00 · owes $20.00", "$40.00 on me". On me is never "paid back", and never listed with the links.
+
 - **Paid in cash**: the share is settled. There's nothing to link.
 - **Paid back another way**: on a person's page, Paid me back · **Cash** or **Other** (how, in your words: Apple Cash, a check). An amount, a day and a note. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
 - **On me**: their share becomes yours, so your spend goes up.
@@ -256,6 +260,8 @@ Tab pairs two rows only when exactly one candidate fits:
 - within 3 days.
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
+
+On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. A type the pair can't keep (any type but Transfer on the hidden row, or on either side of money between your accounts) says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo); the counted side of the same payment seen twice (the Venmo beside the bank row that funded it) takes any type and stays paired. A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it. Both going the same way, the transfer you started from is the copy and is hidden, so the other counts as what it is; opposite ways, both are transfers (the bank's row beside a Venmo is hidden, else the side the money left). Tab never hides a row that counts behind one that doesn't.
 
 ```mermaid
 flowchart LR
@@ -349,9 +355,10 @@ On the page:
 - **Paid me back**: Link a transaction, Cash, or Other (see "Other ways a share ends").
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.
+- **Venmo username** ("Add Venmo username" until you save one): typed with or without the @; letters, numbers, - and _, 5 to 30 of them. It's what Remind and "Request $X on Venmo" fill in. Saving it empty removes it; Undo puts it back.
 - **Remove**: only for someone nothing in Tab mentions (no share, starting balance or payment), so no history is lost. Undo brings them back.
 
-**+ Add person** on People adds someone by name, and if you like what they already owe you ("they already owe you $42.50", a starting balance), in one change. They show as a face on money-out cards right away. People lists everyone: $0 reads "settled" for someone who paid you back, and "nothing yet" for someone who never owed you anything.
+**+ Add person** on People adds someone by name, and if you like what they already owe you ("they already owe you $42.50", a starting balance), in one change. They show as a face on money-out cards right away. People lists everyone, most owed first (the same order as Home): $0 reads "settled" for someone who paid you back, and "nothing yet" for someone who never owed you anything.
 
 ### Screens
 
@@ -365,14 +372,19 @@ flowchart TD
   Accounts --> Categories
   Transaction --> Split
   Transaction --> Link
+  Transaction --> Share
+  Transaction --> Refund["Refund of which charge?"]
+  Transaction --> Pair["Same money as…"]
   Person --> Link
 ```
 
-You can link from a transaction or from a person. Categories have their own screen under Accounts. You can also pick or create a category right on any transaction.
+On a transaction, every edit (type, category, note, Paid in cash, On me, Unpair) says **Saved** with **Undo** for 5 seconds. Picking **Refund** as the type asks which charge it refunds, from a plain list of purchases from before it, newest first; the refund then says what it's money back from, and the charge says "Refunded $40.00 · Carbone refund", with each share as "$50.00 − $20.00 refund = owes $30.00".
+
+You can link from a transaction or from a person. Categories have their own screen under Accounts, opened too from "Edit categories" on Home's By category and at the bottom of the category picker. You can also pick or create a category right on any transaction.
 
 ### Smaller flows
 
-- **Categories:** rename, merge and archive them on the Categories screen.
+- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (No category unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
 - **Unlink:** remove a link on the transaction, and the balances go back.
 - **Login expired:** a Reconnect button shows on Accounts (and Home says so), and nothing is lost.
 - **A sync that fails** says so on its accounts, why in plain words and when Tab last tried, and Home and Activity say so too, until a sync works. Plaid or the bank having a moment: "Couldn't sync", Retry, and Tab tries again on its own. A login that can't sync again (Tab can't read its saved access, or Plaid no longer has it): "Can't sync any more", with Disconnect. "Up to date" means a sync worked in the last day; otherwise it says when the last one did ([decision](decisions/2026-12-30_login_state.md)).

@@ -83,7 +83,7 @@ flowchart LR
 
 - **Activity** (`/activity`): search, filters (account, dates, type, category, person) and three views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter or O opens, S opens Split.
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
-- **Categories** (`/accounts/categories`): one sheet per category for name, color, parent, merge and archive; "From your bank" maps the bank's words to yours for rows that arrive later.
+- **Categories** (`/accounts/categories`, also from Home's "Edit categories" and the picker's "Edit categories…", whose back link returns there): categories by name with how many payments each; one sheet per category for name, color and parent, with Merge and Archive under "Merge or archive" (Merge always pressable, naming what it moves; Archive asks where the bank's categories that land there go); "From your bank" maps the bank's words to yours for payments that arrive later.
 
 Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (its split half is in `split-link.spec.ts`), J3, J6, J8 in `apps/web/e2e/activity.spec.ts` (each test on a fresh made-up December).
 
@@ -103,8 +103,9 @@ Home is what a period really cost you and what's waiting for you, the screen you
 ```mermaid
 flowchart LR
   H["Home<br/>‹ December 2026 ›<br/>Month · Quarter · Year · Custom"]
-  H -->|your spend, total paid, See all| A["Activity for the period<br/>(its rows add up to the same)"]
-  H -->|a category| C["Activity for that category and period"]
+  H -->|your spend, total paid, paid for others, pending| N["Activity: exactly the rows that number adds up<br/>'Paid for others in December 2026: $230.00'"]
+  H -->|See all| A["Activity for the period"]
+  H -->|a category, No category, Other| C["Activity: the rows of your spend in it, that period"]
   H -->|To review| R["Activity · To review"]
   H -->|"$X left"| L["Activity · $X left"]
   H -->|Owed to you · today| P["People"]
@@ -113,7 +114,9 @@ flowchart LR
 ```
 
 - **The numbers:** your spend, large; total paid and paid for others beside it (total paid = your spend + paid for others), each with its ⓘ. Pending charges count and are said so ("Includes $20 pending").
-- **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. A category opens Activity filtered to it and the period; Activity shows what its rows add up to, the same number.
+- **Each number opens exactly its rows (P30–P34):** your spend, total paid, paid for others and pending each open Activity listing exactly the period's rows that add to that number (`?counts=…`), under a line with its name, period and meaning and the same amount ("Your spend in December 2026: $545.15 · your share of these payments"). Each row adds to a number by the ledger's one definition (`rowTotals`), which the totals themselves add up.
+- **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. Every line opens the rows of your spend in it for the period, Other too (the categories it groups, with a chevron like the rest); the line over the list has the same amount.
+- **Owed to you:** everyone who owes you has Remind (a Venmo request filled in for you to send), or **Add Venmo username** in its place, which opens that field on their page (P35, P36, P39).
 - **Tiles:** To review (its count), Owed to you · today (a balance as of today, the same whatever period you look at; opens People), and **Left to link** when any payment has money not linked yet: the amount, all time, and on how many payments ("$1,250 · on 8 payments"); it opens the "$X left" list, whose badges add up to it.
 - **Recent:** the period's newest rows with their badges; See all opens the period in Activity.
 - **Before Tab:** a period before you connected says it's as the bank labeled it; one that straddles the day says some of it is as is.
@@ -121,7 +124,7 @@ flowchart LR
 
 The period lives in the address (`/?p=quarter&from=2026-10-01`, `/?p=custom&from=2026-11-15&to=2026-12-10`; plain `/` is this month), so Back and a shared link land on the same numbers.
 
-Tests: J7 (People half included: the tile is People's total, and each card adds up from its history), H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
+Tests: J7 (People half included: the tile is People's total, and each card adds up from its history), H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; P37–P39 in `apps/web/e2e/home-numbers.spec.ts`, P32–P36 in `src/lib/server/labels/home-numbers.test.ts`, P30–P31 in `packages/ledger/test/`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |
@@ -147,7 +150,7 @@ flowchart LR
   S & Sh & L -->|preview as you edit, then Save| W["one write path → history → Undo"]
 ```
 
-- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (Save waits until the amounts add up and shows the gap), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads across everyone left, you included, in proportion, and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
+- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
 - **Link** (`/activity/[rowId]/link`, on money in): apply it to a person, their oldest shares first, each piece shown, with **Change an amount** to edit one by hand; or pick purchases with amounts (filled in the order you tick them); or "not a payback", which makes it Income. "$X left" shows as you go; Save waits on "$X over". What it's already linked to can be unlinked, and the $X left can be counted as income.
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
@@ -289,4 +292,38 @@ flowchart LR
 | ![People, phone](design/people-list-phone.png) | ![People, laptop](design/people-list-laptop.png) |
 | ![Paid me back, phone](design/person-paid-me-back-phone.png) | ![Paid me back, laptop](design/person-paid-me-back-laptop.png) |
 | ![A person's history, phone](design/person-history-phone.png) | ![A person's history, laptop](design/person-history-laptop.png) |
+
+## Editing a row (feat/editing)
+
+A row's own screen is where anything about it is fixed, and every edit there says **Saved** with **Undo** ([decision](decisions/2026-12-31_editing_a_row.md)).
+
+- **Type:** Refund is offered on money in; picking it opens **Refund of which charge?** (`/activity/[rowId]/refund`), a plain list of purchases from before it with room for it, newest first. A refund says what it's money back from, with "Change the charge". A refunded charge says "Refunded $40.00 · Carbone refund", and each share "$50.00 − $20.00 refund = owes $30.00".
+- **Shares:** each open share has **Paid in cash**, **On me** (save at once) and **Link a payment**; its status reads from how it was settled ("Paid back $20.00 · owes $20.00", "$40.00 on me").
+- **Same money:** a paired row shows the other row and **Not the same money: unpair**. Changing its type explains and offers **Unpair and make it Spending**, one change. A transfer that isn't paired has **Same money as…** (`/activity/[rowId]/pair`), rows of the same amount within 10 days.
+- **Split:** Custom starts from the amounts on screen; you take whatever is left ("the rest") until you type yours. Removing someone spreads their share evenly, the odd cent on you.
+- **A share:** Save is never greyed out ("Pick a payment"), and nothing scrolls under the Save bar.
+
+```mermaid
+flowchart LR
+  R["A row"] -->|"Type: Refund"| F["Refund of which charge?"]
+  R -->|"Same money as…"| P["Rows of the same amount"]
+  R -->|"Paid in cash / On me"| S["Saved · Undo"]
+  R -->|"paired, new type"| U["Unpair and make it Spending"] --> S
+  F --> S
+  P --> S
+```
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| A row: settle buttons, Saved · Undo | ![](design/editing/phone-light-01-row-tacos.png) | ![](design/editing/laptop-dark-01-row-tacos.png) |
+| A refunded charge | ![](design/editing/phone-light-03-row-carbone-refunded.png) | ![](design/editing/laptop-light-03-row-carbone-refunded.png) |
+| A paired row's new type | ![](design/editing/phone-light-07-row-paired-retype.png) | |
+| Refund of which charge? (dark) | ![](design/editing/phone-dark-05-refund-sheet.png) | |
+| Even → Custom, you take the rest | ![](design/editing/phone-light-09-split-even-to-custom.png) | |
+| Paid for others opens its rows | ![](design/editing/phone-light-12-activity-paid-for-others.png) | ![](design/editing/laptop-light-11-home.png) |
+| Archive asks where the bank's go | ![](design/editing/categories-archive-phone.png) | |
+| Remind or Add Venmo username | ![](design/editing/home-owed-phone.png) | |
+| Jordan's Venmo username | ![](design/editing/venmo-username-phone.png) | |
+
+Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.
 

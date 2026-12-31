@@ -110,7 +110,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
   test("B custom amounts that don't add up: the preview names the gap, so Save waits", async () => {
     await fresh();
     const gap = await ask({ kind: "splitCustom", rowId: d.row("tickets"), shares: [{ person: ME, amount: -10000 }, { person: d.person("alex"), amount: -7000 }] });
-    expect(gap).toEqual({ ok: false, error: "The shares don't add up to the row: $30.00 gap" });
+    expect(gap).toEqual({ ok: false, error: "$30.00 still to assign" });
   });
 
   test("C6 picking more than came in: the preview says \"$X over\"", async () => {

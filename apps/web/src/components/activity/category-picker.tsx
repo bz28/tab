@@ -1,14 +1,16 @@
 "use client";
 
 import * as Popover from "@radix-ui/react-popover";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import { CategoryDot } from "@/components/category-dot";
 import { inputClass } from "@/components/sheet";
 import type { Category } from "@/lib/labels/state";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { activeCategories, findCategory } from "@/lib/tab/views";
+import { activeCategories, categoriesHref, findCategory } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
@@ -29,6 +31,7 @@ export function CategoryPicker({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
+  const pathname = usePathname();
   const current = findCategory(state, value);
 
   const usable = activeCategories(state).filter((c) => !c.archived);
@@ -172,6 +175,15 @@ export function CategoryPicker({
               {error}
             </p>
           )}
+          <div role="separator" className="-mx-2 border-t" />
+          <Link
+            href={categoriesHref(pathname)}
+            onClick={() => setOpen(false)}
+            className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+          >
+            <Pencil className="size-4" aria-hidden />
+            Edit categories…
+          </Link>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

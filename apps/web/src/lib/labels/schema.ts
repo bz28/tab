@@ -22,7 +22,7 @@ const loose = z.union([
 ]);
 
 const change = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType }),
+  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType, unpair: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
   z.strictObject({ kind: z.literal("setNote"), rowId: id, note: z.string().max(2000) }),
   z.strictObject({ kind: z.literal("review"), rowId: id }),
@@ -68,12 +68,13 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("renameCategory"), id, name }),
   z.strictObject({ kind: z.literal("setParent"), id, parentId: id.nullable() }),
   z.strictObject({ kind: z.literal("setColor"), id, color }),
-  z.strictObject({ kind: z.literal("archiveCategory"), id, archived: z.boolean() }),
+  z.strictObject({ kind: z.literal("archiveCategory"), id, archived: z.boolean(), bankTo: id.nullable().optional() }),
   z.strictObject({ kind: z.literal("mergeCategory"), from: id, into: id }),
   z.strictObject({ kind: z.literal("mapBankCategory"), name: z.string().min(1).max(200), categoryId: id.nullable() }),
   z.strictObject({ kind: z.literal("createPerson"), name, owes: z.strictObject({ amount: cents, date: z.string().max(10) }).optional() }),
   z.strictObject({ kind: z.literal("deletePerson"), id }),
   z.strictObject({ kind: z.literal("renamePerson"), id, name }),
+  z.strictObject({ kind: z.literal("setVenmoHandle"), id, handle: z.string().max(100) }),
   z.strictObject({ kind: z.literal("setStartingBalance"), id: id.optional(), person: id, amount: cents, date: z.string().max(10) }),
   z.strictObject({ kind: z.literal("removeStartingBalance"), id }),
 ]);

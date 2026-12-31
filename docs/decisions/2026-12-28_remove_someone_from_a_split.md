@@ -2,6 +2,8 @@
 
 **Decided by:** Ben, 2026-12-28
 
+> **Superseded on 2026-12-31** by [Editing a row](2026-12-31_editing_a_row.md): removing someone now spreads their share **evenly** over everyone left, the odd cent on you, for a saved split and for amounts you're editing.
+
 ## Decision
 
 When you remove someone from a split, their share is spread across everyone left, you included, in proportion to their shares.

@@ -20,6 +20,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
+| P. Editing a row, categories and Home | feat/editing |
 
 **A. Money math**
 
@@ -36,7 +37,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | B1 | Remove Jordan from a 4-way $200 | $66.67 / $66.67 / $66.66 |
-| B2 | Custom (you $100, Alex $60, Sam $40); remove Sam | You $125, Alex $75 |
+| B2 | Custom (you $100, Alex $60, Sam $40); remove Sam | You $120, Alex $80 (his $40 spread evenly) |
 | B3 | Remove Jordan after his payback was linked | His payment comes loose and is flagged; no total changes on its own |
 | B4 | Add a 4th person to an even split | Re-split 4 ways, to the cent |
 | B5 | Remove everyone but you | Becomes "just me" |
@@ -116,7 +117,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G2 | +$40 refund on a $100 charge split 50/50 | Each share drops to $30 |
 | G3 | Rename a category | Every row shows the new name |
 | G4 | Merge Entertainment into Concerts | Rows move; history notes the merge |
-| G5 | Archive a category | Stays on old rows; gone from the picker |
+| G5 | Archive a category | Stays on old rows; gone from the picker; a parent goes with the ones under it (P23) |
 | G6 | Map the bank's "Entertainment" to your Concerts | Future rows arrive as Concerts |
 | G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
 | G8 | Just me on a row that's already just yours | Leaves To review; totals unchanged |
@@ -226,3 +227,40 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
 | N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows the person From names, never the sender Tab matched; no tabs, no "Nobody owes you anything"; Save never greyed out |
 | N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |
+
+**P. Editing a row, categories and Home** ([decision](decisions/2026-12-31_editing_a_row.md), [categories](decisions/2026-12-31_archived_categories_and_the_bank.md), [Home](decisions/2026-12-31_home_numbers_open_their_rows.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| P1 | Custom split (you $45.00, Alex $20.00, Jordan $0.00, Sam $15.01); remove Sam, from the saved split or while editing | His $15.01 spreads evenly over everyone left, the odd cent on you: you $50.01, Alex $25.00, Jordan $5.00; always adds up exactly |
+| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150 | You take the rest ($100.00, "the rest"); once you type yours, "$30.00 still to assign" (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost" |
+| P3 | Los Tacos $80 split even, add Sam, tap Custom | The fields start at the even amounts ($26.67 / $26.67 / $26.66), Sam's line in it; editing Alex moves yours |
+| P4 | Pick Refund on money in; change the charge of Carbone refund | Refund is offered (the write path's own list, `typesFor`), asks "Refund of which charge?" from a plain list (purchases from before it with room for it, newest first), saves with Undo; the row shows Refund and "Money back from Carbone" |
+| P5 | Carbone −$100, split with Sam, refunded $40 | The charge says "Refunded $40.00 · Carbone refund"; Sam's share "$50.00 − $20.00 refund = owes $30.00", yours "= $30.00 your spend" |
+| P6 | A paired card payment | Same money shows the other row and "Not the same money: unpair"; unpairing saves with Undo and both count by type again (never re-paired by the sync, D7) |
+| P7 | A transfer that isn't paired: Same money as…; from a purchase; a purchase hidden behind a transfer | A plain list of rows of the same amount within 10 days, newest first; tapping one pairs them (same way: the transfer you started from is hidden; opposite: the side money left, or the bank's beside a Venmo, `pairSides`); the money still counts once. From a purchase there's nothing to pick, and the write path refuses to hide a row that counts behind a transfer |
+| P8 | Change a paired row's type to Spending, or to Refund; the counted Venmo of the same payment seen twice | A type the pair can't keep (`pairBreaks`) says it's paired and offers "Unpair and make it Spending" (or keep it paired): one change, one Undo puts back both; Refund offers "Unpair and pick the charge"; the counted Venmo retypes freely and stays paired |
+| P9 | Change a category, a type, a note on the row screen | Each says "Saved" with Undo (5 seconds); Undo puts it back |
+| P10 | An open share on a purchase | Paid in cash and On me are buttons on it (save at once, with Undo), Link a payment opens the share; history says "On me: Alex Chen's $40.00 on Los Tacos No. 1 → now your spend" |
+| P11 | On me on a share, then undo an older change (the split) | Statuses come from how it was settled: "$26.67 on me · owes $13.33", never "Paid back", never listed as a link |
+| P12 | The share sheet with nothing picked; scrolled to the end on a phone | Save is never greyed out and says "Pick a payment"; no payment shows under the Save bar |
+| P20 | Archive Travel while the bank's Travel lands in it | Archive asks "1 bank category lands here. Move it to" (No category unless you pick); one change, one history entry ("the bank's Travel now lands in No category"), one Undo puts both back; a new Travel purchase lands in No category; payments already here keep Travel |
+| P21 | Archive Bars, sending the bank's Bars to Restaurants | New bar purchases land in Restaurants; a pick that is being archived, or already archived, is refused by name |
+| P22 | The bank map and archived categories | Mapping a bank category to an archived one is refused ("Travel is archived: bring it back to use it"); bringing a category back leaves the bank map as it is; no change or undo may leave the map pointing at an archived category |
+| P23 | Archive a parent (Food & drink with Bars and Restaurants under it) | They go together, with the bank categories landing in any of them; Bring back brings them all back; one under an archived parent can't come back alone ("bring back Food & drink instead") |
+| P24 | Merge | Never into an archived category; Entertainment into Concerts moves its payments, the bank's Entertainment and what sits under it, and new Entertainment purchases land in Concerts |
+| P25 | A map from before this rule (Travel archived while the bank's Travel still landed there) | The next sync moves it to No category before its new rows arrive, through the write path as the sync, with history; payments already here keep Travel; nothing to do the second time |
+| P26 | Merge on the Categories sheet | Behind "Merge or archive"; always pressable: with nothing picked it says "Pick a category to merge into"; once picked it names what it does ("Merge 2 payments into Entertainment") |
+| P27 | Archive on the Categories sheet, at phone and laptop size | Asks where the bank's categories go, names them; after, "Bank's Travel →" shows where it now lands, never a stale "No category"; Undo from Recent changes puts both back |
+| P28 | Finding Categories | "Edit categories" on Home's By category heading and "Edit categories…" in the category picker; its back link returns to Home, the row or the review card (only Tab's own pages), else Accounts |
+| P29 | Categories' words and order | "1 payment", "0 payments", never "rows"; every category list (Categories, the picker, filters) sorted by name |
+| P30 | Each row's part of Home's numbers (a split, on me, a refund, a pending charge, a transfer; and 2,000 random ledgers) | One definition, `rowTotals`: the period's your spend, total paid, paid for others and pending are exactly what its rows add, number by number |
+| P31 | Home's category groups | A subcategory's your spend is its parent's group, no category is No category; Other is exactly the groups not on top |
+| P32 | Tap Your spend, Total paid, Paid for others or Pending for December, before and after on me and a split | Activity lists exactly the rows that add to that number (none that add $0), and they add up to Home's number |
+| P33 | Tap each category line, No category and Other (a row from before your start date with no category included) | Each lists exactly the rows of your spend in it and adds up to its line; together they're every row in your spend, each once |
+| P34 | The line over Activity when it lists one of Home's numbers | "Your spend in December 2026: $X · your share of these payments" (Total paid, Paid for others, Pending, a category, No category, Other, a custom range likewise); gone once a search or another filter narrows the list |
+| P35 | Set Jordan's Venmo username "@jordan_lee-1"; a bad one; the same again; clear it; another user tries | Saved without the @, in history ("Venmo username: none → @jordan_lee-1"), Undo takes it back, renaming keeps it; "jl" or "jordan lee" refused ("A Venmo username is 5 to 30 letters, numbers, - or _"); empty clears it; another user's friend "isn't here" |
+| P36 | Everyone who owes you, on Home and People | Each has their username or none (Remind or Add Venmo username); People lists them in Home's order, most owed first |
+| P37 | Phone and laptop: tap each of Home's numbers and Other | Activity's line names it with the same amount; Paid for others leaves out a row that's only yours; Clear filters shows the whole list |
+| P38 | Other on Home's by-category list | A link with a chevron, like every line |
+| P39 | Jordan owes you and has no Venmo username | "Add Venmo username" in Remind's place opens his page with the field open; a bad one is refused in the sheet; saved, Home shows Remind with a Venmo request to him; clearing it says so, with Undo |

@@ -1,5 +1,5 @@
 import { proportionalParts, sum } from "./money";
-import { ME, type Cents, type Labels, type Ledger, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
+import { ME, type Cents, type Labels, type Ledger, type PersonId, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
 
 /**
  * Shared lookups. A share is identified by its row and person (one share per
@@ -254,14 +254,33 @@ export function owedOn(ledger: Ledger, ref: ShareRef, at: LedgerIndex = scanLedg
   if (!share) return 0;
   if (labels.type === "Refund" && labels.refundOf === undefined) return -share.amount;
   if (labels.type !== "Spending") return 0;
-  const refunded = sum(
-    at.refundsOf(row.id).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0),
-  );
-  return -share.amount - refunded;
+  return -share.amount - refundedOn(ledger, ref, at);
+}
+
+/**
+ * Someone's part of the refunds of a row (positive cents): what the refunds
+ * took off their share. "Sam's share $50.00 − $20.00 refund = owes $30.00".
+ * Works for your own share too (your spend on the row drops by it).
+ */
+export function refundedOn(ledger: Ledger, ref: { rowId: RowId; person: PersonId }, at: LedgerIndex = scanLedger(ledger)): Cents {
+  return sum(at.refundsOf(ref.rowId).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0));
 }
 
 export function settledOn(ledger: Ledger, ref: ShareRef): Cents {
   return sum(ledger.settlements.filter((s) => sameRef(s.share, ref)).map((s) => s.amount));
+}
+
+/**
+ * How a share was settled, by kind: paid back (linked, or paid in cash) and
+ * put on you. The one place screens read a share's status from, so "on me"
+ * never reads as "paid back".
+ */
+export function settledBy(ledger: Ledger, ref: ShareRef): { paidBack: Cents; onMe: Cents } {
+  const mine = ledger.settlements.filter((s) => sameRef(s.share, ref));
+  return {
+    paidBack: sum(mine.filter((s) => s.kind !== "onMe").map((s) => s.amount)),
+    onMe: sum(mine.filter((s) => s.kind === "onMe").map((s) => s.amount)),
+  };
 }
 
 /** What's still open on a share: owed, less what's been linked, paid in cash or put on you. */

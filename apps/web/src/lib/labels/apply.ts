@@ -9,7 +9,7 @@ import { check, effectiveLabels, indexLedger, type Instant } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
-import { problemWords } from "./words";
+import { bankWords, problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
 export interface Entry {
@@ -61,8 +61,14 @@ export function invalid(state: TabState): Invalid[] {
     const id = effectiveLabels(state.ledger, row).categoryId;
     if (id && !ids.has(id)) problems.push({ key: `row-category-gone:${row.id}`, words: `${row.name} uses a category that's gone` });
   }
+  // New rows land where the bank map says, so it only ever points at a category in the picker: never one archived or merged away.
+  const byId = new Map(state.categories.map((c) => [c.id, c]));
   for (const [name, id] of Object.entries(state.bankMap)) {
-    if (id && !ids.has(id)) problems.push({ key: `bank-category-gone:${name}`, words: "A bank category points at a category that's gone" });
+    const target = id ? byId.get(id) : undefined;
+    if (id && (!target || target.mergedInto)) problems.push({ key: `bank-category-gone:${name}`, words: "A bank category points at a category that's gone" });
+    else if (target?.archived) {
+      problems.push({ key: `bank-category-archived:${name}`, words: `The bank's ${bankWords(name)} lands in ${target.name}, which would be archived: move it to another category first` });
+    }
   }
   const people = new Set(state.ledger.people.map((p) => p.id));
   for (const b of state.ledger.startingBalances) {

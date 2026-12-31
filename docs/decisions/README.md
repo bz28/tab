@@ -6,7 +6,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | --- | --- |
 | [Name](2026-12-28_name.md) | The app is called Tab |
 | [Sources](2026-12-28_sources.md) | Bank accounts and Venmo, both through Plaid; Venmo statement upload later |
-| [Remove someone from a split](2026-12-28_remove_someone_from_a_split.md) | Their share spreads across everyone left, in proportion |
+| [Remove someone from a split](2026-12-28_remove_someone_from_a_split.md) | Superseded: their share spreads evenly over everyone left, the odd cent on you ([Editing a row](2026-12-31_editing_a_row.md)) |
 | [Pending charges](2026-12-28_pending_charges.md) | Count toward your spend, marked "pending" |
 | [History before Tab](2026-12-28_history_before_tab.md) | Older rows kept as is, still editable (start date now a week before you connect: [Your start date](2026-12-29_start_date.md)) |
 | [Expected rows](2026-12-28_expected_rows.md) | Later phase |
@@ -42,6 +42,9 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [One table for untouched money in](2026-12-30_before_your_start_date.md) | Money out unchanged; money in by one table on any date (card payments, loan credits, cash advances Transfers; winnings and paychecks Income; merchant credits Refunds); money that could be a person asks from the start date on and is quiet before it |
 | [People you add, and what money in paid for](2026-12-30_people_and_money_in.md) | One reader for a row's name (Venmo notes, Zelle); money in from someone who owes nothing asks "What did Sean pay you back for?" over every purchase, one change; + Add person, rename, remove; Paid me back another way as tagged cash settlements |
 | [A login's state](2026-12-30_login_state.md) | One state per bank login, from the code its last sync stopped on, read everywhere; errors sorted once (temporary, needs you, permanent); a failure stays until a sync works; Disconnect always works |
+| [Editing a row](2026-12-31_editing_a_row.md) | Removing someone spreads evenly (odd cent on you); you take the rest of a custom split; Refund picked with its charge; pairing has a screen and a type change unpairs in one step; statuses from how a share was settled; every edit says Saved with Undo |
+| [Archived categories and the bank](2026-12-31_archived_categories_and_the_bank.md) | The bank map never points at an archived category: archiving moves its bank categories in the same change; old maps fixed by the sync |
+| [Home's numbers open their rows](2026-12-31_home_numbers_open_their_rows.md) | One per-row definition of what each total counts, so each of Home's numbers opens exactly its rows; Remind or Add Venmo username for everyone owed |
 
 ## Adding a decision
 

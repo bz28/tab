@@ -8,7 +8,11 @@ import {
   ME,
   notPayback,
   openOn,
+  onMe,
   owedOn,
+  refundedOn,
+  settledBy,
+  paidInCash,
   personCard,
   removePerson,
   splitCustom,
@@ -265,5 +269,26 @@ describe("Carrying a pending row over: the posted row takes the pending row's pl
     l0 = must(linkToShares(l0, "v", [{ share: { rowId: "d", person: "alex" } }])).ledger;
     const bad = { ...l0, labels: { ...l0.labels, v: { ...labelsOf(l0, "v"), type: "Income" as const } } };
     expect(check(bad)).toEqual([{ code: "link-from-non-payback", paymentRowId: "v" }]);
+  });
+});
+
+describe("P. What a share shows", () => {
+  test("P5 a refunded charge: each share less its part of the refund is what they owe (Sam's share $50.00 − $20.00 refund = owes $30.00)", () => {
+    const l0 = must(splitEven(ledgerOf([row({ id: "dinner", amount: -10000 }), row({ id: "refund", amount: 4000 })]), "dinner", [ME, "sam"])).ledger;
+    const l = must(applyRefund(l0, "refund", "dinner")).ledger;
+    expect(refundedOn(l, { rowId: "dinner", person: "sam" })).toBe(2000);
+    expect(refundedOn(l, { rowId: "dinner", person: ME })).toBe(2000);
+    expect(owedOn(l, { rowId: "dinner", person: "sam" })).toBe(5000 - 2000);
+    expect(refundedOn(l0, { rowId: "dinner", person: "sam" })).toBe(0);
+  });
+
+  test("P11 how a share was settled, by kind: on me is never paid back", () => {
+    const l0 = must(splitEven(ledgerOf([row({ id: "tacos", amount: -8000 })]), "tacos", [ME, "alex", "sam"])).ledger;
+    const alex = { rowId: "tacos", person: "alex" };
+    const sam = { rowId: "tacos", person: "sam" };
+    const l = must(paidInCash(must(onMe(l0, alex)), sam, 1000));
+    expect(settledBy(l, alex)).toEqual({ paidBack: 0, onMe: 2667 });
+    expect(settledBy(l, sam)).toEqual({ paidBack: 1000, onMe: 0 });
+    expect(openOn(l, alex)).toBe(0);
   });
 });

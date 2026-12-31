@@ -58,7 +58,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       .orderBy(sql`coalesce(${s.transactions.authorizedDate}, ${s.transactions.postedDate})`, asc(s.transactions.createdAt), asc(s.transactions.id)),
     tx.select().from(s.categories).where(mine(s.categories)).orderBy(asc(s.categories.createdAt), asc(s.categories.id)),
     tx.select().from(s.bankCategoryMappings).where(mine(s.bankCategoryMappings)),
-    tx.select({ id: s.people.id, name: s.people.name }).from(s.people).where(mine(s.people)).orderBy(asc(s.people.createdAt), asc(s.people.id)),
+    tx.select({ id: s.people.id, name: s.people.name, venmoHandle: s.people.venmoHandle }).from(s.people).where(mine(s.people)).orderBy(asc(s.people.createdAt), asc(s.people.id)),
     tx.select().from(s.startingBalances).where(mine(s.startingBalances)).orderBy(asc(s.startingBalances.createdAt), asc(s.startingBalances.id)),
     tx.select().from(s.labels).where(mine(s.labels)),
     tx.select().from(s.shares).where(mine(s.shares)).orderBy(asc(s.shares.position), asc(s.shares.createdAt)),
@@ -162,7 +162,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     ledger: {
       rows,
       labels: ledgerLabels,
-      people: people.map((p) => ({ id: p.id, name: p.name })),
+      people: people.map((p) => ({ id: p.id, name: p.name, ...(p.venmoHandle ? { venmoHandle: p.venmoHandle } : {}) })),
       startingBalances: balances.map((b) => ({ id: b.id, person: b.personId, amount: b.amountCents, date: b.asOf })),
       settlements: sortSettlements(settlements, settledAt),
     },

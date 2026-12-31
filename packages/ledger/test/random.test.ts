@@ -27,6 +27,11 @@ import {
   splitEven,
   sum,
   totals,
+  purchaseDate,
+  addsTo,
+  COUNTED,
+  countedIn,
+  rowTotals,
   unlink,
   unsettle,
   UTC,
@@ -190,6 +195,26 @@ describe("A. Money math", () => {
           return;
         }
         expect(unlink(linked.value.ledger, pay, share).settlements).toEqual(l.settlements);
+      }),
+      { numRuns: 2_000 },
+    );
+  });
+});
+
+describe("P. Home's numbers open exactly their rows", () => {
+  test("P30 2,000 random ledgers: each of Home's numbers is exactly what its rows add (rowTotals), in any range", () => {
+    fc.assert(
+      fc.property(start, fc.array(op, { maxLength: 15 }), (l0, ops) => {
+        const l = ops.reduce(apply, l0);
+        for (const range of [{ tz: UTC }, { from: "2026-12-10", to: "2026-12-20", tz: UTC }]) {
+          const t = totals(l, range);
+          const rows = l.rows.filter((r) => {
+            const day = purchaseDate(r, UTC);
+            return !r.removed && (range.from === undefined || day >= range.from) && (range.to === undefined || day <= range.to);
+          });
+          const of = (c: (typeof COUNTED)[number]) => sum(rows.map((r) => addsTo(rowTotals(l, r), c)));
+          for (const c of COUNTED) expect(of(c)).toBe(countedIn(t, c));
+        }
       }),
       { numRuns: 2_000 },
     );

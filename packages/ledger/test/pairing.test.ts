@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addDays, asIsType, daysBetween, findTransfers, namedAccount, possibleMatches, type Account, type Labels, type PairingInput, type Row } from "../src";
+import { addDays, asIsType, daysBetween, findTransfers, namedAccount, pairSides, possibleMatches, type Account, type Labels, type PairingInput, type Row } from "../src";
 
 // A small made-up month: Chase Checking ··0193, Chase Sapphire ··4821, a second card ··7700, and Venmo.
 const accounts: Account[] = [
@@ -297,5 +297,27 @@ describe("the pieces", () => {
   test("possibleMatches lists every candidate before counting", () => {
     const alex = row({ id: "venmo-alex", accountId: "venmo", amount: -3200, name: "Alex Chen", postedDate: "2026-12-13" });
     expect(possibleMatches(input([venmoSushi(), alex, chaseVenmo()]))).toHaveLength(2);
+  });
+});
+
+describe("P. Pairing by hand", () => {
+  const accounts = [
+    { id: "checking", name: "Checking", mask: "1111", kind: "checking" as const },
+    { id: "card", name: "Card", mask: "2222", kind: "credit" as const },
+    { id: "savings", name: "Savings", mask: "3333", kind: "checking" as const },
+    { id: "venmo", name: "Venmo", mask: null, kind: "venmo" as const },
+  ];
+  const r = (id: string, accountId: string, amount: number, postedDate = "2026-12-10") =>
+    ({ id, accountId, amount, postedDate, currency: "USD", name: id, pending: false, bankCategoryId: null }) as const;
+
+  test("P7 which side a pair made by hand hides: the row you start from when both go the same way, else the bank's beside a Venmo, else the side money left", () => {
+    // The same payment seen twice: the transfer you start from is the copy; the other counts as what it is.
+    expect(pairSides(r("t", "checking", -20000, "2026-12-05"), r("buy", "card", -20000, "2026-12-08"), accounts)).toEqual({ hidden: "t", counted: "buy" });
+    expect(pairSides(r("v", "venmo", -3200), r("b", "checking", -3200), accounts)).toEqual({ hidden: "v", counted: "b" });
+    // Between your accounts.
+    expect(pairSides(r("b", "checking", 5000), r("v", "venmo", -5000), accounts)).toEqual({ hidden: "b", counted: "v" });
+    expect(pairSides(r("v", "venmo", -5000), r("b", "checking", 5000), accounts)).toEqual({ hidden: "b", counted: "v" });
+    expect(pairSides(r("in", "card", 30000), r("out", "checking", -30000), accounts)).toEqual({ hidden: "out", counted: "in" });
+    expect(pairSides(r("out", "checking", -30000), r("in", "card", 30000), accounts)).toEqual({ hidden: "out", counted: "in" });
   });
 });

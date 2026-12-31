@@ -4,7 +4,7 @@
 
 ## Decision
 
-- **Leftover cents** go to the first people listed in the split, one each, in the order they were added (you're usually first, since a split starts from you). In proportional spreads they go to the largest remainders, ties to the earlier person.
+- **Leftover cents** go to the first people listed in the split, one each, in the order they were added (you're usually first, since a split starts from you). In proportional spreads (a refund's) they go to the largest remainders, ties to the earlier person. Removing someone spreads evenly with the odd cent on you first ([Editing a row](2026-12-31_editing_a_row.md)).
 - **Adding someone** to an even split re-splits it evenly. Adding someone to a custom split gives them $0, to fill in by hand.
 - **Unlinking** leaves the money in as a Payback with "$X left"; it doesn't turn back into Income on its own.
 - **Untouched money in** is unsorted: all of it shows as "$X left" (in To review, as "Link?" when it comes from a person), and it counts as income only once you label it Income or "not a payback". Untouched money out is your Spending: just you, the bank's category. (Decided by the orchestrator, 2026-12-28.)

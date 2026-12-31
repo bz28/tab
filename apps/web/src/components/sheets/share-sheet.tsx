@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -27,6 +27,8 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   const { share, row } = sheet;
   const [way, setWay] = useState<Way>("link");
   const [payment, setPayment] = useState<string | null>(null);
+  // Save is never greyed out (DESIGN.md): pressed with nothing to save yet, it says what's missing.
+  const [tried, setTried] = useState(false);
   const { busy, notice, save, undo } = useSave();
   const ref = { rowId: row.id, person: share.person };
 
@@ -35,6 +37,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   if (seen !== sheetKey) {
     setSeen(sheetKey);
     setPayment(null);
+    setTried(false);
   }
 
   const asked: Change | null =
@@ -44,15 +47,28 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   const error = preview && !preview.ok ? preview.error : null;
   const canSave = !busy && !checking && !error && !!asked && !!preview?.ok && preview.changed;
 
+  // Save tapped while the check is still out: it runs once the check is back, and the sheet holds still meanwhile.
+  const [waiting, setWaiting] = useState(false);
   const onSave = () => {
-    if (!asked) return;
+    setTried(true);
+    if (asked && checking && !busy) return setWaiting(true);
+    if (!canSave || !asked) return;
     const words = asked.kind === "link" ? `Linked to ${share.name}'s share` : asked.kind === "paidInCash" ? "Marked paid in cash" : `${share.name}'s share is on you`;
     void save(asked, words);
   };
 
+  useEffect(() => {
+    if (!waiting || checking) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setWaiting(false);
+    onSave();
+    // Only when the check lands; onSave is fresh each render and reads the latest preview.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, checking]);
+
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
-    <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
+    <fieldset disabled={busy || waiting} aria-busy={busy || waiting} className="flex min-w-0 flex-col gap-6">
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-0.5 rounded-xl border bg-card p-4">
           <span className="text-caption text-muted-foreground">
@@ -117,7 +133,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                       )
                     }
                   >
-                    {s.kind === "link" ? "Unlink" : "Undo"}
+                    {s.kind === "link" ? "Unlink" : "Remove"}
                   </Button>
                 )}
               </li>
@@ -190,7 +206,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
       {share.open > 0 && way !== "open" && (
         <SaveBar
           action={
-            <Button onClick={onSave} disabled={!canSave}>
+            <Button onClick={onSave} disabled={busy}>
               Save
             </Button>
           }
@@ -200,7 +216,9 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
           ) : checking ? (
             <span className="text-muted-foreground">Checking…</span>
           ) : way === "link" && !payment ? (
-            <span className="text-muted-foreground">Pick a payment</span>
+            <span role={tried ? "alert" : undefined} className={tried ? "font-medium text-attention" : "text-muted-foreground"}>
+              Pick a payment
+            </span>
           ) : way === "link" && piece ? (
             <span>
               Links <Money cents={piece.amount} />

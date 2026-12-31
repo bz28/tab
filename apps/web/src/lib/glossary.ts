@@ -30,7 +30,7 @@ export const glossary = {
     aside: '"between my accounts"',
     meaning: "Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted",
   },
-  pending: { term: "Pending", meaning: "A charge your bank shows but hasn't finished. Counted, and marked" },
+  pending: { term: "Pending", meaning: "A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it" },
   toReview: { term: "To review", meaning: "New rows waiting for you to check them" },
   xLeft: { term: '"$X left"', meaning: "The part of a payment that isn't linked to any share yet" },
   plaid: {
