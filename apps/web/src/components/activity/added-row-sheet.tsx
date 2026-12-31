@@ -1,6 +1,6 @@
 "use client";
 
-import { localDate, NEW_YORK } from "@tab/ledger";
+import { useToday } from "@/lib/tab/today";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -17,7 +17,6 @@ import { addedRowHref } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /** Today in New York, read when the sheet opens: the day a new payment is dated unless you change it. */
-const today = () => localDate(new Date().toISOString(), NEW_YORK);
 
 /**
  * "+ Add": a payment your bank won't show (cash, or another way), so you can
@@ -57,7 +56,8 @@ export function AddedRowSheet({
 }) {
   const store = useTabStore();
   const router = useRouter();
-  const [day] = useState(today);
+  // Today in New York, as the server read it for every screen: the newest day a payment can be.
+  const day = useToday();
   const start = editing?.value ?? from;
   const [out, setOut] = useState(start ? start.amount < 0 : true);
   const [amount, setAmount] = useState(start ? centsInput(start.amount) : "");
