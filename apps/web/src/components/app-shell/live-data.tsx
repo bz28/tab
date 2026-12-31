@@ -33,7 +33,7 @@ export function LiveData({ fresh }: { fresh: Freshness }) {
         const res = await fetch("/api/plaid/status", { cache: "no-store" }).catch(() => null);
         const now = res?.ok ? ((await res.json().catch(() => null)) as Freshness | null) : null;
         if (stopped) return;
-        if (now && now.stamp !== fresh.stamp && store.getSaving() === 0) router.refresh();
+        if (now && now.stamp !== fresh.stamp && store.getPending() === 0) router.refresh();
       }
       if (!stopped) timer = window.setTimeout(check, pulling ? POLL_MS.pulling : POLL_MS.idle);
     };

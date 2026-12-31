@@ -14,7 +14,7 @@ const { TabProvider, useTabView } = await import("./store");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const viewWith = (n: number) => ({ rows: Array.from({ length: n }, (_, i) => ({ id: i })), toReview: [], ties: {} }) as unknown as TabView;
+const viewWith = (n: number) => ({ rows: Array.from({ length: n }, (_, i) => ({ id: i })), toReview: [], ties: {}, drafts: [] }) as unknown as TabView;
 
 function Count() {
   return <span>{useTabView().rows.length} rows</span>;

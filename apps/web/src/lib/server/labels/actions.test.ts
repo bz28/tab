@@ -166,6 +166,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
         // B reads only B's: none of A's ids show up.
         const json = JSON.stringify(result);
         for (const id of [...Object.values(a.ids.rows), ...Object.values(a.ids.people), ...Object.values(a.ids.categories)]) expect(json, name).not.toContain(id);
+      } else if (name === "clearDraft") {
+        // Clearing is "no draft of yours on that row": B has none there, so it's done, and A's draft is untouched (checked below).
+        expect(result, name).toEqual({ ok: true });
       } else if (name === "confirm" || name === "previewConfirm") {
         // B's Confirm only ever sees B's drafts: A's draft isn't one of them.
         expect(result, name).toMatchObject({ confirmed: [], refused: [], entries: [] });

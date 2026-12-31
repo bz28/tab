@@ -201,6 +201,11 @@ test("R2 a draft changed underneath asks for another look, and Next keeps it", a
   const ids = await withSplitHistory(page, workerEmail);
   await open(page, "/review");
   await main(page).click();
+  // The draft lands on the server (a reload still has it) before you go elsewhere.
+  await expect.poll(async () => {
+    await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+    return page.getByTestId("draft-note").isVisible();
+  }).toBe(true);
   // Los Tacos gets a category on its own screen.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
   await page.getByRole("button", { name: /^Category:/ }).first().click();

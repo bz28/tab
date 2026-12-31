@@ -74,6 +74,8 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect(await draftsOf(d)()).toHaveLength(1);
     await clearDraft(testDb.db, d.userId, d.row("dinner-tacos"));
     expect(await draftsOf(d)()).toEqual([]);
+    // Clearing again is done too: no draft is what was asked for.
+    expect(await clearDraft(testDb.db, d.userId, d.row("dinner-tacos"))).toEqual({ ok: true });
   });
 
   test("R1 a draft is only ever about its own row, of yours, while To review holds it", async () => {

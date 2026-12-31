@@ -161,6 +161,15 @@ export function ReviewScreen() {
     router.push("/");
   };
 
+  // A draft still on its way to the server would be lost by closing the tab or leaving the page: the browser asks first.
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (store.getPending() > 0) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [store]);
+
   // ← back, → skip, Esc close (the cards handle their own keys).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

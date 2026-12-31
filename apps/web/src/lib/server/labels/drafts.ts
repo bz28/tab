@@ -89,16 +89,11 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
   });
 }
 
-/** Clears a card's draft: it's To do again. */
+/** Clears a card's draft: it's To do again. A row with no draft (of yours) has none afterwards either: done. */
 export async function clearDraft(db: Db, userId: string, rowId: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (typeof rowId !== "string") return { ok: false, error: "There's no draft to clear" };
-  const gone = await withUser(db, userId, (tx) =>
-    tx
-      .delete(s.reviewDrafts)
-      .where(and(eq(s.reviewDrafts.userId, userId), eq(s.reviewDrafts.transactionId, rowId)))
-      .returning({ rowId: s.reviewDrafts.transactionId }),
-  );
-  return gone.length > 0 ? { ok: true } : { ok: false, error: "There's no draft to clear" };
+  if (typeof rowId !== "string") return { ok: false, error: "That row isn't here" };
+  await withUser(db, userId, (tx) => tx.delete(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), eq(s.reviewDrafts.transactionId, rowId))));
+  return { ok: true };
 }
 
 /** What Confirm did (or, as a preview, would do): the drafts saved, the ones refused and why, and what moved. */

@@ -17,7 +17,7 @@ vi.mock("@/lib/server/labels/actions", () => actions);
 
 const { createServerStore, StaleNotice } = await import("./store");
 
-const view = { rows: [], toReview: [], ties: {} } as unknown as TabView;
+const view = { rows: [], toReview: [], ties: {}, drafts: [] } as unknown as TabView;
 const saved = { ok: true, entry: { id: "e1", patches: [] }, loose: [] };
 
 beforeEach(() => vi.clearAllMocks());
@@ -120,34 +120,52 @@ const withDraft = () => {
   return { ...view, state, rows: [{ row: { id: "r", amount: -1000 } }], drafts: [draft] } as unknown as TabView;
 };
 
-test("M7 a draft clear the server refuses comes back on screen, with why", async () => {
-  actions.clearDraft.mockResolvedValue({ ok: false, error: "There's no draft to clear" });
+test("M7 the screen's drafts are the server's: two refused saves fall back to the draft the server holds, never to a save that never landed", async () => {
+  actions.saveDraft.mockResolvedValue({ ok: false, error: "That isn't an answer Tab knows" });
   const store = createServerStore(withDraft());
-  const cleared = store.clearDraft("r");
-  // Gone at once...
-  expect(store.getView().drafts).toEqual([]);
-  // ...and back once the server says no.
-  expect(await cleared).toEqual({ ok: false, error: "There's no draft to clear" });
-  expect(store.getView().drafts.map((d) => d.rowId)).toEqual(["r"]);
-});
-
-test("M7 an older draft save the server refuses never undoes a newer one on screen", async () => {
-  let refuse: (v: unknown) => void = () => {};
-  let accept: (v: unknown) => void = () => {};
-  actions.saveDraft.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve))).mockImplementationOnce(() => new Promise((resolve) => (accept = resolve)));
-  const store = createServerStore(withDraft());
-  const first = store.saveDraft("r", { answer: { kind: "notMine", rowId: "r", people: ["alex"] } });
-  const newer = { answer: { kind: "setType" as const, rowId: "r", type: "Transfer" as const } };
-  const second = store.saveDraft("r", newer);
-  await vi.waitFor(() => expect(actions.saveDraft).toHaveBeenCalledTimes(1));
-  refuse({ ok: false, error: "That isn't an answer Tab knows" });
-  await first;
-  // The first's refusal leaves the newer answer on screen (never the draft from before both).
+  const a = store.saveDraft("r", { answer: { kind: "notMine", rowId: "r", people: ["alex"] } });
+  const b = store.saveDraft("r", { answer: { kind: "setType", rowId: "r", type: "Transfer" } });
+  // On screen at once: the newest.
   expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
-  await vi.waitFor(() => expect(actions.saveDraft).toHaveBeenCalledTimes(2));
-  accept({ ok: true, draft: { rowId: "r", draft: newer, status: "ready", why: null } });
-  await second;
-  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
+  expect(store.getPending()).toBe(2);
+  await a;
+  await b;
+  // Both refused: the server's own draft (Just me), never A.
+  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["justMe"]);
+  expect(store.getPending()).toBe(0);
   // What the screen saw goes with each save: the row's fingerprint and amount.
   expect(actions.saveDraft.mock.calls[0]?.[0]).toMatchObject({ rowId: "r", seen: { version: expect.any(String), amount: -1000 } });
+});
+
+test("M7 a saved draft is the server's copy, and an older refusal never undoes it", async () => {
+  let refuse: (v: unknown) => void = () => {};
+  actions.saveDraft
+    .mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+    .mockImplementationOnce(async ({ draft }: { draft: unknown }) => ({ ok: true, draft: { rowId: "r", draft, status: "look", why: "changed" } }));
+  const store = createServerStore(withDraft());
+  const first = store.saveDraft("r", { answer: { kind: "notMine", rowId: "r", people: ["alex"] } });
+  const second = store.saveDraft("r", { answer: { kind: "setType", rowId: "r", type: "Transfer" } });
+  await vi.waitFor(() => expect(actions.saveDraft).toHaveBeenCalledTimes(1));
+  refuse({ ok: false, error: "no" });
+  await first;
+  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
+  await second;
+  // The server's answer, its status included.
+  expect(store.getView().drafts).toEqual([{ rowId: "r", draft: { answer: { kind: "setType", rowId: "r", type: "Transfer" } }, status: "look", why: "changed" }]);
+});
+
+test("M7 clearing leaves no draft; a save whose answer never came back is read again from the server", async () => {
+  actions.clearDraft.mockResolvedValue({ ok: true });
+  const store = createServerStore(withDraft());
+  expect(await store.clearDraft("r")).toEqual({ ok: true });
+  expect(store.getView().drafts).toEqual([]);
+  // The network drops the reply: what the server holds is read back, not guessed.
+  const fromServer = { ...withDraft(), drafts: [{ rowId: "r", draft: { answer: { kind: "review", rowId: "r" } }, status: "ready", why: null }] } as unknown as TabView;
+  actions.saveDraft.mockRejectedValue(new Error("network"));
+  actions.readTab.mockResolvedValue(fromServer);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ user: {} }) }));
+  await store.saveDraft("r", { answer: { kind: "justMe", rowId: "r" } });
+  vi.unstubAllGlobals();
+  expect(actions.readTab).toHaveBeenCalled();
+  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["review"]);
 });

@@ -62,6 +62,8 @@ export interface TabStore {
   getStale(): boolean;
   /** How many changes are on their way to the server. */
   getSaving(): number;
+  /** Changes and draft saves on their way: a background refresh waits until there are none. */
+  getPending(): number;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
   /** Which dropped pending row a posted row replaced (E4): its labels move there. */
@@ -82,6 +84,26 @@ export interface TabStore {
 }
 
 export function createServerStore(initial: TabView): TabStore {
+  /**
+   * Drafts on screen are the server's, with your saves and clears still on their way laid over them (the
+   * newest per row). When one comes back, it leaves the overlay: a saved draft is the server's now, a refused
+   * one never was, so the screen shows exactly what the server holds. One that never came back (the network)
+   * is read again from the server, not guessed.
+   */
+  let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
+  const pending = new Map<string, { seq: number; draft: Draft | null }>();
+  let seqs = 0;
+  // Draft saves and clears on their way (several can be for one row).
+  let inflight = 0;
+  const overlay = (drafts: Map<string, DraftView>): DraftView[] => [
+    ...[...drafts.values()].filter((d) => !pending.has(d.rowId)),
+    ...[...pending.entries()].flatMap(([rowId, p]): DraftView[] => (p.draft ? [{ rowId, draft: p.draft, status: "ready", why: null }] : [])),
+  ];
+  /** A view read from the server, with what's still on its way on top. */
+  const withPending = (read: TabView): TabView => {
+    server = new Map(read.drafts.map((d) => [d.rowId, d]));
+    return pending.size ? { ...read, drafts: overlay(server) } : read;
+  };
   let view = initial;
   let version = 0;
   // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
@@ -94,7 +116,7 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    view = await actions.readTab();
+    view = withPending(await actions.readTab());
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -134,18 +156,6 @@ export function createServerStore(initial: TabView): TabStore {
     notify();
     return result;
   };
-  const setDrafts = (next: (drafts: DraftView[]) => DraftView[]) => {
-    view = { ...view, drafts: next(view.drafts) };
-    notify();
-  };
-  // Each row's latest draft save or clear: an older one's answer never undoes a newer one on screen.
-  const touched = new Map<string, number>();
-  let touches = 0;
-  const touch = (rowId: string) => {
-    touches += 1;
-    touched.set(rowId, touches);
-    return touches;
-  };
   // Draft saves go one after another, so the last one you made is the one the server keeps.
   let draftQueue: Promise<unknown> = Promise.resolve();
   const inOrder = <T,>(send: () => Promise<T>): Promise<T> => {
@@ -153,11 +163,50 @@ export function createServerStore(initial: TabView): TabStore {
     draftQueue = run.catch(() => undefined);
     return run;
   };
+  /** One draft save or clear: on screen at once, then the server's answer (or, when none came back, a fresh read). */
+  const draftOp = async <R extends { ok: true } | { ok: false; error: string }>(
+    rowId: string,
+    draft: Draft | null,
+    send: () => Promise<R>,
+    took: (result: R) => void,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const seq = ++seqs;
+    inflight += 1;
+    pending.set(rowId, { seq, draft });
+    view = { ...view, drafts: overlay(server) };
+    notify();
+    let result: R;
+    try {
+      result = await inOrder(send);
+    } catch {
+      inflight -= 1;
+      const why = await failed();
+      const outcome = { ok: false as const, error: why.ok ? "" : why.error };
+      // What the server did is unknown: read it back (the screens show what it holds, or say Reload).
+      if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
+      try {
+        await load();
+      } catch {
+        lastLoadFailed = true;
+        savedSeq += 1;
+      }
+      notify();
+      return outcome;
+    }
+    inflight -= 1;
+    took(result);
+    const outcome: { ok: true } | { ok: false; error: string } = result.ok ? { ok: true } : { ok: false, error: result.error };
+    if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
+    view = { ...view, drafts: overlay(server) };
+    notify();
+    return outcome;
+  };
   return {
     getView: () => view,
     getVersion: () => version,
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
     getSaving: () => saving,
+    getPending: () => saving + inflight,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -172,46 +221,20 @@ export function createServerStore(initial: TabView): TabStore {
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
     async saveDraft(rowId, draft) {
-      const had = view.drafts.find((d) => d.rowId === rowId);
       const row = view.rows.find((r) => r.row.id === rowId)?.row;
       if (!row) return { ok: false, error: "That row isn't here" };
       // The row as this screen shows it: a change made somewhere else since asks you to look again.
       const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
-      const mine = touch(rowId);
-      setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), { rowId, draft, status: "ready", why: null }]);
-      let result: Awaited<ReturnType<typeof actions.saveDraft>> | null = null;
-      try {
-        result = await inOrder(() => actions.saveDraft({ rowId, draft, seen }));
-      } catch {
-        result = null;
-      }
-      // A newer save or clear of this row since this one went out stands, whatever this one's answer.
-      const latest = touched.get(rowId) === mine;
-      if (result?.ok) {
-        const saved = result.draft;
-        if (latest) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), saved]);
-        return { ok: true };
-      }
-      if (latest) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
-      if (result) return { ok: false, error: result.error };
-      const why = await failed();
-      return { ok: false, error: why.ok ? "" : why.error };
+      const result = await draftOp(rowId, draft, () => actions.saveDraft({ rowId, draft, seen }), (r) => {
+        if (r.ok) server.set(rowId, r.draft);
+      });
+      return result.ok ? { ok: true } : result;
     },
     async clearDraft(rowId) {
-      const had = view.drafts.find((d) => d.rowId === rowId);
-      const mine = touch(rowId);
-      setDrafts((all) => all.filter((d) => d.rowId !== rowId));
-      let result: Awaited<ReturnType<typeof actions.clearDraft>> | null = null;
-      try {
-        result = await inOrder(() => actions.clearDraft(rowId));
-      } catch {
-        result = null;
-      }
-      if (result?.ok) return { ok: true };
-      if (touched.get(rowId) === mine && had) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), had]);
-      if (result) return { ok: false, error: result.error };
-      const why = await failed();
-      return { ok: false, error: why.ok ? "" : why.error };
+      const result = await draftOp(rowId, null, () => actions.clearDraft(rowId), (r) => {
+        if (r.ok) server.delete(rowId);
+      });
+      return result.ok ? { ok: true } : result;
     },
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
     async confirm(rowIds) {
