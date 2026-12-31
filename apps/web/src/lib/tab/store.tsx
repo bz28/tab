@@ -152,20 +152,29 @@ export function createServerStore(initial: TabView): TabStore {
       return failed();
     }
     if (!result.ok || !result.entry) return result;
-    savedSeq += 1;
-    // Saved; the change stands whatever happens next. Load it back, trying twice;
-    // only when both fail is the load "failed" (the notice follows the counters).
+    // Saved; the change stands whatever happens next.
+    await loadBack(true);
+    return result;
+  };
+  /**
+   * Reads everything back, trying twice: the one rule for every read-back. Only after something was saved
+   * (`saved`) does a read that fails both times bring the Reload notice ("Saved. Reload to see it."): a read
+   * after an answer that never came is just tried, never taken as proof of a save.
+   */
+  const loadBack = async (saved: boolean) => {
+    if (saved) savedSeq += 1;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await load();
-        return result;
+        return;
       } catch {
         // try once more
       }
     }
-    lastLoadFailed = true;
-    notify();
-    return result;
+    if (saved) {
+      lastLoadFailed = true;
+      notify();
+    }
   };
   // Draft saves go one after another, so the last one you made is the one the server keeps.
   let draftQueue: Promise<unknown> = Promise.resolve();
@@ -261,21 +270,15 @@ export function createServerStore(initial: TabView): TabStore {
         } catch {
           // The reply was lost. What Confirm did can't be told from which drafts are gone (a draft it dropped, or
           // one the sync moved, is gone too), so the screen reads back what's true and says so, without guessing.
-          const before = new Set(rowIds.filter((id) => server.has(id)));
           if (!(await readDraftsAgain())) {
             return { failed: "Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." };
           }
-          if ([...before].every((id) => server.has(id))) {
+          // Confirm deletes what it confirms in one transaction: every asked draft still there means nothing landed.
+          if (rowIds.every((id) => server.has(id))) {
             const why = await failed();
             return { failed: why.ok ? "" : why.error };
           }
-          savedSeq += 1;
-          try {
-            await load();
-          } catch {
-            lastLoadFailed = true;
-            notify();
-          }
+          await loadBack(false);
           return { failed: "Tab didn't hear back from Confirm. The drafts here are the ones still waiting; each payment's history says what happened to the rest." };
         }
         // The reply is a reply in the queue: the drafts it confirmed are gone on the server, in the same transaction.
@@ -283,19 +286,7 @@ export function createServerStore(initial: TabView): TabStore {
         showDrafts();
         // Nothing confirmed (the drafts were gone already, or all refused): read them again, so the screen is the server's.
         if (run.confirmed.length === 0) void readDraftsAgain();
-        if (run.entries.length > 0 || run.confirmed.length > 0) {
-          savedSeq += 1;
-          try {
-            await load();
-          } catch {
-            try {
-              await load();
-            } catch {
-              lastLoadFailed = true;
-              notify();
-            }
-          }
-        }
+        if (run.entries.length > 0 || run.confirmed.length > 0) await loadBack(true);
         return run;
       } finally {
         saving -= 1;

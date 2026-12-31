@@ -280,3 +280,27 @@ test("M7 a Confirm that confirms nothing reads the drafts again, so ones already
   await store.confirm(["r"]);
   await vi.waitFor(() => expect(store.getView().drafts).toEqual([]));
 });
+
+test("M7 a lost Confirm reply whose read-back fails never brings 'Saved'; it's tried twice like every read-back", async () => {
+  actions.confirm.mockRejectedValue(new Error("network"));
+  actions.readDrafts.mockResolvedValue([]);
+  actions.readTab.mockRejectedValueOnce(new Error("network")).mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const store = createServerStore(withDraft());
+  expect(await store.confirm(["r"])).toEqual({ failed: expect.stringContaining("didn't hear back") });
+  expect(actions.readTab).toHaveBeenCalledTimes(2);
+  expect(store.getStale()).toBe(false);
+  // Both fail: still no "Saved" (nothing is known to be saved).
+  actions.readTab.mockRejectedValue(new Error("network"));
+  const other = createServerStore(withDraft());
+  await other.confirm(["r"]);
+  expect(other.getStale()).toBe(false);
+});
+
+test("M7 a lost Confirm reply is judged by every asked draft, not only the ones the screen had heard back about", async () => {
+  // The screen never heard back about r's draft; Confirm's reply is lost; the read shows r gone: unknown, never "not saved".
+  actions.confirm.mockRejectedValue(new Error("network"));
+  actions.readDrafts.mockResolvedValue([]);
+  actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
+  expect(await store.confirm(["r"])).toEqual({ failed: expect.stringContaining("didn't hear back") });
+});

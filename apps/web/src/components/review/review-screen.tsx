@@ -188,10 +188,16 @@ export function ReviewScreen() {
 
   if (stale) {
     return (
-      // The app's notice says "Saved. Reload to see it." with Reload; this only says why no card shows.
+      // A change was saved but couldn't be read back: the app's notice says "Saved. Reload to see it." with Reload;
+      // this only says why no card shows (and anything the screen still has to say).
       <div data-testid="review-stale" className="flex flex-col items-center gap-4 py-20 text-center">
-        <p className="hero text-[2rem] leading-tight">Confirmed</p>
+        <p className="hero text-[2rem] leading-tight">Saved</p>
         <p className="max-w-80 text-muted-foreground">Tab couldn&apos;t read your payments back just now, so the cards wait for a reload.</p>
+        {notice && !notice.ok && (
+          <p role="alert" data-testid="review-notice" className="max-w-80 text-caption font-medium text-attention">
+            {notice.words}
+          </p>
+        )}
       </div>
     );
   }
