@@ -138,7 +138,7 @@ export function countedHeading(tab: TabView, f: Filters): { title: string; meani
   const { state } = tab;
   const groupName = (id: string) => (id === UNCATEGORIZED ? "No category" : categoryName(state, id));
   if (f.groups?.length === 1) return { title: `${groupName(f.groups[0] ?? "")}${when}`, meaning: "your spend", counted: f.counts };
-  if (f.groups) return { title: `Other${when}`, meaning: `your spend in ${f.groups.map(groupName).join(", ")}`, counted: f.counts };
+  if (f.groups) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };
   if (f.category && f.category !== NO_CATEGORY) return { title: `${categoryName(state, f.category)}${when}`, meaning: "your spend", counted: f.counts };
   if (f.category) return null;
   const words = countedWords[f.counts];
