@@ -224,13 +224,13 @@ export function GoesBy({ first }: { first: string }) {
 function DraftedNote({ first, share, alert = false }: { first: string; share: OpenShare | undefined; alert?: boolean }) {
   const tab = useTabView();
   if (!share) return null;
-  const rowId = "rowId" in share.share ? share.share.rowId : null;
+  const ref = "rowId" in share.share ? share.share : null;
   return (
     <p role={alert ? "alert" : undefined} className={cn("text-caption", alert ? "font-medium text-attention" : "text-muted-foreground")}>
       {first}&apos;s share of {share.what} is drafted in To review, not saved yet, so nothing can pay it here.{" "}
-      {rowId && (
+      {ref && (
         <Link
-          href={`/review?row=${encodeURIComponent(draftCardFor(tab, rowId))}`}
+          href={`/review?row=${encodeURIComponent(draftCardFor(tab, ref))}`}
           className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
         >
           Open in To review

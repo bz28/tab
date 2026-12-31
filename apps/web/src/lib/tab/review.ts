@@ -7,7 +7,8 @@
  */
 import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type Ledger, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
-import { draftedState, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { draftedState, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { onlyDrafted } from "@/lib/labels/sheets";
 import type { TabState } from "@/lib/labels/state";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
@@ -84,19 +85,19 @@ export function linkHref(tab: TabView, rowId: string, back: string): string {
  * the payment's own payback card when it has one (link it there, as an answer), else the card whose draft makes the
  * share (`draftCardFor`). Never a card that can't answer it.
  */
-export function draftedShareHref(tab: TabView, paymentId: string, purchaseId: string): string {
-  return `/review?row=${encodeURIComponent(paybackCardIn(tab, paymentId) ? paymentId : draftCardFor(tab, purchaseId))}`;
+export function draftedShareHref(tab: TabView, paymentId: string, share: { rowId: string; person: string }): string {
+  return `/review?row=${encodeURIComponent(paybackCardIn(tab, paymentId) ? paymentId : draftCardFor(tab, share))}`;
 }
 
 /**
- * The To review card whose draft makes a share on `rowId` (the split drafted on that purchase, or a drafted payback
- * that gives someone a share of it): where "Open in To review" goes to confirm it.
+ * The To review card whose draft makes this share (the split drafted on its purchase, or a drafted payback that grows
+ * the sender a share of it): found by planning the drafts in Save's order and seeing which one first makes it, so it
+ * is never a card whose answer has nothing to do with it. Where "Open in To review" goes to save it.
  */
-export function draftCardFor(tab: TabView, rowId: string): string {
+export function draftCardFor(tab: TabView, share: { rowId: string; person: string }): string {
   const drafts = tab.drafts.filter((d) => d.status !== "dropped");
-  if (drafts.some((d) => d.rowId === rowId)) return rowId;
-  const payback = drafts.find((d) => d.draft.answer?.kind === "paidBackFor" && d.draft.answer.picks.some((p) => "rowId" in p && p.rowId === rowId));
-  return payback?.rowId ?? rowId;
+  const maker = draftThatMakes(tab.state, drafts, { who: "user", newId: placeholderIds() }, (state) => !onlyDrafted(state, share));
+  return maker ?? share.rowId;
 }
 
 /** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */

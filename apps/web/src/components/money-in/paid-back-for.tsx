@@ -77,8 +77,8 @@ export function PaidBackFor({
    * split before the payback. Elsewhere (the Link sheet) a drafted share can't be linked: it says so, with `reviewHref`.
    */
   inQueue: boolean;
-  /** Where "Open in To review" goes for a drafted share of this purchase. */
-  reviewHref?: (purchaseId: string) => string;
+  /** Where "Open in To review" goes for the sender's drafted share of this purchase. */
+  reviewHref?: (purchaseId: string, person: string) => string;
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
@@ -273,7 +273,7 @@ export function PaidBackFor({
         <p role="alert" className="text-caption font-medium text-attention">
           {first}&apos;s share of {draftedNote.name} is drafted in To review, not saved yet, so it can&apos;t be linked here.{" "}
           {reviewHref && (
-            <Link href={reviewHref(draftedNote.id)} className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
+            <Link href={reviewHref(draftedNote.id, person ?? "")} className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
               Open in To review
             </Link>
           )}

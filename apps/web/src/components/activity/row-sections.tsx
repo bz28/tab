@@ -228,7 +228,8 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   const offer = linkOffer(view);
   const linkable = offer.linkable;
   const here = `/activity/${encodeURIComponent(row.id)}`;
-  // Money in still in To review opens its card: drafts compose in one place (`linkHref`).
+  // Money in whose To review card is its payback card opens that card, where answers compose (`linkHref`); a tie, a
+  // pending pick or a row out of To review opens the Link sheet.
   const linkTo = linkHref(tab, row.id, back ?? here);
   if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
   const linkButton = linkable ? (

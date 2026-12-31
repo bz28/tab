@@ -250,7 +250,7 @@ function PlannedPaidBackFor(props: Omit<React.ComponentProps<typeof PaidBackFor>
       {...props}
       purchases={purchases}
       inQueue={false}
-      reviewHref={(purchaseId) => draftedShareHref(tab, paymentId, purchaseId)}
+      reviewHref={(purchaseId, person) => draftedShareHref(tab, paymentId, { rowId: purchaseId, person })}
     />
   );
 }

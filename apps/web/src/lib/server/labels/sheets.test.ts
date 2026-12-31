@@ -9,6 +9,7 @@ import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
 
 import { draftedState } from "@/lib/labels/drafts";
 import { homeView } from "@/lib/tab/home";
+import { draftCardFor, draftedShareHref } from "@/lib/tab/review";
 import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
 
 import { readTab } from "./read";
@@ -88,6 +89,33 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const added = purchasesWithDrafts(saved, jordan).find((p) => p.id === d.row("nov-whole-foods"));
     expect(added?.drafted).toEqual([d.person("jordan")]);
     expect(added?.owedBy[d.person("jordan")]).toBe(4320);
+  });
+
+  test("S16 Open in To review goes to the card whose draft makes the share: a split drafted on the purchase, or a payback that grows the sender a share, never a card whose answer has nothing to do with it", async () => {
+    await fresh();
+    const tab = await d.view();
+    const seen = { version: "v", amount: 0 };
+    const dl = d.row("whole-foods");
+    const pay = d.row("venmo-alex-150");
+    const sam = d.person("sam");
+    const split = { rowId: dl, draft: { answer: { kind: "splitEven" as const, rowId: dl, people: [ME, sam] } }, seen, status: "ready" as const, why: null };
+    expect(draftCardFor({ ...tab, drafts: [split] }, { rowId: dl, person: sam })).toBe(dl);
+    // The purchase's own draft only sets a category (or says just me); a payment's payback is what grows Sam a share.
+    const categoryOnly = { rowId: dl, draft: { answer: null, categoryId: d.category("groceries") }, seen, status: "ready" as const, why: null };
+    const payback = {
+      rowId: pay,
+      draft: { answer: { kind: "paidBackFor" as const, paymentRowId: pay, from: { person: sam }, picks: [{ rowId: dl, amount: 2000 }], leaveRest: true } },
+      seen,
+      status: "ready" as const,
+      why: null,
+    };
+    const both = { ...tab, drafts: [categoryOnly, payback] };
+    expect(draftCardFor(both, { rowId: dl, person: sam })).toBe(pay);
+    // From another payment's Link sheet (one out of To review): the same card.
+    const outside = { ...both, toReview: both.toReview.filter((id) => id !== d.row("deposit")) };
+    expect(draftedShareHref(outside, d.row("deposit"), { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
+    // In To review as its own payback card: that card, where linking to the share is an answer too.
+    expect(draftedShareHref(both, d.row("deposit"), { rowId: dl, person: sam })).toBe(`/review?row=${d.row("deposit")}`);
   });
 
   test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {

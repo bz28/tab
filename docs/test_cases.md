@@ -339,7 +339,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S14 | A bank row with no person in its name ("Mobile deposit") paid back to Sam | Never remembered: a bank's own words never become anyone, aren't offered as a new person, and the card says "From Sam Park", never "Mobile deposit is Sam Park" |
 | S15 | Dinner at Lupa −$90.00 drafted as split with Sam; Sam Park's Venmo +$30.00 in To review: Something else, the dinner, Next, Save | Sam's open shares come first, the dinner "Drafted in To review", Sam owes $45.00; linking it is a draft; Save saves the split, then the payback: Sam owes $15.00 on it |
 | S16 | The same Venmo's Link sheet, opened by its address | The drafted share shows, marked; tapping it doesn't tick it and says "Sam's share of Dinner at Lupa is drafted in To review, not saved yet", with Open in To review (this payment's card) |
-| S17 | Link on the row screen of money in that's in To review | Opens its card in To review, where drafts compose |
+| S17 | Link on the row screen of money in whose To review card is its payback card; one whose card is a match to pick or a pending pick; one out of To review | The first opens that card, where answers compose; the others open the Link sheet |
 | S18 | Sam's page, Paid me back | "Sam's open shares" lists the dinner, $45.00, Drafted in To review, with Open in To review (the dinner's card); nothing pays it until it's saved |
 
 **T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
