@@ -12,7 +12,6 @@ import {
   draftUnit,
   parseDraft,
   retarget,
-  rowVersion,
   whatChanges,
   type DraftView,
   type StoredDraft,
