@@ -134,8 +134,11 @@ describe.skipIf(!serverUrl)("editing a row", () => {
     const withIncome = (await d.december()).totals;
     expect(await d.refused({ kind: "pairTransfer", hiddenRowId: paycheck, countedRowId: inTransfer })).toMatch(/would count the money nowhere/);
     expect((await d.december()).totals).toEqual(withIncome);
-    await d.ok({ kind: "setType", rowId: inTransfer, type: "Income" });
-    await d.ok({ kind: "pairTransfer", hiddenRowId: paycheck, countedRowId: inTransfer });
+    // A refund behind income: both count, so it's allowed (the old rule refused it).
+    const bigBuy = await d.arrive({ amount: -30000, name: "Big Buy Fake", bankCategory: null, date: "2026-12-01" });
+    const credit = await d.arrive({ amount: 30000, name: "Store credit", bankCategory: null, date: "2026-12-06" });
+    await d.ok({ kind: "refund", rowId: credit, of: bigBuy });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: credit, countedRowId: paycheck });
     expect((await d.december()).totals.income).toBe(withIncome.income);
   });
 
