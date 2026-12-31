@@ -55,6 +55,7 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
   const dinner = { ...purchase("dl", "Dinner at Lupa"), owedBy: { sam: 4500 } };
   await act(async () =>
     root.render(
+      <TodayProvider today="2026-12-31">
       <PaidBackFor
         payment={{ id: "p", name: "Sam Park", left: 3000 }}
         sender={{ person: "sam" }}
@@ -63,7 +64,8 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
         people={[{ id: "sam", name: "Sam Park" }]}
         onAsked={vi.fn()}
         inQueue
-      />,
+      />
+      </TodayProvider>,
     ),
   );
   expect(el.querySelector('[data-testid="open-shares"]')?.textContent).toContain("Dinner at Lupa");
@@ -86,9 +88,9 @@ test("S16 outside To review a drafted share ticked before you said who sent it d
   const onAsked = vi.fn();
   const dinner = { ...purchase("dl", "Dinner at Lupa"), owedBy: { sam: 4500 }, drafted: ["sam"] };
   const props = { payment: { id: "p", name: "Sam Park", left: 3000 }, purchases: [dinner], balances: [], people: [{ id: "sam", name: "Sam Park" }], onAsked, inQueue: false };
-  await act(async () => root.render(<PaidBackFor {...props} sender={null} />));
+  await act(async () => root.render(<TodayProvider today="2026-12-31"><PaidBackFor {...props} sender={null} /></TodayProvider>));
   await act(async () => (el.querySelector('[data-testid="purchase"] [role="checkbox"]') as HTMLElement).click());
-  await act(async () => root.render(<PaidBackFor {...props} sender={{ person: "sam" }} />));
+  await act(async () => root.render(<TodayProvider today="2026-12-31"><PaidBackFor {...props} sender={{ person: "sam" }} /></TodayProvider>));
   expect(el.querySelector('[data-testid="purchase"] [role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
   const last = onAsked.mock.calls.at(-1)?.[0] as { change?: unknown; problem?: string };
   expect(last.change).toBeUndefined();
