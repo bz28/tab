@@ -1,6 +1,6 @@
 import { effectiveLabels, findRow, reapplyRefunds, trimSettlements } from "./ledger";
-import { evenParts, isCents, proportionalParts, sum } from "./money";
-import { fail, ME, ok, type Ledger, type PersonId, type Result, type RowId, type Settlement, type Share } from "./types";
+import { evenParts, isCents, sum } from "./money";
+import { fail, ME, ok, type Cents, type Ledger, type PersonId, type Result, type RowId, type Settlement, type Share } from "./types";
 
 /** A changed ledger, plus any settlements that came loose and wait for you to relink them. */
 export interface Changed {
@@ -36,7 +36,7 @@ export function customShares(amount: number, shares: readonly Share[]): Result<S
     if (s.amount * amount < 0) return fail({ code: "wrong-sign", person: s.person });
   }
   const gap = amount - sum(shares.map((s) => s.amount));
-  if (gap !== 0) return fail({ code: "custom-gap", gap });
+  if (gap !== 0) return fail({ code: "custom-gap", gap, short: gap * amount > 0 });
   return ok(shares.map((s) => ({ ...s })));
 }
 
@@ -99,10 +99,33 @@ export function addPerson(ledger: Ledger, rowId: RowId, person: PersonId): Resul
 }
 
 /**
- * Remove someone from a row's split. Their share is spread across everyone
- * left, you included, in proportion to their shares, so an even split stays
- * even (it re-splits) and a custom one keeps its ratios. Anything that had
- * settled their share comes loose and is returned.
+ * `removed` cents spread evenly over `shares`, to the cent and exactly: the
+ * cents that don't divide go to you first (you paid the row), then to the
+ * people listed first. Ben's rule for taking someone out of a split.
+ */
+export function spreadEvenly(shares: readonly Share[], removed: Cents): Share[] {
+  const order = [...shares.keys()].sort((a, b) => Number(shares[b]?.person === ME) - Number(shares[a]?.person === ME));
+  const parts = evenParts(removed, shares.length);
+  const extra = new Map(order.map((at, i) => [at, parts[i] ?? 0]));
+  return shares.map((s, i) => ({ person: s.person, amount: s.amount + (extra.get(i) ?? 0) }));
+}
+
+/**
+ * Custom amounts where you take whatever is left: everyone else's share as
+ * given, yours the rest of the row, so they always add up to it (rule 4).
+ * Yours can come out below $0 (the others are more than the row): the
+ * split then can't be saved, and `customShares` says by how much.
+ */
+export function restOnMe(amount: Cents, others: readonly Share[]): Share[] {
+  const rest = others.filter((s) => s.person !== ME);
+  return [{ person: ME, amount: amount - sum(rest.map((s) => s.amount)) }, ...rest.map((s) => ({ ...s }))];
+}
+
+/**
+ * Remove someone from a row's split. An even split re-splits among everyone
+ * left; a custom one spreads their share evenly over everyone left, you
+ * included, the odd cent on you (`spreadEvenly`). Anything that had settled
+ * their share comes loose and is returned.
  */
 export function removePerson(ledger: Ledger, rowId: RowId, person: PersonId): Result<Changed> {
   const row = findRow(ledger, rowId);
@@ -113,14 +136,5 @@ export function removePerson(ledger: Ledger, rowId: RowId, person: PersonId): Re
   const rest = labels.shares.filter((s) => s.person !== person);
   if (rest.length === 0) return fail({ code: "last-person" });
   if (labels.mode === "even") return splitEven(ledger, rowId, rest.map((s) => s.person));
-  const spread = proportionalParts(
-    removed.amount,
-    rest.map((s) => s.amount),
-  );
-  return withShares(
-    ledger,
-    rowId,
-    "custom",
-    rest.map((s, i) => ({ person: s.person, amount: s.amount + (spread[i] ?? 0) })),
-  );
+  return withShares(ledger, rowId, "custom", spreadEvenly(rest, removed.amount));
 }

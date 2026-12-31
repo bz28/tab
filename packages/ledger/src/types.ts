@@ -173,7 +173,8 @@ export type LedgerError =
   | { code: "duplicate-person"; person: PersonId }
   | { code: "not-cents"; value: unknown }
   /** Custom shares don't add up to the row; `gap` is row minus shares (signed like the row). */
-  | { code: "custom-gap"; gap: Cents }
+  /** `short`: the shares come to less than the row (some still to assign); otherwise they're over it. */
+  | { code: "custom-gap"; gap: Cents; short: boolean }
   /** A custom share with the opposite sign to its row (a share is part of the row). */
   | { code: "wrong-sign"; person: PersonId }
   /** Linking more than the payment holds: "$X over". */
