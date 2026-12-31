@@ -44,7 +44,7 @@ describe("the fake December", () => {
     const accountIds = new Set(accounts.map((a) => a.id));
     const categoryIds = new Set(categories.map((c) => c.id));
     for (const r of december.rows) {
-      expect(accountIds.has(r.accountId)).toBe(true);
+      expect(r.accountId !== null && accountIds.has(r.accountId)).toBe(true);
       if (r.bankCategoryId !== null) expect(categoryIds.has(r.bankCategoryId)).toBe(true);
     }
     expect(check(december)).toEqual([]);
@@ -127,7 +127,7 @@ const kindOf = new Map(accounts.map((a) => [a.id, a.kind]));
 /** Rows as loading marks them: before Tab or not from the start date, and the kind of account they're on. */
 const loaded = (rows: Row[]): Row[] =>
   rows.map((r): Row => {
-    const kind = kindOf.get(r.accountId);
+    const kind = r.accountId === null ? undefined : kindOf.get(r.accountId);
     return { ...r, beforeTab: purchaseDate(r, NEW_YORK) < START_DATE, ...(kind ? { accountKind: kind } : {}) };
   });
 

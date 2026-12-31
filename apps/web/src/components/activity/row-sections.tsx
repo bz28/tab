@@ -38,8 +38,8 @@ export type RowChange = (change: Change) => Promise<SavedResult>;
  * thing: "Saved", with Undo for 5 seconds (DESIGN.md's notice), or what went
  * wrong, until the next edit.
  */
-export function useRowNotice(store: TabStore) {
-  const [notice, setNotice] = useState<Notice | null>(null);
+export function useRowNotice(store: TabStore, initial: Notice | null = null) {
+  const [notice, setNotice] = useState<Notice | null>(initial);
   useEffect(() => {
     if (!notice || notice.error) return;
     const timer = setTimeout(() => setNotice(null), 5000);
@@ -53,6 +53,7 @@ export function useRowNotice(store: TabStore) {
   const undo = async (entryId: string) => {
     const result = await store.undo(entryId);
     setNotice(result.ok ? { text: "Undone" } : { text: result.error, error: true });
+    return result;
   };
   return { notice, change, undo };
 }

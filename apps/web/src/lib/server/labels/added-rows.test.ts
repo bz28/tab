@@ -213,7 +213,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(await d.refused({ kind: "addRow", ...dinner, amount: -60.5 })).toBe("That change isn't one Tab knows");
   });
 
-  test("Q11 money in you added pays shares back like any money in; it's never a transfer or a refund, and never paired or refunded", async () => {
+  test("Q4 Q11 money in you added pays shares back like any money in; it's never a transfer or a refund, never in the refund or pair lists, never paired or refunded", async () => {
     d = await december(testDb.db);
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("sam")] });
     const cash = (await d.ok({ kind: "addRow", amount: 4000, date: "2026-12-14", name: "Sam, cash for tacos", how: "Cash" })).entityId;
