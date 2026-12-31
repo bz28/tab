@@ -71,6 +71,13 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(progress(page)).toContainText(`Card 1 of ${count}`);
   await expect(card(page)).toContainText("Los Tacos No. 1");
   await expect(page.getByRole("checkbox", { name: /^Alex Chen/ })).toHaveAttribute("aria-checked", "true");
+  // W6: every face's name shows whole, the laptop's key beside it or under it (never "Jordan …").
+  for (const face of await page.locator('[data-face][aria-checked="false"]').all()) {
+    const name = face.locator("xpath=following-sibling::span[1]");
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+  }
+  // W4: why, weighed against every Los Tacos you answered.
+  await expect(page.getByTestId("split-why")).toHaveText(/^Alex is ticked: you split Los Tacos No\. 1 with them (\d+) of \1 times\. Tap to change\.$/);
   await page.getByRole("checkbox", { name: /^Sam Park/ }).click();
   await expect(main(page)).toHaveText(/Split 3 ways · Next/);
   await expectFitsWidth(page);
@@ -84,7 +91,8 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
   // The category is a fixed row on every card; picking one is part of the draft, nothing more.
   await page.getByTestId("card-category").click();
-  await page.getByRole("option", { name: "Gifts" }).click();
+  // Gifts is suggested for Jordan (the last category on his payments) and listed A–Z too: the first is the suggestion.
+  await page.getByRole("option", { name: "Gifts" }).first().click();
   await expect(page.getByTestId("card-category")).toContainText("Gifts");
   await expect(card(page)).toContainText("Jordan Lee");
   await main(page).click();
