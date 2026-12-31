@@ -92,12 +92,14 @@ export function useSave() {
   const [reading, startReading] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const send = async (run: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
+  /** `errorHere`: the caller shows a refusal next to what was tapped (the people picker's Add), so the notice doesn't say it again. */
+  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult | null> => {
     setSaving(true);
     try {
       const result = await run();
-      if (!result.ok) setNotice({ text: result.error, error: true });
-      else {
+      if (!result.ok) {
+        if (!errorHere) setNotice({ text: result.error, error: true });
+      } else {
         setNotice({ text: words, ...(result.entry ? { undo: result.entry.id } : {}) });
         startReading(() => router.refresh());
       }
@@ -105,17 +107,19 @@ export function useSave() {
     } catch {
       // Signed out reads differently from a failed save (the store's own words).
       const why = await failed();
-      setNotice({ text: why.ok ? "That couldn't be saved. Try again" : why.error, error: true });
+      const text = why.ok ? "That couldn't be saved. Try again" : why.error;
+      if (errorHere) return { ok: false, error: text };
+      setNotice({ text, error: true });
       return null;
     } finally {
       setSaving(false);
     }
   };
 
-  const save = (change: Change, words: string) => {
+  const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => {
     const { kind, ...input } = change;
     const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
-    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words);
+    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words, errorHere);
   };
   const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 

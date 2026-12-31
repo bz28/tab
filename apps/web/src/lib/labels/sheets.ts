@@ -23,6 +23,7 @@ import {
   refundedCharges,
   indexLedger,
   sameRef,
+  suggestSplits,
   type Cents,
   type LocalDate,
   type PersonCard,
@@ -407,6 +408,16 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   const removable = !onARow && !ledger.startingBalances.some((b) => b.person === person) && !state.cashPayments.some((c) => c.person === person);
   const open = openShares(state).find((o) => o.person === person)?.shares ?? [];
   return { person, name: p.name, card: personCard(ledger, person), items, closedBy, open, removable };
+}
+
+/**
+ * Everyone you could split a row with, in the review card's order: the people you split with most first
+ * (`suggestSplits`), so the Split sheet's faces are the card's. Money in has no suggestion: People's order.
+ */
+export function splitPeople(state: TabState, rowId: RowId): { id: PersonId; name: string }[] {
+  const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
+  const order = suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order ?? [];
+  return [...order.flatMap((id) => people.filter((p) => p.id === id)), ...people.filter((p) => !order.includes(p.id))];
 }
 
 /**

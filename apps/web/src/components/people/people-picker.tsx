@@ -8,6 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { Kbd, plainKey } from "@/components/review/parts";
 import { inputClass } from "@/components/sheet";
 import { findPeople, nameTaken } from "@/lib/people";
+import { firstName } from "@/lib/tab/review";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
@@ -230,7 +231,7 @@ export function Face({
   onToggle?: () => void;
   detail?: React.ReactNode;
 }) {
-  const first = me ? "You" : (name.split(" ")[0] ?? name);
+  const first = me ? "You" : firstName(name);
   return (
     <div className="flex w-[3.75rem] flex-col items-center gap-1.5">
       {onToggle ? (

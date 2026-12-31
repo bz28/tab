@@ -2,7 +2,7 @@ import "server-only";
 
 import { findRow, ME, senderOf } from "@tab/ledger";
 
-import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet, splitPeople } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -23,7 +23,7 @@ const others = (s: Awaited<ReturnType<typeof state>>) => s.ledger.people.filter(
 export async function splitScreen(rowId: string) {
   const s = await state();
   const sheet = rowSheet(s, rowId);
-  return sheet ? { sheet, people: others(s) } : null;
+  return sheet ? { sheet, people: splitPeople(s, rowId) } : null;
 }
 
 /**

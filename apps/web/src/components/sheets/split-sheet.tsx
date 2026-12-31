@@ -184,9 +184,10 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     setDraft({ ...base, amounts: { ...base.amounts, [person]: text }, pinned: base.pinned || person === ME });
   };
   // Someone new is saved at once (with Undo); putting them in the split is part of this sheet's draft, like any tick.
+  // Why it couldn't is said once, under the search where you tapped Add (`errorHere`).
   const addNew = async (name: string): Promise<AddResult> => {
-    const result = await save({ kind: "createPerson", name }, `Added ${name}`);
-    if (!result) return { ok: false, error: "That didn't save. Try again." };
+    const result = await save({ kind: "createPerson", name }, `Added ${name}`, { errorHere: true });
+    if (!result) return { ok: false, error: "That couldn't be saved. Try again" };
     if (!result.ok) return { ok: false, error: result.error };
     const slot = result.entry?.patches[0]?.slot;
     return slot?.k === "person" ? { ok: true, id: slot.id } : { ok: false, error: "Added, but it couldn't be read back. Reload to see them." };
