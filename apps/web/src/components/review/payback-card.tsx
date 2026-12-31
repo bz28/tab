@@ -82,8 +82,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
 
   const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks });
   const save = () => {
-    // Refund's list has no main button: its answer is the charge you tap.
-    if (mode === "refund") return setProblem("Tap the charge it refunds.");
+    // Refund's list has no main button: its answer is the charge you tap (or, with none to tap, Not a refund).
+    if (mode === "refund") return setProblem(refundable?.charges.length ? "Tap the charge it refunds." : "There's no charge to pick here: tap Not a refund.");
     if (showShares) {
       if (fill.picks.length === 0) return setProblem("Tick a share it paid back, or choose Something else.");
       return onAnswer(linkAnswer());
@@ -106,8 +106,6 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const switchTo = (next: typeof mode) => {
     setMode(next);
     setProblem("");
-    // What "What did they pay you back for?" would answer belongs to that list: it's worked out again when it shows.
-    setAsked(null);
   };
 
   // 1–9 tick shares, ↵ saves, N not a payback, T transfer.
@@ -195,16 +193,26 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               <Money cents={fill.leftOver} />
             </p>
           </div>
-        ) : mode === "refund" ? (
-          <div className="flex flex-col gap-3">
-            <h3 className="text-title font-semibold">Refund of which charge?</h3>
-            {refundable ? (
-              <RefundList choices={refundable} picked={a?.kind === "refund" ? a.of : null} year={yearIn(new Date())} onPick={refund} />
-            ) : (
-              <p className="text-muted-foreground">This can&apos;t be a refund.</p>
-            )}
-          </div>
         ) : (
+          <>
+          {mode === "refund" && (
+            <div className="flex flex-col gap-3">
+              <h3 className="text-title font-semibold">Refund of which charge?</h3>
+              {refundable ? (
+                <RefundList
+                  choices={refundable}
+                  picked={a?.kind === "refund" ? a.of : null}
+                  year={yearIn(new Date())}
+                  onPick={refund}
+                  noneHint="If it isn't a refund, tap Not a refund."
+                />
+              ) : (
+                <p className="text-muted-foreground">This can&apos;t be a refund. Tap Not a refund.</p>
+              )}
+            </div>
+          )}
+          {/* Kept (hidden) while Refund shows, so going back finds what you picked and typed as you left it. */}
+          <div className={mode === "refund" ? "hidden" : "contents"}>
           <PaidBackFor
             payment={{
               id: row.id,
@@ -226,6 +234,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                 }
               : {})}
           />
+          </div>
+          </>
         )}
         {problem && (
           <p role="alert" className="text-caption font-medium text-attention">

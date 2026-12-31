@@ -268,3 +268,20 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
   await expect(lines(page)).toHaveCount(1);
   await expect(lines(page)).toContainText("Alex Chen → Refund of Ticketmaster");
 });
+
+test("R11 Refund and back keeps what you picked; with no charge to pick, Refund points to Not a refund", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  // The made-up Mobile deposit (+$500.00): no earlier charge is that big.
+  await open(page, `/review?row=${ids.rows["deposit"]}`);
+  const purchase = page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first();
+  await purchase.getByRole("checkbox").click();
+  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("button", { name: "Refund" }).click();
+  await expect(card(page)).toContainText("If it isn't a refund, tap Not a refund.");
+  await page.keyboard.press("Enter");
+  await expect(card(page).getByRole("alert")).toHaveText("There's no charge to pick here: tap Not a refund.");
+  await page.getByRole("button", { name: "Not a refund" }).click();
+  // As you left it.
+  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("open-summary")).toHaveCount(0);
+});

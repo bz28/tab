@@ -37,14 +37,27 @@ export function RefundSheet({ choices, year }: { choices: RefundChoices; year: s
 }
 
 /** The one list of charges a refund can be from (`refundChoices`), with search when it's long: the Refund sheet's and To review's. */
-export function RefundList({ choices, picked, year, onPick }: { choices: RefundChoices; picked: string | null; year: string; onPick: (charge: RowLine) => void }) {
+export function RefundList({
+  choices,
+  picked,
+  year,
+  onPick,
+  noneHint = "If it isn't a refund, change its type on the row.",
+}: {
+  choices: RefundChoices;
+  picked: string | null;
+  year: string;
+  onPick: (charge: RowLine) => void;
+  /** With no charge to pick: where to go instead (the row's type on the sheet; Not a refund on a review card). */
+  noneHint?: string;
+}) {
   const [q, setQ] = useState("");
   const needle = q.trim().toLowerCase().replace(/^[-−+$]+/, "");
   const shown = needle ? choices.charges.filter((c) => `${c.name} ${formatCents(Math.abs(c.amount))}`.toLowerCase().includes(needle)) : choices.charges;
   if (choices.charges.length === 0) {
     return (
       <p className="rounded-xl border bg-card p-4 text-muted-foreground">
-        No charge of {formatCents(choices.refund.amount)} or more from before this. If it isn&apos;t a refund, change its type on the row.
+        No charge of {formatCents(choices.refund.amount)} or more from before this. {noneHint}
       </p>
     );
   }
