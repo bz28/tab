@@ -256,6 +256,10 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
   await page.getByRole("button", { name: "Something else" }).click();
   await page.getByRole("button", { name: "Refund" }).click();
   await expect(card(page)).toContainText("Refund of which charge?");
+  // Enter here has no answer to give but a charge: it says so, and drafts nothing (not a payback from the list before).
+  await page.keyboard.press("Enter");
+  await expect(card(page).getByRole("alert")).toHaveText("Tap the charge it refunds.");
+  await expect(page.getByTestId("open-summary")).toHaveCount(0);
   const charges = page.getByRole("list", { name: "Charges" });
   await charges.getByTestId("pick-row").filter({ hasText: "Ticketmaster" }).click();
   // Drafted, not saved: the next card, and the summary says what it will do.

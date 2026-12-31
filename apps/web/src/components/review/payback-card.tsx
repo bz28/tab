@@ -82,6 +82,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
 
   const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks });
   const save = () => {
+    // Refund's list has no main button: its answer is the charge you tap.
+    if (mode === "refund") return setProblem("Tap the charge it refunds.");
     if (showShares) {
       if (fill.picks.length === 0) return setProblem("Tick a share it paid back, or choose Something else.");
       return onAnswer(linkAnswer());
@@ -104,6 +106,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const switchTo = (next: typeof mode) => {
     setMode(next);
     setProblem("");
+    // What "What did they pay you back for?" would answer belongs to that list: it's worked out again when it shows.
+    setAsked(null);
   };
 
   // 1–9 tick shares, ↵ saves, N not a payback, T transfer.
