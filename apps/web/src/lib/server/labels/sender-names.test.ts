@@ -169,7 +169,7 @@ describe.skipIf(!serverUrl)("names people go by", () => {
     const forgot = await d.ok({ kind: "forgetName", name: "Sam P" });
     await d.ok({ kind: "renamePerson", id: d.person("jordan"), name: "Sam P" });
     const undone = await d.undo(forgot.id);
-    expect(undone).toEqual({ ok: false, error: expect.stringContaining("Sam P is Sam P's own name") });
+    expect(undone).toEqual({ ok: false, error: expect.stringContaining("Sam P is someone of yours now, so payments from that name can't go back to Sam Park") });
     const next = await venmoFrom("Sam P", 1000, "2026-12-21");
     expect(await matchOf(next)).toEqual({ person: d.person("jordan"), how: "name" });
   });

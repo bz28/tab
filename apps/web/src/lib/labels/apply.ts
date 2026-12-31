@@ -80,7 +80,8 @@ export function invalid(state: TabState): Invalid[] {
     const key = nameKey(n.name);
     if (!people.has(n.person)) problems.push({ key: `name-person-gone:${key}`, words: "A name someone goes by belongs to someone who's gone" });
     const owner = state.ledger.people.find((p) => p.id !== n.person && sameName(p.name, n.name));
-    if (owner) problems.push({ key: `name-is-own:${key}`, words: `${n.name} is ${owner.name}'s own name` });
+    const was = state.ledger.people.find((p) => p.id === n.person);
+    if (owner) problems.push({ key: `name-is-own:${key}`, words: `${owner.name} is someone of yours now, so payments from that name can't go back to ${was?.name ?? "someone else"}` });
   }
   const cashPayments = new Map(state.cashPayments.map((c) => [c.id, c]));
   for (const c of state.cashPayments) {
