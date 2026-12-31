@@ -179,12 +179,12 @@ export function PaidBackFor({
   const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
     !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
-  // Picks always show; the rest page by themselves, `limit` at a time, so the button says exactly what it adds.
+  // The first `limit` by position (a tick never moves what shows), and every pick wherever it sits.
   const isPicked = (i: Item) => live.some((p) => p.id === i.id);
-  const unpicked = shown.filter((i) => !isPicked(i));
-  const paged = new Set(unpicked.slice(0, limit).map((i) => i.id));
-  const visible = shown.filter((i) => isPicked(i) || paged.has(i.id));
-  const more = Math.min(PAGE, Math.max(0, unpicked.length - limit));
+  const visible = shown.filter((i, n) => n < limit || isPicked(i));
+  // What's still hidden, by position: Show more reveals the next PAGE of these, and says exactly how many.
+  const hidden = shown.flatMap((i, n) => (n >= limit && !isPicked(i) ? [n] : []));
+  const more = Math.min(PAGE, hidden.length);
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -295,7 +295,7 @@ export function PaidBackFor({
         {more > 0 && (
           <button
             type="button"
-            onClick={() => setLimit((n) => n + PAGE)}
+            onClick={() => setLimit((hidden[more - 1] ?? limit) + 1)}
             className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
           >
             Show {more} more

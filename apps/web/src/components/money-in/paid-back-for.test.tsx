@@ -247,3 +247,31 @@ test("V2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 s
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("V2 a tick never moves what's on screen: no line appears or drops out at the bottom, and a line you untick stays", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const all = Array.from({ length: 30 }, (_, i) => ({ ...purchase(`p${i}`, `Shop ${i}`), amount: 100, yours: 100, date: `2026-12-${String(30 - i).padStart(2, "0")}` }));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 5000 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  const names = () => [...el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]')].map((l) => l.querySelector(".font-medium")?.textContent);
+  const tap = async (name: string) =>
+    act(async () => ([...el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]')].find((l) => l.querySelector(".font-medium")?.textContent === name)?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  const before = names();
+  expect(before).toHaveLength(25);
+  await tap("Shop 0");
+  expect(names()).toEqual(before);
+  expect([...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show "))?.textContent).toBe("Show 5 more");
+  await tap("Shop 24");
+  await tap("Shop 0");
+  await tap("Shop 24");
+  expect(names()).toEqual(before);
+  await act(async () => root.unmount());
+  el.remove();
+});
