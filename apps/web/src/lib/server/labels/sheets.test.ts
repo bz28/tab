@@ -2,12 +2,14 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, purchasesFor, purchasesWithDrafts, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
 
+import { draftedState } from "@/lib/labels/drafts";
 import { homeView } from "@/lib/tab/home";
+import { draftCardFor, draftedShareHref } from "@/lib/tab/review";
 import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
 
 import { readTab } from "./read";
@@ -55,6 +57,72 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(sheet).toEqual(suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order);
     expect(sheet[0]).toBe(most);
     expect(sheet).not.toEqual(listed);
+  });
+
+  test("S15 a share only drafted in To review is marked drafted, for that person only, and never in what's saved", async () => {
+    await fresh();
+    const saved = await d.state();
+    const rowId = d.row("whole-foods");
+    let n = 0;
+    const planned = draftedState(saved, [{ rowId, draft: { answer: { kind: "splitEven", rowId, people: [ME, d.person("sam")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    const line = purchasesFor(planned, saved).find((p) => p.id === rowId);
+    expect(line?.owedBy[d.person("sam")]).toBe(4320);
+    expect(line?.drafted).toEqual([d.person("sam")]);
+    // What's saved has no drafts: nothing is marked, there or on any other purchase.
+    expect(purchasesFor(saved).every((p) => p.drafted.length === 0)).toBe(true);
+    expect(purchasesFor(planned, saved).filter((p) => p.id !== rowId).every((p) => p.drafted.length === 0)).toBe(true);
+  });
+
+  test("S16 a saved share a draft would change is still saved: never called drafted, and outside To review it shows (and links) as saved", async () => {
+    await fresh();
+    const rowId = d.row("whole-foods");
+    await d.ok({ kind: "splitCustom", rowId, shares: [{ person: ME, amount: -6640 }, { person: d.person("sam"), amount: -2000 }] });
+    const saved = await d.state();
+    let n = 0;
+    const planned = draftedState(saved, [{ rowId, draft: { answer: { kind: "splitEven", rowId, people: [ME, d.person("sam")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    expect(purchasesFor(planned, saved).find((p) => p.id === rowId)?.drafted).toEqual([]);
+    const outside = purchasesWithDrafts(saved, planned).find((p) => p.id === rowId);
+    expect(outside?.owedBy[d.person("sam")]).toBe(2000);
+    expect(outside?.drafted).toEqual([]);
+    // A share only drafted shows outside too, marked, with what the draft would make.
+    const jordan = draftedState(saved, [{ rowId: d.row("nov-whole-foods"), draft: { answer: { kind: "splitEven", rowId: d.row("nov-whole-foods"), people: [ME, d.person("jordan")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    const added = purchasesWithDrafts(saved, jordan).find((p) => p.id === d.row("nov-whole-foods"));
+    expect(added?.drafted).toEqual([d.person("jordan")]);
+    expect(added?.owedBy[d.person("jordan")]).toBe(4320);
+  });
+
+  test("S16 Open in To review goes to the card whose draft makes the share: a split drafted on the purchase, or a payback that grows the sender a share, never a card whose answer has nothing to do with it", async () => {
+    await fresh();
+    const tab = await d.view();
+    const seen = { version: "v", amount: 0 };
+    const dl = d.row("whole-foods");
+    const pay = d.row("venmo-alex-150");
+    const sam = d.person("sam");
+    const split = { rowId: dl, draft: { answer: { kind: "splitEven" as const, rowId: dl, people: [ME, sam] } }, seen, status: "ready" as const, why: null };
+    expect(draftCardFor({ ...tab, drafts: [split] }, { rowId: dl, person: sam })).toBe(dl);
+    // The purchase's own draft only sets a category (or says just me); a payment's payback is what grows Sam a share.
+    const categoryOnly = { rowId: dl, draft: { answer: null, categoryId: d.category("groceries") }, seen, status: "ready" as const, why: null };
+    const payback = {
+      rowId: pay,
+      draft: { answer: { kind: "paidBackFor" as const, paymentRowId: pay, from: { person: sam }, picks: [{ rowId: dl, amount: 2000 }], leaveRest: true } },
+      seen,
+      status: "ready" as const,
+      why: null,
+    };
+    const both = { ...tab, drafts: [categoryOnly, payback] };
+    expect(draftCardFor(both, { rowId: dl, person: sam })).toBe(pay);
+    // From another payment's Link sheet (one out of To review): the same card.
+    const outside = { ...both, toReview: both.toReview.filter((id) => id !== d.row("deposit")) };
+    expect(draftedShareHref(outside, d.row("deposit"), { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
+    // In To review as its own payback card: that card, where linking to the share is an answer too.
+    const deposit = d.row("deposit");
+    expect(draftedShareHref(both, deposit, { rowId: dl, person: sam })).toBe(`/review?row=${deposit}`);
+    // In To review, but its card asks which payment it's the same money as, or which pending row it was: those cards
+    // can't answer a payback, so the card that makes the share.
+    const asks = (field: "tie" | "pendingPick", map: "ties" | "pendingPicks") =>
+      ({ ...both, rows: both.rows.map((r) => (r.row.id === deposit ? { ...r, [field]: ["other"] } : r)), [map]: { ...both[map], [deposit]: ["other"] } }) as typeof both;
+    expect(draftedShareHref(asks("tie", "ties"), deposit, { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
+    expect(draftedShareHref(asks("pendingPick", "pendingPicks"), deposit, { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
   });
 
   test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {

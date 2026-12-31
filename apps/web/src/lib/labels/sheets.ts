@@ -507,6 +507,8 @@ export interface Purchase {
   owedBy: Record<PersonId, Cents>;
   /** It has a refund: a payback can pay what someone already owes on it, but a share is grown only on its own screen. */
   refunded: boolean;
+  /** People whose open share on it is still only drafted in To review (a split not confirmed yet): "Drafted in To review". */
+  drafted: PersonId[];
   logoUrl?: string;
 }
 
@@ -517,9 +519,11 @@ export interface Purchase {
  * history, newest first, as long as some of it can still be paid back (your
  * part, or what someone owes on it). No ranking or guessing: the list is the
  * same whoever sent the money; `owedBy` says what each person owes on each,
- * so the screen reads it for whoever sent it.
+ * so the screen reads it for whoever sent it. Given `saved` (when `state` has
+ * To review's drafts planned on top), `drafted` says whose share is still only
+ * a draft.
  */
-export function purchasesFor(state: TabState): Purchase[] {
+export function purchasesFor(state: TabState, saved: TabState = state): Purchase[] {
   const ledger = state.ledger;
   const accounts = new Map(state.accounts.map((a) => [a.id, a]));
   // The hidden side of a pair is the same money as a row that's already listed (a Venmo and the bank row that paid it).
@@ -538,6 +542,8 @@ export function purchasesFor(state: TabState): Purchase[] {
       if (open > 0) owedBy[s.person] = open;
     }
     if (yours <= 0 && Object.keys(owedBy).length === 0) continue;
+    // `state` with To review's drafts on top (`plannedState`): a share that isn't saved at all is only drafted.
+    const drafted = saved === state ? [] : Object.keys(owedBy).filter((person) => onlyDrafted(saved, { rowId: row.id, person }));
     out.push({
       id: row.id,
       name: purchaseWords(state, row),
@@ -547,10 +553,34 @@ export function purchasesFor(state: TabState): Purchase[] {
       yours,
       owedBy,
       refunded: refunded.has(row.id),
+      drafted,
       ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
     });
   }
   return out.sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
+}
+
+/**
+ * Whether a share exists only in To review's drafts: what's saved has no share for that person on that row (the
+ * split that makes it isn't confirmed). A saved share that a draft would change is still a real, saved share.
+ */
+export function onlyDrafted(saved: TabState, share: ShareRef): boolean {
+  if (!("rowId" in share)) return false;
+  const row = findRow(saved.ledger, share.rowId);
+  return !row || !effectiveLabels(saved.ledger, row).shares.some((s) => s.person === share.person);
+}
+
+/**
+ * Every purchase as saved, for a payback list outside To review (the Link sheet): what each person owes is what's
+ * saved, never a draft's; a share only drafted there (`planned`) is added, marked, so it shows but isn't linked.
+ */
+export function purchasesWithDrafts(saved: TabState, planned: TabState): Purchase[] {
+  const drafts = new Map(purchasesFor(planned, saved).map((p) => [p.id, p]));
+  return purchasesFor(saved).map((p) => {
+    const d = drafts.get(p.id);
+    if (!d || d.drafted.length === 0) return p;
+    return { ...p, owedBy: { ...p.owedBy, ...Object.fromEntries(d.drafted.map((person) => [person, d.owedBy[person] ?? 0])) }, drafted: d.drafted };
+  });
 }
 
 /** What someone owed you before Tab and still owes: a payback can pay it off too. */

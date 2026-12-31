@@ -257,7 +257,9 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   if (isPhone(testInfo)) await expectFitsWidth(page);
 });
 
-test("N10 every way into Link (a row's Link, a person's history, a share's payment): nothing picked for anyone, and after a save nothing is picked again", async ({ page, december }) => {
+test("N10 every way into Link (a row's Link, a person's history, a share's payment): nothing picked for anyone, and after a save nothing is picked again", async ({ page, workerEmail }) => {
+  // Alex's $150 Venmo, already reviewed: out of To review, its row's Link is the Link sheet (S17: in To review, its card).
+  const december = JSON.parse((await runDecember(workerEmail, "--reviewed", "venmo-alex-150")).stdout) as DecemberIds;
   const nothingPicked = async () => {
     await expect(page.getByTestId("purchases")).toBeVisible();
     for (const box of await page.getByTestId("purchase").getByRole("checkbox").all()) await expect(box).toHaveAttribute("aria-checked", "false");

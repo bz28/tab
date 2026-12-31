@@ -458,3 +458,14 @@ Money in shows its sender as the bank wrote it. Tab knows them: "Sam P is Sam Pa
 | Picked: Tab remembers it when you save what they paid you back for | ![](design/sender-names/picked-phone.png) | |
 | The next payment, matched by itself | ![](design/sender-names/remembered-phone.png) | ![](design/sender-names/remembered-night-laptop.png) |
 | Sam's page: names he goes by | ![](design/sender-names/goes-by-phone.png) | |
+
+## Drafted shares in every payback list
+
+Every payback list (the money-in card, the Link sheet, a person's Paid me back) shows the sender's open shares first, then all purchases. A share that's only an answer in To review shows too, marked **Drafted in To review**: on its card, linking to it is an answer too, and Save saves the split first; anywhere else, tapping it says it isn't saved yet, right under it, with **Open in To review**. ([decision](decisions/2026-12-31_drafted_shares.md))
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| The card: Is this Sam paying you back? | ![](design/payback-drafts/card-shares-phone.png) | |
+| The card: Sam's open shares first | ![](design/payback-drafts/card-open-shares-phone.png) | ![](design/payback-drafts/card-open-shares-laptop.png) |
+| The Link sheet: a drafted share tapped | ![](design/payback-drafts/link-sheet-phone.png) | ![](design/payback-drafts/link-sheet-night-laptop.png) |
+| Sam's Paid me back | ![](design/payback-drafts/paid-me-back-phone.png) | |

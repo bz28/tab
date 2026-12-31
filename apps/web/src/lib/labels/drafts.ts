@@ -219,6 +219,23 @@ export function confirmOrder<T extends { rowId: RowId; draft: Draft }>(state: Ta
  */
 export function draftedState(state: TabState, drafts: readonly { rowId: RowId; draft: Draft }[], ctx: PlanContext, except?: RowId): TabState {
   let current = state;
+  for (const step of planEach(state, drafts, ctx, except)) current = step.state;
+  return current;
+}
+
+/**
+ * The draft whose plan first makes `made` true, in Confirm's order, planned the way `draftedState` plans them: which
+ * card in To review makes a share that's only drafted (the split on a purchase, or a payback that grows the sender a
+ * share of it). Null when none does.
+ */
+export function draftThatMakes(state: TabState, drafts: readonly { rowId: RowId; draft: Draft }[], ctx: PlanContext, made: (state: TabState) => boolean): RowId | null {
+  for (const step of planEach(state, drafts, ctx)) if (made(step.state)) return step.rowId;
+  return null;
+}
+
+/** Each draft planned on top of the ones before it, in Confirm's order (a draft that doesn't plan leaves the state as it was). */
+function* planEach(state: TabState, drafts: readonly { rowId: RowId; draft: Draft }[], ctx: PlanContext, except?: RowId): Generator<{ rowId: RowId; state: TabState }> {
+  let current = state;
   for (const d of confirmOrder(state, drafts)) {
     if (d.rowId === except) continue;
     let next = current;
@@ -232,8 +249,8 @@ export function draftedState(state: TabState, drafts: readonly { rowId: RowId; d
       next = planned.next;
     }
     if (ok) current = next;
+    yield { rowId: d.rowId, state: current };
   }
-  return current;
 }
 
 /** What confirming changes in the numbers that count: your spend in each month it touches, and what each person owes you today. */

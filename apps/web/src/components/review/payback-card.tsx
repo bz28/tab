@@ -12,7 +12,7 @@ import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
-import { openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
+import { onlyDrafted, openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
@@ -53,7 +53,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const ledger = state.ledger;
   // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
   // never names them by that id, and their planned shares aren't offered (Confirm makes them with their real id).
-  const saved = useTabView().state.ledger.people;
+  const savedState = useTabView().state;
+  const saved = savedState.ledger.people;
   const a = draft?.draft.answer;
   // Who sent it: as you drafted it, else who Tab knows them to be (a name you told it before, or their own), else
   // not said yet ("Who is this?"). Only people the server knows are matched.
@@ -86,7 +87,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     setAsked(a);
     setProblem("");
   }, []);
-  const purchases = useMemo(() => purchasesFor(state), [state]);
+  // Every purchase with the other cards' drafts on top, each share that's only drafted marked so.
+  const purchases = useMemo(() => purchasesFor(state, savedState), [state, savedState]);
   // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
   const refundable = useMemo(() => refundChoices(state, row.id), [state, row.id]);
   const balances = useMemo(() => openBalances(state), [state]);
@@ -203,6 +205,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                 const on = isTicked(s.share);
                 const pick = fill.picks.find((p) => sameRef(p.share, s.share));
                 const { what, date } = describe(s.share);
+                // Another card's draft makes this share: linking to it is a draft too, and Confirm saves the split first.
+                const drafted = onlyDrafted(savedState, s.share);
                 return (
                   <li key={key(s.share)}>
                     <button
@@ -228,6 +232,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                           {i === 0 && shares.length > 1 ? " · oldest" : ""}
                           {on && pick && pick.amount < s.open ? ` · ${formatCents(s.open - pick.amount)} stays open` : ""}
                         </span>
+                        {drafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
                       </span>
                       <Money cents={on && pick ? pick.amount : s.open} className={cn("tabular-nums", !on && "text-muted-foreground")} />
                     </button>
@@ -279,6 +284,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             people={people}
             onAsked={onAsked}
             onEdit={() => setTouched(true)}
+            inQueue
             {...(a?.kind === "paidBackFor"
               ? {
                   initial: {

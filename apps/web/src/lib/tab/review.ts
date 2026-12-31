@@ -7,12 +7,14 @@
  */
 import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type Ledger, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
-import type { Draft, DraftView } from "@/lib/labels/drafts";
+import { draftedState, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { onlyDrafted } from "@/lib/labels/sheets";
+import type { TabState } from "@/lib/labels/state";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/server/labels/read";
 
-import { rowDate } from "./views";
+import { rowDate, type RowView } from "./views";
 
 /** Seconds a card takes, for "about N minutes". */
 export const SECONDS_PER_CARD = 7;
@@ -50,6 +52,70 @@ export function reviewQueue(tab: TabView): QueueCard[] {
     const draft = drafts.get(rowId) ?? null;
     return { rowId, draft, state: !draft ? "todo" : draft.status === "look" ? "look" : "drafted" };
   });
+}
+
+/** Whether a row has a card in To review: Link on its screen opens that card, so its drafts compose in one place. */
+export const inReview = (tab: TabView, rowId: string): boolean => reviewQueue(tab).some((c) => c.rowId === rowId);
+
+/** Which card To review shows for a row: a match to pick, a pending pick, money in (who paid you back), or money out. */
+export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "row">): "tie" | "pendingPick" | "payback" | "spend" {
+  if (view.tie) return "tie";
+  if (view.pendingPick) return "pendingPick";
+  return view.row.amount > 0 ? "payback" : "spend";
+}
+
+/** Whether a row's card in To review is its payback card (who paid you back), the one place a payback can be answered. */
+export function paybackCardIn(tab: TabView, rowId: string): boolean {
+  const view = tab.rows.find((r) => r.row.id === rowId);
+  return !!view && inReview(tab, rowId) && cardKind(view) === "payback";
+}
+
+/**
+ * Where Link goes for money in: its card in To review while that card is its payback card (drafts compose there),
+ * else the Link sheet (a row whose card asks which payment it's the same money as can't link there).
+ */
+export function linkHref(tab: TabView, rowId: string, back: string): string {
+  return paybackCardIn(tab, rowId)
+    ? `/review?row=${encodeURIComponent(rowId)}`
+    : `/activity/${encodeURIComponent(rowId)}/link?back=${encodeURIComponent(back)}`;
+}
+
+/**
+ * Where "Open in To review" goes for a share only drafted there, from a payment's payback list outside To review:
+ * the payment's own payback card when it has one (link it there, as an answer), else the card whose draft makes the
+ * share (`draftCardFor`). Never a card that can't answer it.
+ */
+export function draftedShareHref(tab: TabView, paymentId: string, share: { rowId: string; person: string }): string {
+  return `/review?row=${encodeURIComponent(paybackCardIn(tab, paymentId) ? paymentId : draftCardFor(tab, share))}`;
+}
+
+/**
+ * The To review card whose draft makes this share (the split drafted on its purchase, or a drafted payback that grows
+ * the sender a share of it): found by planning the drafts in Save's order and seeing which one first makes it, so it
+ * is never a card whose answer has nothing to do with it. Where "Open in To review" goes to save it.
+ */
+export function draftCardFor(tab: TabView, share: { rowId: string; person: string }): string {
+  const drafts = tab.drafts.filter((d) => d.status !== "dropped");
+  const maker = draftThatMakes(tab.state, drafts, { who: "user", newId: placeholderIds() }, (state) => !onlyDrafted(state, share));
+  return maker ?? share.rowId;
+}
+
+/** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */
+const placeholderIds = () => {
+  let n = 0;
+  return () => `planned-${n++}`;
+};
+
+/**
+ * Your state with To review's drafts planned on top (`draftedState`, the write path's own plan): the shares a drafted
+ * split makes, what a drafted payback takes. `except`: a card's own draft is left out (it's what the card is
+ * answering). Display only; Confirm checks everything on the server.
+ */
+export function plannedState(tab: TabView, except?: string): TabState {
+  const drafts = tab.drafts.filter((d) => d.status !== "dropped");
+  if (drafts.length === 0) return tab.state;
+  // Someone new a draft adds gets a placeholder id here (the same on every pass): only the server makes real ones.
+  return draftedState(tab.state, drafts, { who: "user", newId: placeholderIds() }, except);
 }
 
 /** The one count, everywhere (the header, Home, the nav): cards left, and how many are to do, drafted and to look at again. */

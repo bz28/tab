@@ -21,7 +21,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
-| S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14) |
+| S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14), feat/payback-drafts (S15–S18) |
 | T. Finding things in Activity | feat/activity-find |
 
 **A. Money math**
@@ -337,6 +337,10 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S12 | Tab takes Sam P to be Sam; Change, Jordan Lee, Save; Jordan Lee's Venmo linked from Alex's page or share, or said to be Alex's | One person per name: Sam P is Jordan's now, not Sam's; a link that doesn't say who sent it teaches nothing, and Jordan Lee stays Jordan's own name (no "Tab remembers this" either); someone new named Sam P, or a rename to it, takes the name: Sam P is theirs by name; an Undo that would bring it back for someone else is refused in words |
 | S13 | Sam's page: Payments from these names are Sam; Remove Sam P; Undo; forget a name Tab doesn't know; remove someone on nothing who goes by a name | Listed; removed with history ("Goes by: Sam P → none") and Undo; payments from Sam P ask again; an unknown name is refused; the names go with them, and Undo brings both back; undoing an old Add for someone who still goes by a name is refused in words, never a database error |
 | S14 | A bank row with no person in its name ("Mobile deposit") paid back to Sam | Never remembered: a bank's own words never become anyone, aren't offered as a new person, and the card says "From Sam Park", never "Mobile deposit is Sam Park" |
+| S15 | Dinner at Lupa −$90.00 drafted as split with Sam; Sam Park's Venmo +$30.00 in To review: Something else, the dinner, Next, Save | Sam's open shares come first, the dinner "Drafted in To review", Sam owes $45.00; linking it is a draft; Save saves the split, then the payback: Sam owes $15.00 on it |
+| S16 | The same Venmo's Link sheet, opened by its address | The drafted share shows, marked; tapping it doesn't tick it and says "Sam's share of Dinner at Lupa is drafted in To review, not saved yet", with Open in To review (this payment's card) |
+| S17 | Link on the row screen of money in whose To review card is its payback card; one whose card is a match to pick or a pending pick; one out of To review | The first opens that card, where answers compose; the others open the Link sheet |
+| S18 | Sam's page, Paid me back | "Sam's open shares" lists the dinner, $45.00, Drafted in To review, with Open in To review (the dinner's card); nothing pays it until it's saved |
 
 **T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
 

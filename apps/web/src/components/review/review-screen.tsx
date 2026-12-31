@@ -11,9 +11,9 @@ import { ReviewIntro } from "@/components/activity/review-intro";
 import { TieCard } from "@/components/activity/tie-card";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
-import { draftedState, type Draft } from "@/lib/labels/drafts";
+import type { Draft } from "@/lib/labels/drafts";
 import { useThisYear } from "@/lib/tab/today";
-import { draftLine, firstCard, nextCard, previousCard, queueCounts, reviewQueue, splitSuggestions } from "@/lib/tab/review";
+import { cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue, splitSuggestions } from "@/lib/tab/review";
 import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
@@ -24,12 +24,6 @@ import { PaybackCard } from "./payback-card";
 import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
 import { AllCaughtUp, Summary, type SavedLine } from "./summary";
-
-/** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */
-const placeholderIds = () => {
-  let n = 0;
-  return () => `planned-${n++}`;
-};
 
 /** Where you are: a card, or the summary. */
 type Place = { card: string } | "summary";
@@ -117,19 +111,7 @@ export function ReviewScreen() {
 
   const suggestions = useMemo(() => splitSuggestions(tab, current ? [current] : []), [tab, current]);
   // A money-in card reads your state with the other cards' drafts on top: the shares a drafted split makes.
-  const planned = useMemo(
-    () =>
-      view && view.row.amount > 0
-        ? draftedState(
-            tab.state,
-            tab.drafts.filter((d) => d.status !== "dropped"),
-            // Someone new a draft adds gets a placeholder id here (the same on every pass): only the server makes real ones.
-            { who: "user", newId: placeholderIds() },
-            view.row.id,
-          )
-        : tab.state,
-    [tab, view],
-  );
+  const planned = useMemo(() => (view && view.row.amount > 0 ? plannedState(tab, view.row.id) : tab.state), [tab, view]);
 
   const draftOf = (rowId: string, answer: Change | null): Draft | null => {
     const had = queue.find((c) => c.rowId === rowId)?.draft?.draft;
@@ -299,9 +281,11 @@ export function ReviewScreen() {
   const key = `${view.row.id}:${fresh}`;
   const cardFor = () => {
     const initial = draft?.draft.answer;
-    if (view.tie) return <TieCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "pickTie" ? initial.pick : null} />;
-    if (view.pendingPick) return <PendingPickCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "carryOver" ? initial.fromRowId : null} />;
-    if (view.row.amount > 0) return <PaybackCard key={key} view={view} state={planned} {...props} />;
+    // One rule for which card a row gets (`cardKind`): Link on a row screen reads it too.
+    const kind = cardKind(view);
+    if (kind === "tie") return <TieCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "pickTie" ? initial.pick : null} />;
+    if (kind === "pendingPick") return <PendingPickCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "carryOver" ? initial.fromRowId : null} />;
+    if (kind === "payback") return <PaybackCard key={key} view={view} state={planned} {...props} />;
     return <SpendCard key={key} view={view} suggestion={suggestions[view.row.id]} {...props} />;
   };
 

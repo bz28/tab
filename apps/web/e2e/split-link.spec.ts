@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, putInSplit, screenshot, test } from "./december";
+import { expect, expectFitsWidth, putInSplit, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
  * The Split, Link, share and People screens, clicked end to end on a fresh
@@ -383,7 +383,8 @@ test("G11 a row from before Tab, split from its own screen: counts as reviewed, 
   await expect(page.getByRole("heading", { level: 1, name: "Alex Chen's share" })).toBeVisible();
 });
 
-test("money in opens the Link sheet from its row, and comes back to it linked", async ({ page, december }) => {
+test("money in out of To review opens the Link sheet from its row, and comes back to it linked", async ({ page, workerEmail }) => {
+  const december = JSON.parse((await runDecember(workerEmail, "--reviewed", "venmo-alex-150")).stdout) as DecemberIds;
   await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
   await page.getByRole("main").getByRole("link", { name: "Link", exact: true }).click();
   await page.waitForURL(/\/link/);
