@@ -14,7 +14,7 @@ const { RowDraft } = await import("./row-draft");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const row = { id: "r", accountId: "venmo", amount: -3000, currency: "USD", name: "Jordan Lee", postedDate: "2026-12-11", pending: false, bankCategoryId: null };
-const tab = { rows: [{ row }], drafts: [], state: { ledger: { rows: [row], people: [], labels: {}, settlements: [], startingBalances: [] }, categories: [] } } as unknown as TabView;
+const tab = { rows: [{ row, labels: { type: "Spending", categoryId: null, mode: "even", shares: [{ person: "me", amount: -3000 }] } }], drafts: [], state: { ledger: { rows: [row], people: [], labels: {}, settlements: [], startingBalances: [] }, categories: [] } } as unknown as TabView;
 const draft: DraftView = { rowId: "r", draft: { answer: { kind: "justMe", rowId: "r" } }, seen: { version: "v", amount: -3000 }, status: "ready", why: null };
 const run = (entries: string[]): ConfirmRun => ({ confirmed: ["r"], refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: entries.map((id) => ({ id }) as never) });
 

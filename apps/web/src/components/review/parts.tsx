@@ -25,8 +25,22 @@ export interface CardProps {
  * The category, in the same place on every card: a full-width row under the amount. It's part of the
  * card's draft like everything else, so picking one saves nothing and counts nothing on its own.
  */
-export function CategoryRow({ value, touched, onPick }: { value: string | null; touched: boolean; onPick: (id: string | null) => void }) {
-  return <CategoryPicker value={value} onPick={onPick} label="Category" row={{ note: touched ? undefined : value ? "bank's guess" : undefined }} />;
+export function CategoryRow({
+  value,
+  touched,
+  onPick,
+  suggested,
+  spending,
+}: {
+  value: string | null;
+  touched: boolean;
+  onPick: (id: string | null) => void;
+  suggested: readonly string[];
+  /** Money out: with no category it says so ("No category · pick one"), so one pass leaves none behind. */
+  spending: boolean;
+}) {
+  const note = spending && !value ? { note: "pick one", attention: true } : { note: touched ? undefined : value ? "bank's guess" : undefined };
+  return <CategoryPicker value={value} onPick={onPick} label="Category" suggested={suggested} row={note} />;
 }
 
 /** A card with an answer not saved yet says so at the top, with what it will do and Discard (To do again); a card changed underneath says why. */

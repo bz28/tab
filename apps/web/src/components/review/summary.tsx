@@ -151,9 +151,10 @@ export function Summary({
 
       {groups.map(({ group, lines: ls }) => (
         <section key={group} aria-label={group} className="flex flex-col gap-1">
-          <h2 className="px-1 text-caption font-semibold text-muted-foreground">
+          <h2 className={cn("px-1 text-caption font-semibold", group === "Still no category" ? "text-attention" : "text-muted-foreground")}>
             {group} · {ls.length}
           </h2>
+          {group === "Still no category" && <p className="px-1 text-caption text-muted-foreground">Tap one to pick its category, or save it as it is.</p>}
           <ul className="flex flex-col divide-y rounded-[18px] border bg-card">
             {ls.map((l) => {
               const why = l.blocked ?? refused.get(l.rowId) ?? null;
