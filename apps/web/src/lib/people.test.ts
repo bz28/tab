@@ -65,7 +65,7 @@ describe("S1 finding someone by name", () => {
   });
 });
 
-test("S6 inSplitOrder: the suggestion's order first, then anyone it doesn't list, as given", () => {
+test("S8 inSplitOrder: the suggestion's order first, then anyone it doesn't list, as given", () => {
   expect(inSplitOrder(people, ["jordan", "alex"]).map((p) => p.id)).toEqual(["jordan", "alex", "sam", "chloe", "rosa", "zoe"]);
   expect(inSplitOrder(people, []).map((p) => p.id)).toEqual(people.map((p) => p.id));
   // An id no one has (someone since removed) is skipped.

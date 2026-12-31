@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
 /**
- * N5 People's + Add person: a name the write path refuses says why once, in the sheet where you typed it, never
+ * S7 People's + Add person: a name the write path refuses says why once, in the sheet where you typed it, never
  * again in the page's notice behind it (the same root as the Split sheet's Add: `useSave`'s errorHere).
  */
 const refused = { ok: false, error: "You already have Alex Chen" } as const;
@@ -21,7 +21,7 @@ const { AddPerson } = await import("./add-person");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test("N5 a refused Add person says why once, in its sheet", async () => {
+test("S7 a refused Add person says why once, in its sheet", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);

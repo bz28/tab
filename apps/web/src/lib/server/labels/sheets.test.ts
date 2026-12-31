@@ -43,7 +43,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
   });
 
-  test("S6 the Split sheet's faces are in the review card's order: the people you split with most first, not the order they were added", async () => {
+  test("S8 the Split sheet's faces are in the review card's order: the people you split with most first, not the order they were added", async () => {
     await fresh();
     const listed = (await d.state()).ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
     // The person listed last is on more splits than anyone: three more rows with them.

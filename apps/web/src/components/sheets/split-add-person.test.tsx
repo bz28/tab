@@ -6,7 +6,7 @@ import { expect, test, vi } from "vitest";
 import type { RowSheet } from "@/lib/labels/sheets";
 
 /**
- * S6 the Split sheet's people picker: an Add the write path refuses says why once, under the search where it was
+ * S7 the Split sheet's people picker: an Add the write path refuses says why once, under the search where it was
  * tapped, never again in the sheet's notice.
  */
 const refused = { ok: false, error: "Keep the name under 40 characters" } as const;
@@ -42,7 +42,7 @@ const dinner: RowSheet = {
   loose: [],
 };
 
-test("S6 a refused Add on the Split sheet says why once, under the search", async () => {
+test("S7 a refused Add on the Split sheet says why once, under the search", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);

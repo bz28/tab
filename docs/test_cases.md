@@ -293,3 +293,5 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S4 | Type "Dana Fox" (no one has it); then "dana fox" | The last option is "Add “Dana Fox” as a new person": added (a new person, saved), ticked as part of the draft; the second time she's found and not offered again; Next drafts all of it, Back opens it as drafted |
 | S5 | On a laptop: /, "morgan", ↵; "Riley Ko", ↵; out of the search, 2; ↵ | / goes to the search; ↵ ticks the top match and never answers the card; ↵ on a name no one has adds them; 2 ticks the second face shown; ↵ answers the card |
 | S6 | The Split sheet: find Priya, tick, Save split | The same picker; the tick is the sheet's draft, saved only by Save split |
+| S7 | A name the write path refuses, added from the picker, on People's + Add person, or in a person's sheet (a bad Venmo username) | Why, said once, where you typed it; never again in the page's notice |
+| S8 | The Split sheet's faces, with Jordan on more splits than anyone | The review card's order (the people you split with most first): Jordan first, not the order people were added |
