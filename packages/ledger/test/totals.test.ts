@@ -166,7 +166,7 @@ describe("P. Home's numbers open exactly their rows", () => {
       labels: { ...l.labels, refund: { type: "Refund", categoryId: "fun", mode: "even", shares: [{ person: ME, amount: 2000 }] } },
     };
     l = { ...l, labels: { ...l.labels, move: { type: "Transfer", categoryId: null, mode: "even", shares: [{ person: ME, amount: -50000 }] } } };
-    const r = (id: string) => rowTotals(l, l.rows.find((x) => x.id === id)!);
+    const r = (id: string) => rowTotals(l, l.rows.find((x) => x.id === id) ?? expect.fail(`no row ${id}`));
     expect(r("tickets")).toMatchObject({ yourSpend: 6000, paidForOthers: 12000, totalPaid: 18000, categoryId: "fun" });
     // Alex's $60 tacos, $15 of it put on you: $15 your spend, $45 paid for others.
     expect(r("tacos")).toMatchObject({ yourSpend: 1500, paidForOthers: 4500, totalPaid: 6000 });
