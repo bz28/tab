@@ -63,15 +63,29 @@ export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "row">): "t
   return view.row.amount > 0 ? "payback" : "spend";
 }
 
+/** Whether a row's card in To review is its payback card (who paid you back), the one place a payback can be answered. */
+export function paybackCardIn(tab: TabView, rowId: string): boolean {
+  const view = tab.rows.find((r) => r.row.id === rowId);
+  return !!view && inReview(tab, rowId) && cardKind(view) === "payback";
+}
+
 /**
  * Where Link goes for money in: its card in To review while that card is its payback card (drafts compose there),
  * else the Link sheet (a row whose card asks which payment it's the same money as can't link there).
  */
 export function linkHref(tab: TabView, rowId: string, back: string): string {
-  const view = tab.rows.find((r) => r.row.id === rowId);
-  return view && inReview(tab, rowId) && cardKind(view) === "payback"
+  return paybackCardIn(tab, rowId)
     ? `/review?row=${encodeURIComponent(rowId)}`
     : `/activity/${encodeURIComponent(rowId)}/link?back=${encodeURIComponent(back)}`;
+}
+
+/**
+ * Where "Open in To review" goes for a share only drafted there, from a payment's payback list outside To review:
+ * the payment's own payback card when it has one (link it there, as an answer), else the card whose draft makes the
+ * share (`draftCardFor`). Never a card that can't answer it.
+ */
+export function draftedShareHref(tab: TabView, paymentId: string, purchaseId: string): string {
+  return `/review?row=${encodeURIComponent(paybackCardIn(tab, paymentId) ? paymentId : draftCardFor(tab, purchaseId))}`;
 }
 
 /**

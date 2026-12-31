@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
 import { purchasesWithDrafts, type OpenBalance, type RowSheet } from "@/lib/labels/sheets";
-import { draftCardFor, inReview, plannedState } from "@/lib/tab/review";
+import { draftedShareHref, plannedState } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -245,13 +245,12 @@ function PlannedPaidBackFor(props: Omit<React.ComponentProps<typeof PaidBackFor>
   const paymentId = props.payment.id;
   // What's owed is what's saved; a share only drafted shows too, marked, never linkable here.
   const purchases = useMemo(() => purchasesWithDrafts(tab.state, plannedState(tab, paymentId)), [tab, paymentId]);
-  const here = inReview(tab, paymentId);
   return (
     <PaidBackFor
       {...props}
       purchases={purchases}
       inQueue={false}
-      reviewHref={(purchaseId) => `/review?row=${encodeURIComponent(here ? paymentId : draftCardFor(tab, purchaseId))}`}
+      reviewHref={(purchaseId) => draftedShareHref(tab, paymentId, purchaseId)}
     />
   );
 }

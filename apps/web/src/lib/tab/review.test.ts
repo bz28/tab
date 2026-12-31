@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/server/labels/read";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { draftedShareHref, draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -191,4 +191,18 @@ describe("S17 Link on money in opens its To review card only when that card is i
     const pending = { ...tab, rows: tab.rows.map((r) => ({ ...r, pendingPick: ["a", "b"] })), pendingPicks: { pay: ["a", "b"] } } as TabView;
     expect(linkHref(pending, "pay", "/activity/pay")).toBe("/activity/pay/link?back=%2Factivity%2Fpay");
   });
+});
+
+test("S16 Open in To review for a drafted share: the payment's payback card, else the card whose draft makes the share, never a tie or a pending pick", () => {
+  const pay = row("pay", "2026-12-10", 3000, "Sam Park");
+  const dinner = row("dl", "2026-12-09", -9000, "Dinner at Lupa");
+  const split: DraftView = { rowId: "dl", draft: { answer: { kind: "splitEven", rowId: "dl", people: [ME, "sam"] } }, seen, status: "ready", why: null };
+  const tab = tabOf([dinner, pay], ["dl", "pay"], undefined, [split]);
+  expect(draftedShareHref(tab, "pay", "dl")).toBe("/review?row=pay");
+  const tied = { ...tab, rows: tab.rows.map((r) => (r.row.id === "pay" ? { ...r, tie: ["other"] } : r)), ties: { pay: ["other"] } } as TabView;
+  expect(draftedShareHref(tied, "pay", "dl")).toBe("/review?row=dl");
+  const pending = { ...tab, rows: tab.rows.map((r) => (r.row.id === "pay" ? { ...r, pendingPick: ["a", "b"] } : r)), pendingPicks: { pay: ["a", "b"] } } as TabView;
+  expect(draftedShareHref(pending, "pay", "dl")).toBe("/review?row=dl");
+  // Out of To review: the dinner's card.
+  expect(draftedShareHref(tabOf([dinner, pay], ["dl"], undefined, [split]), "pay", "dl")).toBe("/review?row=dl");
 });

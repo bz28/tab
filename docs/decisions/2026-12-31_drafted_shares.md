@@ -4,7 +4,7 @@
 
 ## Decision
 
-Every payback list (the money-in card, the Link sheet, a person's Paid me back) shows the sender's **open shares first** ("Sam's open shares"), then every purchase, newest first, with the filter. A share that exists only as a draft in To review shows too, marked **Drafted in To review**. On a To review card, linking to it is a draft like any answer, and Save saves the split, then the payback (`confirmOrder`: spending before money in). Anywhere else, a drafted share can't be picked: it says the split isn't confirmed yet and offers **Open in To review** (the payment's card when it's in To review, else the drafted split's card). Link on the screen of money that's in To review opens its card (`linkHref`).
+Every payback list (the money-in card, the Link sheet, a person's Paid me back) shows the sender's **open shares first** ("Sam's open shares"), then every purchase, newest first, with the filter. A share that exists only as a draft in To review shows too, marked **Drafted in To review**. On a To review card, linking to it is a draft like any answer, and Save saves the split, then the payback (`confirmOrder`: spending before money in). Anywhere else, a drafted share can't be picked: it says the split isn't saved yet and offers **Open in To review** (the payment's payback card when it has one, else the card whose draft makes the share). Link on the screen of money in opens its To review card when that card is its payback card (a match to pick, or a pending pick, opens the Link sheet) (`linkHref`).
 
 ## Why
 

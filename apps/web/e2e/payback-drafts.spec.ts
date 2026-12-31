@@ -49,7 +49,7 @@ test("S15 in To review: Sam's drafted share is at the top of his open shares, li
   await expect(page.getByLabel("Amount for Dinner at Lupa")).toHaveValue("30.00");
   await main(page).click();
   const lines = await confirmDrafts(page);
-  expect(lines).toEqual(expect.arrayContaining([expect.stringContaining("Dinner at Lupa"), expect.stringContaining("Sam Park →")]));
+  expect(lines).toEqual(expect.arrayContaining([expect.stringMatching(/^Dinner at Lupa .*→ split 2 with Sam/), expect.stringMatching(/^Sam Park \+\$30\.00 .*→ Dinner at Lupa \$30\.00/)]));
   // Both saved: the dinner is split, and Sam's share of it is paid back $30.00 of $45.00.
   await open(page, `/activity/${dinner}`);
   await expect(page.getByTestId("share").filter({ hasText: "Sam Park" })).toContainText("$15.00");
