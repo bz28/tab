@@ -29,8 +29,8 @@ export function CategoryRow({ value, touched, onPick }: { value: string | null; 
   return <CategoryPicker value={value} onPick={onPick} label="Category" row={{ note: touched ? undefined : value ? "bank's guess" : undefined }} />;
 }
 
-/** A drafted card says so at the top, with what it will do and a way back to To do; a card changed underneath says why. */
-export function DraftNote({ draft, words, onClear }: { draft: DraftView | null; words: string | null; onClear: () => void }) {
+/** A card with an answer not saved yet says so at the top, with what it will do and Discard (To do again); a card changed underneath says why. */
+export function DraftNote({ draft, what, onClear }: { draft: DraftView | null; what: string | null; onClear: () => void }) {
   if (!draft) return null;
   const look = draft.status === "look";
   return (
@@ -41,11 +41,11 @@ export function DraftNote({ draft, words, onClear }: { draft: DraftView | null; 
     >
       <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", look ? "bg-attention" : "bg-primary")} />
       <p className="min-w-0 flex-1">
-        <span className="font-semibold">{look ? "Look again. " : "Drafted. "}</span>
-        {look ? draft.why : words ? `${words}. Not counted until you confirm.` : "Not counted until you confirm."}
+        <span className="font-semibold">{look ? "Look again. " : "Not saved yet. "}</span>
+        {look ? draft.why : what ? `You answered: ${what}. It counts once you save.` : "It counts once you save."}
       </p>
       <button type="button" onClick={onClear} className="hit shrink-0 font-semibold text-link underline-offset-4 hover:underline">
-        Clear draft
+        Discard
       </button>
     </div>
   );

@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/server/labels/read";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { draftLine, firstCard, needs, nextCard, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { draftLine, draftPeople, firstCard, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -41,7 +41,9 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
   } as unknown as TabView;
 }
 
-const drafted = (rowId: string, status: DraftView["status"] = "ready"): DraftView => ({ rowId, draft: { answer: { kind: "justMe", rowId } }, status, why: status === "ready" ? null : "why" });
+/** The row as it was answered: the queue never reads it. */
+const seen = { version: "v", amount: 0 };
+const drafted = (rowId: string, status: DraftView["status"] = "ready"): DraftView => ({ rowId, draft: { answer: { kind: "justMe", rowId } }, seen, status, why: status === "ready" ? null : "why" });
 
 describe("M3 the queue: oldest first, drafts stay until confirmed, Next goes to the next card still to do", () => {
   test("M3 oldest first by purchase day, then posted day, name and id", () => {
@@ -118,26 +120,62 @@ describe("M4 Home's review bar", () => {
 describe("R7 the summary says what each draft will do", () => {
   const rows = [row("tacos", "2026-12-10", -8000, "Los Tacos No. 1"), row("alex", "2026-12-12", 15000, "Alex Chen"), row("deposit", "2026-12-18", 50000, "Mobile deposit")];
   const tab = tabOf(rows, ["tacos", "alex", "deposit"]);
-  test("R7 a split, a payback with what's left, income, a match", () => {
-    expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } })).toEqual({ group: "Splits", words: "Los Tacos No. 1 → you $40.00 · Alex $40.00" });
-    expect(draftLine(tab, "alex", { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } })).toEqual({
-      group: "Paybacks",
-      words: "Alex Chen → Los Tacos No. 1 $40.00 · $110.00 left",
+  test("R7 U5 a split, a payback with what's left, income, a match: each line names its payment's amount and day", () => {
+    expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, "2026")).toEqual({
+      group: "Splits",
+      what: "split 2 with Alex (you $40.00 · Alex $40.00)",
+      words: "Los Tacos No. 1 −$80.00 · Dec 10 → split 2 with Alex (you $40.00 · Alex $40.00)",
     });
-    expect(draftLine(tab, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } })).toEqual({ group: "Income, transfers and refunds", words: "Mobile deposit → Income" });
-    expect(draftLine(tab, "tacos", { answer: null, categoryId: null })).toEqual({ group: "Categories", words: "Los Tacos No. 1 → No category" });
+    expect(draftLine(tab, "alex", { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } }, "2026")).toEqual({
+      group: "Paybacks",
+      what: "Los Tacos No. 1 $40.00 · $110.00 left",
+      words: "Alex Chen +$150.00 · Dec 12 → Los Tacos No. 1 $40.00 · $110.00 left",
+    });
+    expect(draftLine(tab, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } }, "2026")?.words).toBe("Mobile deposit +$500.00 · Dec 18 → Income");
+    expect(draftLine(tab, "tacos", { answer: null, categoryId: null }, "2026")).toEqual({ group: "Categories", what: "No category", words: "Los Tacos No. 1 −$80.00 · Dec 10 → No category" });
+    // None of it yours: for them; a custom split names who has a share.
+    expect(draftLine(tab, "tacos", { answer: { kind: "notMine", rowId: "tacos", people: ["alex", "sam"] } }, "2026")?.what).toBe("for Alex and Sam (Alex $40.00 · Sam $40.00)");
+    expect(draftLine(tab, "tacos", { answer: { kind: "splitCustom", rowId: "tacos", shares: [{ person: ME, amount: -5000 }, { person: "sam", amount: -3000 }] } }, "2026")?.what).toBe("split 2 with Sam (you $50.00 · Sam $30.00)");
+  });
+
+  test("U5 two answers on payments of one name read apart: each says its amount and day, with the year when it isn't this year", () => {
+    const jordan = tabOf([row("j1", "2026-12-11", -3000, "Jordan Lee"), row("j2", "2025-12-11", -3000, "Jordan Lee")], ["j1", "j2"]);
+    const justMe = (id: string) => draftLine(jordan, id, { answer: { kind: "justMe", rowId: id } }, "2026")?.words;
+    expect(justMe("j1")).toBe("Jordan Lee −$30.00 · Dec 11 → just you");
+    expect(justMe("j2")).toBe("Jordan Lee −$30.00 · Dec 11, 2025 → just you");
   });
 
   test("R7 a payback that pays two purchases of one name tells them apart by day", () => {
     const two = tabOf([...rows, row("tacos2", "2026-12-02", -6000, "Los Tacos No. 1")], ["alex"]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos2", person: "alex" }, amount: 3000 }, { share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
-    expect(draftLine(two, "alex", link)?.words).toBe("Alex Chen → Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
+    expect(draftLine(two, "alex", link, "2026")?.what).toBe("Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
+  });
+
+  test("U4 the people an answer is about: a split's, a payback's shares (and a debt from before Tab's person), a sender of yours", () => {
+    const ledger = { ...tab.state.ledger, startingBalances: [{ id: "sb", person: "sam", amount: 1000, date: "2026-11-30" }] };
+    expect(draftPeople(ledger, { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } })).toEqual(["alex"]);
+    expect(draftPeople(ledger, { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" } }, { share: { startingBalanceId: "sb" } }] } })).toEqual(["alex", "sam"]);
+    expect(draftPeople(ledger, { answer: { kind: "paidBackFor", paymentRowId: "alex", from: { person: "alex" }, picks: [] } })).toEqual(["alex"]);
+    // Someone new isn't anyone yet; just you and a category are about no one.
+    expect(draftPeople(ledger, { answer: { kind: "paidBackFor", paymentRowId: "alex", from: { name: "Riley" }, picks: [] } })).toEqual([]);
+    expect(draftPeople(ledger, { answer: { kind: "justMe", rowId: "tacos" } })).toEqual([]);
+    expect(draftPeople(ledger, { answer: null, categoryId: null })).toEqual([]);
+  });
+
+  test("U1 the cards not saved yet: drafted and look again, never to do", () => {
+    const look: DraftView = { rowId: "alex", draft: { answer: { kind: "notPayback", paymentRowId: "alex" } }, seen, status: "look", why: "changed" };
+    const withDrafts = tabOf(rows, ["tacos", "alex", "deposit"], undefined, [drafted("tacos"), look]);
+    expect(notSaved(reviewQueue(withDrafts)).map((c) => c.rowId)).toEqual(["tacos", "alex"]);
+    expect(notSaved(reviewQueue(tab))).toEqual([]);
   });
 
   test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {
-    const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, status: "ready", why: null }]);
+    const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "ready", why: null }]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
     expect(needs(withDraft, link)).toEqual(["tacos"]);
+    // A dropped split makes nothing: nothing waits for it (the row screen offers no "save them together").
+    const dropped = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "dropped", why: "gone" }]);
+    expect(needs(dropped, link)).toEqual([]);
     expect(needs(tab, link)).toEqual([]);
   });
 });

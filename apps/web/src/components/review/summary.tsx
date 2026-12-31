@@ -2,18 +2,27 @@
 
 import { Check } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
-import type { WhatChanges } from "@/lib/labels/drafts";
+import { yearIn } from "@/lib/dates";
+import type { Draft, WhatChanges } from "@/lib/labels/drafts";
 import { draftLine, needs, SUMMARY_GROUPS, type QueueCard, type SummaryGroup } from "@/lib/tab/review";
 import { useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-/** A line of the summary: one card's draft, what it will do, and whether it goes in this Confirm. */
+/** A line Save wrote: what it said, and the answer itself (for Save's Undo, which puts it back as it was). */
+export interface SavedLine {
+  rowId: string;
+  group: SummaryGroup;
+  words: string;
+  draft: Draft;
+}
+
+/** A line of the summary: one card's answer, what it will do, and whether it goes in this Save. */
 interface Line {
   rowId: string;
   group: SummaryGroup;
@@ -26,7 +35,7 @@ const monthName = new Intl.DateTimeFormat("en-US", { month: "long", year: "numer
 
 /** "Your spend in December 2026 $545.15 → $480.15 · Owed to you … · Alex …": only what moves. */
 function Changes({ changes, nameOf }: { changes: WhatChanges | null; nameOf: (id: string) => string }) {
-  if (!changes) return <p className="text-caption text-muted-foreground">Working out what changes…</p>;
+  if (!changes) return <p data-testid="what-changes" className="text-caption text-muted-foreground">Working out what changes…</p>;
   const items = [
     ...changes.months.map((m) => ({ key: m.month, label: <>Your spend in {monthName.format(new Date(`${m.month}-15T12:00:00Z`))}</>, ...m })),
     ...(changes.owedToYou.before !== changes.owedToYou.after ? [{ key: "owed", label: <Term name="owedToYou" label="Owed to you" />, ...changes.owedToYou }] : []),
@@ -48,10 +57,11 @@ function Changes({ changes, nameOf }: { changes: WhatChanges | null; nameOf: (id
 }
 
 /**
- * The end of a run, and the one place money changes: every draft, grouped by what it does, each ticked to go in
- * (a card that changed underneath isn't, and says why). Tap a line's name to reopen its card. At the top, what
- * confirming changes, worked out on the server exactly as Confirm will. Confirm N writes them all through the
- * write path in one batch; the ones you untick stay drafted.
+ * The end of a run, and the one place money changes: every answer not saved yet, grouped by what it does, each
+ * with its payment's amount and day, and ticked to go in (a card that changed underneath isn't, and says why). Tap
+ * a line's name to reopen its card. At the top, what saving changes, worked out on the server exactly as Save will.
+ * Save N writes them all through the write path in one batch; the ones you untick stay not saved yet. On a phone
+ * Save stays at the bottom of the screen, however long the list.
  */
 export function Summary({
   queue,
@@ -63,7 +73,7 @@ export function Summary({
   onOpen: (rowId: string) => void;
   /** Confirm didn't go through, or its answer was lost: why, for the screen to say (the summary may be gone by then). */
   onFailed: (words: string) => void;
-  onConfirmed: (run: ConfirmRun, lines: { rowId: string; group: SummaryGroup; words: string }[]) => void;
+  onConfirmed: (run: ConfirmRun, lines: SavedLine[]) => void;
 }) {
   const tab = useTabView();
   const store = useTabStore();
@@ -74,9 +84,10 @@ export function Summary({
   const [busy, setBusy] = useState(false);
 
   const nameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone";
+  const thisYear = yearIn(new Date());
   const base = drafted.flatMap((c): (Line & { draft: NonNullable<QueueCard["draft"]> })[] => {
-    const line = c.draft ? draftLine(tab, c.rowId, c.draft.draft) : null;
-    return line && c.draft ? [{ rowId: c.rowId, ...line, draft: c.draft, blocked: c.draft.status === "look" ? (c.draft.why ?? "Changed since you drafted") : null }] : [];
+    const line = c.draft ? draftLine(tab, c.rowId, c.draft.draft, thisYear) : null;
+    return line && c.draft ? [{ rowId: c.rowId, group: line.group, words: line.words, draft: c.draft, blocked: c.draft.status === "look" ? (c.draft.why ?? "Changed since you answered") : null }] : [];
   });
   // A payback that links a share only a drafted split makes goes in only with that split.
   const lines: Line[] = base.map((l) => {
@@ -89,15 +100,19 @@ export function Summary({
   const refused = new Map((preview?.ids === ids ? preview.run.refused : []).map((r) => [r.rowId, r.error]));
   const going = kept.filter((id) => !refused.has(id));
 
-  // What confirming would change, from the server (the same plan and checks as Confirm), each time the ticks change.
+  // What saving would change, from the server (the same plan and checks as Save), each time the ticks change: at
+  // once the first time, then a moment after the last tick, keeping the last answer on screen meanwhile.
+  const asked = useRef(false);
   useEffect(() => {
+    const delay = asked.current ? 150 : 0;
+    asked.current = true;
     let live = true;
     const timer = window.setTimeout(() => {
       void store
         .previewConfirm(ids ? ids.split(",") : [])
         .then((run) => live && setPreview({ ids, run }))
         .catch(() => undefined);
-    }, 150);
+    }, delay);
     return () => {
       live = false;
       window.clearTimeout(timer);
@@ -105,7 +120,7 @@ export function Summary({
   }, [ids, store]);
 
   const confirm = async () => {
-    if (going.length === 0) return setError("Tick at least one to confirm.");
+    if (going.length === 0) return setError("Tick at least one to save.");
     setBusy(true);
     setError("");
     const run = await store.confirm(going);
@@ -114,7 +129,7 @@ export function Summary({
     if ("failed" in run) return onFailed(run.failed);
     onConfirmed(
       run,
-      lines.filter((l) => run.confirmed.includes(l.rowId)),
+      base.filter((l) => run.confirmed.includes(l.rowId)).map((l) => ({ rowId: l.rowId, group: l.group, words: l.words, draft: l.draft.draft })),
     );
   };
 
@@ -124,15 +139,15 @@ export function Summary({
   return (
     <div data-testid="review-summary" className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-heading font-semibold tracking-tight">Ready to confirm</h1>
+        <h1 className="text-heading font-semibold tracking-tight">Ready to save</h1>
         <p className="text-muted-foreground">
-          Nothing below counts yet. Untick anything you&apos;re not sure of: it stays drafted{toDo > 0 ? `, and ${toDo} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
+          Nothing below counts until you save. Untick anything you&apos;re not sure of: it waits here, not saved yet{toDo > 0 ? `, and ${toDo} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
         </p>
       </div>
 
       <section aria-label="What changes" className="flex flex-col gap-3 rounded-[18px] border bg-card p-4 md:p-5">
         <h2 className="text-caption font-semibold text-muted-foreground uppercase">What changes</h2>
-        <Changes changes={preview?.ids === ids ? preview.run.changes : null} nameOf={nameOf} />
+        <Changes changes={preview?.run.changes ?? null} nameOf={nameOf} />
       </section>
 
       {groups.map(({ group, lines: ls }) => (
@@ -150,7 +165,7 @@ export function Summary({
                     type="button"
                     role="checkbox"
                     aria-checked={on && !refused.has(l.rowId)}
-                    aria-label={`Confirm ${l.words}`}
+                    aria-label={`Save ${l.words}`}
                     aria-disabled={!!l.blocked || undefined}
                     onClick={() => {
                       if (l.blocked) return onOpen(l.rowId);
@@ -185,17 +200,18 @@ export function Summary({
           {error}
         </p>
       )}
-      <div className="flex flex-col gap-2 pb-24 md:pb-0">
+      {/* On a phone Save stays in reach at the bottom of the screen, however long the list; on a laptop it ends the list. */}
+      <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <Button data-testid="confirm" size="lg" className="h-13 rounded-full text-title" aria-busy={busy || undefined} onClick={() => void confirm()}>
-          {busy ? "Confirming…" : `Confirm ${going.length}`}
+          {busy ? "Saving…" : `Save ${going.length}`}
         </Button>
       </div>
     </div>
   );
 }
 
-/** Nothing left: what was just confirmed, and where to go next. */
-export function AllCaughtUp({ confirmed, note = null }: { confirmed: { rowId: string; group: SummaryGroup; words: string }[] | null; note?: string | null }) {
+/** Nothing left: what was just saved, and where to go next. */
+export function AllCaughtUp({ confirmed, note = null }: { confirmed: SavedLine[] | null; note?: string | null }) {
   const tab = useTabView();
   const groups = SUMMARY_GROUPS.map((g) => ({ group: g, lines: (confirmed ?? []).filter((l) => l.group === g) })).filter((g) => g.lines.length > 0);
   const someoneOwes = tab.owedToYou.total > 0;
@@ -212,7 +228,7 @@ export function AllCaughtUp({ confirmed, note = null }: { confirmed: { rowId: st
       )}
       <p className="max-w-80 text-muted-foreground">
         {confirmed?.length
-          ? `${confirmed.length} confirmed. Each one is in its payment's history, where you can undo it.`
+          ? `${confirmed.length} saved. They count now, and each one is in its payment's history.`
           : "Nothing waits for you. New payments land here as your banks send them."}
       </p>
       {groups.length > 0 && (

@@ -9,10 +9,10 @@
  * (To review's next card waits for that read, so it's never worked out
  * from a ledger the last save already changed).
  */
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
-import { rowVersion, sameDraft, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { rowVersion, sameDraft, type Draft, type DraftView, type Seen } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
 import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
@@ -80,12 +80,14 @@ export interface TabStore {
    * nothing to wait for) and goes to the server in the background, in order; a refusal puts the draft back
    * as the server has it and says why.
    */
-  saveDraft(rowId: string, draft: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
+  saveDraft(rowId: string, draft: Draft, seen?: Seen): Promise<{ ok: true } | { ok: false; error: string }>;
   clearDraft(rowId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
   previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
-  /** Confirm: the drafts through the one write path in one batch; then everything is read again. */
+  /** Save: the drafts through the one write path in one batch; then everything is read again. */
   confirm(rowIds: string[]): Promise<ConfirmRun | { failed: string }>;
+  /** Save's Undo: the entries that Save wrote, undone together, and those answers back as drafts; then everything is read again. */
+  undoSave(entries: string[], drafts: { rowId: string; draft: Draft }[]): Promise<{ ok: true; restored: number } | { ok: false; error: string }>;
 }
 
 export function createServerStore(initial: TabView): TabStore {
@@ -99,13 +101,13 @@ export function createServerStore(initial: TabView): TabStore {
    * every write, instead. A write or Confirm whose reply was lost is settled the same way.
    */
   let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
-  type DraftWrite = { rowId: string; draft: Draft | null };
+  type DraftWrite = { rowId: string; draft: Draft | null; seen?: Seen };
   const queued: DraftWrite[] = [];
   const shownDrafts = (): DraftView[] => {
     const shown = new Map(server);
     for (const w of queued) {
       shown.delete(w.rowId);
-      if (w.draft) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, status: "ready", why: null });
+      if (w.draft && w.seen) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, seen: w.seen, status: "ready", why: null });
     }
     return [...shown.values()];
   };
@@ -254,15 +256,39 @@ export function createServerStore(initial: TabView): TabStore {
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
-    saveDraft(rowId, draft) {
+    saveDraft(rowId, draft, given) {
       const row = view.rows.find((r) => r.row.id === rowId)?.row;
       if (!row) return Promise.resolve({ ok: false, error: "That row isn't here" });
-      // The row as this screen shows it: a change made somewhere else since asks you to look again.
-      const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
-      return write({ rowId, draft }, () => actions.saveDraft({ rowId, draft, seen }));
+      // The row as this screen shows it (or, putting a draft back, as it was answered): a change made somewhere else since asks you to look again.
+      const seen = given ?? { version: rowVersion(view.state, rowId), amount: row.amount };
+      return write({ rowId, draft, seen }, () => actions.saveDraft({ rowId, draft, seen }));
     },
     clearDraft: (rowId) => write({ rowId, draft: null }, () => actions.clearDraft(rowId)),
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
+    async undoSave(entries, drafts) {
+      saving += 1;
+      notify();
+      try {
+        let result: Awaited<ReturnType<typeof actions.undoSave>>;
+        try {
+          // Through the queue: it writes drafts, so it goes after every draft write before it.
+          result = await inOrder(() => actions.undoSave({ entries, drafts }));
+        } catch {
+          // The reply was lost: what the server holds is the answer, read back the same way.
+          await readDraftsAgain();
+          await loadBack(false);
+          return { ok: false, error: "Tab didn't hear back from Undo. Each payment's history says what's saved." };
+        }
+        if (!result.ok) return result;
+        await readDraftsAgain();
+        await loadBack(true);
+        // How many answers are back, not saved yet: the server's count, never what was asked.
+        return { ok: true, restored: result.restored.length };
+      } finally {
+        saving -= 1;
+        notify();
+      }
+    },
     async confirm(rowIds) {
       saving += 1;
       notify();
@@ -299,6 +325,17 @@ export function createServerStore(initial: TabView): TabStore {
   };
 }
 
+/**
+ * Save's Undo, the one rule for every Save (the summary's, a payment's own screen): when the Save wrote history
+ * entries, a way to undo them all and put those answers back, not saved yet; when it wrote none (an answer that
+ * changed nothing still saves, and its draft goes), no Undo, since there is nothing to put back.
+ */
+export function undoOfSave(store: TabStore, run: ConfirmRun, drafts: { rowId: string; draft: Draft }[]): (() => ReturnType<TabStore["undoSave"]>) | undefined {
+  const entries = run.entries.map((e) => e.id);
+  const saved = drafts.filter((d) => run.confirmed.includes(d.rowId));
+  return entries.length > 0 ? () => store.undoSave(entries, saved) : undefined;
+}
+
 const StoreContext = createContext<TabStore | null>(null);
 
 /**
@@ -317,6 +354,15 @@ export function TabProvider({ initial, children }: { initial: TabView; children:
     store.replace(initial);
   }, [store, initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  // A change or an answer still on its way to the server would be lost by closing the tab or reloading, on any screen
+  // (answers are saved and discarded on a payment's own screen too): the browser asks first.
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (store.getPending() > 0) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [store]);
   return (
     <StoreContext.Provider value={store}>
       <StaleNotice stale={stale} />

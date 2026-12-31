@@ -15,6 +15,11 @@
 :root {
   --radius: 0.875rem;
 
+  /* What's fixed at the bottom of a phone's screen, above the safe area: the tabs (4rem), and the "not saved yet"
+     bar above them while it shows (3.25rem). Everything that sits above them (the page's end, a sheet's footer, a
+     notice) is placed from this one number, so nothing hides behind either. */
+  --bottom-bars: 4rem;
+
   --background: #f6f3ee;
   --foreground: #1c1a17;
   --card: #fffdf9;
@@ -95,6 +100,10 @@
     --ring: rgb(95 199 149 / 55%);
     --scrim: rgb(0 0 0 / 60%);
   }
+}
+
+:root:has([data-unsaved-bar]) {
+  --bottom-bars: 7.25rem;
 }
 
 @theme inline {

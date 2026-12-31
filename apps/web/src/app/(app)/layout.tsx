@@ -1,5 +1,6 @@
 import { LiveData, SyncBanner } from "@/components/app-shell/live-data";
 import { BottomBar, PageWidth, Sidebar } from "@/components/app-shell/nav";
+import { UnsavedBar } from "@/components/app-shell/unsaved-bar";
 import { ownerDb } from "@/lib/server/db";
 import { readTab } from "@/lib/server/labels/read";
 import { freshness } from "@/lib/server/plaid/status";
@@ -22,8 +23,10 @@ export default async function AppLayout({ children, sheet }: Readonly<{ children
     <LiveData fresh={fresh} />
     <div className="flex min-h-dvh">
       <Sidebar />
-      <main className="min-w-0 flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-12">
+      <main className="min-w-0 flex-1 pb-[calc(var(--bottom-bars)+1rem+env(safe-area-inset-bottom))] md:pb-12">
         <PageWidth>
+          {/* To review's answers not saved yet, said on every screen (above the tabs on a phone). */}
+          <UnsavedBar />
           <SyncBanner pulling={fresh.pulling} trouble={fresh.trouble} />
           {children}
         </PageWidth>

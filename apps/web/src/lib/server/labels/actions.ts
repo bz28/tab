@@ -17,7 +17,7 @@ import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
 import type { Draft } from "@/lib/labels/drafts";
 
-import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, type Seen } from "./drafts";
+import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
 import { readTab as read } from "./read";
 import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
@@ -95,6 +95,10 @@ export const clearDraft = authedAction((user, rowId: string) => clearDraftOf(own
 export const readDrafts = authedAction((user) => readDraftsOf(ownerDb(), user.id));
 export const previewConfirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "preview"));
 export const confirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "confirm"));
+/** Save's Undo: the entries that Save wrote, undone together, and those cards' answers back as drafts. */
+export const undoSave = authedAction((user, input: { entries: string[]; drafts: { rowId: string; draft: Draft }[] }) =>
+  undoSaveOf(ownerDb(), user.id, input?.entries, input?.drafts),
+);
 
 // What a change would do, without saving it (the sheets' live amounts)
 export const preview = authedAction((user, input: Change) => previewOf(ownerDb(), user.id, input));

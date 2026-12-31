@@ -65,3 +65,37 @@ test("M7 a draft saved while a refresh is on its way stays: the new server rende
   expect(el.textContent).toBe("1 drafts");
   await act(async () => root.unmount());
 });
+
+test("U2 leaving the page while an answer is on its way to the server asks first, on any screen (not only To review)", async () => {
+  const { clearDraft } = (await import("@/lib/server/labels/actions")) as unknown as { clearDraft: ReturnType<typeof vi.fn> };
+  let finish: (v: unknown) => void = () => {};
+  clearDraft.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  const got: { store: ReturnType<typeof useTabStore> | null } = { store: null };
+  function Grab() {
+    const store = useTabStore();
+    useEffect(() => {
+      got.store = store;
+    });
+    return null;
+  }
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<TabProvider initial={viewWith(1)}><Grab /></TabProvider>));
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(leave()).toBe(false);
+  let cleared: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    cleared = (got.store as ReturnType<typeof useTabStore>).clearDraft("r");
+  });
+  expect(leave()).toBe(true);
+  finish({ ok: true });
+  await act(async () => {
+    await cleared;
+  });
+  expect(leave()).toBe(false);
+  await act(async () => root.unmount());
+});

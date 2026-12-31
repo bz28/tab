@@ -4,7 +4,7 @@ import { House, Inbox, Landmark, List, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSelectedLayoutSegments } from "next/navigation";
 
-import { queueCounts, reviewQueue } from "@/lib/tab/review";
+import { notSaved, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
 
@@ -56,10 +56,16 @@ export function BottomBar() {
   );
 }
 
-/** The laptop's sidebar: the same places plus To review, with the queue's count (the same number Home and To review show) beside it. */
+/**
+ * The laptop's sidebar: the same places plus To review, with the queue's count (the same number Home and To review
+ * show) beside it, and under it how many of those are answered but not saved yet.
+ */
 export function Sidebar() {
   const pathname = usePathname();
-  const reviewCount = queueCounts(reviewQueue(useTabView())).left;
+  const queue = reviewQueue(useTabView());
+  const reviewCount = queueCounts(queue).left;
+  // Of those, the answers not saved yet: said under To review, in amber, while any wait.
+  const unsaved = notSaved(queue).length;
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-8 border-r px-4 py-8 md:flex">
       <Link href="/" className="hero w-fit px-3 text-[1.75rem]">
@@ -87,10 +93,15 @@ export function Sidebar() {
                   <span
                     data-testid="nav-review-count"
                     aria-label={`${reviewCount} to review`}
-                    className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-full bg-attention-soft px-2 py-0.5 text-caption font-medium text-attention tabular-nums"
+                    className="pointer-events-none absolute top-5.5 right-3 -translate-y-1/2 rounded-full bg-attention-soft px-2 py-0.5 text-caption font-medium text-attention tabular-nums"
                   >
                     {reviewCount}
                   </span>
+                )}
+                {href === "/review" && unsaved > 0 && (
+                  <p data-testid="nav-not-saved" className="pl-[2.625rem] text-caption font-medium text-attention">
+                    {unsaved} not saved
+                  </p>
                 )}
               </li>
             );
