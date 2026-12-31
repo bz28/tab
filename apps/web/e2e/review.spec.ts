@@ -26,7 +26,7 @@ const main = (page: Page) => page.getByTestId("main-action");
 const progress = (page: Page) => page.getByTestId("review-progress");
 const undoBar = (page: Page) => page.getByTestId("undo-bar");
 
-/** Answers whatever card is up with its main button (a tie or a pending pick: Neither), until All caught up. */
+/** Answers whatever card is up with its main button (a tie or a pending pick: Neither; money in for nothing owed: Income or a gift), until All caught up. */
 async function finishQueue(page: Page) {
   const done = page.getByTestId("all-caught-up");
   const slot = page.getByTestId("card-slot");
@@ -34,6 +34,8 @@ async function finishQueue(page: Page) {
     const rowId = await slot.getAttribute("data-row-id");
     const tie = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await tie.isVisible()) await tie.getByRole("button", { name: "Neither" }).click();
+    // Money in from someone who owes nothing asks what it paid back for: answer Income or a gift.
+    else if (await page.getByTestId("purchases").isVisible()) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await main(page).click();
     // The next card (or the end) once this one is saved.
     // The card, or the end once there is no card (a quick read: the card may go while it looks).
@@ -126,11 +128,10 @@ test("M4 M5 Start, split with a pre-tick, custom amounts, Undo, a payback linked
   await expect(card(page)).toContainText("Sam Park");
   await expect(progress(page)).toContainText(`3 of ${count}`);
 
-  // A Zelle "from Alex Chen" isn't his exact name: Tab asks who sent it, it doesn't guess.
+  // A Zelle "from Alex Chen" is Alex's: the name reader finds him in the bank's words (N1).
   await page.getByRole("button", { name: /^Skip/ }).click();
   await expect(card(page)).toContainText("Zelle from Alex Chen");
-  await expect(card(page)).toContainText("Is someone paying you back?");
-  await expect(main(page)).toHaveText(/Not a payback · Next/);
+  await expect(card(page)).toContainText("Is this Alex paying you back?");
 
   await finishQueue(page);
   await expect(page.getByTestId("all-caught-up")).toContainText(/^All caught up.*reviewed in \d+ minutes?\. 1 split saved, \d+ paybacks? linked\./s);
@@ -186,9 +187,9 @@ test("M6 on a laptop: 1–9 pick people, ↵ saves, M just me, → skips, ⌘Z u
   // Click any card in the queue to jump to it.
   await queue.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
   await expect(card(page)).toContainText("Zelle from Alex Chen");
-  // N: not a payback.
+  // N: Income or a gift, not a payback.
   await page.keyboard.press("n");
-  await expect(undoBar(page)).toContainText("Zelle from Alex Chen: income, not a payback");
+  await expect(undoBar(page)).toContainText("Zelle from Alex Chen: income or a gift, not a payback");
 
   await page.keyboard.press("Escape");
   await page.waitForURL((url) => url.pathname === "/");
@@ -213,8 +214,8 @@ test("M7 the next card shows only once the last save is read back; presses meanw
   await page.unrouteAll({ behavior: "wait" });
   // The next card of Alex's reads the saved ledger: nothing of his is left to pay, so nothing is offered twice.
   await open(page, `/review?row=${ids.rows["venmo-alex-160"]}`);
-  await expect(card(page)).toContainText("Alex doesn't owe you anything right now.");
-  await expect(main(page)).toHaveText(/Not a payback · Next/);
+  await expect(card(page)).toContainText("What did Alex pay you back for?");
+  await expect(main(page)).toHaveText(/Save · Next/);
 });
 
 test("M3 saving a card's category counts it done and keeps it on screen; Skip then moves on without losing it", async ({ page, workerEmail }) => {

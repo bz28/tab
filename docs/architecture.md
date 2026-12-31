@@ -108,6 +108,7 @@ flowchart TB
 - A ping not signed by Plaid starts nothing (F3). The daily sync needs `CRON_SECRET`.
 - A sync's work grows with what Plaid sends, not with your history: rows, carries and pairs go in batches, and the write path's whole-state checks run once per batch, not once per change; a Plaid call stops after 30 seconds, and one login's failure is its own (E11–E13, [decision](decisions/2026-12-30_sync_speed.md)).
 - Rows keep Plaid's JSON in `raw`; the database refuses any edit except marking a row removed or superseded by its next version ([decision](decisions/2026-12-28_modified_rows.md)).
+- A row's name is read once, where rows are read (`loadState`, through `lib/row-name.ts`): a Venmo row's note comes out of its name, and who a Venmo or Zelle row is with (`party`) is what the money-in sender match reads. The stored row stays as sent ([decision](decisions/2026-12-30_people_and_money_in.md)).
 - Disconnect revokes Plaid's access first, then keeps the history (token cleared) or deletes it through `delete_plaid_item_history`, which runs as the owner but only for the signed-in user's own item ([decision](decisions/2026-12-29_plaid_sync.md)).
 
 ## Where it runs

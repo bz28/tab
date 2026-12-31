@@ -170,6 +170,14 @@ export function refPerson(ledger: Ledger, ref: ShareRef): string | undefined {
 /** The charge a row refunds, while it's a live Refund of one. */
 const refundedBy = (ledger: Ledger, r: Row): RowId | undefined => (!r.removed && ledger.labels[r.id]?.type === "Refund" ? ledger.labels[r.id]?.refundOf : undefined);
 
+/** Every charge that has a refund (a Refund of it, not dropped by the bank): the one definition the screens and the write path share. */
+export function refundedCharges(ledger: Ledger): Set<RowId> {
+  return new Set(ledger.rows.flatMap((r) => {
+    const charge = refundedBy(ledger, r);
+    return charge === undefined ? [] : [charge];
+  }));
+}
+
 /** Refund rows that shrink `rowId`'s shares, in ledger order. */
 export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
   return ledger.rows.filter((r) => refundedBy(ledger, r) === rowId);

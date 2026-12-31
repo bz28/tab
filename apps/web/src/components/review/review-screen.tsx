@@ -226,7 +226,7 @@ export function ReviewScreen() {
       );
     };
     if (view.row.amount > 0) {
-      return <PaybackCard key={view.row.id} view={view} busy={busy} onSave={onSave} linkHref={`/activity/${encodeURIComponent(view.row.id)}/link?back=${encodeURIComponent(back)}`} />;
+      return <PaybackCard key={view.row.id} view={view} busy={busy} onSave={onSave} />;
     }
     return (
       <SpendCard
@@ -284,7 +284,9 @@ export function ReviewScreen() {
         </div>
 
         <p className="hidden text-center text-caption text-muted-foreground md:block">
-          Keys: 1–9 pick people · ↵ save · M just me · N not mine · T transfer · → skip · ⌘Z undo · Esc close
+          {view.row.amount > 0
+            ? "Keys: 1–9 tick shares · ↵ save · N income or a gift · T transfer · → skip · ⌘Z undo · Esc close"
+            : "Keys: 1–9 pick people · ↵ save · M just me · N not mine · T transfer · → skip · ⌘Z undo · Esc close"}
         </p>
         <p className="text-center text-caption">
           <Link href={`/activity/${encodeURIComponent(view.row.id)}?back=${encodeURIComponent(back)}`} className="hit text-link">

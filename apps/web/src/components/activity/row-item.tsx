@@ -30,7 +30,10 @@ export function RowItem({ view, href, selected }: { view: RowView; href: string;
       >
         <MerchantTile name={row.name} logoUrl={row.logoUrl} className={cn(view.asBankLabeled && "opacity-60")} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate font-medium">{row.name}</span>
+          <span className="truncate font-medium">
+            {row.name}
+            {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
+          </span>
           <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
             <span className="truncate">{detail.join(" · ")}</span>
             {counted && (

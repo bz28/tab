@@ -40,6 +40,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Why the daily sync timed out](2026-12-30_sync_speed.md) | The ledger's checks read one index (linear, not quadratic); the sync's changes and rows go in batches; each login is its own unit in the daily sync |
 | [To review, card by card, and Sync now](2026-12-30_review_cards.md) | One card at a time from Home's bar; who to suggest is a rule (2+ splits of the merchant; a sender by exact name), never saved until you press; the next card waits for the save; Sync now without the billed refresh, once a minute per login |
 | [One table for untouched money in](2026-12-30_before_your_start_date.md) | Money out unchanged; money in by one table on any date (card payments, loan credits, cash advances Transfers; winnings and paychecks Income; merchant credits Refunds); money that could be a person asks from the start date on and is quiet before it |
+| [People you add, and what money in paid for](2026-12-30_people_and_money_in.md) | One reader for a row's name (Venmo notes, Zelle); money in from someone who owes nothing asks "What did Sean pay you back for?" over every purchase, one change; + Add person, rename, remove; Paid me back another way as tagged cash settlements |
 
 ## Adding a decision
 

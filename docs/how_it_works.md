@@ -155,13 +155,18 @@ Split modes:
 
 ### Link money in
 
-You can start from either side. Both make the same link.
+You can start from either side. Both make the same kind of link.
 
-- **From what they owe.** Alex owes $66.67. Tap "Link a payment" and pick money in from any account: a Venmo from Alex for +$150, a Chase Zelle for +$40, a Chase deposit for +$500. If you pick the $150 Venmo, $83.33 is left for his other shares.
-- **From the money in.** Open the Venmo from Alex for +$150 and tap "Link?". Choose one:
-  - Alex, oldest first (fills his oldest open shares first)
-  - pick purchases (you choose the exact shares)
-  - not a payback (it becomes Income)
+- **From what they owe.** Alex owes $66.67. Tap "Link a payment" and pick money in from any account: a Venmo from Alex for +$150, a Chase Zelle for +$40, a Chase deposit for +$500. If you pick the $150 Venmo, $83.33 is left for his other shares. On Alex's page, **Paid me back · Link a transaction** lists every payment, newest first, and links the one you tap to his oldest open shares.
+- **From the money in.** The To review card reads who sent it. If they owe you something, it asks "Is Alex paying you back?" with their open shares ticked oldest first ("Something else" goes on to the question below). Otherwise, and always on the Link sheet (from a row, a person or a share, with nothing picked for anyone until you tap), it asks **"What did Sean pay you back for?"**: what Sean owed you before Tab, if anything, then every purchase you made, newest first, all history, with a filter by name. No ranking, no guessing. Who From names decides whose debts are shown; change it and the list follows. Tap one and the payment goes to it: what Sean owes on it, or else your part of it, up to the payment. Tap several and change any amount; Save waits until they add up ("Adds up to $47.00 ✓"), unless you choose to leave the rest on the payment as "$X left". The other answers are one tap: **Income or a gift** (not a payback), **Transfer** (your own money), **Refund** (then tap the purchase it refunds).
+
+A purchase with a refund can pay what someone already owes on it, but no more: a refund shrinks every share in proportion, so a share is grown there only from the purchase's own screen.
+
+Saving a purchase is one change, with one Undo: Sean gets a share of the purchase (taken out of yours; what he already owes on it is paid first), and the payment is linked to that share. Someone Tab doesn't know yet is added to People by name in the same change.
+
+**Worked example.** Island Grind −$173.65 on your card. Sean Venmos you +$47 with the note "coffee run ☕". The card reads "Sean Diaz", the note shown small. Sean owes nothing, so it asks "What did Sean pay you back for?". Tap Island Grind: $47.00, "Adds up to $47.00 ✓". Save: Sean is added to People, his share of Island Grind is $47.00, linked; your spend on it is $126.65 and Sean is settled.
+
+**Who sent it** is read from the row's name, one way for every screen: a Venmo row's name holds its note (`Sean Diaz "coffee run ☕"`), so the person is the text before the first ` "` and the note is what's quoted; a bank's Zelle row names the person in its words ("Zelle from Alex Chen"). The match is by exact name only (case and spaces aside); two people with that name, and Tab asks.
 
 Any money in counts: Venmo, Zelle, a deposit.
 
@@ -171,10 +176,14 @@ flowchart LR
     A["Alex owes $66.67"] --> B["Pick money in<br/>from any account"]
   end
   subgraph moneyin ["From the money in"]
-    C["Venmo, Alex, +$150"] --> D["Alex, oldest first<br/>or pick purchases<br/>or not a payback"]
+    C["Venmo, Sean, +$47"] --> D{"Sean owes<br/>something?"}
+    D -- yes --> E["Is Sean paying you back?<br/>his shares, oldest first"]
+    D -- no --> F["What did Sean pay you back for?<br/>every purchase, newest first"]
+    F --> G["Sean's share of it, linked<br/>(one change)"]
   end
-  B --> L["Same link"]
-  D --> L
+  B --> L["Linked"]
+  E --> L
+  G --> L
 ```
 
 #### When the amounts don't match
@@ -213,6 +222,7 @@ You can change any amount. Whatever isn't covered stays owed. Here, Sam still ow
 #### Other ways a share ends
 
 - **Paid in cash**: the share is settled. There's nothing to link.
+- **Paid back another way**: on a person's page, Paid me back · **Cash** or **Other** (how, in your words: Apple Cash, a check). An amount, a day and a note. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
 - **On me**: their share becomes yours, so your spend goes up.
 - **Leave it open**: it stays in what's owed to you.
 
@@ -333,6 +343,15 @@ The math: $1,145 - $1,080 = $65 owed.
 The $95 on me is shown for interest. It's already in your spend, not in paid for Alex.
 
 Below the card is every share and payback with Alex, newest first. Each one can be tapped.
+
+On the page:
+
+- **Paid me back**: Link a transaction, Cash, or Other (see "Other ways a share ends").
+- **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
+- **Rename**.
+- **Remove**: only for someone nothing in Tab mentions (no share, starting balance or payment), so no history is lost. Undo brings them back.
+
+**+ Add person** on People adds someone by name, and if you like what they already owe you ("they already owe you $42.50", a starting balance), in one change. They show as a face on money-out cards right away. People lists everyone: $0 reads "settled" for someone who paid you back, and "nothing yet" for someone who never owed you anything.
 
 ### Screens
 

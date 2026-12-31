@@ -4,7 +4,7 @@ import { schema as s, type UserTx } from "@tab/db";
 import { ME, type Labels, type Person, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import type { Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
+import type { CashPayment, Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -162,7 +162,9 @@ async function takeOffSettlement(ctx: Ctx, slot: SettlementSlot) {
       : eq(s.links.startingBalanceId, slot.share.startingBalanceId);
   if (!target) return;
   const payment = slot.kind === "link" && slot.paymentRowId ? eq(s.links.incomingTransactionId, slot.paymentRowId) : isNull(s.links.incomingTransactionId);
-  await tx.delete(s.links).where(and(eq(s.links.userId, userId), payment, target));
+  // A cash piece of a payment another way is its own link; a share marked paid in cash on its own has none.
+  const cash = slot.kind === "cash" ? (slot.cashPaymentId ? eq(s.links.cashPaymentId, slot.cashPaymentId) : isNull(s.links.cashPaymentId)) : undefined;
+  await tx.delete(s.links).where(and(eq(s.links.userId, userId), payment, target, cash));
 }
 
 async function putSettlement(ctx: Ctx, slot: SettlementSlot, value: SettlementValue) {
@@ -177,6 +179,7 @@ async function putSettlement(ctx: Ctx, slot: SettlementSlot, value: SettlementVa
   await tx.insert(s.links).values({
     userId,
     incomingTransactionId: slot.kind === "link" ? (slot.paymentRowId ?? null) : null,
+    cashPaymentId: slot.kind === "cash" ? (slot.cashPaymentId ?? null) : null,
     shareId,
     startingBalanceId: "startingBalanceId" in slot.share ? slot.share.startingBalanceId : null,
     amountCents: value.amount,
@@ -194,13 +197,19 @@ async function writePerson({ tx, userId }: Ctx, p: Person) {
   await tx.insert(s.people).values({ id: p.id, userId, name: p.name }).onConflictDoUpdate({ target: s.people.id, set: { name: p.name } });
 }
 
+async function writeCashPayment({ tx, userId }: Ctx, c: CashPayment) {
+  const values = { personId: c.person, paidOn: c.date, how: c.how, note: c.note ?? null };
+  await tx.insert(s.cashPayments).values({ id: c.id, userId, ...values }).onConflictDoUpdate({ target: s.cashPayments.id, set: values });
+}
+
 async function writeStartingBalance({ tx, userId }: Ctx, b: StartingBalance) {
   const values = { personId: b.person, amountCents: b.amount, currency: "USD", asOf: b.date };
   await tx.insert(s.startingBalances).values({ id: b.id, userId, ...values }).onConflictDoUpdate({ target: s.startingBalances.id, set: values });
 }
 
-/** Slots whose patch removes a whole thing (category, person, starting balance): written last. */
-const removesThing = (p: Patch) => (p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance") && p.after === undefined;
+/** Slots that hold a whole thing (category, person, starting balance, payment another way): written before what points at them, removed after. */
+const isThing = (p: Patch) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance" || p.slot.k === "cashPayment";
+const removesThing = (p: Patch) => isThing(p) && p.after === undefined;
 
 async function writeOne(ctx: Ctx, p: Patch) {
   const { tx, userId } = ctx;
@@ -239,6 +248,9 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "startingBalance":
       if (p.after === undefined) return tx.delete(s.startingBalances).where(and(eq(s.startingBalances.userId, userId), eq(s.startingBalances.id, slot.id)));
       return writeStartingBalance(ctx, p.after as StartingBalance);
+    case "cashPayment":
+      if (p.after === undefined) return tx.delete(s.cashPayments).where(and(eq(s.cashPayments.userId, userId), eq(s.cashPayments.id, slot.id)));
+      return writeCashPayment(ctx, p.after as CashPayment);
     case "settlement":
       if (p.after !== undefined) return putSettlement(ctx, slot, p.after as SettlementValue);
       return;
@@ -260,7 +272,7 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
     : [];
   const ctx: Ctx = { tx, userId, who, owners: pairOwners(prior, steps, who) };
   const settlements = patches.filter((p) => p.slot.k === "settlement");
-  const things = patches.filter((p) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance");
+  const things = patches.filter(isThing);
   const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));
   for (const p of settlements) if (p.before !== undefined) await takeOffSettlement(ctx, p.slot as SettlementSlot);
   for (const p of things) if (!removesThing(p)) await writeOne(ctx, p);
@@ -273,6 +285,7 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
   for (const p of settlements) await writeOne(ctx, p);
   // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
   const removed = things.filter(removesThing);
-  const hasParent = (p: Patch) => p.slot.k === "category" && !!(p.before as Category | undefined)?.parentId;
-  for (const p of [...removed.filter(hasParent), ...removed.filter((p) => !hasParent(p))]) await writeOne(ctx, p);
+  // What points at a person (a starting balance, a payment another way) goes before them.
+  const rank = (p: Patch) => (p.slot.k === "category" ? ((p.before as Category | undefined)?.parentId ? 0 : 1) : p.slot.k === "person" ? 1 : 0);
+  for (const p of [...removed].sort((a, b) => rank(a) - rank(b))) await writeOne(ctx, p);
 }

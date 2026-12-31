@@ -101,13 +101,15 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
 export const looksLikeSplit = (s: SplitSuggestion | undefined) => !!s && s.ticked.length > 0;
 
 /**
- * Who sent money in: the one person whose name is exactly the row's name
- * (Venmo names the sender), ignoring case and extra spaces. No match, or two
- * people with that name, is null: Tab asks, it never guesses.
+ * Who sent money in: the one person whose name is exactly who the row names
+ * (`party`: Venmo's sender, the person in "Zelle from Alex Chen"; else the
+ * row's name), ignoring case and extra spaces. No match, or two people with
+ * that name, is null: Tab asks, it never guesses.
  */
 export function senderOf(ledger: Ledger, row: Row): PersonId | null {
   if (row.amount <= 0) return null;
-  const matches = ledger.people.filter((p) => p.id !== ME && sameName(p.name, row.name));
+  const named = row.party ?? row.name;
+  const matches = ledger.people.filter((p) => p.id !== ME && sameName(p.name, named));
   return matches.length === 1 ? (matches[0]?.id ?? null) : null;
 }
 

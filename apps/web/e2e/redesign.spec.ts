@@ -20,19 +20,16 @@ async function open(page: Page, path: string) {
 }
 
 
-test("J9 a card's Pick other shares opens Link as a sheet over To review, and closing it comes back to the card", async ({ page, december }) => {
+test("J9 a money-in card's Something else asks what it paid back for, in the card, with nothing picked; and goes back to Alex's shares", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["venmo-alex-160"]}`);
-  await expect(page.getByTestId("review-card")).toContainText("Alex Chen paid you");
-  await page.getByRole("link", { name: "Pick other shares" }).click();
-  await page.waitForURL(/\/link/);
-  const sheet = page.getByTestId("sheet");
-  await expect(sheet.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
-  // Underneath, the card is still there (the address is the sheet's).
-  await expect(page.getByTestId("review-card")).toContainText("Alex Chen paid you");
-  await page.keyboard.press("Escape");
-  await page.waitForURL((url) => url.pathname === "/review");
-  await expect(sheet).toHaveCount(0);
-  await expect(page.getByTestId("review-card"), "still waiting: opening Link changes nothing on its own").toContainText("Alex Chen paid you");
+  const card = page.getByTestId("review-card");
+  await expect(card).toContainText("Alex Chen paid you");
+  await page.getByRole("button", { name: "Something else" }).click();
+  await expect(card).toContainText("What did Alex pay you back for?");
+  for (const box of await card.getByTestId("purchase").getByRole("checkbox").all()) await expect(box).toHaveAttribute("aria-checked", "false");
+  await page.getByRole("button", { name: "Alex's open shares" }).click();
+  await expect(card).toContainText("Is this Alex paying you back?");
+  await expect(card, "still waiting: nothing saved on its own").toContainText("Alex Chen paid you");
 });
 
 test("J10 from a row, Split is a sheet over it (a side panel on a laptop), and Back returns to the row", async ({ page, december }, testInfo) => {

@@ -47,6 +47,9 @@ export const onMe = authedAction(act("onMe"));
 export const unsettle = authedAction(act("unsettle"));
 export const setRestIsIncome = authedAction(act("setRestIsIncome"));
 export const notPayback = authedAction(act("notPayback"));
+export const paidBackFor = authedAction(act("paidBackFor"));
+export const paidAnotherWay = authedAction(act("paidAnotherWay"));
+export const removeCashPayment = authedAction(act("removeCashPayment"));
 // The same money in two places
 export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
@@ -71,6 +74,7 @@ export const mapBankCategory = authedAction(act("mapBankCategory"));
 // People, and debts from before Tab
 export const createPerson = authedAction(act("createPerson"));
 export const renamePerson = authedAction(act("renamePerson"));
+export const deletePerson = authedAction(act("deletePerson"));
 export const setStartingBalance = authedAction(act("setStartingBalance"));
 export const removeStartingBalance = authedAction(act("removeStartingBalance"));
 

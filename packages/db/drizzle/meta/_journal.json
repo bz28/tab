@@ -50,6 +50,13 @@
       "when": 1798653798398,
       "tag": "0006_sync_now",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798685314024,
+      "tag": "0007_people_and_cash_payments",
+      "breakpoints": true
     }
   ]
 }

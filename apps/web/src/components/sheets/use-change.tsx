@@ -62,6 +62,15 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   unsettle: actions.unsettle,
   setRestIsIncome: actions.setRestIsIncome,
   notPayback: actions.notPayback,
+  paidBackFor: actions.paidBackFor,
+  refund: actions.refund,
+  setType: actions.setType,
+  // People
+  renamePerson: actions.renamePerson,
+  setStartingBalance: actions.setStartingBalance,
+  paidAnotherWay: actions.paidAnotherWay,
+  removeCashPayment: actions.removeCashPayment,
+  deletePerson: actions.deletePerson,
   // "It's handled" on one loose flag.
   dismissLoose: actions.dismissLoose,
 };

@@ -40,6 +40,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
   let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
   let a: December;
   let b: December;
+  /** A's payment another way, and someone A added who's on nothing (so A could remove them). */
+  let cashPaymentId = "";
+  let riley = "";
 
   beforeAll(async () => {
     testDb = await createTestDatabase(serverUrl ?? "");
@@ -55,6 +58,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "splitEven", rowId: a.row("dinner-tacos"), people: [ME, a.person("alex")] });
     await a.ok({ kind: "link", paymentRowId: a.row("venmo-alex-160"), picks: [{ share: a.share("dinner-tacos", "alex") }] });
     await a.ok({ kind: "removePerson", rowId: a.row("dinner-tacos"), person: a.person("alex") });
+    cashPaymentId = (await a.ok({ kind: "paidAnotherWay", person: a.person("alex"), amount: 500, date: "2026-12-30", how: "Cash" })).entityId;
+    riley = (await a.ok({ kind: "createPerson", name: "Riley Kim" })).entityId;
     // A's $36 bar tab asks which dropped pending tab it replaced (E4).
     await a.splitBarTabsThenDrop();
     // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
@@ -87,6 +92,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     unsettle: { settlement: "cash", share: a.share("tickets", "sam") },
     setRestIsIncome: { paymentRowId: a.row("venmo-alex-tickets"), restIsIncome: true },
     notPayback: { paymentRowId: a.row("venmo-alex-tickets") },
+    paidBackFor: { paymentRowId: a.row("venmo-alex-150"), from: { person: a.person("alex") }, picks: [{ rowId: a.row("whole-foods"), amount: 15000 }], leaveRest: true },
+    paidAnotherWay: { person: a.person("alex"), amount: 100, date: "2026-12-30", how: "Cash" },
+    removeCashPayment: { id: cashPaymentId },
     pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
     pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
@@ -102,6 +110,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     mapBankCategory: { name: "ENTERTAINMENT", categoryId: a.category("concerts") },
     createPerson: { name: "Riley Fox" },
     renamePerson: { id: a.person("alex"), name: "Not Alex" },
+    deletePerson: { id: riley },
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
     preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },

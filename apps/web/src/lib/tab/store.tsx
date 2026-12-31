@@ -35,6 +35,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   notMine: actions.notMine,
   link: actions.link,
   notPayback: actions.notPayback,
+  paidBackFor: actions.paidBackFor,
+  refund: actions.refund,
   pickTie: actions.pickTie,
   createPerson: actions.createPerson,
   createCategory: actions.createCategory,

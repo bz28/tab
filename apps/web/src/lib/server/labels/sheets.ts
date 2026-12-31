@@ -1,10 +1,10 @@
 import "server-only";
 
 import { schema as s, withUser } from "@tab/db";
-import { ME } from "@tab/ledger";
+import { findRow, ME, senderOf } from "@tab/ledger";
 import { and, eq } from "drizzle-orm";
 
-import { openShares, personSheet, peopleList, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, personSheet, peopleList, purchasesFor, rowSheet, shareSheet } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -28,10 +28,20 @@ export async function splitScreen(rowId: string) {
   return sheet ? { sheet, people: others(s) } : null;
 }
 
+/**
+ * The Link sheet: the payment, who it's from (the person named exactly on it, else the name the row gives),
+ * and every purchase it could have paid for. Whatever screen opened it, it's the same: nothing is picked for
+ * anyone until you tap, and no screen can name someone else as the sender.
+ */
 export async function linkScreen(rowId: string) {
   const s = await state();
   const sheet = rowSheet(s, rowId);
-  return sheet ? { sheet, owing: openShares(s) } : null;
+  const row = findRow(s.ledger, rowId);
+  if (!sheet || !row) return null;
+  const sender = senderOf(s.ledger, row);
+  const named = row.party ?? row.name;
+  const from = sender ? (s.ledger.people.find((p) => p.id === sender)?.name ?? named) : named;
+  return { sheet, from, purchases: purchasesFor(s), balances: openBalances(s), people: others(s) };
 }
 
 export async function shareScreen(rowId: string, personId: string) {
@@ -42,16 +52,17 @@ export async function shareScreen(rowId: string, personId: string) {
 export async function personScreen(personId: string) {
   const user = await requireUser();
   const db = ownerDb();
-  const sheet = personSheet(await readState(db, user.id), personId);
+  const state = await readState(db, user.id);
+  const sheet = personSheet(state, personId);
   // Only someone of yours (found above) is looked up, as you: row-level security backs the user check.
   if (!sheet) return null;
   const [row] = await withUser(db, user.id, (tx) =>
     tx.select({ handle: s.people.venmoHandle }).from(s.people).where(and(eq(s.people.userId, user.id), eq(s.people.id, personId))),
   );
-  return { ...sheet, venmoHandle: row?.handle ?? null };
+  return { ...sheet, venmoHandle: row?.handle ?? null, moneyIn: moneyInRows(state), startDate: state.startDate };
 }
 
 export async function peopleScreen() {
   const s = await state();
-  return peopleList(s);
+  return { ...peopleList(s), startDate: s.startDate };
 }

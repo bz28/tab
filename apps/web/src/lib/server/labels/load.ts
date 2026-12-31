@@ -7,6 +7,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 import { withTies } from "@/lib/labels/changes";
 import { accountKind } from "@/lib/server/plaid/kind";
+import { readRowName } from "@/lib/row-name";
 import { bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
@@ -23,7 +24,7 @@ const asColor = (c: string | null): CategoryColor => (categoryColors as readonly
 
 export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const mine = (t: { userId: AnyPgColumn }) => eq(t.userId, userId);
-  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs] = await Promise.all([
+  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash] = await Promise.all([
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
     // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
     tx
@@ -64,6 +65,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     tx.select().from(s.links).where(mine(s.links)),
     tx.select().from(s.onMeMarks).where(mine(s.onMeMarks)),
     tx.select().from(s.transferPairs).where(mine(s.transferPairs)),
+    tx.select().from(s.cashPayments).where(mine(s.cashPayments)).orderBy(asc(s.cashPayments.createdAt), asc(s.cashPayments.id)),
   ]);
 
   const bankMap: Record<string, string | null> = {};
@@ -71,18 +73,22 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const firstConnect = items.map((i) => i.connectedAt.toISOString()).sort()[0];
   const startDate = firstConnect ? startDateFor(firstConnect) : "";
 
-  const kindOf = new Map(accounts.map((a) => [a.id, accountKind(a)]));
   // A row that needs attention (its amount isn't whole cents) has no amount Tab can count: it's out of every total.
   const counted = txns.flatMap((t) => (t.amountCents === null ? [] : [{ ...t, amountCents: t.amountCents }]));
+  // A row's name, its Venmo note and who it's with are read here (row-name.ts), the one place a row is read.
+  const kindOf = new Map(accounts.map((a) => [a.id, accountKind(a)]));
   const rows: SourceRow[] = counted.map((t) => {
     const detail = bankDetailOf(t.bankCategory, t.bankDetail);
     const kind = kindOf.get(t.accountId);
+    const read = readRowName(t.merchant ?? t.counterparty ?? "Unknown", kind ?? "checking");
     const row: Omit<SourceRow, "bankCategoryId" | "beforeTab"> = {
       id: t.id,
       accountId: t.accountId,
       amount: t.amountCents,
       currency: "USD" as const,
-      name: t.merchant ?? t.counterparty ?? "Unknown",
+      name: read.name,
+      ...(read.note ? { venmoNote: read.note } : {}),
+      ...(read.party ? { party: read.party } : {}),
       postedDate: t.postedDate ?? t.authorizedDate ?? localDate(t.createdAt.toISOString(), NEW_YORK),
       ...(t.authorizedAt ? { authorizedAt: new Date(t.authorizedAt).toISOString() } : {}),
       ...(t.authorizedDate ? { authorizedDate: t.authorizedDate } : {}),
@@ -144,7 +150,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     const share = refOf(l.shareId, l.startingBalanceId);
     if (!share) continue;
     if (l.incomingTransactionId) add({ kind: "link", paymentRowId: l.incomingTransactionId, share, amount: l.amountCents }, l.createdAt);
-    else add({ kind: "cash", share, amount: l.amountCents }, l.createdAt);
+    else add({ kind: "cash", share, amount: l.amountCents, ...(l.cashPaymentId ? { cashPaymentId: l.cashPaymentId } : {}) }, l.createdAt);
   }
   for (const m of onMe) {
     const share = shareRef.get(m.shareId);
@@ -179,6 +185,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     ties: {},
     loose,
     settledAt,
+    cashPayments: cash.map((c) => ({ id: c.id, person: c.personId, date: c.paidOn, how: c.how, ...(c.note ? { note: c.note } : {}) })),
   };
   // Ties are derived from the rest: what the pairing rules find now.
   return withTies(state);

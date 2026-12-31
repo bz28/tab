@@ -20,6 +20,7 @@ const dataTables: PgTable[] = [
   s.people,
   s.startingBalances,
   s.shares,
+  s.cashPayments,
   s.links,
   s.onMeMarks,
   s.transferPairs,
@@ -98,6 +99,8 @@ async function fillEverything(db: Db, userId: string) {
       .returning();
     if (!alexShare) throw new Error("fixture share missing");
     await tx.insert(s.links).values({ userId, incomingTransactionId: venmoIn.id, shareId: alexShare.id, amountCents: 10000 });
+    const cash = one(await tx.insert(s.cashPayments).values({ userId, personId: alex.id, paidOn: "2026-12-20", how: "Cash" }).returning());
+    await tx.insert(s.links).values({ userId, cashPaymentId: cash.id, startingBalanceId: null, shareId: alexShare.id, amountCents: 500 });
     await tx.insert(s.onMeMarks).values({ userId, shareId: alexShare.id, amountCents: 1000 });
     await tx.insert(s.transferPairs).values({ userId, countedTransactionId: venmoIn.id, hiddenTransactionId: cardPayment.id, pairedBy: "rule" });
     await tx.insert(s.labelEvents).values({ userId, actor: "user", entity: "labels", entityId: tickets.id, transactionId: tickets.id, before: null, after: { type: "spending" } });
