@@ -311,3 +311,28 @@ test("T6 K with nothing above a row an edit just took out of the list, or J with
     await expect(row(page, id)).toBeVisible();
   }
 });
+
+test("T6 J after deleting a payment you added beside the list picks the row that was below it", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  for (const [day, name] of [["2026-12-10", "Lupa one"], ["2026-12-11", "Lupa two"], ["2026-12-12", "Lupa three"]] as const) {
+    await open(page, "/activity");
+    await page.getByTestId("add-row").click();
+    const add = page.getByRole("dialog", { name: "Add a payment" });
+    await add.getByLabel("Amount").fill("20");
+    await add.getByLabel("Date").fill(day);
+    await add.getByLabel("What it was").fill(name);
+    await add.getByRole("button", { name: "Add it" }).click();
+    await page.waitForURL(/\/activity\/[0-9a-f-]{36}$/);
+  }
+  await open(page, "/activity?q=lupa");
+  await expect(rows(page)).toHaveCount(3);
+  const below = (await rows(page).nth(2).getAttribute("data-row-id")) ?? "";
+  await rows(page).nth(1).getByRole("link").click();
+  const panel = page.getByTestId("row-panel");
+  await panel.getByRole("button", { name: "Delete" }).click();
+  await panel.getByRole("button", { name: "Delete it" }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("j");
+  await expect(panel.getByRole("link", { name: "Open" })).toHaveAttribute("href", new RegExp(`/activity/${below}\\?`));
+});

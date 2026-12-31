@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { byMonth, filtersFrom, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
+import { byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -145,4 +145,11 @@ describe("T6 J and K beside the list", () => {
     expect(stepFrom([b, c], a, "k")).toBe(-1);
     expect(stepFrom([a, b], c, "j")).toBe(-1);
   });
+});
+
+test("T6 a picked row that's gone altogether (deleted) is placed by the place kept for it", () => {
+  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id } }) as never;
+  const [a, c] = [v("a", "2026-12-12"), v("c", "2026-12-10")];
+  expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "j")).toBe(1);
+  expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "k")).toBe(0);
 });

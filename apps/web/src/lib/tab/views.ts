@@ -261,8 +261,15 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
     .sort(newestFirst);
 }
 
+/** Where a row sorts in Activity's list: what its one order reads. Kept for a picked row, which may since have gone. */
+export interface Place {
+  date: string;
+  row: Pick<Row, "id" | "postedDate" | "name">;
+}
+export const placeOf = (view: Place): Place => ({ date: view.date, row: { id: view.row.id, postedDate: view.row.postedDate, name: view.row.name } });
+
 /** The list's one order: newest day first, then latest posted, then by name, then id (so it never ties). */
-export function newestFirst(a: Pick<RowView, "date" | "row">, b: Pick<RowView, "date" | "row">): number {
+export function newestFirst(a: Place, b: Place): number {
   return a.date === b.date
     ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
     : b.date.localeCompare(a.date);
@@ -270,11 +277,11 @@ export function newestFirst(a: Pick<RowView, "date" | "row">, b: Pick<RowView, "
 
 /**
  * J or K from `picked` in `list` (the rows shown, newest first): the index of the row one on, or -1 when there's
- * none (past either end, an empty list). A picked row that's left the list (an edit took it out) is placed where
- * it would sort, from the list as it is now, so J is the row after that place and K the row before. Nothing picked:
- * J is the first row.
+ * none (past either end, an empty list). A picked row that's left the list (an edit took it out, or it's gone: a
+ * row you added and deleted) is placed where it would sort, from the list as it is now and the place kept when it
+ * was picked, so J is the row after that place and K the row before. Nothing picked: J is the first row.
  */
-export function stepFrom(list: RowView[], picked: RowView | undefined, key: "j" | "k"): number {
+export function stepFrom(list: RowView[], picked: Place | undefined, key: "j" | "k"): number {
   const at = picked ? list.findIndex((v) => v.row.id === picked.row.id) : -1;
   if (at >= 0) return key === "j" ? (at + 1 < list.length ? at + 1 : -1) : at - 1;
   if (!picked) return key === "j" && list.length > 0 ? 0 : -1;

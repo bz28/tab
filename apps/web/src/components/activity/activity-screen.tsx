@@ -31,8 +31,10 @@ import {
   filtersFrom,
   filtersToQuery,
   noFilters,
+  placeOf,
   rowById,
   stepFrom,
+  type Place,
   views,
   type Filters,
 } from "@/lib/tab/views";
@@ -109,8 +111,15 @@ export function ActivityScreen() {
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
-  const [picked, setPicked] = useState<string | null>(null);
-  const selected = picked ? rows.findIndex((v) => v.row.id === picked) : -1;
+  // Its place in the list's order is kept with it, so J and K know where it was even once it's gone (a row you
+  // added and deleted beside the list).
+  const [picked, setPickedRow] = useState<{ id: string; place: Place } | null>(null);
+  const setPicked = (id: string | null) => {
+    if (id === picked?.id) return;
+    const view = id ? rowById(tab, id) : undefined;
+    setPickedRow(view ? { id: view.row.id, place: placeOf(view) } : null);
+  };
+  const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
   // Set by J and K: the row they pick, to take focus once it's drawn.
   const focusPicked = useRef<string | null>(null);
   // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
@@ -165,7 +174,7 @@ export function ActivityScreen() {
       if (key === "j" || key === "k") {
         event.preventDefault();
         // One row on; nowhere to go (past either end, an empty list) moves nothing, so the row beside the list stays.
-        const next = list[stepFrom(list, picked ? rowById(tab, picked) : undefined, key)];
+        const next = list[stepFrom(list, picked?.place, key)];
         if (!next) return;
         focusPicked.current = next.row.id;
         setPicked(next.row.id);
@@ -211,7 +220,7 @@ export function ActivityScreen() {
   const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
 
   // On a laptop the picked row (a click, J/K), or the first, sits beside the list, all of it.
-  const besideId = picked ?? rows[0]?.row.id ?? null;
+  const besideId = picked?.id ?? rows[0]?.row.id ?? null;
   // What the list covers: its first and last day, with the years when they aren't this one.
   const days = rows.map((v) => v.date).sort();
   const first = days[0];
