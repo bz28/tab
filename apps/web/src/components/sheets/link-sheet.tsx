@@ -179,7 +179,7 @@ export function LinkSheet({
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">Every dollar of this is linked.</p>
       ) : (
         <div className="flex flex-col gap-4">
-        <WhoIsThis sentAs={sentAs} isName={isName} people={people} sender={sender} how={how} onChange={setSender} when="when you save" />
+        <WhoIsThis sentAs={sentAs} isName={isName} people={people} sender={sender} how={how} onChange={setSender} />
         <PaidBackFor
           key={sheetKey}
           payment={{ id: paymentRowId, name: sheet.row.name, left }}

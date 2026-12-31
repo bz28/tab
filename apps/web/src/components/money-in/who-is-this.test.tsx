@@ -18,7 +18,7 @@ async function render(props: { sentAs: string; isName: boolean; sender: Sender |
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
-  await act(async () => root.render(<WhoIsThis people={people} how={null} when="when you save" onChange={props.onChange ?? vi.fn()} {...props} />));
+  await act(async () => root.render(<WhoIsThis people={people} how={null} onChange={props.onChange ?? vi.fn()} {...props} />));
   return { el, done: async () => act(async () => root.unmount()).then(() => el.remove()) };
 }
 

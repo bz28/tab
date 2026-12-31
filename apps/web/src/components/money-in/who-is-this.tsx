@@ -29,7 +29,6 @@ export function WhoIsThis({
   sender,
   how,
   onChange,
-  when,
 }: {
   /** The sender as the row names them (`party`, else the row's name). */
   sentAs: string;
@@ -40,8 +39,6 @@ export function WhoIsThis({
   /** How Tab matched `sender` before you said (null: you picked it, or there's no match). */
   how: SenderHow | null;
   onChange: (sender: Sender) => void;
-  /** When what you picked is kept: "when you save", "when you save". */
-  when: string;
 }) {
   const [changing, setChanging] = useState(false);
   const person = sender && "person" in sender ? people.find((p) => p.id === sender.person) : undefined;
@@ -71,13 +68,13 @@ export function WhoIsThis({
                 "From someone new, "
               )}
               <span className="font-semibold">{"name" in sender ? sender.name : ""}</span>
-              <span className="block text-caption text-muted-foreground">Added to People {when}.</span>
+              <span className="block text-caption text-muted-foreground">Added to People when you save.</span>
             </>
           ) : (
             <>
               <span className="font-semibold">{sentAs}</span> is <span className="font-semibold">{person.name}</span>
               {/* Not remembered yet: says when it will be. */}
-              {how !== "remembered" && <span className="block text-caption text-muted-foreground">Tab remembers this {when}.</span>}
+              {how !== "remembered" && <span className="block text-caption text-muted-foreground">Tab remembers this when you save.</span>}
             </>
           )}
         </p>

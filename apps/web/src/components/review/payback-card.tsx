@@ -192,7 +192,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           </p>
         )}
         {shown !== "refund" && (
-          <WhoIsThis sentAs={row.party ?? row.name} isName={!!row.party} people={people} sender={sender} how={how} onChange={pickSender} when="when you save" />
+          <WhoIsThis sentAs={row.party ?? row.name} isName={!!row.party} people={people} sender={sender} how={how} onChange={pickSender} />
         )}
         {owes && person !== null && (
           <div {...viewBox("shares")}>

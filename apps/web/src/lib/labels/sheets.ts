@@ -517,7 +517,7 @@ export interface Purchase {
  * history, newest first, as long as some of it can still be paid back (your
  * part, or what someone owes on it). No ranking or guessing: the list is the
  * same whoever sent the money; `owedBy` says what each person owes on each,
- * so the screen reads it for whoever From names.
+ * so the screen reads it for whoever sent it.
  */
 export function purchasesFor(state: TabState): Purchase[] {
   const ledger = state.ledger;

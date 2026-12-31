@@ -97,7 +97,7 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     // Money in, refunds and dropped rows are never purchases; November is there.
     for (const id of ["venmo-alex-150", "carbone-refund", "bar-tab-a"]) expect(ids).not.toContain(d.row(id));
     expect(ids).toContain(d.row("nov-dinner"));
-    // What each person owes on a purchase is on it, by person: the screen reads it for whoever From names.
+    // What each person owes on a purchase is on it, by person: the screen reads it for whoever sent it.
     expect(list.find((p) => p.id === d.row("dinner-tacos"))).toMatchObject({ owedBy: { [d.person("alex")]: 4000 }, yours: 4000, refunded: false });
   });
 
