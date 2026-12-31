@@ -28,8 +28,9 @@ test("S9 S10 pick Sam Park for a payment from Sam P; the next payment from Sam P
   // The first: Tab doesn't know "Sam P", so it asks.
   await open(page, `/activity/${first}/link`);
   await expect(whoIs(page)).toContainText("From Sam P, as the bank wrote it. Who is this?");
-  await screenshot(page, testInfo, "who-is-this");
   await search(page).fill("sam");
+  // After typing, so the page is hydrated before the screenshot hides the caret.
+  await screenshot(page, testInfo, "who-is-this");
   await whoIs(page).getByRole("checkbox", { name: "Sam Park", exact: true }).click();
   await expect(whoIs(page)).toContainText("Sam P is Sam Park");
   await expect(whoIs(page)).toContainText("Tab remembers this when you save what they paid you back for.");
