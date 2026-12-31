@@ -123,9 +123,20 @@ describe.skipIf(!serverUrl)("editing a row", () => {
     const before = (await d.december()).totals;
     expect(pairChoices(await d.state(), hotel)?.choices).toEqual([]);
     expect(await d.refused({ kind: "pairTransfer", hiddenRowId: hotel, countedRowId: transfer })).toBe(
-      "Online transfer doesn't count anywhere, so hiding Hotel Fake behind it would count the money nowhere: pair them from Online transfer",
+      "Online transfer is a transfer, so hiding Hotel Fake behind it would count the money nowhere: pair them from Online transfer",
     );
     expect((await d.december()).totals).toEqual(before);
+    // Income counts too (in income): it can't hide behind a transfer either; a refund can hide behind income (both count).
+    const inTransfer = await d.arrive({ amount: 30000, name: "Moved in", bankCategory: null, date: "2026-12-05", account: "checking" });
+    const paycheck = await d.arrive({ amount: 30000, name: "Paycheck Fake", bankCategory: "INCOME", date: "2026-12-06", account: "checking" });
+    await d.ok({ kind: "setType", rowId: inTransfer, type: "Transfer" });
+    await d.ok({ kind: "setType", rowId: paycheck, type: "Income" });
+    const withIncome = (await d.december()).totals;
+    expect(await d.refused({ kind: "pairTransfer", hiddenRowId: paycheck, countedRowId: inTransfer })).toMatch(/would count the money nowhere/);
+    expect((await d.december()).totals).toEqual(withIncome);
+    await d.ok({ kind: "setType", rowId: inTransfer, type: "Income" });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: paycheck, countedRowId: inTransfer });
+    expect((await d.december()).totals.income).toBe(withIncome.income);
   });
 
   test("P8 the counted side of the same payment seen twice (a Venmo and the bank row that funded it) changes type without unpairing", async () => {

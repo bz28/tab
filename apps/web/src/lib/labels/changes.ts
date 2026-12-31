@@ -662,9 +662,10 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       // Rule 5 by hand: the same payment seen twice hides a copy and the other counts as what it is. Hiding a row
       // that counts behind one that doesn't (a Transfer) would count the money nowhere. (The sync pairs only by its
       // rules, which never hide a row you decided about.)
-      const counts = (t: RowType) => t === "Spending" || t === "Refund";
+      // A Transfer is the one type that counts nowhere; every other type counts somewhere (spend, income, a payback).
+      const counts = (t: RowType) => t !== "Transfer";
       if (ctx.who === "user" && hidden.amount * counted.amount > 0 && counts(effectiveLabels(ledger, hidden).type) && !counts(effectiveLabels(ledger, counted).type)) {
-        return `${counted.name} doesn't count anywhere, so hiding ${hidden.name} behind it would count the money nowhere: pair them from ${counted.name}`;
+        return `${counted.name} is a transfer, so hiding ${hidden.name} behind it would count the money nowhere: pair them from ${counted.name}`;
       }
       // Money moving between your accounts (opposite ways) is a transfer on both sides;
       // the same payment seen twice (a Venmo and the bank row that funded it) hides only the bank row.
