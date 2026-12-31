@@ -23,6 +23,7 @@ import {
   refundedCharges,
   indexLedger,
   sameRef,
+  suggestSplits,
   type Cents,
   type LocalDate,
   type PersonCard,
@@ -33,6 +34,8 @@ import {
   type ShareRef,
   type SplitMode,
 } from "@tab/ledger";
+
+import { inSplitOrder } from "../people";
 
 import { pairOf, typesFor } from "./changes";
 import { personName } from "./plan-parts";
@@ -415,6 +418,18 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   const removable = !onARow && !ledger.startingBalances.some((b) => b.person === person) && !state.cashPayments.some((c) => c.person === person);
   const open = openShares(state).find((o) => o.person === person)?.shares ?? [];
   return { person, name: p.name, card: personCard(ledger, person), items, closedBy, open, removable };
+}
+
+/**
+ * The Split sheet: the row's split, and everyone you could split it with in the review card's order, the people you
+ * split with most first (`suggestSplits`, `inSplitOrder`), so both show the same faces. Money in has no suggestion:
+ * People's order.
+ */
+export function splitSheetFor(state: TabState, rowId: RowId): { sheet: RowSheet; people: { id: PersonId; name: string }[] } | null {
+  const sheet = rowSheet(state, rowId);
+  if (!sheet) return null;
+  const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
+  return { sheet, people: inSplitOrder(people, suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order ?? []) };
 }
 
 /**

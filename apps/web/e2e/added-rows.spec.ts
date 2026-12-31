@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, screenshot, test } from "./december";
+import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, putInSplit, screenshot, test } from "./december";
 
 /**
  * Rows you add yourself, clicked end to end on a fresh made-up December at
@@ -74,10 +74,7 @@ test("Q14 split it 3 ways, link Alex's Venmo to his share: Alex owes nothing, Sa
   const id = await addDinner(page);
   await open(page, `/activity/${id}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  for (const name of ["Alex Chen", "Sam Park"]) {
-    await page.getByRole("button", { name: "Add someone" }).click();
-    await page.getByRole("button", { name, exact: true }).click();
-  }
+  for (const name of ["Alex Chen", "Sam Park"]) await putInSplit(page, name);
   await page.getByRole("button", { name: /^Save( split)?$/ }).click();
   await saved(page, "Split saved");
   await open(page, `/activity/${id}`);
@@ -98,10 +95,7 @@ test("Q15 change it to $66: its next version opens, Saved with Undo, the split i
   const id = await addDinner(page);
   await open(page, `/activity/${id}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  for (const name of ["Alex Chen", "Sam Park"]) {
-    await page.getByRole("button", { name: "Add someone" }).click();
-    await page.getByRole("button", { name, exact: true }).click();
-  }
+  for (const name of ["Alex Chen", "Sam Park"]) await putInSplit(page, name);
   await page.getByRole("button", { name: /^Save( split)?$/ }).click();
   await saved(page, "Split saved");
   await open(page, `/activity/${id}`);
@@ -175,8 +169,7 @@ test("Q18 a Delete that can't be undone (someone on only its split removed since
   const id = await addDinner(page);
   await open(page, `/activity/${id}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  await page.getByRole("button", { name: "Add someone" }).click();
-  await page.getByRole("button", { name: "Riley Kim", exact: true }).click();
+  await putInSplit(page, "Riley Kim");
   await page.getByRole("button", { name: /^Save( split)?$/ }).click();
   await saved(page, "Split saved");
   await open(page, `/activity/${id}`);

@@ -150,7 +150,7 @@ flowchart LR
   S & Sh & L -->|preview as you edit, then Save| W["one write path → history → Undo"]
 ```
 
-- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
+- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. "Who was this for?" is the people picker (the four you split with most, See all N, Find someone…, Add "Name" as a new person; [decision](decisions/2026-12-31_people_picker.md)), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
 - **Link** (`/activity/[rowId]/link`, on money in): apply it to a person, their oldest shares first, each piece shown, with **Change an amount** to edit one by hand; or pick purchases with amounts (filled in the order you tick them); or "not a payback", which makes it Income. "$X left" shows as you go; Save waits on "$X over". What it's already linked to can be unlinked, and the $X left can be counted as income.
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
@@ -374,3 +374,25 @@ flowchart LR
 | Deleted, with Undo | ![](design/added-deleted-phone.png) | ![](design/added-deleted-laptop.png) |
 
 Walking through it as a first-time user (phone 390 and laptop 1440, light and dark) found, and this PR fixed: a refusal ("Type how much it was") that stayed beside a field you'd already fixed; a row you added saying "The bank gave no category" and "Your share counts toward your spend" (neither true of it); Undo after Delete only in the history list below (now a button in the Deleted panel); and Home's bare "Add" beside the month switcher reading like adding a month (now "Add payment").
+
+## Finding anyone to split with (the people picker)
+
+"Who was this for?" is one picker on To review's card and the Split sheet: the four people you split with most (and anyone ticked), **See all N** for everyone, and **Find someone…** under the faces. Type any part of a name, case and accents aside, and tap to tick; when no one has the name, **Add "Name" as a new person** is the last option. On a laptop, / goes to the search and ↵ ticks the top match. The old "+ Add" circle is gone. ([decision](decisions/2026-12-31_people_picker.md))
+
+```mermaid
+flowchart LR
+  F["Faces: the four you split with most"] -->|"tap"| T["Ticked (a draft)"]
+  F -->|"See all 9"| A["Everyone, scrollable"] -->|"tap"| T
+  S["Find someone…"] -->|"chloe"| R["Chloé Martin"] -->|"tap or ↵"| T
+  S -->|"Dana Fox: no one"| N["Add “Dana Fox” as a new person"] -->|"saved, then ticked"| T
+```
+
+| | Before | Now |
+| --- | --- | --- |
+| The card (phone) | ![](design/before-picker/card-phone.png) | ![](design/picker/card-phone.png) |
+| Finding someone (phone) | ![](design/before-picker/add-phone.png) | ![](design/picker/search-phone.png) |
+| See all (Night, phone) | | ![](design/picker/see-all-night-phone.png) |
+| Someone new (phone) | | ![](design/picker/add-new-phone.png) |
+| The card (laptop) | ![](design/before-picker/card-laptop.png) | ![](design/picker/card-night-laptop.png) |
+| Finding someone (laptop) | | ![](design/picker/search-laptop.png) |
+| The Split sheet | ![](design/before-picker/split-phone.png) | ![](design/picker/split-phone.png) ![](design/picker/split-laptop.png) |

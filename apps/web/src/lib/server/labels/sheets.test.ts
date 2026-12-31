@@ -2,10 +2,10 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
-import { NEW_YORK, totals } from "@tab/ledger";
+import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
 
 import { homeView } from "@/lib/tab/home";
 import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
@@ -41,6 +41,20 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(venmoHandles[d.person("alex")]).toBe("alex-chen-example");
     expect(d.person("jordan") in venmoHandles, "no username saved, no entry").toBe(false);
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
+  });
+
+  test("S8 the Split sheet's faces are in the review card's order: the people you split with most first, not the order they were added", async () => {
+    await fresh();
+    const listed = (await d.state()).ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
+    // The person listed last is on more splits than anyone: three more rows with them.
+    const most = listed.at(-1) ?? "";
+    for (const row of ["dinner-tacos", "tickets", "nov-whole-foods"]) await d.ok({ kind: "splitEven", rowId: d.row(row), people: [ME, most] });
+    const state = await d.state();
+    const rowId = d.row("whole-foods");
+    const sheet = (splitSheetFor(state, rowId)?.people ?? []).map((p) => p.id);
+    expect(sheet).toEqual(suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order);
+    expect(sheet[0]).toBe(most);
+    expect(sheet).not.toEqual(listed);
   });
 
   test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {

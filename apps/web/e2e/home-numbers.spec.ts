@@ -95,6 +95,8 @@ test("P39 everyone who owes you has Remind; Jordan, with no Venmo username, has 
   await field.fill("jl");
   await sheet.getByRole("button", { name: "Save" }).click();
   await expect(sheet.getByTestId("sheet-problem")).toHaveText("A Venmo username is 5 to 30 letters, numbers, - or _");
+  // S7 said once, in the sheet: never again in the page's notice behind it.
+  await expect(page.locator('[role="status"]', { hasText: "A Venmo username is 5" })).toHaveCount(0);
   await field.fill("@jordan-lee-example");
   await screenshot(page, testInfo, "person-venmo-sheet", { fullPage: false });
   await sheet.getByRole("button", { name: "Save" }).click();

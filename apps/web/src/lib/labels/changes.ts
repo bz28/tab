@@ -75,6 +75,7 @@ import {
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
+import { nameTaken } from "../people";
 
 export type Change =
   // A row's labels
@@ -252,7 +253,7 @@ function nameProblem(name: string, taken: string[]): string | null {
   const trimmed = name.trim();
   if (!trimmed) return "Give it a name";
   if (trimmed.length > 40) return "Keep the name under 40 characters";
-  return taken.some((t) => t.toLowerCase() === trimmed.toLowerCase()) ? `You already have ${trimmed}` : null;
+  return nameTaken(trimmed, taken) ? `You already have ${trimmed}` : null;
 }
 
 const fail = (error: LedgerError) => ledgerErrorWords(error);

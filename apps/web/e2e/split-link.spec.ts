@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, screenshot, test } from "./december";
+import { expect, expectFitsWidth, putInSplit, screenshot, test } from "./december";
 
 /**
  * The Split, Link, share and People screens, clicked end to end on a fresh
@@ -28,10 +28,6 @@ const bar = (page: Page) => page.getByRole("button", { name: /^Save( split)?$/ }
  */
 const saved = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text }).waitFor();
 
-async function addSomeone(page: Page, name: string) {
-  await page.getByRole("button", { name: "Add someone" }).click();
-  await page.getByRole("button", { name, exact: true }).click();
-}
 
 /** Each person's line, as "Name $x.xx". */
 async function lines(page: Page) {
@@ -45,7 +41,7 @@ test("J4 split, remove Jordan, relink his payment", async ({ page, december }, t
   // Split Whole Foods ($86.40) four ways, to the cent.
   await open(page, `/activity/${wholeFoods}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  for (const name of ["Alex Chen", "Sam Park", "Jordan Lee"]) await addSomeone(page, name);
+  for (const name of ["Alex Chen", "Sam Park", "Jordan Lee"]) await putInSplit(page, name);
   await expect(line(page, "Jordan Lee")).toContainText("$21.60");
   await expect(line(page, "You")).toContainText("$21.60");
   await bar(page).click();
@@ -130,7 +126,7 @@ test("J5 link $150 from Alex to two purchases, then change one amount by hand", 
 test("B1 B4 add a 4th person to an even split, then remove him: shares to the cent", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  await addSomeone(page, "Jordan Lee");
+  await putInSplit(page, "Jordan Lee");
   await expect(line(page, "Jordan Lee")).toContainText("$50.00");
   await bar(page).click();
   await saved(page, "Split saved");
@@ -145,7 +141,7 @@ test("B1 B4 add a 4th person to an even split, then remove him: shares to the ce
 test("B6 nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Jordan Lee: not in it" }).click();
+  await page.getByRole("checkbox", { name: "Jordan Lee", exact: true }).click();
   await expect(line(page, "Jordan Lee")).toBeVisible();
   await expect(page.getByTestId("split-problem")).toHaveCount(0);
   await expect(bar(page)).toBeEnabled();
@@ -193,7 +189,7 @@ test("B6 a Save tapped before the preview is back holds the sheet still, then sa
   await expect(page.getByText("Checking…")).toBeVisible();
   // Nothing can change under the tapped Save.
   // Checked at once, while the preview is still out (a retrying check would pass later, once the save itself is busy).
-  expect(await page.getByRole("button", { name: "Alex Chen: not in it" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("checkbox", { name: "Alex Chen", exact: true }).isDisabled()).toBe(true);
   await saved(page, "Split saved");
   await expect(line(page, "Alex Chen")).toHaveCount(0);
 });
@@ -250,7 +246,7 @@ test("P2 others typed past what it cost: how far over, before you save", async (
 
 test("P3 Even → Custom starts from the even amounts on screen, to the cent, and Sam's line is in it", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["dinner-tacos"]}/split`);
-  await addSomeone(page, "Sam Park");
+  await putInSplit(page, "Sam Park");
   await expect(line(page, "Sam Park")).toContainText("$26.66");
   await page.getByRole("radio", { name: "Custom" }).click();
   await expect(page.getByLabel("Your share")).toHaveValue("26.67");
@@ -369,7 +365,7 @@ test("G11 a row from before Tab, split from its own screen: counts as reviewed, 
   await page.waitForURL(/\/split/);
   await expect(page.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
   await page.getByRole("radio", { name: "Even" }).click();
-  await addSomeone(page, "Alex Chen");
+  await putInSplit(page, "Alex Chen");
   await expect(line(page, "Alex Chen")).toContainText("$60.00");
   await bar(page).click();
   await saved(page, "Split saved");
