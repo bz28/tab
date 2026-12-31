@@ -128,6 +128,12 @@ describe("R7 the summary says what each draft will do", () => {
     expect(draftLine(tab, "tacos", { answer: null, categoryId: null })).toEqual({ group: "Categories", words: "Los Tacos No. 1 → No category" });
   });
 
+  test("R7 a payback that pays two purchases of one name tells them apart by day", () => {
+    const two = tabOf([...rows, row("tacos2", "2026-12-02", -6000, "Los Tacos No. 1")], ["alex"]);
+    const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos2", person: "alex" }, amount: 3000 }, { share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
+    expect(draftLine(two, "alex", link)?.words).toBe("Alex Chen → Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
+  });
+
   test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {
     const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, status: "ready", why: null }]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };

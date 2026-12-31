@@ -327,3 +327,26 @@ flowchart LR
 
 Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.
 
+
+## To review as drafts, and one Confirm
+
+A card's answer is a draft: Next drafts it and shows the next card at once, and nothing counts until **Confirm**. The category is a fixed row on every card. The queue (a column on a laptop, the counter's sheet on a phone) lists what's left: ○ to do, ● drafted (with what it'll do), ⚠ look again. The summary lists every draft by what it does and what it changes; untick any to keep it drafted. ([decision](decisions/2026-12-31_review_drafts.md))
+
+```mermaid
+flowchart LR
+  H["Home: 18 to review<br/>Start · Resume · Confirm N"] --> C["A card<br/>(category row, faces or shares)"]
+  C -->|"Next"| C2["The next card still to do"]
+  C2 -->|"Back, a card in the queue"| C
+  C2 -->|"every card drafted, or Confirm N"| S["Summary: what changes, each draft"]
+  S -->|"Confirm"| E["The next card still to do,<br/>or All caught up"]
+```
+
+| | Before | Now |
+| --- | --- | --- |
+| A card (phone) | ![](design/before-drafts/card-phone.png) | ![](design/drafts/card-phone.png) |
+| A card (laptop) | ![](design/before-drafts/card-laptop.png) | ![](design/drafts/card-laptop.png) |
+| Money in, drafted (phone) | ![](design/before-drafts/money-in-phone.png) | ![](design/drafts/money-in-drafted-phone.png) |
+| The end | ![](design/before-drafts/end-phone.png) | ![](design/drafts/summary-phone.png) |
+| A match to pick (Night / Paper) | ![](design/before-drafts/tie-night-phone.png) | ![](design/drafts/tie-phone.png) |
+| Activity (phone) | ![](design/before-drafts/activity-phone.png) | ![](design/drafts/activity-phone.png) |
+| Activity (laptop) | ![](design/before-drafts/activity-laptop.png) | ![](design/drafts/activity-laptop.png) |

@@ -110,6 +110,10 @@ export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 // ---------------------------------------------------------------- the summary
 
+const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** "Nov 25". */
+const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
+
 /** The summary's groups, in the order it lists them. */
 export const SUMMARY_GROUPS = ["Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
 export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
@@ -125,6 +129,15 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft): { group: S
   const state = tab.state;
   const nameOf = (id: PersonId) => (id === ME ? "you" : firstName(state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
   const rowName = (id: string) => tab.rows.find((r) => r.row.id === id)?.row.name ?? "a purchase";
+  /** Purchases a payback names: with each one's day when two share a name ("Los Tacos No. 1, Nov 25"). */
+  const purchaseNames = (ids: readonly string[]) => {
+    const seen = ids.map(rowName);
+    return ids.map((id, i) => {
+      const name = seen[i] ?? "a purchase";
+      const row = tab.rows.find((r) => r.row.id === id)?.row;
+      return seen.filter((n) => n === name).length > 1 && row ? `${name}, ${shortDay(rowDate(row))}` : name;
+    });
+  };
   const category = draft.categoryId !== undefined ? (state.categories.find((c) => c.id === draft.categoryId)?.name ?? "No category") : null;
   const withCategory = (words: string) => (category ? `${words} · ${category}` : words);
   const shareWords = (shares: readonly { person: PersonId; amount: Cents }[]) =>
@@ -150,13 +163,17 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft): { group: S
       return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → Refund of ${rowName(a.of)}`) };
     case "link": {
       const linked = a.picks.reduce((sum, p) => sum + (p.amount ?? 0), 0);
-      const what = a.picks.map((p) => ("rowId" in p.share ? `${rowName(p.share.rowId)} ${formatCents(p.amount ?? 0)}` : `owed before Tab ${formatCents(p.amount ?? 0)}`)).join(", ");
+      const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p.share ? [p.share.rowId] : [])));
+      let n = 0;
+      const what = a.picks.map((p) => ("rowId" in p.share ? `${named[n++] ?? ""} ${formatCents(p.amount ?? 0)}` : `owed before Tab ${formatCents(p.amount ?? 0)}`)).join(", ");
       const left = row.amount - linked;
       return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
     }
     case "paidBackFor": {
       const total = a.picks.reduce((sum, p) => sum + p.amount, 0);
-      const what = a.picks.map((p) => ("rowId" in p ? `${rowName(p.rowId)} ${formatCents(p.amount)}` : `owed before Tab ${formatCents(p.amount)}`)).join(", ");
+      const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p ? [p.rowId] : [])));
+      let n = 0;
+      const what = a.picks.map((p) => ("rowId" in p ? `${named[n++] ?? ""} ${formatCents(p.amount)}` : `owed before Tab ${formatCents(p.amount)}`)).join(", ");
       const left = row.amount - total;
       return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
     }
