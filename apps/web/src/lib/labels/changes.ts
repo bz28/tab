@@ -58,6 +58,7 @@ import {
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
+import { venmoUsername } from "../venmo";
 
 export type Change =
   // A row's labels
@@ -133,6 +134,8 @@ export type Change =
   /** Someone new, and what they already owed you from before Tab when you say (a starting balance), in one change. */
   | { kind: "createPerson"; name: string; owes?: { amount: Cents; date: LocalDate } | undefined }
   | { kind: "renamePerson"; id: PersonId; name: string }
+  /** Their Venmo username, for Remind and "Request $X on Venmo" (a leading @ dropped); "" clears it. */
+  | { kind: "setVenmoHandle"; id: PersonId; handle: string }
   /** Remove someone: only when nothing in Tab mentions them (no share, starting balance or payment), so no history is lost. */
   | { kind: "deletePerson"; id: PersonId }
   | { kind: "setStartingBalance"; id?: string | undefined; person: PersonId; amount: Cents; date: LocalDate }
@@ -758,6 +761,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (problem) return problem;
       const people = ledger.people.map((p) => (p.id === person.id ? { ...p, name: change.name.trim() } : p));
       return { next: withLedger(state, { ...ledger, people }), what: "Renamed", before: person.name, after: change.name.trim(), entityId: person.id, loose: [] };
+    }
+    case "setVenmoHandle": {
+      const person = ledger.people.find((p) => p.id === change.id && p.id !== ME);
+      if (!person) return "That person isn't here";
+      const handle = change.handle.trim() === "" ? undefined : venmoUsername(change.handle);
+      if (handle === null) return "A Venmo username is 5 to 30 letters, numbers, - or _";
+      if (handle === person.venmoHandle) return "That's their Venmo username already";
+      const { venmoHandle: _, ...rest } = person;
+      const people = ledger.people.map((p) => (p.id === person.id ? { ...rest, ...(handle ? { venmoHandle: handle } : {}) } : p));
+      const at = (h: string | undefined) => (h ? `@${h}` : "none");
+      return { next: { ...state, ledger: { ...ledger, people } }, what: "Venmo username", before: at(person.venmoHandle), after: at(handle), entityId: person.id, loose: [] };
     }
     case "setStartingBalance": {
       if (!ledger.people.some((p) => p.id === change.person)) return "That person isn't here";

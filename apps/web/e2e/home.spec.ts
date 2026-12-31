@@ -54,12 +54,15 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
 
   // Your spend and total paid: Activity for December adds its rows up to the same.
   let to = await tapThrough(page, yourSpend(page), DECEMBER);
-  expect(Object.fromEntries(to.url.searchParams)).toEqual({ from: "2026-12-01", to: "2026-12-31" });
-  expect(await cents(listYourSpend(page))).toBe(spend);
-  expect(await cents(page.getByTestId("list-total-paid"))).toBe(totalPaid);
+  expect(Object.fromEntries(to.url.searchParams)).toEqual({ from: "2026-12-01", to: "2026-12-31", counts: "yourSpend" });
+  expect(await cents(page.getByTestId("counted-amount"))).toBe(spend);
+  await to.back();
+  // Total paid opens the rows it adds up (P37 checks each number's list row by row).
+  to = await tapThrough(page, page.getByTestId("total-paid"), DECEMBER);
+  expect(await cents(page.getByTestId("counted-amount"))).toBe(totalPaid);
   await to.back();
 
-  // Each category: Activity filtered to it and December shows the same your spend; Other is the rest.
+  // Each category, No category and Other: Activity lists the rows that add up to it, for December, with the same your spend.
   const categories = page.getByTestId("category");
   const count = await categories.count();
   expect(count).toBeGreaterThanOrEqual(3);
@@ -69,13 +72,12 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
     const name = (await item.getAttribute("data-category")) ?? "";
     const amount = await cents(item.locator('[data-slot="money"]'));
     added += amount;
-    const link = item.getByRole("link");
-    if ((await link.count()) === 0) continue; // Other has no list of its own
-    to = await tapThrough(page, link, DECEMBER);
-    expect(to.url.searchParams.get("category"), name).toBeTruthy();
+    to = await tapThrough(page, item.getByRole("link"), DECEMBER);
+    expect(to.url.searchParams.get("counts"), name).toBe("yourSpend");
+    expect(to.url.searchParams.get("category") ?? to.url.searchParams.get("groups"), name).toBeTruthy();
     expect(to.url.searchParams.get("from")).toBe("2026-12-01");
     expect(to.url.searchParams.get("to")).toBe("2026-12-31");
-    expect(await cents(listYourSpend(page)), name).toBe(amount);
+    expect(await cents(page.getByTestId("counted-amount")), name).toBe(amount);
     await to.back();
   }
   expect(added, "the categories add up to your spend").toBe(spend);

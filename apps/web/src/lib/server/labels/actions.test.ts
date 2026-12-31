@@ -110,6 +110,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     mapBankCategory: { name: "ENTERTAINMENT", categoryId: a.category("concerts") },
     createPerson: { name: "Riley Fox" },
     renamePerson: { id: a.person("alex"), name: "Not Alex" },
+    setVenmoHandle: { id: a.person("alex"), handle: "taken-over" },
     deletePerson: { id: riley },
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },

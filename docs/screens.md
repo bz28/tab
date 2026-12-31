@@ -103,8 +103,9 @@ Home is what a period really cost you and what's waiting for you, the screen you
 ```mermaid
 flowchart LR
   H["Home<br/>‹ December 2026 ›<br/>Month · Quarter · Year · Custom"]
-  H -->|your spend, total paid, See all| A["Activity for the period<br/>(its rows add up to the same)"]
-  H -->|a category| C["Activity for that category and period"]
+  H -->|your spend, total paid, paid for others, pending| N["Activity: exactly the rows that number adds up<br/>'Paid for others in December 2026: $230.00'"]
+  H -->|See all| A["Activity for the period"]
+  H -->|a category, No category, Other| C["Activity: the rows of your spend in it, that period"]
   H -->|To review| R["Activity · To review"]
   H -->|"$X left"| L["Activity · $X left"]
   H -->|Owed to you · today| P["People"]
@@ -113,7 +114,9 @@ flowchart LR
 ```
 
 - **The numbers:** your spend, large; total paid and paid for others beside it (total paid = your spend + paid for others), each with its ⓘ. Pending charges count and are said so ("Includes $20 pending").
-- **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. A category opens Activity filtered to it and the period; Activity shows what its rows add up to, the same number.
+- **Each number opens exactly its rows (P30–P34):** your spend, total paid, paid for others and pending each open Activity listing exactly the period's rows that add to that number (`?counts=…`), under a line with its name, period and meaning and the same amount ("Your spend in December 2026: $545.15 · your share of these payments"). Each row adds to a number by the ledger's one definition (`rowTotals`), which the totals themselves add up.
+- **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. Every line opens the rows of your spend in it for the period, Other too (the categories it groups, with a chevron like the rest); the line over the list has the same amount.
+- **Owed to you:** everyone who owes you has Remind (a Venmo request filled in for you to send), or **Add Venmo username** in its place, which opens that field on their page (P35, P36, P39).
 - **Tiles:** To review (its count), Owed to you · today (a balance as of today, the same whatever period you look at; opens People), and **Left to link** when any payment has money not linked yet: the amount, all time, and on how many payments ("$1,250 · on 8 payments"); it opens the "$X left" list, whose badges add up to it.
 - **Recent:** the period's newest rows with their badges; See all opens the period in Activity.
 - **Before Tab:** a period before you connected says it's as the bank labeled it; one that straddles the day says some of it is as is.
@@ -121,7 +124,7 @@ flowchart LR
 
 The period lives in the address (`/?p=quarter&from=2026-10-01`, `/?p=custom&from=2026-11-15&to=2026-12-10`; plain `/` is this month), so Back and a shared link land on the same numbers.
 
-Tests: J7 (People half included: the tile is People's total, and each card adds up from its history), H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
+Tests: J7 (People half included: the tile is People's total, and each card adds up from its history), H2, H4, H5, the screen part of H1 and G10 in `apps/web/e2e/home.spec.ts`; P37–P39 in `apps/web/e2e/home-numbers.spec.ts`, P32–P36 in `src/lib/server/labels/home-numbers.test.ts`, P30–P31 in `packages/ledger/test/`; the period's rules in `src/lib/tab/period.test.ts`; the bar's math in `packages/ledger/test/totals.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |

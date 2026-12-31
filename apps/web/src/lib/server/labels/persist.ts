@@ -1,10 +1,10 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { ME, type Labels, type Person, type StartingBalance } from "@tab/ledger";
+import { ME, type Labels, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import type { CashPayment, Category, Loose, Patch, SettlementValue, Slot, Who } from "@/lib/labels/state";
+import type { CashPayment, Category, Loose, Patch, SettlementValue, Slot, TabPerson, Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -193,8 +193,9 @@ async function writeCategory({ tx, userId }: Ctx, c: Category) {
   await tx.insert(s.categories).values({ id: c.id, userId, ...values, createdAt: sql`clock_timestamp()` }).onConflictDoUpdate({ target: s.categories.id, set: values });
 }
 
-async function writePerson({ tx, userId }: Ctx, p: Person) {
-  await tx.insert(s.people).values({ id: p.id, userId, name: p.name }).onConflictDoUpdate({ target: s.people.id, set: { name: p.name } });
+async function writePerson({ tx, userId }: Ctx, p: TabPerson) {
+  const values = { name: p.name, venmoHandle: p.venmoHandle ?? null };
+  await tx.insert(s.people).values({ id: p.id, userId, ...values }).onConflictDoUpdate({ target: s.people.id, set: values });
 }
 
 async function writeCashPayment({ tx, userId }: Ctx, c: CashPayment) {
@@ -244,7 +245,7 @@ async function writeOne(ctx: Ctx, p: Patch) {
       return writeCategory(ctx, p.after as Category);
     case "person":
       if (p.after === undefined) return tx.delete(s.people).where(and(eq(s.people.userId, userId), eq(s.people.id, slot.id)));
-      return writePerson(ctx, p.after as Person);
+      return writePerson(ctx, p.after as TabPerson);
     case "startingBalance":
       if (p.after === undefined) return tx.delete(s.startingBalances).where(and(eq(s.startingBalances.userId, userId), eq(s.startingBalances.id, slot.id)));
       return writeStartingBalance(ctx, p.after as StartingBalance);

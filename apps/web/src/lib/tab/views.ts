@@ -3,7 +3,21 @@
  * (`readTab`). Read-only: amounts, To review and "$X left" come from the
  * server, computed by the ledger; nothing here does money math.
  */
-import { ME, NEW_YORK, purchaseDate, type Account, type CategoryId, type Row, type RowType } from "@tab/ledger";
+import {
+  addsTo,
+  COUNTED,
+  indexLedger,
+  ME,
+  NEW_YORK,
+  purchaseDate,
+  rowTotals,
+  spendGroupOf,
+  type Account,
+  type CategoryId,
+  type Counted,
+  type Row,
+  type RowType,
+} from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
 import { deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
@@ -43,6 +57,9 @@ export const findCategory = (state: TabState, id: CategoryId | null | undefined)
   id ? state.categories.find((c) => c.id === id) : undefined;
 export const categoryName = (state: TabState, id: CategoryId | null | undefined) =>
   findCategory(state, id)?.name ?? "No category";
+/** Each subcategory's parent: its your spend rolls into the parent on Home (`spendGroupOf`) and in the category filter. */
+export const parentsOf = (state: TabState): Record<CategoryId, CategoryId> =>
+  Object.fromEntries(state.categories.flatMap((c) => (c.parentId ? [[c.id, c.parentId]] : [])));
 
 
 // ---------------------------------------------------------------- rows
@@ -111,6 +128,10 @@ export interface Filters {
   person: string | null;
   from: string | null;
   to: string | null;
+  /** Only the rows that add to one of Home's numbers (the ledger's `addsTo`), so a number opens exactly what it adds up. */
+  counts: Counted | null;
+  /** Only rows whose your spend is in these of Home's category groups (`spendGroupOf`: a parent, or UNCATEGORIZED): Home's Other and No category. */
+  groups: string[] | null;
 }
 
 export const noFilters: Filters = {
@@ -122,6 +143,8 @@ export const noFilters: Filters = {
   person: null,
   from: null,
   to: null,
+  counts: null,
+  groups: null,
 };
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
@@ -141,6 +164,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
     person: params.get("person"),
     from: isDay(params.get("from")),
     to: isDay(params.get("to")),
+    counts: COUNTED.find((c) => c === params.get("counts")) ?? null,
+    groups: params.get("groups")?.split(",").filter(Boolean) ?? null,
   };
 }
 
@@ -151,6 +176,8 @@ export function filtersToQuery(filters: Filters): string {
     const value = filters[key];
     if (value) params.set(key, value);
   }
+  if (filters.counts) params.set("counts", filters.counts);
+  if (filters.groups?.length) params.set("groups", filters.groups.join(","));
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -186,31 +213,29 @@ function matches(view: RowView, q: string): boolean {
   return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
 }
 
-/**
- * Whether a row counts toward your spend the way the ledger's totals count it:
- * spending or a refund with a share of yours, or a friend's share put on you.
- * The No category filter lists exactly these, so its list adds up to Home's line.
- */
-function addsToYourSpend(tab: TabView, v: RowView): boolean {
-  if (v.labels.type !== "Spending" && v.labels.type !== "Refund") return false;
-  if (v.labels.shares.some((s) => s.person === ME && s.amount !== 0)) return true;
-  return tab.state.ledger.settlements.some((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === v.row.id && s.amount !== 0);
-}
-
 /** Rows newest first, filtered. Rows the bank removed never show. */
 export function filterRows(tab: TabView, filters: Filters): RowView[] {
   const { state } = tab;
+  // What each row adds to Home's numbers, from the one definition the totals add up (`rowTotals`).
+  const at = indexLedger(state.ledger);
+  const parentOf = parentsOf(state);
+  const groups = filters.groups ? new Set(filters.groups) : null;
   return tab.rows
     .filter((r) => !r.row.removed)
     .map((r) => rowView(tab, r))
     .filter((v) => {
-      if (filters.view === "all" && v.hidden) return false;
+      // A number's rows are exactly what it counts, whichever view (a hidden pair half is a transfer, and adds nothing).
+      if (filters.view === "all" && v.hidden && !filters.counts) return false;
       if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
+      const counted = filters.counts || groups || filters.category === NO_CATEGORY ? rowTotals(state.ledger, v.row, at) : null;
+      if (filters.counts && counted && addsTo(counted, filters.counts) === 0) return false;
+      if (groups && counted && (counted.yourSpend === 0 || !groups.has(spendGroupOf(counted.categoryId, parentOf)))) return false;
       if (filters.category === NO_CATEGORY) {
-        if (v.category || v.asBankLabeled || !addsToYourSpend(tab, v)) return false;
+        // Payments to sort: no category, not as the bank labeled them, and adding to your spend (as the nudge on Home counts them).
+        if (v.category || v.asBankLabeled || counted?.yourSpend === 0) return false;
       } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
         return false;
       }

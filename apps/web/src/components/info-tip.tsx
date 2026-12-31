@@ -66,7 +66,8 @@ export function InfoTip({ name, className, children }: { name: GlossaryTerm; cla
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          side="top"
+          // Below the term, so the line it sits in (and the one above) stays readable.
+          side="bottom"
           sideOffset={8}
           collisionPadding={12}
           onPointerEnter={hoverOpen}
