@@ -89,18 +89,15 @@ export function createServerStore(initial: TabView): TabStore {
   /**
    * Drafts, in one model. Every server call that touches them (a save, a clear, a read of them, Confirm) goes
    * through one queue, one at a time, in order (`inOrder`), so each sees every write before it. The screen shows
-   * the server's drafts (`server`) with the writes still in the queue applied in order (`queued`; the first is
-   * the one on its way): when a write comes back it leaves the queue, and a saved draft is the server's copy now,
-   * a refused one never was. A full read of everything (a change read back, a new server render) is trusted for
-   * drafts only when none of our draft writes started since the last time the server's drafts were taken;
-   * otherwise, and when a write's reply was lost, the drafts are read again through the queue, after the writes.
+   * the server's drafts (`server`, taken only from replies in that queue) with the writes still in the queue
+   * applied in order: when a write comes back it leaves the queue, and a saved draft is the server's copy now, a
+   * refused one never was. A full read of everything (a change read back, a new server render) never sets the
+   * drafts, since when it was read against the writes isn't known: it puts a read of the drafts on the queue, after
+   * every write, instead. A write or Confirm whose reply was lost is settled the same way.
    */
   let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
   type DraftWrite = { rowId: string; draft: Draft | null };
   const queued: DraftWrite[] = [];
-  // How many draft writes have been queued, ever; and how many had been when the server's drafts were last taken.
-  let writes = 0;
-  let writesAtTaken = 0;
   const shownDrafts = (): DraftView[] => {
     const shown = new Map(server);
     for (const w of queued) {
@@ -113,13 +110,9 @@ export function createServerStore(initial: TabView): TabStore {
     view = { ...view, drafts: shownDrafts() };
     notify();
   };
-  /** A full read from the server, made when `writesAtStart` draft writes had been queued: its drafts are taken only if none came since. */
-  const take = (read: TabView, writesAtStart: number): TabView => {
-    const fresh = writesAtStart === writes && queued.length === 0;
-    if (fresh) {
-      server = new Map(read.drafts.map((d) => [d.rowId, d]));
-      writesAtTaken = writes;
-    } else void readDraftsAgain();
+  /** A full read from the server: everything but the drafts, which are read again through the queue. */
+  const take = (read: TabView): TabView => {
+    void readDraftsAgain();
     return { ...read, drafts: shownDrafts() };
   };
   let view = initial;
@@ -134,9 +127,7 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    // A write on its way when the read starts may land after it: then the read can't be trusted for drafts.
-    const at = queued.length === 0 ? writes : -1;
-    view = take(await actions.readTab(), at);
+    view = take(await actions.readTab());
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -185,11 +176,9 @@ export function createServerStore(initial: TabView): TabStore {
   };
   /** Reads the server's drafts again, through the queue (so after every write before it). */
   const readDraftsAgain = async () => {
-    const at = writes;
     try {
       const fresh = await inOrder(() => actions.readDrafts());
       server = new Map(fresh.map((d) => [d.rowId, d]));
-      writesAtTaken = Math.max(writesAtTaken, at);
       showDrafts();
     } catch {
       // Unreachable now (signed out, offline): the screen keeps the drafts the server last confirmed.
@@ -197,7 +186,6 @@ export function createServerStore(initial: TabView): TabStore {
   };
   /** One draft save or clear: on screen at once, then through the queue; the answer is the server's. */
   const write = async <R extends { ok: true; draft?: DraftView } | { ok: false; error: string }>(w: DraftWrite, send: () => Promise<R>): Promise<{ ok: true } | { ok: false; error: string }> => {
-    writes += 1;
     queued.push(w);
     showDrafts();
     let result: R | null = null;
@@ -207,6 +195,8 @@ export function createServerStore(initial: TabView): TabStore {
       result = null;
     }
     queued.splice(queued.indexOf(w), 1);
+    // A later answer for this row is already on its way: this one's outcome is replaced on purpose.
+    const replaced = queued.some((q) => q.rowId === w.rowId);
     if (result?.ok) {
       // The server keeps drafts in the order they were last saved: this one goes last.
       server.delete(w.rowId);
@@ -216,6 +206,7 @@ export function createServerStore(initial: TabView): TabStore {
     }
     showDrafts();
     if (result) return { ok: false, error: result.error };
+    if (replaced) return { ok: true };
     // The reply was lost: what the server holds is the answer.
     await readDraftsAgain();
     const held = server.get(w.rowId);
@@ -230,8 +221,7 @@ export function createServerStore(initial: TabView): TabStore {
     getSaving: () => saving,
     getPending: () => saving + queued.length,
     replace(read) {
-      // A server render: when it was read isn't known, so its drafts are trusted only if no write came since the last ones taken.
-      view = take(read, writesAtTaken);
+      view = take(read);
       loadedSeq = savedSeq;
       lastLoadFailed = false;
       version += 1;
@@ -267,8 +257,14 @@ export function createServerStore(initial: TabView): TabStore {
         try {
           run = await inOrder(() => actions.confirm(rowIds));
         } catch {
-          const why = await failed();
-          return { failed: why.ok ? "" : why.error };
+          // The reply was lost. Confirm is one transaction: if none of these drafts is left on the server, it landed.
+          await readDraftsAgain();
+          const landed = rowIds.length > 0 && rowIds.every((id) => !server.has(id));
+          if (!landed) {
+            const why = await failed();
+            return { failed: why.ok ? "" : why.error };
+          }
+          run = { confirmed: rowIds, refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: [] };
         }
         if (run.entries.length > 0 || run.confirmed.length > 0) {
           savedSeq += 1;
