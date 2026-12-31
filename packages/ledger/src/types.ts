@@ -92,6 +92,8 @@ export interface Row {
    * "Zelle from Alex Chen"), read when Tab loads the row. The money-in sender match reads it.
    */
   party?: string;
+  /** How a bank row that names a person says the money moved ("Zelle from Alex Chen": Zelle), read with `party`. */
+  via?: "Zelle";
   /**
    * A row you added yourself, for money your bank won't show (cash, or another way: `how`, in your words).
    * It's there to split and link: it adds nothing to your spend or total paid (`countsInSpend`).
