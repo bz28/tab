@@ -69,11 +69,12 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
   /** Saves; the sheet closes once it's saved, and stays open with the reason when it isn't. */
   const run = async (change: Change, words: string, then?: (entryId: string | null) => void) => {
     setRefused("");
-    const result = await save(change, words);
-    if (result?.ok) {
+    // Why it couldn't shows here in the sheet, once.
+    const result = await save(change, words, { errorHere: true });
+    if (result.ok) {
       close();
       then?.(result.entry?.id ?? null);
-    } else setRefused(result?.error ?? "That couldn't be saved. Try again");
+    } else setRefused(result.error);
     return result;
   };
   const why = refused ? (

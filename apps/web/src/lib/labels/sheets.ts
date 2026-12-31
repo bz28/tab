@@ -35,6 +35,8 @@ import {
   type SplitMode,
 } from "@tab/ledger";
 
+import { inSplitOrder } from "../people";
+
 import { pairOf, personName } from "./changes";
 import { settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
@@ -411,13 +413,15 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
 }
 
 /**
- * Everyone you could split a row with, in the review card's order: the people you split with most first
- * (`suggestSplits`), so the Split sheet's faces are the card's. Money in has no suggestion: People's order.
+ * The Split sheet: the row's split, and everyone you could split it with in the review card's order, the people you
+ * split with most first (`suggestSplits`, `inSplitOrder`), so both show the same faces. Money in has no suggestion:
+ * People's order.
  */
-export function splitPeople(state: TabState, rowId: RowId): { id: PersonId; name: string }[] {
+export function splitSheetFor(state: TabState, rowId: RowId): { sheet: RowSheet; people: { id: PersonId; name: string }[] } | null {
+  const sheet = rowSheet(state, rowId);
+  if (!sheet) return null;
   const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
-  const order = suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order ?? [];
-  return [...order.flatMap((id) => people.filter((p) => p.id === id)), ...people.filter((p) => !order.includes(p.id))];
+  return { sheet, people: inSplitOrder(people, suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order ?? []) };
 }
 
 /**

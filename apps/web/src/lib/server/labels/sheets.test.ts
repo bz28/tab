@@ -2,7 +2,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitPeople } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
@@ -51,7 +51,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     for (const row of ["dinner-tacos", "tickets", "nov-whole-foods"]) await d.ok({ kind: "splitEven", rowId: d.row(row), people: [ME, most] });
     const state = await d.state();
     const rowId = d.row("whole-foods");
-    const sheet = splitPeople(state, rowId).map((p) => p.id);
+    const sheet = (splitSheetFor(state, rowId)?.people ?? []).map((p) => p.id);
     expect(sheet).toEqual(suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order);
     expect(sheet[0]).toBe(most);
     expect(sheet).not.toEqual(listed);

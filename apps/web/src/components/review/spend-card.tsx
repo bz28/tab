@@ -11,6 +11,7 @@ import { Money } from "@/components/money";
 import { Face, PeoplePicker, type AddResult } from "@/components/people/people-picker";
 import { AmountInput } from "@/components/sheets/parts";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
+import { inSplitOrder } from "@/lib/people";
 import type { Change } from "@/lib/labels/changes";
 import { firstName, names } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
@@ -54,8 +55,7 @@ export function SpendCard({
 
   // The faces in the suggestion's order (the people you split with most first); anyone it doesn't know yet (someone
   // you just added) after them.
-  const order = suggestion?.order ?? [];
-  const inOrder = [...order.flatMap((id) => people.filter((p) => p.id === id)), ...people.filter((p) => !order.includes(p.id))];
+  const inOrder = inSplitOrder(people, suggestion?.order ?? []);
   const splitWith = [ME, ...selected];
   const even = evenShares(row.amount, splitWith);
   // Amounts you drafted by hand stand while the people are as you drafted them (and still add up to the row).

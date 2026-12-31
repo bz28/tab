@@ -92,8 +92,12 @@ export function useSave() {
   const [reading, startReading] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  /** `errorHere`: the caller shows a refusal next to what was tapped (the people picker's Add), so the notice doesn't say it again. */
-  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult | null> => {
+  /**
+   * Every save answers with what happened, in words when it didn't work (a failed request reads as the store's own
+   * words). `errorHere`: the caller shows that next to what was tapped (the people picker's Add, a sheet on People),
+   * so the notice doesn't say it a second time.
+   */
+  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult> => {
     setSaving(true);
     try {
       const result = await run();
@@ -108,9 +112,8 @@ export function useSave() {
       // Signed out reads differently from a failed save (the store's own words).
       const why = await failed();
       const text = why.ok ? "That couldn't be saved. Try again" : why.error;
-      if (errorHere) return { ok: false, error: text };
-      setNotice({ text, error: true });
-      return null;
+      if (!errorHere) setNotice({ text, error: true });
+      return { ok: false, error: text };
     } finally {
       setSaving(false);
     }

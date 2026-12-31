@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { findPeople, foldName, nameTaken } from "./people";
+import { findPeople, foldName, inSplitOrder, nameTaken } from "./people";
 
 // Fake people only.
 const people = [
@@ -63,4 +63,11 @@ describe("S1 finding someone by name", () => {
   test("S1 foldName: case, accents and spaces aside", () => {
     expect(foldName("  CHLOÉ   Martin ")).toBe("chloe martin");
   });
+});
+
+test("S6 inSplitOrder: the suggestion's order first, then anyone it doesn't list, as given", () => {
+  expect(inSplitOrder(people, ["jordan", "alex"]).map((p) => p.id)).toEqual(["jordan", "alex", "sam", "chloe", "rosa", "zoe"]);
+  expect(inSplitOrder(people, []).map((p) => p.id)).toEqual(people.map((p) => p.id));
+  // An id no one has (someone since removed) is skipped.
+  expect(inSplitOrder(people, ["gone", "zoe"]).map((p) => p.id)).toEqual(["zoe", "alex", "sam", "jordan", "chloe", "rosa"]);
 });

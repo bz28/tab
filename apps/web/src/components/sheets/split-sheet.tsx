@@ -29,7 +29,7 @@ type Draft =
   | { kind: "remove"; person: string }
   | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string>; pinned?: boolean };
 
-/** Someone you could split with: everyone but you, as People lists them. */
+/** Someone you could split with: everyone but you, the people you split with most first (`splitSheetFor`). */
 export interface PersonOption {
   id: string;
   name: string;
@@ -187,7 +187,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   // Why it couldn't is said once, under the search where you tapped Add (`errorHere`).
   const addNew = async (name: string): Promise<AddResult> => {
     const result = await save({ kind: "createPerson", name }, `Added ${name}`, { errorHere: true });
-    if (!result) return { ok: false, error: "That couldn't be saved. Try again" };
     if (!result.ok) return { ok: false, error: result.error };
     const slot = result.entry?.patches[0]?.slot;
     return slot?.k === "person" ? { ok: true, id: slot.id } : { ok: false, error: "Added, but it couldn't be read back. Reload to see them." };
