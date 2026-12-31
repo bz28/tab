@@ -313,5 +313,16 @@ flowchart LR
   P --> S
 ```
 
+| | Phone | Laptop |
+| --- | --- | --- |
+| A row: settle buttons, Saved · Undo | ![](design/editing/phone-light-01-row-tacos.png) | ![](design/editing/laptop-dark-01-row-tacos.png) |
+| A refunded charge | ![](design/editing/phone-light-03-row-carbone-refunded.png) | ![](design/editing/laptop-light-03-row-carbone-refunded.png) |
+| A paired row's new type | ![](design/editing/phone-light-07-row-paired-retype.png) | |
+| Refund of which charge? (dark) | ![](design/editing/phone-dark-05-refund-sheet.png) | |
+| Even → Custom, you take the rest | ![](design/editing/phone-light-09-split-even-to-custom.png) | |
+| Paid for others opens its rows | ![](design/editing/phone-light-12-activity-paid-for-others.png) | ![](design/editing/laptop-light-11-home.png) |
+| Archive asks where the bank's go | ![](design/editing/categories-archive-phone.png) | |
+| Remind or Add Venmo username | ![](design/editing/home-owed-phone.png) | ![](design/editing/venmo-username-phone.png) |
+
 Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.
 
