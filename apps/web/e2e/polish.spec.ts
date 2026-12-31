@@ -69,11 +69,20 @@ function roomAboveBars(page: Page) {
       return (position === "fixed" || position === "sticky") && box.height > 0 && box.bottom >= innerHeight - 2 && box.height < innerHeight / 2;
     });
     const top = Math.min(innerHeight, ...bars.map((b) => b.getBoundingClientRect().top));
+    // What you can see of an element: a list that scrolls inside the page (the purchases a payback paid for) shows only
+    // its own box, so what's scrolled out of it isn't content left under the bars.
+    const visibleBottom = (e: HTMLElement) => {
+      let bottom = e.getBoundingClientRect().bottom;
+      for (let a = e.parentElement; a; a = a.parentElement) {
+        if (/(auto|scroll|hidden)/.test(getComputedStyle(a).overflowY)) bottom = Math.min(bottom, a.getBoundingClientRect().bottom);
+      }
+      return bottom;
+    };
     let bottom = 0;
     for (const e of Array.from(document.querySelectorAll<HTMLElement>("main *"))) {
       if (e.children.length > 0 || bars.some((b) => b.contains(e))) continue;
       const box = e.getBoundingClientRect();
-      if (box.height > 0) bottom = Math.max(bottom, box.bottom);
+      if (box.height > 0) bottom = Math.max(bottom, visibleBottom(e));
     }
     return top - bottom;
   });
