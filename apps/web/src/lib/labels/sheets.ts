@@ -419,7 +419,11 @@ export function peopleList(state: TabState): { total: Cents; people: { person: P
   for (const row of ledger.rows) {
     for (const s of effectiveLabels(ledger, row).shares) if (s.person !== ME && !ever.has(s.person) && owedOn(ledger, { rowId: row.id, person: s.person }) > 0) ever.add(s.person);
   }
-  const people = ledger.people.filter((p) => p.id !== ME).map((p) => ({ person: p.id, name: p.name, owesYou: owed.byPerson[p.id] ?? 0, ever: ever.has(p.id) }));
+  // Most owed first, as Home lists who owes you, then by name.
+  const people = ledger.people
+    .filter((p) => p.id !== ME)
+    .map((p) => ({ person: p.id, name: p.name, owesYou: owed.byPerson[p.id] ?? 0, ever: ever.has(p.id) }))
+    .sort((a, b) => b.owesYou - a.owesYou || a.name.localeCompare(b.name));
   return { total: owed.total, people };
 }
 

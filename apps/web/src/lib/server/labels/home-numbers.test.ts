@@ -2,6 +2,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { COUNTED, countedIn, ME, NEW_YORK, rowTotals, totals, UNCATEGORIZED, type Counted } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { peopleList } from "@/lib/labels/sheets";
 import { countedHeading, homeView, periodFilters } from "@/lib/tab/home";
 import type { Period } from "@/lib/tab/period";
 import { filterRows, filtersFrom, filtersToQuery, rowDate, type Filters } from "@/lib/tab/views";
@@ -164,7 +165,7 @@ describe.skipIf(!serverUrl)("P. Home's numbers and Remind", () => {
     expect((await d.view()).venmoHandles[d.person("alex")]).toBe("alex-chen-example");
   });
 
-  test("P36 Home lists everyone who owes you with their username or none, so each gets Remind or Add Venmo username", async () => {
+  test("P36 Home lists everyone who owes you with their username or none, so each gets Remind or Add Venmo username; People in the same order", async () => {
     await labeled();
     await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("jordan")] });
     const owing = homeView(await d.view(), DECEMBER, TODAY).owing;
@@ -173,5 +174,9 @@ describe.skipIf(!serverUrl)("P. Home's numbers and Remind", () => {
     expect(jordan, "Jordan owes you for Whole Foods").toBeDefined();
     expect(jordan?.venmoHandle).toBeNull();
     expect(owing.find((p) => p.person === d.person("sam"))?.venmoHandle).toBe("sam-park-example");
+    // People lists everyone in the same order as Home: most owed first.
+    const listed = peopleList(await d.state()).people.filter((p) => p.owesYou > 0);
+    expect(listed.map((p) => p.person)).toEqual(owing.map((p) => p.person));
+    expect(listed.length).toBeGreaterThan(1);
   });
 });

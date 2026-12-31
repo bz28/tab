@@ -27,6 +27,8 @@ Below that is a bar of your spend by category (Restaurants, Travel, Groceries, C
 
 The app has four tabs at the bottom: Home, Activity, People, Accounts.
 
+Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, Paid for others or Pending and Activity lists the month's rows that add to that number, under a line saying which number it is: "Paid for others in December 2026: $230.00 · other people's shares of these payments". A category line, No category and Other do the same for your spend in them (Other lists the categories it groups). Each row adds to a number by one definition, the same one the totals add up, so a list and its number can't drift apart ([decision](decisions/2026-12-31_home_numbers_open_their_rows.md)). On Home, everyone who owes you has **Remind** (a Venmo request filled in for you to check and send), or **Add Venmo username** in its place when you haven't saved theirs.
+
 ## Words
 
 | Word | Means |
@@ -42,7 +44,7 @@ The app has four tabs at the bottom: Home, Activity, People, Accounts.
 | **Link** | Attaching money that came in to the share(s) it pays back |
 | **Payback** | Money in that's linked to shares, or waiting to be ("$X left") |
 | **Transfer** ("between my accounts") | Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted |
-| **Pending** | A charge your bank shows but hasn't finished. Counted, and marked |
+| **Pending** | A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it |
 | **To review** | New rows waiting for you to check them |
 | **"$X left"** | The part of a payment that isn't linked to any share yet |
 | **Plaid** | The service that connects to your bank, read-only. Your bank password never reaches Tab |
@@ -349,9 +351,10 @@ On the page:
 - **Paid me back**: Link a transaction, Cash, or Other (see "Other ways a share ends").
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.
+- **Venmo username** ("Add Venmo username" until you save one): typed with or without the @; letters, numbers, - and _, 5 to 30 of them. It's what Remind and "Request $X on Venmo" fill in. Saving it empty removes it; Undo puts it back.
 - **Remove**: only for someone nothing in Tab mentions (no share, starting balance or payment), so no history is lost. Undo brings them back.
 
-**+ Add person** on People adds someone by name, and if you like what they already owe you ("they already owe you $42.50", a starting balance), in one change. They show as a face on money-out cards right away. People lists everyone: $0 reads "settled" for someone who paid you back, and "nothing yet" for someone who never owed you anything.
+**+ Add person** on People adds someone by name, and if you like what they already owe you ("they already owe you $42.50", a starting balance), in one change. They show as a face on money-out cards right away. People lists everyone, most owed first (the same order as Home): $0 reads "settled" for someone who paid you back, and "nothing yet" for someone who never owed you anything.
 
 ### Screens
 

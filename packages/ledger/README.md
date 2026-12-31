@@ -17,9 +17,10 @@ flowchart LR
 - `leftOnPayment`, `withMoneyLeft`, `setRestIsIncome`, `notPayback`: the "$X left" on money in.
 - `applyRefund`, `carryOver`: refunds, and a pending row posting (tips).
 - `totals`, `personCard`, `owedToYou`, `purchaseDate`: the numbers, by purchase day in your time zone (`totals` can be limited to a list's rows, so a filtered list adds up the same way).
-- `spendGroups`: Home's category bar: subcategories rolled into their parent, the top few, and Other.
+- `rowTotals`, `addsTo`, `countedIn`: what one row adds to each total, the one definition `totals` adds up and Activity lists a number's rows by (`addsTo` ≠ 0), so a number on Home and the rows it opens are the same sum.
+- `spendGroups`, `spendGroupOf`: Home's category bar: subcategories rolled into their parent, the top few, and Other (`rest`: the groups it holds).
 - `check`: every rule at once; empty means sound. It reads one `indexLedger` (rows by id, each charge's refunds, what's settled on each share and linked from each payment, built in one pass), so it grows with the ledger, not its square: it runs twice on every change.
 - `findTransfers`, `possibleMatches`, `namedAccount`: transfer pairing, the same money in two places ([how it works](../../docs/pairing.md)).
 - `suggestSplits`, `looksLikeSplit`, `senderOf`, `suggestPayback`, `fillShares`: who a To review card suggests: pre-ticked only after 2+ splits of the same merchant, the rest by how often and how recently; money in from the one person named exactly as the row names them (`party`: a Venmo sender, the person in a Zelle row), their open shares filled oldest first. Computed, never stored ([decision](../../docs/decisions/2026-12-30_review_cards.md)).
 
-Tests: E11 (`indexLedger` answers as the scanning lookups do; `check` reads its rows a few times, never once per row), A1–A5, B1–B5, C1–C16, D1–D8, G2, G15, G16, G18 (untouched rows and your start date, at random too), H2–H5, J7 (the bar and a list's totals), M1–M2 (suggestions), and the math of E2 and E5, named by case ID in `test/`.
+Tests: E11 (`indexLedger` answers as the scanning lookups do; `check` reads its rows a few times, never once per row), A1–A5, B1–B5, C1–C16, D1–D8, G2, G15, G16, G18 (untouched rows and your start date, at random too), H2–H5, J7 (the bar and a list's totals), P30–P31 (each row adds what the totals count, at random too), M1–M2 (suggestions), and the math of E2 and E5, named by case ID in `test/`.

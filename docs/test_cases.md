@@ -20,6 +20,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
+| P. Editing a row, categories and Home | feat/editing |
 
 **A. Money math**
 
@@ -220,3 +221,18 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
 | N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows the person From names, never the sender Tab matched; no tabs, no "Nobody owes you anything"; Save never greyed out |
 | N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |
+
+**P. Editing a row, categories and Home**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| P30 | Each row's part of Home's numbers (a split, on me, a refund, a pending charge, a transfer; and 2,000 random ledgers) | One definition, `rowTotals`: the period's your spend, total paid, paid for others and pending are exactly what its rows add, number by number |
+| P31 | Home's category groups | A subcategory's your spend is its parent's group, no category is No category; Other is exactly the groups not on top |
+| P32 | Tap Your spend, Total paid, Paid for others or Pending for December, before and after on me and a split | Activity lists exactly the rows that add to that number (none that add $0), and they add up to Home's number |
+| P33 | Tap each category line, No category and Other (a row from before your start date with no category included) | Each lists exactly the rows of your spend in it and adds up to its line; together they're every row in your spend, each once |
+| P34 | The line over Activity when it lists one of Home's numbers | "Your spend in December 2026: $X · your share of these payments" (Total paid, Paid for others, Pending, a category, No category, Other, a custom range likewise); gone once a search or another filter narrows the list |
+| P35 | Set Jordan's Venmo username "@jordan_lee-1"; a bad one; the same again; clear it; another user tries | Saved without the @, in history ("Venmo username: none → @jordan_lee-1"), Undo takes it back, renaming keeps it; "jl" or "jordan lee" refused ("A Venmo username is 5 to 30 letters, numbers, - or _"); empty clears it; another user's friend "isn't here" |
+| P36 | Everyone who owes you, on Home and People | Each has their username or none (Remind or Add Venmo username); People lists them in Home's order, most owed first |
+| P37 | Phone and laptop: tap each of Home's numbers and Other | Activity's line names it with the same amount; Paid for others leaves out a row that's only yours; Clear filters shows the whole list |
+| P38 | Other on Home's by-category list | A link with a chevron, like every line |
+| P39 | Jordan owes you and has no Venmo username | "Add Venmo username" in Remind's place opens his page with the field open; a bad one is refused in the sheet; saved, Home shows Remind with a Venmo request to him; clearing it says so, with Undo |
