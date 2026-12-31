@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { TabView } from "@/lib/server/labels/read";
 
 const actions = vi.hoisted(() => {
-  const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"];
+  const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm"];
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>> & {
     review: ReturnType<typeof vi.fn>;
     undo: ReturnType<typeof vi.fn>;
@@ -109,4 +109,43 @@ test("the store says it's saving until the change lands, so a screen can say so"
   answer(saved);
   await pending;
   expect(store.getSaving()).toBe(0);
+});
+
+/** A view with one row in To review, and its draft. */
+const withDraft = () => {
+  const state = { ledger: { rows: [{ id: "r", amount: -1000 }], labels: {}, settlements: [] }, reviewed: {}, pairs: {} };
+  const draft = { rowId: "r", draft: { answer: { kind: "justMe", rowId: "r" } }, status: "ready", why: null };
+  return { ...view, state, rows: [{ row: { id: "r", amount: -1000 } }], drafts: [draft] } as unknown as TabView;
+};
+
+test("M7 a draft clear the server refuses comes back on screen, with why", async () => {
+  actions.clearDraft.mockResolvedValue({ ok: false, error: "There's no draft to clear" });
+  const store = createServerStore(withDraft());
+  const cleared = store.clearDraft("r");
+  // Gone at once...
+  expect(store.getView().drafts).toEqual([]);
+  // ...and back once the server says no.
+  expect(await cleared).toEqual({ ok: false, error: "There's no draft to clear" });
+  expect(store.getView().drafts.map((d) => d.rowId)).toEqual(["r"]);
+});
+
+test("M7 an older draft save the server refuses never undoes a newer one on screen", async () => {
+  let refuse: (v: unknown) => void = () => {};
+  let accept: (v: unknown) => void = () => {};
+  actions.saveDraft.mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve))).mockImplementationOnce(() => new Promise((resolve) => (accept = resolve)));
+  const store = createServerStore(withDraft());
+  const first = store.saveDraft("r", { answer: { kind: "notMine", rowId: "r", people: ["alex"] } });
+  const newer = { answer: { kind: "setType" as const, rowId: "r", type: "Transfer" as const } };
+  const second = store.saveDraft("r", newer);
+  await vi.waitFor(() => expect(actions.saveDraft).toHaveBeenCalledTimes(1));
+  refuse({ ok: false, error: "That isn't an answer Tab knows" });
+  await first;
+  // The first's refusal leaves the newer answer on screen (never the draft from before both).
+  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
+  await vi.waitFor(() => expect(actions.saveDraft).toHaveBeenCalledTimes(2));
+  accept({ ok: true, draft: { rowId: "r", draft: newer, status: "ready", why: null } });
+  await second;
+  expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
+  // What the screen saw goes with each save: the row's fingerprint and amount.
+  expect(actions.saveDraft.mock.calls[0]?.[0]).toMatchObject({ rowId: "r", seen: { version: expect.any(String), amount: -1000 } });
 });

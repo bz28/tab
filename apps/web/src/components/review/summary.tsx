@@ -60,7 +60,7 @@ export function Summary({
 }: {
   queue: readonly QueueCard[];
   onOpen: (rowId: string) => void;
-  onConfirmed: (run: ConfirmRun, lines: { group: SummaryGroup; words: string }[]) => void;
+  onConfirmed: (run: ConfirmRun, lines: { rowId: string; group: SummaryGroup; words: string }[]) => void;
 }) {
   const tab = useTabView();
   const store = useTabStore();
@@ -191,7 +191,7 @@ export function Summary({
 }
 
 /** Nothing left: what was just confirmed, and where to go next. */
-export function AllCaughtUp({ confirmed }: { confirmed: { group: SummaryGroup; words: string }[] | null }) {
+export function AllCaughtUp({ confirmed }: { confirmed: { rowId: string; group: SummaryGroup; words: string }[] | null }) {
   const tab = useTabView();
   const groups = SUMMARY_GROUPS.map((g) => ({ group: g, lines: (confirmed ?? []).filter((l) => l.group === g) })).filter((g) => g.lines.length > 0);
   const someoneOwes = tab.owedToYou.total > 0;
@@ -213,7 +213,7 @@ export function AllCaughtUp({ confirmed }: { confirmed: { group: SummaryGroup; w
               <span className="text-caption font-semibold text-muted-foreground">{group}</span>
               <ul className="flex flex-col gap-0.5 text-caption">
                 {lines.map((l) => (
-                  <li key={l.words}>{l.words}</li>
+                  <li key={l.rowId}>{l.words}</li>
                 ))}
               </ul>
             </li>

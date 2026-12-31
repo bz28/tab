@@ -12,7 +12,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
-import type { Draft, DraftView } from "@/lib/labels/drafts";
+import { rowVersion, type Draft, type DraftView } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
 import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
@@ -74,7 +74,7 @@ export interface TabStore {
    * as the server has it and says why.
    */
   saveDraft(rowId: string, draft: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
-  clearDraft(rowId: string): Promise<void>;
+  clearDraft(rowId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
   previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
   /** Confirm: the drafts through the one write path in one batch; then everything is read again. */
@@ -138,6 +138,14 @@ export function createServerStore(initial: TabView): TabStore {
     view = { ...view, drafts: next(view.drafts) };
     notify();
   };
+  // Each row's latest draft save or clear: an older one's answer never undoes a newer one on screen.
+  const touched = new Map<string, number>();
+  let touches = 0;
+  const touch = (rowId: string) => {
+    touches += 1;
+    touched.set(rowId, touches);
+    return touches;
+  };
   // Draft saves go one after another, so the last one you made is the one the server keeps.
   let draftQueue: Promise<unknown> = Promise.resolve();
   const inOrder = <T,>(send: () => Promise<T>): Promise<T> => {
@@ -165,24 +173,45 @@ export function createServerStore(initial: TabView): TabStore {
     history: (rowId) => actions.history(rowId),
     async saveDraft(rowId, draft) {
       const had = view.drafts.find((d) => d.rowId === rowId);
+      const row = view.rows.find((r) => r.row.id === rowId)?.row;
+      if (!row) return { ok: false, error: "That row isn't here" };
+      // The row as this screen shows it: a change made somewhere else since asks you to look again.
+      const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
+      const mine = touch(rowId);
       setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), { rowId, draft, status: "ready", why: null }]);
+      let result: Awaited<ReturnType<typeof actions.saveDraft>> | null = null;
       try {
-        const result = await inOrder(() => actions.saveDraft({ rowId, draft }));
-        if (result.ok) {
-          setDrafts((all) => all.map((d) => (d.rowId === rowId && d.draft === draft ? result.draft : d)));
-          return { ok: true };
-        }
-        setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
-        return { ok: false, error: result.error };
+        result = await inOrder(() => actions.saveDraft({ rowId, draft, seen }));
       } catch {
-        setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
-        const why = await failed();
-        return { ok: false, error: why.ok ? "" : why.error };
+        result = null;
       }
+      // A newer save or clear of this row since this one went out stands, whatever this one's answer.
+      const latest = touched.get(rowId) === mine;
+      if (result?.ok) {
+        const saved = result.draft;
+        if (latest) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), saved]);
+        return { ok: true };
+      }
+      if (latest) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), ...(had ? [had] : [])]);
+      if (result) return { ok: false, error: result.error };
+      const why = await failed();
+      return { ok: false, error: why.ok ? "" : why.error };
     },
     async clearDraft(rowId) {
+      const had = view.drafts.find((d) => d.rowId === rowId);
+      const mine = touch(rowId);
       setDrafts((all) => all.filter((d) => d.rowId !== rowId));
-      await inOrder(() => actions.clearDraft(rowId)).catch(() => undefined);
+      let result: Awaited<ReturnType<typeof actions.clearDraft>> | null = null;
+      try {
+        result = await inOrder(() => actions.clearDraft(rowId));
+      } catch {
+        result = null;
+      }
+      if (result?.ok) return { ok: true };
+      if (touched.get(rowId) === mine && had) setDrafts((all) => [...all.filter((d) => d.rowId !== rowId), had]);
+      if (result) return { ok: false, error: result.error };
+      const why = await failed();
+      return { ok: false, error: why.ok ? "" : why.error };
     },
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
     async confirm(rowIds) {

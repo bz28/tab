@@ -52,14 +52,25 @@ const picksOf = async (tx: UserTx) => Object.fromEntries((await pendingToPick(tx
 
 export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };
 
+/** The row as the screen showed it when you answered: what you decided about it (`rowVersion`) and its amount. */
+export interface Seen {
+  version: string;
+  amount: number;
+}
+
+const isSeen = (v: unknown): v is Seen =>
+  typeof v === "object" && v !== null && typeof (v as Seen).version === "string" && (v as Seen).version.length <= 64 && Number.isSafeInteger((v as Seen).amount);
+
 /**
- * Saves a card's draft, as the row is now: only for a row of yours that To review holds (or that already has a
- * draft to look at again). A draft from the browser is checked for shape and that it's about this row.
+ * Saves a card's draft, as the row was on your screen (`seen`), never as the server has it now: a row changed
+ * somewhere else since your screen read it asks you to look again, instead of your answer quietly going over it.
+ * Only for a row of yours that To review holds (or that already has a draft to look at again). A draft from the
+ * browser is checked for shape and that it's about this row.
  */
-export async function saveDraft(db: Db, userId: string, rowId: unknown, input: unknown): Promise<DraftResult> {
+export async function saveDraft(db: Db, userId: string, rowId: unknown, input: unknown, seen: unknown): Promise<DraftResult> {
   if (typeof rowId !== "string") return { ok: false, error: "That row isn't here" };
   const draft = parseDraft(rowId, input);
-  if (!draft) return { ok: false, error: "That isn't an answer Tab knows" };
+  if (!draft || !isSeen(seen)) return { ok: false, error: "That isn't an answer Tab knows" };
   return withUser(db, userId, async (tx) => {
     const state = await loadState(tx, userId);
     const row = state.ledger.rows.find((r) => r.id === rowId);
@@ -67,10 +78,10 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
     const picks = await picksOf(tx);
     const [had] = await tx.select({ id: s.reviewDrafts.transactionId }).from(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), eq(s.reviewDrafts.transactionId, rowId)));
     if (!had && !needsReview(state, picks, row)) return { ok: false, error: `${row.name} isn't in To review any more` };
-    const stored: StoredDraft = { rowId, draft, rowVersion: rowVersion(state, rowId), draftedAmount: row.amount };
+    const stored: StoredDraft = { rowId, draft, rowVersion: seen.version, draftedAmount: seen.amount };
     const status = draftStatus(state, picks, stored);
     if (status.status === "dropped") return { ok: false, error: status.why ?? "That row isn't here" };
-    const values = { userId, transactionId: rowId, rowVersion: stored.rowVersion, draftedAmountCents: row.amount, draft, updatedAt: new Date() };
+    const values = { userId, transactionId: rowId, rowVersion: stored.rowVersion, draftedAmountCents: stored.draftedAmount, draft, updatedAt: new Date() };
     await tx
       .insert(s.reviewDrafts)
       .values(values)

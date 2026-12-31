@@ -6,6 +6,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SignedInUser } from "@/lib/server/session";
 
 import { december, type December } from "./test-helpers";
+import { rowVersion } from "@/lib/labels/drafts";
+
 import { saveDraft } from "./drafts";
 import { runPairing } from "./write-path";
 
@@ -67,7 +69,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await runPairing(testDb.db, a.userId);
     await runPairing(testDb.db, b.userId);
     // A has a To review draft (B tries to read, change, clear and confirm it).
-    const drafted = await saveDraft(testDb.db, a.userId, a.row("whole-foods"), { answer: { kind: "justMe", rowId: a.row("whole-foods") } });
+    const aState = await a.state();
+    const drafted = await saveDraft(testDb.db, a.userId, a.row("whole-foods"), { answer: { kind: "justMe", rowId: a.row("whole-foods") } }, { version: rowVersion(aState, a.row("whole-foods")), amount: -8640 });
     if (!drafted.ok) throw new Error(drafted.error);
   });
   afterAll(async () => {
@@ -119,7 +122,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
     preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
-    saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } } },
+    saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } }, seen: { version: "0000000000000000", amount: -8640 } },
     clearDraft: a.row("whole-foods"),
     previewConfirm: [a.row("whole-foods")],
     confirm: [a.row("whole-foods")],

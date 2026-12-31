@@ -101,7 +101,7 @@ test("N3 money in from someone who owes: their shares, named by purchase and per
   await expect(purchase(page, "Los Tacos No. 1")).toContainText("Alex owes $40.00");
   await page.getByRole("button", { name: "Refund" }).click();
   await expect(card(page)).toContainText("Which purchase does it refund?");
-  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Not a refund" }).click();
   await page.getByRole("button", { name: /^Income or a gift/ }).click();
   expect(await confirmDrafts(page)).toEqual([expect.stringContaining("Zelle from Alex Chen → Income")]);
 });

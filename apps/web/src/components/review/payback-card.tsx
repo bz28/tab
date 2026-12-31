@@ -229,7 +229,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <SideButton onClick={() => switchTo("shares")}>{firstName(nameOf(person))}&apos;s open shares</SideButton>
         )}
         {mode === "refund" ? (
-          <SideButton onClick={() => switchTo(owes ? "shares" : "purchases")}>Back</SideButton>
+          <SideButton onClick={() => switchTo(owes ? "shares" : "purchases")}>Not a refund</SideButton>
         ) : (
           <>
             <SideButton keyName="N" onClick={notPayback}>

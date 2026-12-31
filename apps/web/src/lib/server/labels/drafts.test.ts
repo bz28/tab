@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { applyChange, applyUnits } from "@/lib/labels/apply";
 import type { Change } from "@/lib/labels/changes";
-import { draftUnit, parseDraft, type Draft } from "@/lib/labels/drafts";
+import { draftUnit, parseDraft, rowVersion, type Draft } from "@/lib/labels/drafts";
 import { carryLabels } from "@/lib/server/plaid/carry";
 
 import { clearDraft, confirmDrafts, saveDraft } from "./drafts";
@@ -31,7 +31,13 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
   });
 
   const draftsOf = (d: December) => async () => (await d.view()).drafts;
-  const save = (d: December, rowId: string, draft: Draft) => saveDraft(testDb.db, d.userId, rowId, draft);
+  /** The row as a screen reading it now shows it. */
+  const seenNow = async (d: December, rowId: string) => {
+    const state = await d.state();
+    return { version: rowVersion(state, rowId), amount: state.ledger.rows.find((r) => r.id === rowId)?.amount ?? 0 };
+  };
+  const save = async (d: December, rowId: string, draft: Draft, seen?: { version: string; amount: number }) =>
+    saveDraft(testDb.db, d.userId, rowId, draft, seen ?? (await seenNow(d, rowId)));
   const okSave = async (d: December, rowId: string, draft: Draft) => {
     const result = await save(d, rowId, draft);
     if (!result.ok) throw new Error(`draft refused: ${result.error}`);
@@ -232,6 +238,29 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     await confirmDrafts(testDb.db, d.userId, [], "confirm");
     const left = await withUser(testDb.db, d.userId, (tx) => tx.select().from(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, d.userId), eq(s.reviewDrafts.transactionId, d.row("venmo-to-jordan")))));
     expect(left).toEqual([]);
+  });
+
+  test("R2 an answer from a screen that's behind still asks to look again: it never goes over a change made elsewhere", async () => {
+    const d = await fresh();
+    const tacos = d.row("dinner-tacos");
+    // The laptop reads the row, then the phone changes it on its own screen.
+    const laptopSaw = await seenNow(d, tacos);
+    await okSave(d, tacos, tacosWithAlex(d));
+    await d.ok({ kind: "setCategory", rowId: tacos, categoryId: d.category("restaurants") });
+    // The laptop, still showing the row as it was, answers again.
+    const saved = await save(d, tacos, { answer: { kind: "justMe", rowId: tacos } }, laptopSaw);
+    expect(saved).toMatchObject({ ok: true, draft: { status: "look", why: expect.stringContaining("changed somewhere else") } });
+    expect((await confirmDrafts(testDb.db, d.userId, [tacos], "confirm")).confirmed).toEqual([]);
+  });
+
+  test("R7 a payback drafted for a purchase in an earlier month: what changes names that month", async () => {
+    const d = await fresh();
+    const january = await d.arrive({ amount: 4000, name: "Alex Chen", bankCategory: null, date: "2027-01-05", account: "venmo" });
+    const before = await d.december();
+    await okSave(d, january, { answer: { kind: "paidBackFor", paymentRowId: january, from: { person: d.person("alex") }, picks: [{ rowId: d.row("whole-foods"), amount: 4000 }] } });
+    const preview = await confirmDrafts(testDb.db, d.userId, [january], "preview");
+    expect(preview.refused).toEqual([]);
+    expect(preview.changes.months).toEqual([{ month: "2026-12", before: before.totals.yourSpend, after: before.totals.yourSpend - 4000 }]);
   });
 
   test("R2 a tie drafted, then answered elsewhere: the draft is dropped, never applied twice", async () => {

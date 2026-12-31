@@ -49,7 +49,7 @@ export function ReviewScreen() {
     const first = firstCard(queue);
     return first ? { card: first } : queue.length ? "summary" : null;
   });
-  const [confirmed, setConfirmed] = useState<{ group: SummaryGroup; words: string }[] | null>(null);
+  const [confirmed, setConfirmed] = useState<{ rowId: string; group: SummaryGroup; words: string }[] | null>(null);
   const [notice, setNotice] = useState<{ words: string; ok: boolean } | null>(null);
   const [sheet, setSheet] = useState(false);
   // A card cleared back to To do opens fresh.
@@ -149,7 +149,9 @@ export function ReviewScreen() {
   };
   const clear = () => {
     if (!current) return;
-    void store.clearDraft(current);
+    void store.clearDraft(current).then((r) => {
+      if (!r.ok) setNotice({ words: r.error, ok: false });
+    });
     working.current = null;
     setCategory(null);
     setFresh((n) => n + 1);

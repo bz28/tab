@@ -17,7 +17,7 @@ import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
 import type { Draft } from "@/lib/labels/drafts";
 
-import { clearDraft as clearDraftOf, confirmDrafts, saveDraft as saveDraftOf } from "./drafts";
+import { clearDraft as clearDraftOf, confirmDrafts, saveDraft as saveDraftOf, type Seen } from "./drafts";
 import { readTab as read } from "./read";
 import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
@@ -83,9 +83,10 @@ export const setStartingBalance = authedAction(act("setStartingBalance"));
 export const removeStartingBalance = authedAction(act("removeStartingBalance"));
 
 // To review's drafts: saved per row, never labels; Confirm sends the ones you keep through the write path as one batch.
-export const saveDraft = authedAction((user, input: { rowId: string; draft: Draft }) =>
-  saveDraftOf(ownerDb(), user.id, typeof input === "object" && input !== null ? input.rowId : undefined, typeof input === "object" && input !== null ? input.draft : undefined),
-);
+export const saveDraft = authedAction((user, input: { rowId: string; draft: Draft; seen: Seen }) => {
+  const { rowId, draft, seen } = (typeof input === "object" && input !== null ? input : {}) as Partial<typeof input>;
+  return saveDraftOf(ownerDb(), user.id, rowId, draft, seen);
+});
 export const clearDraft = authedAction((user, rowId: string) => clearDraftOf(ownerDb(), user.id, rowId));
 export const previewConfirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "preview"));
 export const confirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "confirm"));

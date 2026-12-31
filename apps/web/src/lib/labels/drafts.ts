@@ -238,11 +238,19 @@ const lastDay = (month: string): LocalDate => {
   return `${month}-${String(d).padStart(2, "0")}`;
 };
 
-/** The numbers before and after, from the ledger (computed, never stored): only what moves. */
+/**
+ * The numbers before and after, from the ledger (computed, never stored): only what moves. The months are those
+ * of every row whose labels the batch changed (a drafted "what did they pay you back for?" changes the purchase it
+ * picks, in that purchase's month), plus the drafted rows themselves.
+ */
 export function whatChanges(before: TabState, after: TabState, rowIds: readonly RowId[]): WhatChanges {
+  const touched = new Set(rowIds);
+  for (const row of after.ledger.rows) {
+    if (stable(effectiveLabels(before.ledger, row)) !== stable(effectiveLabels(after.ledger, row))) touched.add(row.id);
+  }
   const months = [
     ...new Set(
-      rowIds.flatMap((id) => {
+      [...touched].flatMap((id) => {
         const row = findRow(before.ledger, id);
         return row ? [purchaseDate(row, NEW_YORK).slice(0, 7)] : [];
       }),
