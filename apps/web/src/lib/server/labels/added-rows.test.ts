@@ -239,6 +239,28 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(blocking.map((e) => [e.what, e.before])).toEqual([["Removed", "Riley Kim"]]);
     expect((await d.undo(blocking[0]?.id ?? "")).ok).toBe(true);
     expect(canUndo(await d.state(), soloGone.patches)).toBe(true);
+    // Riley again, removed this time by undoing "New person" (an undo that stands): listed too, and undoing it works.
+    const riley2 = await d.ok({ kind: "createPerson", name: "Riley Moss" });
+    const solo2 = await addDinner();
+    await d.ok({ kind: "splitEven", rowId: solo2, people: [ME, riley2.entityId] });
+    const solo2Gone = await d.ok({ kind: "deleteRow", rowId: solo2 });
+    expect((await d.undo(riley2.id)).ok).toBe(true);
+    expect(canUndo(await d.state(), solo2Gone.patches)).toBe(false);
+    const after2 = await history(testDb.db, d.userId);
+    const blocking2 = blockingEntries(after2, after2.find((e) => e.id === solo2Gone.id) ?? solo2Gone);
+    expect(blocking2.map((e) => e.what)).toEqual(["Undid: New person"]);
+    expect((await d.undo(blocking2[0]?.id ?? "")).ok).toBe(true);
+    expect(canUndo(await d.state(), solo2Gone.patches)).toBe(true);
+    // Sam paid his share another way, with another share in the same payment; the payment removed since: listed.
+    const solo3 = await addDinner();
+    const other = await addDinner();
+    for (const rowId of [solo3, other]) await d.ok({ kind: "splitEven", rowId, people: [ME, d.person("sam")] });
+    const cash = await d.ok({ kind: "paidAnotherWay", person: d.person("sam"), amount: 6000, date: "2026-12-14", how: "Cash", shares: [{ rowId: solo3, person: d.person("sam") }, { rowId: other, person: d.person("sam") }] });
+    const solo3Gone = await d.ok({ kind: "deleteRow", rowId: solo3 });
+    await d.ok({ kind: "removeCashPayment", id: cash.entityId });
+    expect(canUndo(await d.state(), solo3Gone.patches)).toBe(false);
+    const after3 = await history(testDb.db, d.userId);
+    expect(blockingEntries(after3, after3.find((e) => e.id === solo3Gone.id) ?? solo3Gone).map((e) => e.what)).toEqual(["Payment removed"]);
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();
     const tacos = d.row("dinner-tacos");

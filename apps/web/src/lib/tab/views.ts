@@ -21,7 +21,7 @@ import {
 
 import type { RowBadgeKind } from "@/components/row-badge";
 import { canUndo as canUndoPatches } from "@/lib/labels/apply";
-import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
+import { accountWords, type AddedRow, type Category, type Slot, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
@@ -342,22 +342,32 @@ export function addedRowNow(view: TabView, entries: HistoryEntry[]): { rowId: st
 }
 
 /**
- * The changes made after `gone` that stand in the way of undoing it, newest first, from every entry (`history()`):
- * one that changed a slot `gone` touched (Alex's Venmo, whose flag you answered after a Delete), or that removed a
- * person `gone` would put back (Riley, on only the deleted payment's split). Undo those, and `gone` can be undone.
+ * The changes made after `gone` that stand in the way of undoing it, newest first, from every entry (`history()`),
+ * undos included while they stand: one that changed a slot `gone` touched (Alex's Venmo, whose flag you answered
+ * after a Delete), or that took away anything `gone` would put back pointing at (a person on its split, a payment
+ * another way its cash came from, a category), whatever kind it is. Undo those, and `gone` can be undone.
  */
 export function blockingEntries(all: HistoryEntry[], gone: HistoryEntry): HistoryEntry[] {
   const at = all.findIndex((e) => e.id === gone.id);
   const slots = new Set(gone.patches.map((p) => JSON.stringify(p.slot)));
-  const mentioned = JSON.stringify(gone.patches.map((p) => p.before));
+  // Every id what `gone` took away points at: what putting it back needs to still be there.
+  const needed = new Set<string>();
+  const collect = (v: unknown): void => {
+    if (typeof v === "string") needed.add(v);
+    else if (Array.isArray(v)) v.forEach(collect);
+    else if (v && typeof v === "object") Object.values(v).forEach(collect);
+  };
+  // (A settlement names its payment another way in its slot, so slots count too.)
+  gone.patches.forEach((p) => {
+    if (p.before === undefined) return;
+    collect(p.slot);
+    collect(p.before);
+  });
+  const named = (slot: Slot) => [slot.k === "settlement" ? undefined : "id" in slot ? slot.id : "rowId" in slot ? slot.rowId : slot.name].filter((x): x is string => !!x);
   return all
     .slice(at + 1)
-    .filter((e) => !e.undoes && !isUndone(all, e.id))
-    .filter((e) =>
-      e.patches.some(
-        (p) => slots.has(JSON.stringify(p.slot)) || (p.slot.k === "person" && p.after === undefined && mentioned.includes(JSON.stringify(p.slot.id))),
-      ),
-    )
+    .filter((e) => !isUndone(all, e.id))
+    .filter((e) => e.patches.some((p) => slots.has(JSON.stringify(p.slot)) || (p.after === undefined && named(p.slot).some((id) => needed.has(id)))))
     .reverse();
 }
 
