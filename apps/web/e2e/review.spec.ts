@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
+import { draftsLanded, expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
  * To review as drafts (M3–M6, R1–R10): answering a card drafts it and counts
@@ -269,35 +269,123 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
   await expect(lines(page)).toContainText("Alex Chen → Refund of Ticketmaster");
 });
 
-test("R11 Refund and back keeps what you picked; with no charge to pick, Refund points to Not a refund", async ({ page, workerEmail }) => {
-  const ids = await withSplitHistory(page, workerEmail);
-  // The made-up Mobile deposit (+$500.00): no earlier charge is that big.
-  await open(page, `/review?row=${ids.rows["deposit"]}`);
-  const purchase = page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first();
-  await purchase.getByRole("checkbox").click();
-  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Refund" }).click();
-  await expect(card(page)).toContainText("If it isn't a refund, tap Not a refund.");
-  await page.keyboard.press("Enter");
-  await expect(card(page).getByRole("alert")).toHaveText("There's no charge to pick here: tap Not a refund.");
-  await page.getByRole("button", { name: "Not a refund" }).click();
-  // As you left it.
-  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("open-summary")).toHaveCount(0);
-});
+/** One step on a money-in card, and what must hold after it. */
+type CardStep =
+  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" }
+  | { see: "shares" | "paidFor" | "refund"; whole?: "ticked" | "unticked"; lastShare?: "ticked" | "unticked" }
+  | { alert: string | RegExp }
+  | { drafted: RegExp | null };
 
-test("R11 when the sender owes you, Refund and back returns to the list you came from, as you left it", async ({ page, workerEmail }) => {
+test("R11 the money-in card's views, every way through: answers survive, and Enter drafts only the view on screen's", async ({ page, workerEmail }) => {
+  test.setTimeout(240_000);
   const ids = await withSplitHistory(page, workerEmail);
-  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
-  await page.getByRole("button", { name: "Something else" }).click();
-  const purchase = page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first();
-  await purchase.getByRole("checkbox").click();
-  await page.getByRole("button", { name: "Refund" }).click();
-  await page.getByRole("button", { name: "Not a refund" }).click();
-  await expect(page.getByRole("heading", { name: "What did Alex pay you back for?" })).toBeVisible();
-  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
-  // And over to his open shares and back: still there.
-  await page.getByRole("button", { name: "Alex's open shares" }).click();
-  await page.getByRole("button", { name: "Something else" }).click();
-  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  const heading = { shares: /^Is this Alex paying you back\?$/, paidFor: /^What did .* pay you back for\?$/, refund: /^Refund of which charge\?$/ };
+  const wholeFoods = () => page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox");
+  const lastShare = () => page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox").last();
+  const run = async (row: string, steps: CardStep[]) => {
+    await open(page, `/review?row=${row}`);
+    for (const step of steps) {
+      if ("do" in step) {
+        if (step.do === "untick last share") await lastShare().click();
+        else if (step.do === "tick Whole Foods") await wholeFoods().click();
+        else if (step.do === "leave the rest") await page.getByText(/Leave the \$[\d.,]+ on the payment/).click();
+        else if (step.do === "Something else") await page.getByRole("button", { name: "Something else" }).click();
+        else if (step.do === "open shares") await page.getByRole("button", { name: "Alex's open shares" }).click();
+        else if (step.do === "Refund") await page.getByRole("button", { name: "Refund", exact: true }).click();
+        else if (step.do === "Not a refund") await page.getByRole("button", { name: "Not a refund" }).click();
+        else {
+          // The card's Enter, with nothing focused (in a field, the field keeps its keys).
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.keyboard.press("Enter");
+        }
+      } else if ("see" in step) {
+        // Only the view on screen is visible; the others are kept (mounted) but hidden.
+        for (const [v, h] of Object.entries(heading)) {
+          const visible = page.getByRole("heading", { name: h });
+          if (v === step.see) await expect(visible).toBeVisible();
+          else await expect(visible).toBeHidden();
+        }
+        if (step.whole) await expect(wholeFoods()).toHaveAttribute("aria-checked", step.whole === "ticked" ? "true" : "false");
+        if (step.lastShare) await expect(lastShare()).toHaveAttribute("aria-checked", step.lastShare === "ticked" ? "true" : "false");
+      } else if ("alert" in step) {
+        await expect(card(page).getByRole("alert")).toHaveText(step.alert);
+      } else {
+        await draftsLanded(page);
+        if (step.drafted === null) {
+          await expect(page.getByTestId("open-summary")).toHaveCount(0);
+        } else {
+          await open(page, `/review?row=${row}`);
+          await expect(page.getByTestId("draft-note")).toContainText(step.drafted);
+          await page.getByRole("button", { name: "Clear draft" }).click();
+          await draftsLanded(page);
+        }
+      }
+    }
+  };
+  const paths: { name: string; row: string; steps: CardStep[] }[] = [
+    {
+      name: "Alex owes: shares (one unticked) → paid back for (Whole Foods) → refund → back → shares → Enter drafts the shares",
+      row: ids.rows["venmo-alex-150"] ?? "",
+      steps: [
+        { see: "shares", lastShare: "ticked" },
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "Refund" },
+        { see: "refund" },
+        { do: "Enter" },
+        { alert: "Tap the charge it refunds." },
+        { drafted: null },
+        { do: "Not a refund" },
+        { see: "paidFor", whole: "ticked" },
+        { do: "open shares" },
+        { see: "shares", lastShare: "unticked" },
+        { do: "Enter" },
+        { drafted: /Alex Chen → (?!.*Whole Foods)/ },
+      ],
+    },
+    {
+      name: "Alex owes: paid back for (Whole Foods) → shares → refund → back → paid back for → Enter drafts what it paid back for",
+      row: ids.rows["zelle-alex-110"] ?? "",
+      steps: [
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "open shares" },
+        { see: "shares" },
+        { do: "Refund" },
+        { do: "Not a refund" },
+        { see: "shares" },
+        { do: "Something else" },
+        { see: "paidFor", whole: "ticked" },
+        // Whole Foods doesn't cover all $110.00: Enter gives this view's own answer, which says so, and drafts nothing.
+        { do: "Enter" },
+        { alert: /to go/ },
+        { drafted: null },
+        { do: "leave the rest" },
+        { do: "Enter" },
+        { drafted: /Whole Foods/ },
+      ],
+    },
+    {
+      name: "nobody owes: paid back for (Whole Foods) → refund (no charge to pick) → back → Enter drafts what it paid back for",
+      row: ids.rows["deposit"] ?? "",
+      steps: [
+        { see: "paidFor", whole: "unticked" },
+        { do: "tick Whole Foods" },
+        { do: "Refund" },
+        { see: "refund" },
+        { do: "Enter" },
+        { alert: "There's no charge to pick here: tap Not a refund." },
+        { drafted: null },
+        { do: "Not a refund" },
+        { see: "paidFor", whole: "ticked" },
+        { do: "leave the rest" },
+        { do: "Enter" },
+        { drafted: /Mobile deposit → Whole Foods/ },
+      ],
+    },
+  ];
+  for (const path of paths) {
+    await test.step(path.name, () => run(path.row, path.steps));
+  }
 });
