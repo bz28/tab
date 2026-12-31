@@ -76,6 +76,8 @@ export interface TabStore {
   getVersion(): number;
   /** A saved change hasn't been loaded back and the last load failed: the screens may be behind until a reload. */
   getStale(): boolean;
+  /** What the reload notice says: a save of yours not read back, or a change the screen didn't show yet; null when there's none. */
+  getStaleWords(): string | null;
   /** How many changes are on their way to the server. */
   getSaving(): number;
   /**
@@ -176,6 +178,8 @@ export function createServerStore(initial: TabView): TabStore {
   let savedSeq = 0; // bumped each time a change saves
   let loadedSeq = 0; // the savedSeq the newest successful load reflects
   let lastLoadFailed = false;
+  // The newest savedSeq a save of yours made (the rest: a server render the screen didn't show, `show`).
+  let lastSaveSeq = 0;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
@@ -223,8 +227,9 @@ export function createServerStore(initial: TabView): TabStore {
    * (`saved`) does a read that fails both times bring the Reload notice ("Saved. Reload to see it."): a read
    * after an answer that never came is just tried, never taken as proof of a save.
    */
-  const loadBack = async (saved: boolean) => {
+  const loadBack = async (saved: boolean | "render") => {
     if (saved) savedSeq += 1;
+    if (saved === true) lastSaveSeq = savedSeq;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await load();
@@ -298,6 +303,7 @@ export function createServerStore(initial: TabView): TabStore {
     getView: () => view,
     getVersion: () => version,
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
+    getStaleWords: () => (savedSeq > loadedSeq && lastLoadFailed ? (lastSaveSeq > loadedSeq ? "Saved. Reload to see it." : "This may be behind. Reload to see the latest.") : null),
     getSaving: () => saving,
     getPending: () => saving + queued.length,
     replace(read) {
@@ -329,7 +335,7 @@ export function createServerStore(initial: TabView): TabStore {
         // the screen says it's behind (Reload), as after a save.
         view = { ...view, key: next };
         first = false;
-        void loadBack(true);
+        void loadBack("render");
         return;
       }
       // The first page of a load came with the drafts the layout read: nothing to read again yet.
@@ -513,7 +519,7 @@ export function TabProvider({ initial, children }: { initial: TabView; children:
     first.current = initial;
     store.replace(initial);
   }, [store, initial]);
-  const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  const stale = useSyncExternalStore(store.subscribe, store.getStaleWords, store.getStaleWords);
   // A change or an answer still on its way to the server would be lost by closing the tab or reloading, on any screen
   // (answers are saved and discarded on a payment's own screen too): the browser asks first.
   useEffect(() => {
@@ -525,22 +531,22 @@ export function TabProvider({ initial, children }: { initial: TabView; children:
   }, [store]);
   return (
     <StoreContext.Provider value={store}>
-      <StaleNotice stale={stale} />
+      <StaleNotice words={stale} />
       {children}
     </StoreContext.Provider>
   );
 }
 
-/** Shown on every screen when a saved change couldn't be read back: the screen may be behind. */
-export function StaleNotice({ stale }: { stale: boolean }) {
-  if (!stale) return null;
+/** Shown on every screen when a saved change, or a change the screen didn't show yet, couldn't be read: the screen may be behind. */
+export function StaleNotice({ words }: { words: string | null }) {
+  if (!words) return null;
   return (
     <div
       role="status"
       data-testid="stale-notice"
       className="fixed inset-x-4 top-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-lg"
     >
-      <span>Saved. Reload to see it.</span>
+      <span>{words}</span>
       <button
         type="button"
         onClick={() => window.location.reload()}

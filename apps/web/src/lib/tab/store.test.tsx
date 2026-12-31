@@ -39,7 +39,7 @@ test("a saved change stays saved when reading it back fails, and every screen is
   expect(actions.readScreen).toHaveBeenCalledTimes(2);
   expect(store.getStale()).toBe(true);
   expect(told).toHaveBeenCalled();
-  expect(renderToStaticMarkup(<StaleNotice stale={store.getStale()} />)).toContain("Saved. Reload to see it.");
+  expect(renderToStaticMarkup(<StaleNotice words={store.getStaleWords()} />)).toContain("Saved. Reload to see it.");
 });
 
 test("a saved change is read back, and the screens see the new view", async () => {
@@ -68,7 +68,7 @@ test("the reload notice goes once a later change reads everything back", async (
   expect(store.getStale()).toBe(true);
   await store.change({ kind: "review", rowId: "r2" });
   expect(store.getStale()).toBe(false);
-  expect(renderToStaticMarkup(<StaleNotice stale={store.getStale()} />)).toBe("");
+  expect(renderToStaticMarkup(<StaleNotice words={store.getStaleWords()} />)).toBe("");
 });
 
 test("an older change's failed read-back doesn't bring the notice back after a newer read caught up", async () => {
@@ -475,7 +475,7 @@ test("V7 a screen brought back by Back is the one on screen again, at once, and 
   expect(actions.readScreen).not.toHaveBeenCalled();
 });
 
-test("V6 a new server render of Activity (a sheet saved, a sync) keeps the rows drawn and the row beside the list: read at that size, never cut to the first page", async () => {
+test("V7 a new server render of Activity (a sheet saved, a sync) keeps the rows drawn and the row beside the list: read at that size, never cut to the first page", async () => {
   actions.readDrafts.mockResolvedValue([]);
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
   const page = (n: number) => ({ query: "", ids: ids(n), count: 400, span: null, listed: {}, months: [], after: null });
@@ -507,7 +507,7 @@ test("V7 a screen brought back by Back never clears the reload notice: its copy 
   expect(store.getStale()).toBe(true);
 });
 
-test("V6 a server render of Activity shorter than what's drawn is never shown over it: the list stays and is read at its size; if that fails, the screen says it's behind, and the layout's read never says otherwise", async () => {
+test("V7 a server render of Activity shorter than what's drawn is never shown over it: the list stays and is read at its size; if that fails, the screen says it may be behind (never Saved: nothing was), and the layout's read never says otherwise", async () => {
   actions.readDrafts.mockResolvedValue([]);
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
   const page = (n: number) => ({ query: "", ids: ids(n), count: 400, span: null, listed: {}, months: [], after: null });
@@ -522,6 +522,7 @@ test("V6 a server render of Activity shorter than what's drawn is never shown ov
   expect(store.getView().rows.find((r) => r.row.id === "r0")?.row.name).toBe("r0");
   await vi.waitFor(() => expect(store.getStale()).toBe(true));
   expect(actions.readScreen).toHaveBeenCalledWith({ ...activity(""), rows: 300, beside: "r250" });
+  expect(renderToStaticMarkup(<StaleNotice words={store.getStaleWords()} />)).toContain("This may be behind. Reload to see the latest.");
 });
 
 test("V7 the layout's read never clears the reload notice: the screen's own rows aren't in it", async () => {
