@@ -19,6 +19,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | I. Privacy | PR 1 (secret scanning, I4), PR 2 (database and sign-in) |
 | J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
+| N. People, and what money in paid for | feat/people |
 
 **A. Money math**
 
@@ -161,11 +162,11 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J2 | Connect the fake bank through Plaid's real window |
 | J3 | Clear To review, one card at a time (ties and pending picks are cards too) |
 | J4 | Split, remove Jordan, relink his payment |
-| J5 | Link $150 to Alex as a person, then change one piece by hand |
+| J5 | Link $150 from Alex to two purchases, then change one amount by hand |
 | J6 | Pick between two possible transfer matches |
 | J7 | Every number on People and Home matches what's behind it when tapped |
 | J8 | Every screen at phone size |
-| J9 | A card's Pick other shares opens Link as a sheet over To review, and closing it comes back to the card; the keys on a laptop (M6) |
+| J9 | A money-in card's Something else asks what it paid back for in the card, nothing picked, and goes back to the sender's shares; the keys on a laptop (M6) |
 | J10 | Split, Link and a share open as a sheet over the screen you came from (bottom on a phone, side panel on a laptop) and close back to it |
 | J11 | A friend's card asks for what they owe on Venmo, prefilled; Home's faces open each card |
 | J12 | Home's Owed to you: a row per friend, most first: what it's for, the exact amount, Remind with the card's own note (only with a saved Venmo username, yours only), the oldest open share |
@@ -196,10 +197,26 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | M1 | Who a money-out card suggests | Pre-ticked only with 2+ other rows of this same merchant split with them, and it says how many; the rest by how often, then how recently; dropped rows, money in and $0 shares don't count; the same ledger always suggests the same |
-| M2 | Who a money-in card asks about | The sender only by exact name (case and spaces aside); their open shares ticked oldest first as far as the payment goes, the rest "left over"; no exact match, or two people with that name: it asks, never guesses; a fill never links more than the payment or a share |
+| M2 | Who a money-in card asks about | The sender only by exact name (case and spaces aside), read by N1's rule; when they owe you, their open shares ticked oldest first as far as the payment goes, named by purchase and person ("Alex's share of Los Tacos No. 1"), the rest "$X left · stays on the payment to link later"; otherwise "What did they pay you back for?" (N2); two people with that name: it asks, never guesses; a fill never links more than the payment or a share |
 | M3 | The queue | Oldest first; skipped cards at the end in the order skipped; done cards never come back until undone (here or anywhere: the server wins, and the run forgets them for good); an Undo leaves the card counted until the server says it's back in To review, so a card its category still checks stays done (keeping its suggestion) and Skip moves on with it counted; a save not read back changes nothing in the run until the reload; Close and coming back starts at the first card left; All caught up counts reviewed, splits, paybacks and minutes |
 | M4 | Home's review bar | "N to review · about M minutes · K look like splits", K by M1's rule; Start (or R) opens the queue; hidden at 0 |
 | M5 | Start → split with a pre-tick → custom amounts → Undo → money in linked → All caught up, at phone and laptop size | Nothing saves before a button; amounts must add up to the row; Undo brings the card back as it was, through history; the payback links oldest first |
 | M6 | The keys on a laptop | In a text field the field keeps ⌘Z and ↵ on Back to card goes back; 1–9 toggle people, ↵ saves, M just me, N not mine (not a payback), T transfer, → skip, ⌘Z undo, Esc close; R on Home starts; the queue on the left jumps to any card |
 | M7 | A card while the last save is on its way | The next card shows only once the save is read back (a card never offers a share the last save just paid); presses meanwhile do nothing, and the button says Saving…; a save that can't be read back holds the queue with Reload |
 | M8 | Sync now on Accounts | Pulls what Plaid has for each login now (/transactions/sync, never the billed /transactions/refresh); each login says "Checking now…"; once a minute per login (claimed in one update, two at once start one sync); someone else's login is "not here" |
+
+**N. People, and what money in paid for** ([decision](decisions/2026-12-30_people_and_money_in.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| N1 | A Venmo row `Sean Diaz "coffee run ☕"`, a bank row "Zelle from Alex Chen" | One reader for a row's name: the Venmo row reads "Sean Diaz" with its note apart (quotes inside the note kept; no note, an empty one or nothing before the quote: the name as sent); the Zelle row keeps its name and is Alex's; a bank row with quotes is left as sent; the stored row never changes |
+| N2 | Island Grind −$173.65; Sean, whom Tab doesn't know, Venmos +$47 | "What did Sean pay you back for?": every purchase, newest first, all history; tap Island Grind: one change adds Sean, gives him a $47.00 share and links it; your spend on it $126.65, Sean settled; one Undo takes all of it back |
+| N3 | One payment, several purchases, or a purchase they already owe on | Amounts are editable; Save waits until they add up, or you choose to leave the rest on the payment; what they owe on a purchase is paid first, and a share only grows out of your own part; "Income or a gift", Transfer and Refund are one tap |
+| N4 | The sender's name matches two people, or no one | Two: Tab asks, never guesses; no one: "Sean Diaz is new to Tab: saving adds them to People" |
+| N5 | + Add person "Riley Kim", who already owes you $42.50 | One change: Riley and a starting balance, undone as one; Riley shows as a face on money-out cards |
+| N6 | Rename a person | Through the write path; a name you already have is refused |
+| N7 | Paid me back: Cash $20 on Dec 29 "at the bar"; then edit to $25; then Undo; Other "Apple Cash"; a transaction | Cash settlements of one payment, oldest first or the shares you tick; "Paid in cash · $20.00 · Dec 29 · at the bar" in their history; edit and Undo through history; more than they owe is refused; a payment whose last piece comes off goes with it; a transaction links to their oldest open shares |
+| N8 | Remove someone | Only when nothing in Tab mentions them; Undo brings them back |
+| N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
+| N10 | The Link sheet from Activity | The same flow as the card: who it's from, every purchase, nothing picked for anyone until you tap; no tabs, no "Nobody owes you anything" |
+| N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |

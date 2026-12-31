@@ -241,3 +241,26 @@ Tests: M1–M2 in `packages/ledger/test/suggest.test.ts`; M3–M5 (words) in `ap
 | Money in | | ![](design/review-money-in-phone.png) | | ![](design/review-money-in-laptop.png) |
 | All caught up | ![](design/before-cards/review-caught-up-phone.png) | ![](design/review-caught-up-phone.png) | ![](design/before-cards/review-caught-up-laptop.png) | ![](design/review-caught-up-laptop.png) |
 | Accounts: Sync now | ![](design/before-cards/accounts-phone.png) | ![](design/accounts-sync-now-phone.png) | ![](design/before-cards/accounts-laptop.png) | ![](design/accounts-sync-now-laptop.png) |
+
+## People, and what money in paid for
+
+Money in from someone who owes you nothing asks **"What did Sean pay you back for?"**: every purchase, newest first, all history, with a filter; tap one (or several, with amounts that must add up) and Save makes Sean's share of it and links the payment, in one change. Income or a gift, Transfer and Refund are one tap. The Link sheet from Activity, a row, a person or a share is the same flow, with nothing picked for anyone. People has **+ Add person** (with what they already owe), and a person's page has **Paid me back** (Link a transaction · Cash · Other), **Add what they owed before Tab**, **Rename** and **Remove** (only for someone on nothing).
+
+```mermaid
+flowchart LR
+  M["Money in<br/>Sean Diaz +$47.00"] --> Q{"Sean owes<br/>you something?"}
+  Q -- yes --> S["Is Sean paying you back?<br/>his shares, oldest first"]
+  Q -- no --> P["What did Sean pay you back for?<br/>pick purchases"]
+  S -- "Something else" --> P
+  P --> D["One change: Sean added if new,<br/>his share, the link · Undo"]
+  M --> O["Income or a gift · Transfer · Refund"]
+```
+
+| Phone | Laptop |
+| --- | --- |
+| ![What did Sean pay you back for, phone](design/money-in-what-for-phone.png) | ![What did Sean pay you back for, laptop](design/money-in-what-for-laptop.png) |
+| ![Night, phone](design/money-in-what-for-night-phone.png) | ![Night, laptop](design/money-in-what-for-night-laptop.png) |
+| ![People, phone](design/people-list-phone.png) | ![People, laptop](design/people-list-laptop.png) |
+| ![Paid me back, phone](design/person-paid-me-back-phone.png) | ![Paid me back, laptop](design/person-paid-me-back-laptop.png) |
+| ![A person's history, phone](design/person-history-phone.png) | ![A person's history, laptop](design/person-history-laptop.png) |
+

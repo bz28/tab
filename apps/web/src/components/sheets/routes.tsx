@@ -51,7 +51,7 @@ export async function linkRoute(rowId: string, query: Query): Promise<SheetRoute
     body: (
       <>
         <RowSummary row={screen.sheet.row} year={year} />
-        <LinkSheet year={year} sheet={screen.sheet} owing={screen.owing} focus={typeof query.person === "string" ? query.person : null} />
+        <LinkSheet sheet={screen.sheet} from={screen.from} purchases={screen.purchases} people={screen.people} />
       </>
     ),
   };

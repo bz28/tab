@@ -36,6 +36,7 @@ export function RowPanel({ view, href, splitHref }: { view: RowView; href: strin
         </div>
       </div>
       <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[3.25rem]" />
+      {row.venmoNote && <p data-testid="venmo-note" className="-mt-3 text-muted-foreground">“{row.venmoNote}”</p>}
       {category && (
         <div className="flex items-center justify-between gap-3 text-caption">
           <span className="text-muted-foreground">Category</span>

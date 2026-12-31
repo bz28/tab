@@ -7,21 +7,29 @@ import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
+import { AddPerson } from "@/components/people/add-person";
 import { peopleScreen } from "@/lib/server/labels/sheets";
+import { localDate, NEW_YORK } from "@tab/ledger";
+import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "People · Tab" };
 
-/** Who owes you: one number per person, as of today (all time). Tap one for where it comes from. */
+/** Who owes you: one number per person, as of today (all time), everyone you've added included. Tap one for where it comes from. */
 export default async function PeoplePage() {
-  const { total, people } = await peopleScreen();
+  const { total, people, startDate } = await peopleScreen();
+  // A debt from before Tab is dated your start date (before you connect anything: today).
+  const beforeTab = startDate || localDate(new Date().toISOString(), NEW_YORK);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="People" />
+      <Suspense>
+        <AddPerson beforeTab={beforeTab} />
+      </Suspense>
       {people.length === 0 ? (
         <EmptyState title="No one here yet">
           <p>
-            Split a row with someone and they show up here, with what you <Term name="paidForOthers" label="paid for them" />{" "}
+            Add someone, or split a row with someone, and they show up here, with what you <Term name="paidForOthers" label="paid for them" />{" "}
             and what&apos;s <Term name="owedToYou" label="owed to you" />.
           </p>
         </EmptyState>
@@ -42,7 +50,9 @@ export default async function PeoplePage() {
                   <Avatar name={p.name} />
                   <span className="flex-1 font-medium">{p.name}</span>
                   {p.owesYou === 0 ? (
-                    <span className="text-caption text-muted-foreground">settled</span>
+                    <span data-testid="person-status" className="text-caption text-muted-foreground">
+                      {p.ever ? "settled" : "nothing yet"}
+                    </span>
                   ) : (
                     <span className={cn("flex flex-col items-end", p.owesYou > 0 && "text-attention")}>
                       <Money cents={p.owesYou} className="font-medium" />

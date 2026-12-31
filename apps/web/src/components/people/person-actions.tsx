@@ -1,0 +1,461 @@
+"use client";
+
+import { Check, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { createContext, useContext, useState } from "react";
+
+import { Money } from "@/components/money";
+import { Sheet } from "@/components/sheet";
+import { AmountInput, Segments } from "@/components/sheets/parts";
+import { SaveNotice, useSave } from "@/components/sheets/use-change";
+import { Button } from "@/components/ui/button";
+import type { Change } from "@/lib/labels/changes";
+import type { MoneyIn, OpenShare } from "@/lib/labels/sheets";
+import type { CashPayment } from "@/lib/labels/state";
+import { centsInput, formatCents, parseCents } from "@/lib/money";
+import { formatDay } from "@/lib/tab/views";
+import { cn } from "@/lib/utils";
+
+/** What a person's page knows that its buttons need. */
+export interface PersonFacts {
+  person: string;
+  name: string;
+  /** What they owe you today, positive cents (0 or less: nothing to pay back). */
+  owesYou: number;
+  open: OpenShare[];
+  moneyIn: MoneyIn[];
+  removable: boolean;
+  /** Today, in New York: the day a payment is dated unless you change it. */
+  today: string;
+  /** The day a debt from before Tab is dated: your start date (or today, before you connect anything). */
+  beforeTab: string;
+}
+
+type Editing = (CashPayment & { amount: number; shares: OpenShare["share"][] }) | null;
+type Opened = "paid" | "before" | "rename" | "remove";
+interface Actions {
+  edit: (payment: NonNullable<Editing>) => void;
+  open: (what: Opened) => void;
+  busy: boolean;
+  removable: boolean;
+  notice: React.ReactNode;
+}
+const ActionsContext = createContext<Actions | null>(null);
+
+/**
+ * A person's buttons: Paid me back (link a transaction, cash, or another
+ * way), Add what they owed before Tab, Rename, and Remove (only for someone
+ * nothing in Tab mentions). Every one is one change through the write path,
+ * says what it did, and has Undo. Wraps the page so a payment in the history
+ * below can open its own edit.
+ */
+export function PersonActions({ facts, children }: { facts: PersonFacts; children: React.ReactNode }) {
+  const router = useRouter();
+  const { busy, notice, save, undo } = useSave();
+  const [open, setOpen] = useState<Opened | null>(null);
+  const [editing, setEditing] = useState<Editing>(null);
+  // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
+  const [refused, setRefused] = useState("");
+  const first = facts.name.split(" ")[0] ?? facts.name;
+  const close = () => {
+    setOpen(null);
+    setEditing(null);
+    setRefused("");
+  };
+  /** Saves; the sheet closes once it's saved, and stays open with the reason when it isn't. */
+  const run = async (change: Change, words: string, then?: (entryId: string | null) => void) => {
+    setRefused("");
+    const result = await save(change, words);
+    if (result?.ok) {
+      close();
+      then?.(result.entry?.id ?? null);
+    } else setRefused(result?.error ?? "That couldn't be saved. Try again");
+    return result;
+  };
+  const why = refused ? (
+    <p role="alert" data-testid="sheet-problem" className="text-caption font-medium text-destructive">
+      {refused}
+    </p>
+  ) : null;
+
+  return (
+    <ActionsContext.Provider
+      value={{
+        edit: (payment) => {
+          setEditing(payment);
+          setOpen("paid");
+        },
+        open: setOpen,
+        busy,
+        removable: facts.removable,
+        notice: <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />,
+      }}
+    >
+      {children}
+
+      <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
+        <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />
+        {why}
+      </Sheet>
+      <Sheet
+        open={open === "before"}
+        onOpenChange={(o) => !o && close()}
+        title={`What ${first} owed before Tab`}
+        description="A debt from before your first day in Tab. Their paybacks can pay it off like any share."
+      >
+        <OwedBefore facts={facts} busy={busy} run={run} />
+        {why}
+      </Sheet>
+      <Sheet open={open === "rename"} onOpenChange={(o) => !o && close()} title={`Rename ${first}`}>
+        <Rename facts={facts} busy={busy} run={run} />
+        {why}
+      </Sheet>
+      <Sheet
+        open={open === "remove"}
+        onOpenChange={(o) => !o && close()}
+        title={`Remove ${facts.name}?`}
+        description="They're on no row and owe nothing, so no history is lost. Undo brings them back."
+      >
+        <Button
+          variant="destructive"
+          disabled={busy}
+          onClick={() =>
+            void run({ kind: "deletePerson", id: facts.person }, `Removed ${facts.name}`, (entryId) =>
+              // Their page is gone: People says so, with Undo.
+              router.push(`/people?${new URLSearchParams({ removed: facts.name, ...(entryId ? { undo: entryId } : {}) }).toString()}`),
+            )
+          }
+        >
+          Remove {first}
+        </Button>
+        {why}
+      </Sheet>
+    </ActionsContext.Provider>
+  );
+}
+
+/** The buttons, where the page puts them (under the person's card), and what the last one did, with Undo. */
+export function PersonButtons() {
+  const actions = useContext(ActionsContext);
+  if (!actions) return null;
+  const { open, busy, removable, notice } = actions;
+  return (
+    <div className="flex flex-col gap-3">
+      <Button size="lg" className="w-full" onClick={() => open("paid")} disabled={busy}>
+        Paid me back
+      </Button>
+      <div className="flex flex-wrap justify-center gap-x-1">
+        <Button variant="ghost" size="sm" className="text-link" onClick={() => open("before")} disabled={busy}>
+          Add what they owed before Tab
+        </Button>
+        <Button variant="ghost" size="sm" className="text-link" onClick={() => open("rename")} disabled={busy}>
+          Rename
+        </Button>
+        {removable && (
+          <Button variant="ghost" size="sm" className="text-link" onClick={() => open("remove")} disabled={busy}>
+            Remove
+          </Button>
+        )}
+      </div>
+      {notice}
+    </div>
+  );
+}
+
+/** "Edit" on a payment in the person's history: opens it in Paid me back. */
+export function EditPayment({ payment }: { payment: NonNullable<Editing> }) {
+  const actions = useContext(ActionsContext);
+  return (
+    <Button variant="ghost" size="sm" className="text-link" onClick={() => actions?.edit(payment)}>
+      Edit
+    </Button>
+  );
+}
+
+type Run = (change: Change, words: string, then?: (entryId: string | null) => void) => Promise<unknown>;
+
+const field = "tap h-11 w-full rounded-lg border border-input bg-card px-3 outline-none focus:border-primary focus:ring-[3px] focus:ring-ring";
+
+/** Link a transaction · Cash · Other: exactly these three. */
+function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing: Editing; busy: boolean; run: Run }) {
+  const first = facts.name.split(" ")[0] ?? facts.name;
+  const [way, setWay] = useState<"link" | "cash" | "other">(editing ? (editing.how === "Cash" ? "cash" : "other") : "link");
+  const [q, setQ] = useState("");
+  const [amount, setAmount] = useState(editing ? centsInput(editing.amount) : "");
+  const [date, setDate] = useState(editing?.date ?? facts.today);
+  const [how, setHow] = useState(editing && editing.how !== "Cash" ? editing.how : "");
+  const [note, setNote] = useState(editing?.note ?? "");
+  // Shares you picked, in the order picked; none: oldest first.
+  const [picked, setPicked] = useState<OpenShare["share"][]>(editing?.shares ?? []);
+  const [problem, setProblem] = useState("");
+  const keyOf = (s: OpenShare["share"]) => JSON.stringify(s);
+  // An edit can also cover the shares it already covers.
+  const coverable = [
+    ...facts.open,
+    ...(editing?.shares ?? [])
+      .filter((s) => !facts.open.some((o) => keyOf(o.share) === keyOf(s)))
+      .map((share) => ({
+        share,
+        what: "Covered by this payment",
+        date: "",
+        open: 0,
+        person: facts.person,
+        name: facts.name,
+      })),
+  ];
+
+  const needle = q.trim().toLowerCase();
+  const rows = facts.moneyIn.filter((m) => !needle || m.name.toLowerCase().includes(needle) || m.account.toLowerCase().includes(needle));
+
+  const record = () => {
+    const cents = parseCents(amount);
+    if (cents === null || cents <= 0) return setProblem("Type how much they paid you");
+    if (way === "other" && !how.trim()) return setProblem("Say how they paid you");
+    const words = `${way === "cash" ? "Paid in cash" : `Paid by ${how.trim()}`} · ${formatCents(cents)}`;
+    void run(
+      {
+        kind: "paidAnotherWay",
+        ...(editing ? { id: editing.id } : {}),
+        person: facts.person,
+        amount: cents,
+        date,
+        how: way === "cash" ? "Cash" : how.trim(),
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(picked.length ? { shares: picked } : {}),
+      },
+      words,
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {!editing && (
+        <Segments
+          label="How they paid you back"
+          value={way}
+          onChange={(w) => {
+            setWay(w);
+            setProblem("");
+          }}
+          options={[
+            { value: "link", label: "Link a transaction" },
+            { value: "cash", label: "Cash" },
+            { value: "other", label: "Other" },
+          ]}
+        />
+      )}
+      {way === "link" ? (
+        facts.owesYou <= 0 ? (
+          <p className="text-muted-foreground">
+            {first} owes you nothing right now, so there&apos;s nothing to link a payment to. Add what they owed before Tab first.
+          </p>
+        ) : (
+          <>
+            <p className="text-caption text-muted-foreground">Pick the money that came in. It pays {first}&apos;s oldest shares first.</p>
+            <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <input
+                type="search"
+                aria-label="Find a payment"
+                placeholder="Find a payment"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+              />
+            </label>
+            {rows.length === 0 ? (
+              <p className="py-4 text-center text-muted-foreground">{facts.moneyIn.length === 0 ? "No money in to link." : `Nothing named “${q.trim()}”.`}</p>
+            ) : (
+              <ul aria-label="Money in" className="-mx-1 flex max-h-[20rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
+                {rows.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(
+                          {
+                            kind: "linkToPerson",
+                            paymentRowId: m.id,
+                            person: facts.person,
+                          },
+                          `Linked ${m.name} to ${first}`,
+                        )
+                      }
+                      className="tap flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
+                    >
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate font-medium">{m.name}</span>
+                        <span className="truncate text-caption text-muted-foreground">
+                          {formatDay(m.date)} · {m.account}
+                          {m.left < m.amount ? ` · ${formatCents(m.left)} left` : ""}
+                        </span>
+                      </span>
+                      <Money cents={m.left} className="text-positive tabular-nums" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )
+      ) : (
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            record();
+          }}
+        >
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
+              Amount
+              <AmountInput label="Amount" value={amount} onChange={setAmount} />
+            </label>
+            <label className="flex flex-1 flex-col gap-1.5 text-caption text-muted-foreground">
+              Date
+              <input
+                type="date"
+                aria-label="Date"
+                value={date}
+                max={facts.today}
+                onChange={(e) => setDate(e.target.value)}
+                className={cn(field, "text-foreground")}
+              />
+            </label>
+          </div>
+          {way === "other" && (
+            <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
+              How they paid
+              <input
+                aria-label="How they paid"
+                value={how}
+                maxLength={40}
+                placeholder="Apple Cash, a check…"
+                onChange={(e) => setHow(e.target.value)}
+                className={cn(field, "text-foreground")}
+              />
+            </label>
+          )}
+          <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
+            Note (optional)
+            <input aria-label="Note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={cn(field, "text-foreground")} />
+          </label>
+          {coverable.length > 0 && (
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-caption text-muted-foreground">
+                {picked.length ? "Covers what you ticked, in order" : "Covers their oldest shares first, or tick which"}
+              </legend>
+              <ul className="flex max-h-[14rem] flex-col divide-y overflow-y-auto">
+                {coverable.map((s) => {
+                  const on = picked.some((p) => keyOf(p) === keyOf(s.share));
+                  return (
+                    <li key={keyOf(s.share)}>
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={on}
+                        onClick={() => setPicked((now) => (on ? now.filter((p) => keyOf(p) !== keyOf(s.share)) : [...now, s.share]))}
+                        className="tap flex min-h-12 w-full items-center gap-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "flex size-6 shrink-0 items-center justify-center rounded-md border",
+                            on ? "border-positive bg-positive text-white" : "bg-card",
+                          )}
+                        >
+                          {on && <Check className="size-4" strokeWidth={3} />}
+                        </span>
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate">{s.what}</span>
+                          {s.date && <span className="text-caption text-muted-foreground">{formatDay(s.date)}</span>}
+                        </span>
+                        {s.open > 0 && <Money cents={s.open} className="tabular-nums text-muted-foreground" />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          )}
+          {problem && (
+            <p role="alert" className="text-caption font-medium text-destructive">
+              {problem}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy} className="flex-1">
+              {editing ? "Save" : way === "cash" ? "Record cash" : "Record it"}
+            </Button>
+            {editing && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void run({ kind: "removeCashPayment", id: editing.id }, "Payment removed")}
+              >
+                Remove payment
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function OwedBefore({ facts, busy, run }: { facts: PersonFacts; busy: boolean; run: Run }) {
+  const [amount, setAmount] = useState("");
+  const [problem, setProblem] = useState("");
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const cents = parseCents(amount);
+        if (cents === null || cents <= 0) return setProblem("Type what they owed you");
+        void run(
+          {
+            kind: "setStartingBalance",
+            person: facts.person,
+            amount: cents,
+            date: facts.beforeTab,
+          },
+          `${facts.name} owed ${formatCents(cents)} before Tab`,
+        );
+      }}
+    >
+      <label className="flex items-center justify-between gap-3">
+        They owed you
+        <AmountInput label="What they owed before Tab" value={amount} onChange={setAmount} />
+      </label>
+      {problem && (
+        <p role="alert" className="text-caption font-medium text-destructive">
+          {problem}
+        </p>
+      )}
+      <Button type="submit" disabled={busy}>
+        Add it
+      </Button>
+    </form>
+  );
+}
+
+function Rename({ facts, busy, run }: { facts: PersonFacts; busy: boolean; run: Run }) {
+  const [name, setName] = useState(facts.name);
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void run({ kind: "renamePerson", id: facts.person, name }, `Renamed ${facts.name} to ${name.trim()}`);
+      }}
+    >
+      <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={cn(field, "text-foreground")} />
+      <Button type="submit" disabled={busy || !name.trim()}>
+        Save
+      </Button>
+    </form>
+  );
+}

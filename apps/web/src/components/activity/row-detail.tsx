@@ -73,6 +73,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
 
       <div className="-mt-2 flex flex-col gap-2">
         <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[4rem]" />
+        {row.venmoNote && <p data-testid="venmo-note" className="text-muted-foreground">“{row.venmoNote}”</p>}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
           <span>{accountLabel(view.account)}</span>
           <span aria-hidden>·</span>
