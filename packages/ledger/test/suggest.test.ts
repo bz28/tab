@@ -143,7 +143,7 @@ describe("M2 who's paying you back on a money-in card", () => {
       ],
     );
 
-  test("M2 the sender by exact name: their open shares, newest first, and nothing ticked for you", () => {
+  test("M2 V2 the sender by exact name: their open shares, newest first, and nothing ticked for you", () => {
     const l = charges();
     const s = suggestPayback(l, "pay", NEW_YORK);
     expect(s?.person).toBe("alex");
@@ -160,7 +160,7 @@ describe("M2 who's paying you back on a money-in card", () => {
     expect(fill.leftOver).toBe(0);
   });
 
-  test("M2 a share of exactly the payment's amount isn't ticked either", () => {
+  test("V2 a share of exactly the payment's amount isn't ticked either", () => {
     const l = charges();
     const exact = { ...l, rows: l.rows.map((r) => (r.id === "pay" ? { ...r, amount: 3200 } : r)) };
     const s = suggestPayback(exact, "pay", NEW_YORK);

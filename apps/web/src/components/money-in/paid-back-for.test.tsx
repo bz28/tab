@@ -81,7 +81,7 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
   el.remove();
 });
 
-test("U1 no one said yet: no purchase list at all, and nothing it could save; it asks who sent it", async () => {
+test("V1 no one said yet: no purchase list at all, and nothing it could save; it asks who sent it", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -122,7 +122,7 @@ test("S16 outside To review a drafted share can't be ticked: nothing links to it
   el.remove();
 });
 
-test("U2 a sender's open shares come newest first, none ticked; every purchase a page at a time, a pick past the page still shown", async () => {
+test("V2 a sender's open shares come newest first, none ticked; every purchase a page at a time, a pick past the page still shown", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);

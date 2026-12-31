@@ -366,11 +366,11 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | V6 | Scrolling to the end of Activity's first page | The next page comes after the last row drawn, its rows joining the screen's in your history's order; nothing more to draw, no read |
 | V7 | A new server render (a sheet saved, a sync) while a screen is on; Back or Forward to a screen seen before; Activity scrolled past its first page or with a row beside it | The layout's read (To review's queue) is laid over the screen's: its own rows and numbers stay, and it never clears the reload notice; a screen brought back is the one on screen at once and is read again (Home never blank, never another period's numbers), never clearing the notice; Activity's render of its first page is never shown over the rows drawn: the list is read at its size, and if that fails, "This may be behind. Reload to see the latest." (never "Saved.": nothing was) |
 
-**U. Money in at real size** ([decision](decisions/2026-12-31_money_in_real_size.md))
+**X. Money in at real size** ([decision](decisions/2026-12-31_money_in_real_size.md))
 
 | # | Case | Expected |
 | --- | --- | --- |
-| U1 | The Mobile deposit +$500.00 in To review (no one's name); its Link sheet | No From, "What's this $500.00?", the main button Income or a gift · Next (↵), Who is this? under it; no purchase list and nothing offered as a new person until you say who sent it; then "What did Sam pay you back for?" |
-| U2 | Alex owes $40.00 on Los Tacos (Dec 10) and $40.00 from 2025; his +$40.00 | His open shares newest first, the 2025 one saying 2025, none ticked, even the one of exactly the payment; Link · Next until you tick one, then Yes, link $40.00 · Next; every purchase 25 at a time with Show more, a pick further back still shown |
-| U3 | "Zelle from Alex Chen" +$110.00; Alex's Venmo; the deposit | "Alex Chen paid you · Zelle"; "Alex Chen paid you"; "Mobile deposit" |
-| U4 | A money-in card with a long list, on a phone | The main button stays in view at the bottom of the screen; one scroll, no list scrolling inside the card |
+| V1 | The Mobile deposit +$500.00 in To review (no one's name); its Link sheet | No From, "What's this $500.00?", the main button Income or a gift · Next (↵), Who is this? under it; no purchase list and nothing offered as a new person until you say who sent it; then "What did Sam pay you back for?" |
+| V2 | Alex owes $40.00 on Los Tacos (Dec 10) and $40.00 from 2025; his +$40.00 | His open shares newest first, the 2025 one saying 2025, none ticked, even the one of exactly the payment; Link · Next until you tick one, then Yes, link $40.00 · Next; every purchase 25 at a time with Show more, a pick further back still shown |
+| V3 | "Zelle from Alex Chen" +$110.00; Alex's Venmo; the deposit | "Alex Chen paid you · Zelle"; "Alex Chen paid you"; "Mobile deposit" |
+| V4 | A money-in card with a long list, on a phone | The main button stays in view at the bottom of the screen; one scroll, no list scrolling inside the card |
