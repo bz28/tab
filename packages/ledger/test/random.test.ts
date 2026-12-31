@@ -12,6 +12,10 @@ import {
   effectiveLabels,
   findRow,
   indexLedger,
+  openOn,
+  openSharesOf,
+  personCard,
+  scanLedger,
   leftOnPayment,
   linkToPerson,
   linkToShares,
@@ -238,6 +242,12 @@ describe("E11 the checks read one index of the ledger", () => {
         for (const ref of refs) {
           expect(at.settledOn(ref)).toBe(settledOn(l, ref));
           expect(owedOn(l, ref, at)).toBe(owedOn(l, ref));
+          expect(openOn(l, ref, at)).toBe(openOn(l, ref));
+        }
+        // A person's open shares, oldest first, and their card: through the index, as by scanning.
+        for (const person of PEOPLE) {
+          expect(openSharesOf(l, person, UTC, at)).toEqual(openSharesOf(l, person, UTC, scanLedger(l)));
+          expect(personCard(l, person, at)).toEqual(personCard(l, person, scanLedger(l)));
         }
       }),
       { numRuns: 2_000 },

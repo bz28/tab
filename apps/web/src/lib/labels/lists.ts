@@ -55,7 +55,7 @@ export function purchaseLine(state: TabState, row: SourceRow, at: LedgerIndex, s
   const owedBy: Record<PersonId, Cents> = {};
   for (const s of labels.shares) {
     if (s.person === ME) continue;
-    const open = openOn(ledger, { rowId: row.id, person: s.person });
+    const open = openOn(ledger, { rowId: row.id, person: s.person }, at);
     if (open > 0) owedBy[s.person] = open;
   }
   if (yours <= 0 && Object.keys(owedBy).length === 0) return null;

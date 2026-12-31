@@ -355,3 +355,99 @@ test("U6 Save's Undo is offered only when the Save wrote something, and undoes e
   await undoOfSave(store, run(["e1"], ["r"]), drafts)?.();
   expect(actions.undoSave).toHaveBeenCalledWith({ entries: ["e1"], drafts: [drafts[0]] });
 });
+
+// ---------------------------------------------------------------- V: each screen reads only what it shows
+
+/** A screen's view, as the server sends it: one row in its slice, at `at` in your history's order. */
+const screenView = (key: TabView["key"], rows: { id: string; at: number; name?: string }[], more: Partial<TabView> = {}): TabView =>
+  ({
+    ...view,
+    key,
+    state: {
+      ledger: { rows: rows.map((r) => ({ id: r.id, name: r.name ?? r.id })), labels: {}, settlements: [], people: [], startingBalances: [] },
+      reviewed: {},
+      notes: {},
+      pairs: {},
+      apart: {},
+      ties: {},
+      loose: {},
+      settledAt: {},
+    },
+    rows: rows.map((r) => ({ row: { id: r.id, name: r.name ?? r.id } })),
+    place: Object.fromEntries(rows.map((r) => [r.id, r.at])),
+    ...more,
+  }) as unknown as TabView;
+
+const activity = (query: string, rows = 150) => ({ screen: "activity" as const, query, rows, beside: null });
+
+test("V5 after a change only the screen on screen is read again (its key), never your whole history", async () => {
+  actions.review.mockResolvedValue(saved);
+  actions.readDrafts.mockResolvedValue([]);
+  const row = screenView({ screen: "row", rowId: "r" }, [{ id: "r", at: 0 }]);
+  actions.readScreen.mockResolvedValue(row);
+  const store = createServerStore(view);
+  store.show(row);
+  await store.change({ kind: "review", rowId: "r" });
+  expect(actions.readScreen).toHaveBeenCalledTimes(1);
+  expect(actions.readScreen).toHaveBeenCalledWith({ screen: "row", rowId: "r" });
+  expect(store.getView()).toEqual(row);
+});
+
+test("V5 a read for a screen that's no longer on screen is never shown: the newest filters' list is", async () => {
+  let finishOld!: (v: TabView) => void;
+  const old = screenView(activity("?q=a"), [{ id: "a", at: 0 }]);
+  const now = screenView(activity("?q=ab"), [{ id: "b", at: 1 }]);
+  actions.readScreen.mockImplementationOnce(() => new Promise<TabView>((resolve) => (finishOld = resolve))).mockResolvedValueOnce(now);
+  const store = createServerStore(view);
+  const first = store.setScreen(activity("?q=a"));
+  await store.setScreen(activity("?q=ab"));
+  finishOld(old);
+  await first;
+  expect(store.getView()).toEqual(now);
+  // The store reads the newest screen again after a change.
+  actions.review.mockResolvedValue(saved);
+  actions.readScreen.mockResolvedValue(now);
+  await store.change({ kind: "review", rowId: "b" });
+  expect(actions.readScreen).toHaveBeenLastCalledWith(activity("?q=ab"));
+});
+
+test("V5 the same list with no more rows than it has drawn, or another row beside it that's here, reads nothing", async () => {
+  const page = { query: "", ids: ["a", "b"], count: 2, span: null, listed: {}, months: [], after: null };
+  const list = screenView(activity(""), [{ id: "a", at: 0 }, { id: "b", at: 1 }], { activity: page as never });
+  const store = createServerStore(view);
+  store.show(list);
+  await store.setScreen({ ...activity(""), beside: "b" });
+  expect(actions.readScreen).not.toHaveBeenCalled();
+});
+
+test("V6 Activity's next page comes after the rows drawn: its rows join the slice in your history's order, and a change reads them all again", async () => {
+  const first = { query: "", ids: ["new"], count: 2, span: null, listed: {}, months: [], after: { date: "2026-12-20", row: { id: "new", postedDate: "2026-12-20", name: "new" } } };
+  const list = screenView(activity(""), [{ id: "new", at: 5 }], { activity: first as never });
+  actions.moreActivity.mockResolvedValue({
+    page: { ...first, ids: ["old"], after: { date: "2026-12-01", row: { id: "old", postedDate: "2026-12-01", name: "old" } } },
+    ...screenView(activity(""), [{ id: "old", at: 1 }]),
+  });
+  const store = createServerStore(view);
+  store.show(list);
+  expect(await store.more()).toBe(true);
+  expect(actions.moreActivity).toHaveBeenCalledWith({ query: "", after: first.after });
+  expect(store.getView().activity?.ids).toEqual(["new", "old"]);
+  expect(store.getView().state.ledger.rows.map((r) => r.id)).toEqual(["old", "new"]);
+  expect(store.getView().key).toEqual(activity("", 2));
+  // Nothing more to draw: no read.
+  expect(await store.more()).toBe(false);
+  expect(actions.moreActivity).toHaveBeenCalledTimes(1);
+});
+
+test("V7 the layout's read (To review's queue, what every screen counts) is laid over a screen without losing the screen's own rows or numbers", () => {
+  const home = { totals: {}, recent: [] };
+  const screen = screenView({ screen: "home", period: { kind: "month", from: "2026-12-01", to: "2026-12-31" } }, [{ id: "a", at: 0 }], { home: home as never, toReview: ["a"] });
+  const shell = screenView({ screen: "shell" }, [{ id: "q", at: 3, name: "queued" }], { toReview: ["q"] });
+  const store = createServerStore(view);
+  store.show(screen);
+  store.replace(shell);
+  expect(store.getView().home).toBe(home);
+  expect(store.getView().toReview).toEqual(["q"]);
+  expect(store.getView().rows.map((r) => r.row.id)).toEqual(["a", "q"]);
+  expect(store.getView().key).toEqual(screen.key);
+});

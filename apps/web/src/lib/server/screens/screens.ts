@@ -1,6 +1,6 @@
 import "server-only";
 
-import { effectiveLabels, NEW_YORK, openOn, ME, suggestSplits, type LocalDate, type RowId } from "@tab/ledger";
+import { effectiveLabels, indexLedger, NEW_YORK, openOn, ME, suggestSplits, type LocalDate, type RowId } from "@tab/ledger";
 
 import { draftRows } from "@/lib/labels/drafts";
 import { chargeLines, purchasesFor } from "@/lib/labels/lists";
@@ -28,7 +28,8 @@ function queueRows(tab: TabRead): Set<RowId> {
 /** Every row with a share someone still owes on: what a money-in card's "Is Alex paying you back?" offers (`suggestPayback`). */
 function owedRows(state: TabState): RowId[] {
   const ledger = state.ledger;
-  return ledger.rows.filter((r) => effectiveLabels(ledger, r).shares.some((s) => s.person !== ME && openOn(ledger, { rowId: r.id, person: s.person }) > 0)).map((r) => r.id);
+  const at = indexLedger(ledger);
+  return ledger.rows.filter((r) => effectiveLabels(ledger, r).shares.some((s) => s.person !== ME && openOn(ledger, { rowId: r.id, person: s.person }, at) > 0)).map((r) => r.id);
 }
 
 /** How many payments (rows) sit in each category, a parent counting its children's (removed rows don't count). */
@@ -81,7 +82,7 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
       return viewOf(tab, key, [], { home: homeView(tab, key.period, today), activity: null, categoryUse: null });
     case "activity": {
       const activity = activityPage(tab, key.query, key.rows);
-      return viewOf(tab, key, [...activity.rows.map((v) => v.row.id), ...(key.beside ? [key.beside] : [])], { home: null, activity, categoryUse: null });
+      return viewOf(tab, key, [...activity.ids, ...(key.beside ? [key.beside] : [])], { home: null, activity, categoryUse: null });
     }
     case "row":
       return viewOf(tab, key, [key.rowId], { home: null, activity: null, categoryUse: null });
@@ -103,7 +104,7 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
  */
 export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place"> & { page: TabView["activity"] } {
   const page = activityPage(tab, query, ACTIVITY_PAGE, after);
-  const rows = sliceRows(tab.state, page.rows.map((v) => v.row.id), tab.pendingPicks);
+  const rows = sliceRows(tab.state, page.ids, tab.pendingPicks);
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
   return {
     page,

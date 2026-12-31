@@ -88,7 +88,7 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
         expect(view.rows.find((r) => r.row.id === row.id), row.name).toEqual(tab.rows.find((r) => r.row.id === row.id));
       }
       // Every row the screen is about is there, with its sheet as the whole state gives it.
-      const about = key.screen === "row" ? [key.rowId] : key.screen === "activity" ? (view.activity?.rows.map((v) => v.row.id) ?? []) : [];
+      const about = key.screen === "row" ? [key.rowId] : key.screen === "activity" ? (view.activity?.ids ?? []) : [];
       for (const id of [...about, ...reviewQueue(view).map((c) => c.rowId)]) expect(rowSheet(view.state, id), id).toEqual(rowSheet(tab.state, id));
       // What every screen counts, as the whole read has it.
       expect(reviewQueue(view)).toEqual(reviewQueue(whole(tab)));

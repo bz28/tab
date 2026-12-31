@@ -21,7 +21,10 @@ import {
   personCard,
   purchaseDate,
   sameRef,
+  scanLedger,
   suggestSplits,
+  indexLedger,
+  type LedgerIndex,
   type Cents,
   type LocalDate,
   type PersonCard,
@@ -141,12 +144,12 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
 }
 
 /** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or a starting balance. */
-export function shareWhat(state: TabState, share: ShareRef): string {
+export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): string {
   if ("startingBalanceId" in share) {
     const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
     return b ? "Starting balance" : "A starting balance";
   }
-  const row = findRow(state.ledger, share.rowId);
+  const row = at.row(share.rowId);
   // Not here any more: a payment you added that was deleted.
   return row ? purchaseWords(state, row) : "a payment that's gone";
 }
@@ -257,27 +260,29 @@ export interface OpenShare {
 /** Everyone who owes you something, each with their open shares oldest first: what money in can be linked to. */
 export function openShares(state: TabState): { person: PersonId; name: string; owes: Cents; shares: OpenShare[] }[] {
   const ledger = state.ledger;
+  // One index for every lookup: a scan per share would read every row for each.
+  const at = indexLedger(ledger);
   return ledger.people
     .filter((p) => p.id !== ME)
     .map((p) => {
-      const shares = openSharesOf(ledger, p.id, NEW_YORK).map(
+      const shares = openSharesOf(ledger, p.id, NEW_YORK, at).map(
         (share): OpenShare => ({
           share,
           person: p.id,
           name: p.name,
-          what: shareWhat(state, share),
-          date: refDate(state, share),
-          open: openOn(ledger, share),
+          what: shareWhat(state, share, at),
+          date: refDate(state, share, at),
+          open: openOn(ledger, share, at),
         }),
       );
-      return { person: p.id, name: p.name, owes: personCard(ledger, p.id).owesYou, shares };
+      return { person: p.id, name: p.name, owes: personCard(ledger, p.id, at).owesYou, shares };
     })
     .filter((p) => p.shares.length > 0);
 }
 
-function refDate(state: TabState, share: ShareRef): LocalDate {
+function refDate(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): LocalDate {
   if ("startingBalanceId" in share) return state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.date ?? "";
-  const row = findRow(state.ledger, share.rowId);
+  const row = at.row(share.rowId);
   return row ? purchaseDate(row, NEW_YORK) : "";
 }
 

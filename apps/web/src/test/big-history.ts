@@ -117,8 +117,8 @@ export function bigHistory(days = 730, start = "2025-01-01") {
 }
 
 /** The two logins as fake Plaid banks, with `days` of history: the bank's five accounts, and Venmo's one, as Plaid sends Venmo. */
-export function bigBanks(days = 730) {
-  const history = bigHistory(days);
+export function bigBanks(days = 730, start = "2025-01-01") {
+  const history = bigHistory(days, start);
   const bank = new FakeBank()
     .account(BIG.checking, "TOTAL CHECKING", "0193")
     .account(BIG.savings, "SAVINGS", "2201", "depository", "savings")

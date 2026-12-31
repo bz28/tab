@@ -130,6 +130,14 @@ export function overShell(view: TabView, shell: TabView): TabView {
   };
 }
 
+/** Whether a view already shows everything `key` asks for: the same list, no more rows than it has drawn, the row beside it here. */
+function holds(view: TabView, key: ScreenKey): boolean {
+  const page = view.activity;
+  if (key.screen !== "activity" || view.key.screen !== "activity" || !page || page.query !== key.query) return false;
+  if (key.rows > Math.max(page.ids.length, view.key.rows) && page.ids.length < page.count) return false;
+  return !key.beside || view.rows.some((r) => r.row.id === key.beside);
+}
+
 export function createServerStore(initial: TabView): TabStore {
   /**
    * Drafts, in one model. Every server call that touches them (a save, a clear, a read of them, Confirm) goes
@@ -310,6 +318,12 @@ export function createServerStore(initial: TabView): TabStore {
     async setScreen(next) {
       if (sameScreen(next, key)) return;
       key = next;
+      // Activity's list as it is, only a row picked beside it that's here already: nothing to read (J and K read nothing).
+      if (holds(view, next)) {
+        view = { ...view, key: next };
+        notify();
+        return;
+      }
       const read = await actions.readScreen(next);
       // A newer screen asked for since: this one is never shown.
       if (!sameScreen(next, key)) return;
@@ -319,7 +333,7 @@ export function createServerStore(initial: TabView): TabStore {
     },
     async more() {
       const page = view.activity;
-      if (view.key.screen !== "activity" || !page?.after || page.rows.length >= page.count) return false;
+      if (view.key.screen !== "activity" || !page?.after || page.ids.length >= page.count) return false;
       const asked = view.key;
       let next: Awaited<ReturnType<typeof actions.moreActivity>>;
       try {
@@ -330,15 +344,15 @@ export function createServerStore(initial: TabView): TabStore {
       // The list changed under it (other filters, a change read back): this page isn't the next one any more.
       if (!sameScreen(asked, key) || view.activity !== page || !next.page) return false;
       const place = { ...view.place, ...next.place };
-      const rows = [...next.page.rows];
-      key = { ...asked, rows: page.rows.length + rows.length };
+      const ids = [...next.page.ids];
+      key = { ...asked, rows: page.ids.length + ids.length };
       view = {
         ...view,
         key,
         state: mergeSlices(view.state, next.state, (id) => place[id] ?? 0),
         rows: [...view.rows.filter((r) => !next.rows.some((n) => n.row.id === r.row.id)), ...next.rows],
         place,
-        activity: { ...page, rows: [...page.rows, ...rows], after: next.page.after },
+        activity: { ...page, ids: [...page.ids, ...ids], after: next.page.after },
       };
       notify();
       return true;

@@ -20,7 +20,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import type { HomeView } from "./home";
 import type { Period } from "./period";
-import type { Place, RowView } from "./views";
+import type { Place } from "./views";
 
 /** Which screen, with what it's showing: the one thing a read of it needs. */
 export type ScreenKey =
@@ -38,8 +38,8 @@ export type ScreenKey =
 export interface ActivityPage {
   /** The filters it's for (the address's query), so a reply for older filters is never shown. */
   query: string;
-  /** The first rows that match, newest first: as many as the list has drawn. */
-  rows: RowView[];
+  /** The first rows that match, newest first: as many as the list has drawn (each in the view's slice). */
+  ids: RowId[];
   /** How many rows match in all. */
   count: number;
   /** The first and last day of every row that matches. */

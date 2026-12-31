@@ -79,17 +79,20 @@ export function linkToShares(ledger: Ledger, paymentRowId: RowId, picks: readonl
 }
 
 /** The day a share dates from: its row's purchase day, or a starting balance's day. */
-function refDate(ledger: Ledger, ref: ShareRef, tz: TimeZone): LocalDate {
+function refDate(ledger: Ledger, ref: ShareRef, tz: TimeZone, at: LedgerIndex): LocalDate {
   if ("startingBalanceId" in ref) return ledger.startingBalances.find((b) => b.id === ref.startingBalanceId)?.date ?? "";
-  const row = findRow(ledger, ref.rowId);
+  const row = at.row(ref.rowId);
   return row ? purchaseDate(row, tz) : "";
 }
 
-/** A person's shares that still have something open, oldest first (ties keep ledger order). */
-export function openSharesOf(ledger: Ledger, person: PersonId, tz: TimeZone): ShareRef[] {
+/**
+ * A person's shares that still have something open, oldest first (ties keep ledger order). Every lookup goes through
+ * one index (`indexLedger`), so it grows with the ledger, not with its square: pass the one you have.
+ */
+export function openSharesOf(ledger: Ledger, person: PersonId, tz: TimeZone, at: LedgerIndex = indexLedger(ledger)): ShareRef[] {
   return allRefs(ledger)
-    .filter((ref) => refPerson(ledger, ref) === person && openOn(ledger, ref) > 0)
-    .map((ref, i) => ({ ref, i, date: refDate(ledger, ref, tz) }))
+    .filter((ref) => refPerson(ledger, ref) === person && openOn(ledger, ref, at) > 0)
+    .map((ref, i) => ({ ref, i, date: refDate(ledger, ref, tz, at) }))
     .sort((a, b) => (a.date === b.date ? a.i - b.i : a.date < b.date ? -1 : 1))
     .map((x) => x.ref);
 }

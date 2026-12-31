@@ -115,7 +115,7 @@ export function ActivityScreen() {
   // The list for these filters, worked out on the server (only the rows drawn so far come): until the list for new
   // filters is here, the last one stays on screen.
   const page = tab.activity;
-  const rows = useMemo(() => page?.rows ?? [], [page]);
+  const rows = useMemo(() => (page ? page.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [page, tab]);
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
@@ -146,7 +146,7 @@ export function ActivityScreen() {
   // The list on screen is for these filters, these many rows drawn, and the row beside it: the screen the store reads
   // again after a change. New filters read the list again (the search once you stop typing); a pick only says which row.
   const besideId = picked?.id ?? rows[0]?.row.id ?? null;
-  const drawnCount = page && page.query === query ? Math.max(page.rows.length, ACTIVITY_PAGE) : ACTIVITY_PAGE;
+  const drawnCount = page && page.query === query ? Math.max(page.ids.length, ACTIVITY_PAGE) : ACTIVITY_PAGE;
   useEffect(() => {
     const next = { screen: "activity" as const, query, rows: drawnCount, beside: picked?.id ?? null };
     const typing = page !== null && page.query !== query && filtersFrom(new URLSearchParams(page.query)).q !== filters.q;

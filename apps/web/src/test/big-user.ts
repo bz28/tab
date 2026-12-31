@@ -40,13 +40,16 @@ function banksByToken(...banks: FakeBank[]): PlaidApi {
  * A made-up user at a real user's size, labeled the way a year of use labels it: two years of
  * made-up history (`big-history.ts`, about 3,150 rows) synced through the real sync and pairing,
  * Alex, Sam and Jordan, every sixth purchase split with one of them, their Venmo payments linked to
- * what they owe, and everything before your start date reviewed. Every change goes through the write
- * path, with history. What the screen-size tests and the measurements read.
+ * what they owe. Every change goes through the write path, with history. What the screen-size tests and the measurements read.
  */
-export async function labeledUser(db: Db, days = 730) {
-  const { bank, venmo, history } = bigBanks(days);
+export async function labeledUser(db: Db, days = 730, start = "2025-01-01") {
   const [user] = await db.insert(s.users).values({ name: "Demo", email: `demo-${crypto.randomUUID()}@example.com` }).returning();
-  const userId = user!.id;
+  return { userId: user!.id, ...(await labeledHistory(db, user!.id, days, start)) };
+}
+
+/** The same history and labels, loaded into an account that has nothing yet (the measurements' signed-up one). */
+export async function labeledHistory(db: Db, userId: string, days = 730, start = "2025-01-01") {
+  const { bank, venmo, history } = bigBanks(days, start);
   const login = async (b: FakeBank, institutionId: string, name: string) =>
     (await withUser(db, userId, (tx) =>
       tx
@@ -98,16 +101,29 @@ export async function labeledUser(db: Db, days = 730) {
   }
   await commit(links);
 
-  // Everything before your start date reviewed, as a year of use leaves it.
-  state = await withUser(db, userId, (tx) => loadState(tx, userId));
-  await commit(state.ledger.rows.filter((r) => r.beforeTab && !state.reviewed[r.id] && !r.removed).map((r) => [{ kind: "review", rowId: r.id }]));
-
-  return { userId, rows: history.bank.length + history.venmo.length, splits: Math.ceil(purchases.length / 6), links: links.length };
+  return { rows: history.bank.length + history.venmo.length, splits: Math.ceil(purchases.length / 6), links: links.length };
 }
 
 /** A fresh test database holding one `labeledUser`. */
-export async function databaseWithLabeledUser(serverUrl: string, days = 730) {
+export async function databaseWithLabeledUser(serverUrl: string, days = 730, start = "2025-01-01") {
   const t = await createTestDatabase(serverUrl);
-  const user = await labeledUser(t.db, days);
+  const user = await labeledUser(t.db, days, start);
   return { ...t, ...user };
+}
+
+/**
+ * How many bytes a value takes on the wire as React sends it (a page's props, a server action's reply): its JSON,
+ * with an object or array that's already been sent once sent again as a short reference, as React's Flight does.
+ */
+export function wireBytes(value: unknown): number {
+  const seen = new Set<object>();
+  const walk = (v: unknown): string => {
+    if (v === null || typeof v !== "object") return JSON.stringify(v) ?? "null";
+    if (seen.has(v)) return '"$1f"';
+    seen.add(v);
+    if (Array.isArray(v)) return `[${v.map(walk).join(",")}]`;
+    const entries = Object.entries(v).filter(([, x]) => x !== undefined);
+    return `{${entries.map(([k, x]) => `${JSON.stringify(k)}:${walk(x)}`).join(",")}}`;
+  };
+  return Buffer.byteLength(walk(value));
 }

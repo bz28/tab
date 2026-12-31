@@ -1,6 +1,6 @@
 import { countsInSpend } from "./added";
 import { purchaseDate, type TimeZone } from "./dates";
-import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refPerson, sameRef } from "./ledger";
+import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refKey, refPerson } from "./ledger";
 import { leftOnPayment } from "./links";
 import { sum } from "./money";
 import { ME, type CategoryId, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId } from "./types";
@@ -147,12 +147,8 @@ export interface PersonCard {
 
 export function personCard(ledger: Ledger, person: PersonId, at: LedgerIndex = indexLedger(ledger)): PersonCard {
   const refs = allRefs(ledger).filter((ref) => refPerson(ledger, ref) === person);
-  const settled = (kind: "link" | "cash" | "onMe") =>
-    sum(
-      ledger.settlements
-        .filter((s) => s.kind === kind && refs.some((ref) => sameRef(ref, s.share)))
-        .map((s) => s.amount),
-    );
+  const theirs = new Set(refs.map(refKey));
+  const settled = (kind: "link" | "cash" | "onMe") => sum(ledger.settlements.filter((s) => s.kind === kind && theirs.has(refKey(s.share))).map((s) => s.amount));
   const onMe = settled("onMe");
   const paidFor = sum(refs.map((ref) => owedOn(ledger, ref, at))) - onMe;
   const paidBack = settled("link") + settled("cash");

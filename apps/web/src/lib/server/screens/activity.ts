@@ -83,7 +83,7 @@ export function activityPage(tab: TabRead, query: string, limit: number, after: 
   const last = rows.at(-1);
   return {
     query,
-    rows,
+    ids: rows.map((v) => v.row.id),
     count: all.length,
     span: days.length > 0 ? { first: days[0] ?? "", last: days.at(-1) ?? "" } : null,
     listed: countedOf(tab, all),
