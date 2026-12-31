@@ -4,7 +4,7 @@
 
 ## Decision
 
-Tab starts for you 7 days before your first connection. Rows bought from that day on go through To review like new ones; rows before it stay "as the bank labeled them" (not in To review, grey, still editable). The first time you open To review, a one-time note says why your last week is there. "Before Tab" is worked out from the start date on every read, not stored on the row, so moving the start date moves everyone's rows, Ben's included, with nothing to backfill. A row you already labeled or reviewed keeps that whatever the date says.
+Tab starts for you 7 days before your first connection. Rows bought from that day on go through To review like new ones; rows before it stay "as the bank labeled them" (not in To review, grey, still editable; with the bank's type, so nothing old waits to be linked: [One table for untouched money in](2026-12-30_before_your_start_date.md)). The first time you open To review, a one-time note says why your last week is there. "Before Tab" is worked out from the start date on every read, not stored on the row, so moving the start date moves everyone's rows, Ben's included, with nothing to backfill. A row you already labeled or reviewed keeps that whatever the date says.
 
 Questions about rows from before Tab are never asked in To review: a transfer tie there stays unpaired, on that row only (open it to pick).
 

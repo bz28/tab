@@ -4,7 +4,7 @@
 
 ## Decision
 
-A row you never touched gets its type from the bank's finer category (`asIsType` in `packages/ledger`):
+A row you never touched gets its type from the bank's finer category (`asIsType` in `packages/ledger`; money in now follows one table: [One table for untouched money in](2026-12-30_before_your_start_date.md)):
 
 - **Transfer** (out of every total and out of To review): credit card payments on either side (LOAN_PAYMENTS_CREDIT_CARD_PAYMENT), and money to or from savings or investments (TRANSFER_IN/OUT_SAVINGS, TRANSFER_IN/OUT_INVESTMENT_AND_RETIREMENT_FUNDS).
 - **As before** (Spending for money out, Payback for money in): everything else, including Plaid's general TRANSFER_IN/OUT_ACCOUNT_TRANSFER.
