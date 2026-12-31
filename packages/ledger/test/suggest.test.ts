@@ -143,7 +143,7 @@ describe("M2 who's paying you back on a money-in card", () => {
       ],
     );
 
-  test("M2 V2 the sender by exact name: their open shares, newest first, and nothing ticked for you", () => {
+  test("M2 X2 the sender by exact name: their open shares, newest first, and nothing ticked for you", () => {
     const l = charges();
     const s = suggestPayback(l, "pay", NEW_YORK);
     expect(s?.person).toBe("alex");

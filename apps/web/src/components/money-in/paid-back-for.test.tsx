@@ -81,7 +81,7 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
   el.remove();
 });
 
-test("V1 no one said yet: no purchase list at all, and nothing it could save; it asks who sent it", async () => {
+test("X1 no one said yet: no purchase list at all, and nothing it could save; it asks who sent it", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -122,7 +122,7 @@ test("S16 outside To review a drafted share can't be ticked: nothing links to it
   el.remove();
 });
 
-test("V2 a sender's open shares come newest first, none ticked; every purchase a page at a time, a pick past the page still shown", async () => {
+test("X2 a sender's open shares come newest first, none ticked; every purchase a page at a time, a pick past the page still shown", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -198,7 +198,7 @@ test("S16 a drafted share's 'not saved yet' says so right under the line you tap
   el.remove();
 });
 
-test("V2 Show N more says exactly what the next page adds: picks always show and never count, so the rest page by themselves", async () => {
+test("X2 Show N more says exactly what the next page adds: picks always show and never count, so the rest page by themselves", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -225,7 +225,7 @@ test("V2 Show N more says exactly what the next page adds: picks always show and
   el.remove();
 });
 
-test("V2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 still leave Show more for what's past them", async () => {
+test("X2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 still leave Show more for what's past them", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -248,7 +248,7 @@ test("V2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 s
   el.remove();
 });
 
-test("V2 a tick never moves what's on screen: no line appears or drops out at the bottom, and a line you untick stays", async () => {
+test("X2 a tick never moves what's on screen: no line appears or drops out at the bottom, and a line you untick stays", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -276,7 +276,7 @@ test("V2 a tick never moves what's on screen: no line appears or drops out at th
   el.remove();
 });
 
-test("V2 unticking a pick past the first page keeps its line, unticked, where it was", async () => {
+test("X2 unticking a pick past the first page keeps its line, unticked, where it was", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);

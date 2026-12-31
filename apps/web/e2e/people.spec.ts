@@ -36,13 +36,13 @@ async function withSean(email: string): Promise<DecemberIds> {
   return JSON.parse(stdout) as DecemberIds;
 }
 
-test("N1 N2 N4 V1 V4 money in from someone new: what did Sean pay you back for? Island Grind, one change, Sean settled; Undo takes it all back", async ({ page, workerEmail }, testInfo) => {
+test("N1 N2 N4 X1 X4 money in from someone new: what did Sean pay you back for? Island Grind, one change, Sean settled; Undo takes it all back", async ({ page, workerEmail }, testInfo) => {
   const ids = await withSean(workerEmail);
   await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
   // N1: the Venmo row reads as Sean, its note apart.
   await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Sean Diaz paid you");
   await expect(page.getByTestId("venmo-note")).toHaveText("“coffee run ☕”");
-  // V1: no one said yet: "What's this $47.00?", Income or a gift first, and no purchase list until you say who.
+  // X1: no one said yet: "What's this $47.00?", Income or a gift first, and no purchase list until you say who.
   await expect(page.getByTestId("whats-this")).toHaveText("What's this $47.00?");
   await expect(main(page)).toHaveText(/^Income or a gift · Next/);
   await expect(page.getByTestId("purchase")).toHaveCount(0);
@@ -56,7 +56,7 @@ test("N1 N2 N4 V1 V4 money in from someone new: what did Sean pay you back for? 
   await expect(card(page)).toContainText("What did Sean pay you back for?");
   await expect(page.getByTestId("whats-this")).toHaveCount(0);
   await expect(main(page)).toHaveText(/^Save · Next/);
-  // V4: the list is longer than the screen, in the page's one scroll (no scroll inside the card); the main button stays in view at the bottom.
+  // X4: the list is longer than the screen, in the page's one scroll (no scroll inside the card); the main button stays in view at the bottom.
   await expect(page.getByTestId("purchases")).toHaveCSS("overflow-y", "visible");
   await expect(main(page)).toBeInViewport();
   await page.getByTestId("purchase").last().scrollIntoViewIfNeeded();
@@ -114,12 +114,12 @@ test("N3 several purchases: amounts change, Save waits until they add up, or you
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/Sean Diaz \+\$47\.00 · \w+ \d+ → Whole Foods \$20\.00, Island Grind \$20\.00 · \$7\.00 left/)]);
 });
 
-test("N3 V2 V3 money in from someone who owes: their shares, newest first, none ticked, named by purchase and person; Something else, Income or a gift, Refund", async ({ page, december }) => {
+test("N3 X2 X3 money in from someone who owes: their shares, newest first, none ticked, named by purchase and person; Something else, Income or a gift, Refund", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["zelle-alex-110"]}`);
   // A bank's "Zelle from Alex Chen" is Alex's, by the same name reader.
   await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Alex Chen paid you · Zelle");
   await expect(card(page)).toContainText("Is this Alex paying you back?");
-  // V2: newest first (the Dec 10 tacos over what he owed before Tab, Nov 30), and nothing ticked for you.
+  // X2: newest first (the Dec 10 tacos over what he owed before Tab, Nov 30), and nothing ticked for you.
   const shares = page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox");
   await expect(shares.nth(0)).toHaveAccessibleName(/Alex's share of Los Tacos No\. 1/);
   await expect(shares.nth(1)).toHaveAccessibleName(/What Alex owed before Tab/);
@@ -142,7 +142,7 @@ test("N3 V2 V3 money in from someone who owes: their shares, newest first, none 
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Zelle from Alex Chen \+\$[\d.,]+ · \w+ \d+ → Income/)]);
 });
 
-test("V2 a share of exactly the payment isn't ticked either: Alex's $40.00 Venmo, with his $40.00 shares open", async ({ page, december }) => {
+test("X2 a share of exactly the payment isn't ticked either: Alex's $40.00 Venmo, with his $40.00 shares open", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["venmo-alex-40"]}`);
   const shares = page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox");
   await expect(shares.filter({ hasText: "$40.00" }).first()).toBeVisible();
@@ -320,11 +320,11 @@ test("N10 every way into Link (a row's Link, a person's history, a share's payme
   await expect(whoIs(page)).toHaveText(/^Who is this\?/);
   await expect(whoIs(page).getByRole("button", { name: /as a new person/ })).toHaveCount(0);
   await expect(page.getByTestId("link-problem")).toContainText("Who is this?");
-  // V1: and no purchase list until you say who sent it.
+  // X1: and no purchase list until you say who sent it.
   await expect(page.getByTestId("purchases")).toHaveCount(0);
 });
 
-test("V1 V3 the Mobile deposit's card: What's this $500.00?, Income or a gift first, no one offered, no list until you say who", async ({ page, december }) => {
+test("X1 X3 the Mobile deposit's card: What's this $500.00?, Income or a gift first, no one offered, no list until you say who", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["deposit"]}`);
   await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Mobile deposit");
   await expect(page.getByTestId("whats-this")).toHaveText("What's this $500.00?");

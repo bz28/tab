@@ -415,7 +415,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       ],
     },
     {
-      // V1: with no one said, Enter answers Income or a gift only from the view that offers it, never from Refund's.
+      // X1: with no one said, Enter answers Income or a gift only from the view that offers it, never from Refund's.
       name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter drafts Income",
       row: ids.rows["deposit"] ?? "",
       steps: [

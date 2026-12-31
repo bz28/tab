@@ -20,7 +20,7 @@ const render = async (node: React.ReactNode) => {
   return html;
 };
 
-test("V3 a card's tile is drawn from the row's name, the same as on every other screen, never from its heading's words", async () => {
+test("X3 a card's tile is drawn from the row's name, the same as on every other screen, never from its heading's words", async () => {
   const name = "Zelle from Riley Stone";
   const head = await render(<CardHead name={name} title="Riley Stone paid you · Zelle" meta="Chase Checking" amount={2500} currency="USD" />);
   expect(head).toBe(await render(<MerchantTile name={name} size="lg" />));

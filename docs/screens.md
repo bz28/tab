@@ -472,7 +472,7 @@ Every payback list (the money-in card, the Link sheet, a person's Paid me back) 
 
 ## Money in at real size
 
-A money-in card ticks nothing for you: the sender's open shares, newest first, and **Link · Next** until you tick one. The heading names who and how ("Alex Chen paid you · Zelle"). Money from no one asks "What's this $500.00?", with **Income or a gift · Next** as the main button and Who is this? for someone paying you back; no purchase list until you say who. The main button stays at the bottom of the screen ([decision](decisions/2026-12-31_money_in_real_size.md), cases V1–V4).
+A money-in card ticks nothing for you: the sender's open shares, newest first, and **Link · Next** until you tick one. The heading names who and how ("Alex Chen paid you · Zelle"). Money from no one asks "What's this $500.00?", with **Income or a gift · Next** as the main button and Who is this? for someone paying you back; no purchase list until you say who. The main button stays at the bottom of the screen ([decision](decisions/2026-12-31_money_in_real_size.md), cases X1–X4).
 
 ```mermaid
 flowchart LR
@@ -487,5 +487,5 @@ flowchart LR
 
 | | Before (phone) | Phone | Laptop | Phone, Night | Laptop, Night |
 | --- | --- | --- | --- | --- | --- |
-| Mobile deposit | ![](design/before-money-in/V1-deposit-phone.png) | ![](design/V1-deposit-phone.png) | ![](design/V1-deposit-laptop.png) | ![](design/V1-deposit-dark-phone.png) | ![](design/V1-deposit-dark-laptop.png) |
-| Zelle from Alex | ![](design/before-money-in/V2-zelle-phone.png) | ![](design/V2-zelle-phone.png) | ![](design/V2-zelle-laptop.png) | ![](design/V2-zelle-dark-phone.png) | ![](design/V2-zelle-dark-laptop.png) |
+| Mobile deposit | ![](design/before-money-in/X1-deposit-phone.png) | ![](design/X1-deposit-phone.png) | ![](design/X1-deposit-laptop.png) | ![](design/X1-deposit-dark-phone.png) | ![](design/X1-deposit-dark-laptop.png) |
+| Zelle from Alex | ![](design/before-money-in/X2-zelle-phone.png) | ![](design/X2-zelle-phone.png) | ![](design/X2-zelle-laptop.png) | ![](design/X2-zelle-dark-phone.png) | ![](design/X2-zelle-dark-laptop.png) |
