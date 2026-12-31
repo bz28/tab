@@ -3,6 +3,8 @@
 import { GitCompareArrows } from "lucide-react";
 import { useState } from "react";
 
+import { useNow } from "@/lib/use-now";
+
 import { Avatar } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -20,27 +22,35 @@ import { cn } from "@/lib/utils";
  * a draft (`onAnswer`); on a payment's own screen it saves at once (`onDone`).
  * The main button is never disabled: pressed with nothing picked, it says what to do.
  */
-export function TieCard({
-  rowId,
-  onDone,
-  onAnswer,
-  initial = null,
-}: {
+type TieCardProps = {
   rowId: string;
   onDone?: (message: string, entryId: string | null) => void;
   onAnswer?: (answer: Change) => void;
   /** The match a draft picked. */
   initial?: string | null;
-}) {
+};
+
+export function TieCard(props: TieCardProps) {
+  const bank = rowById(useTabView(), props.rowId);
+  // The row's own tie: To review lists only ties from your start date on, but a row from before Tab keeps its tie to pick here (G10).
+  const candidates = bank?.tie;
+  if (!bank || !candidates) return null;
+  return <TieAsk {...props} bank={bank} candidates={candidates} />;
+}
+
+function TieAsk({
+  rowId,
+  onDone,
+  onAnswer,
+  initial = null,
+  bank,
+  candidates,
+}: TieCardProps & { bank: NonNullable<ReturnType<typeof rowById>>; candidates: string[] }) {
   const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const bank = rowById(tab, rowId);
-  // The row's own tie: To review lists only ties from your start date on, but a row from before Tab keeps its tie to pick here (G10).
-  const candidates = bank?.tie;
-  if (!bank || !candidates) return null;
   const row = bank.row;
 
   const save = async (choice: string | null) => {
@@ -53,7 +63,8 @@ export function TieCard({
     const picked = choice ? rowById(tab, choice) : undefined;
     onDone?.(picked ? `Paired with ${picked.row.name}: the same money, counted once.` : `${row.name} counts on its own.`, outcome.entry?.id ?? null);
   };
-  const pair = () => (pick ? void save(pick) : setError("Pick one, or tap Neither."));
+  // The main button answers with the match you tapped so far, even a moment ago (`useNow`).
+  const pair = useNow(() => (pick ? void save(pick) : setError("Pick one, or tap Neither.")));
   const out = row.amount < 0;
 
   return (

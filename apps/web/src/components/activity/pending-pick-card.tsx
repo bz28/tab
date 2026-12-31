@@ -4,6 +4,8 @@ import { carryOver, ME } from "@tab/ledger";
 import { Clock } from "lucide-react";
 import { useState } from "react";
 
+import { useNow } from "@/lib/use-now";
+
 import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -25,26 +27,35 @@ import { cn } from "@/lib/utils";
  * posted charge as it is. In To review the answer is a draft (`onAnswer`); on
  * a payment's own screen it saves at once. The main button is never disabled.
  */
-export function PendingPickCard({
-  rowId,
-  onDone,
-  onAnswer,
-  initial = null,
-}: {
+type PendingPickCardProps = {
   rowId: string;
   onDone?: (message: string, entryId: string | null) => void;
   onAnswer?: (answer: Change) => void;
   /** The pending charge a draft picked. */
   initial?: string | null;
-}) {
+};
+
+export function PendingPickCard(props: PendingPickCardProps) {
+  const tab = useTabView();
+  const posted = rowById(tab, props.rowId);
+  const candidates = tab.pendingPicks[props.rowId];
+  if (!posted || !candidates) return null;
+  return <PendingPickAsk {...props} posted={posted} candidates={candidates} />;
+}
+
+function PendingPickAsk({
+  rowId,
+  onDone,
+  onAnswer,
+  initial = null,
+  posted,
+  candidates,
+}: PendingPickCardProps & { posted: NonNullable<ReturnType<typeof rowById>>; candidates: string[] }) {
   const tab = useTabView();
   const store = useTabStore();
   const [pick, setPick] = useState<string | null>(initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const posted = rowById(tab, rowId);
-  const candidates = tab.pendingPicks[rowId];
-  if (!posted || !candidates) return null;
   const row = posted.row;
   const nameOf = (id: string) => (id === ME ? "you" : firstName(tab.state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
   // The split as it will be on the posted charge, worked out by the ledger exactly as the move would.
@@ -59,7 +70,8 @@ export function PendingPickCard({
     if (!outcome.ok) return setError(outcome.error);
     onDone?.(choice ? `${row.name}: your split moved from the pending charge.` : `${row.name} keeps its own split.`, outcome.entry?.id ?? null);
   };
-  const move = () => (pick ? void save(pick) : setError("Pick one, or tap Neither."));
+  // The main button answers with the pending charge you tapped so far, even a moment ago (`useNow`).
+  const move = useNow(() => (pick ? void save(pick) : setError("Pick one, or tap Neither.")));
 
   return (
     <section aria-labelledby={`pending-pick-${rowId}`} data-testid="pending-pick-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">

@@ -4,12 +4,15 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
 /**
- * `fn` as of every change so far. Before it runs, React finishes any update still on its way (a tick a moment ago,
- * which React renders a moment later, after the event that made it), and then the newest render's `fn` runs, so what
- * it reads (the card's answer, its ticks) is never a value from the render before.
+ * `fn` as of every tap and key so far. Before it runs, React renders any update a click or a key made that it hasn't
+ * rendered yet (React renders those a moment after the event, so a second event in the same moment would otherwise
+ * read the render before), and then the newest render's `fn` runs.
  *
- * A key or a click that answers a card uses it: a keyboard can tick with Space and press Enter before the next frame,
- * and Enter must answer with that tick.
+ * What it promises is only that: it flushes updates made by clicks and keys (React's sync updates), not ones made in a
+ * passive effect. So anything a card's answer depends on must reach state in the event itself or in a layout effect
+ * (as "what did they pay you back for" reports its answer), never through `useEffect`.
+ *
+ * A key or a click that answers a card uses it: Enter or the main button right after a tick answers with that tick.
  */
 export function useNow<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => void {
   const latest = useRef(fn);

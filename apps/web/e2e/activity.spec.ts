@@ -141,6 +141,30 @@ test("E4 R11 two pending charges could have become this row: you pick, it shows 
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
+// Pick and press the main button in one go, nothing in between (as fast as any keyboard): the card answers with that pick.
+for (const [what, rowKey, testId, radio, button, drafted] of [
+  ["a transfer match", "chase-venmo-32", "tie-card", /Jordan/, "Same money · Next", /VENMO PAYMENT ↔ Jordan Lee, counted once/],
+  ["a pending charge", "bar-tab-posted", "pending-pick-card", /34\.00/, "That one · Next", /Death & Co ← the split from the pending \$34\.00 charge/],
+] as const) {
+  test(`R11 the main button right after picking ${what}, in the same moment, answers with that pick: never a stale one`, async ({ page, december }) => {
+    await open(page, `/review?row=${december.rows[rowKey]}`);
+    const card = page.getByTestId(testId);
+    await expect(card.getByRole("radio")).toHaveCount(2);
+    await page.evaluate(
+      ({ testId, radio, button }) => {
+        const card = document.querySelector(`[data-testid=${testId}]`);
+        const buttons = [...(card?.querySelectorAll("button") ?? [])];
+        buttons.find((b) => b.getAttribute("role") === "radio" && new RegExp(radio).test(b.textContent ?? ""))?.click();
+        buttons.find((b) => b.textContent?.trim() === button)?.click();
+      },
+      { testId, radio: radio.source, button },
+    );
+    await draftsLanded(page);
+    await open(page, `/review?row=${december.rows[rowKey]}`);
+    await expect(page.getByTestId("draft-note")).toContainText(drafted);
+  });
+}
+
 test("E4 Neither: the posted row keeps its own labels, and the question doesn't come back", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await page.getByTestId("pending-pick-card").getByRole("button", { name: "Neither" }).click();
