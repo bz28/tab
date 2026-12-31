@@ -38,6 +38,15 @@ export const paymentsWord = (n: number) => (n === 1 ? "1 payment" : `${n} paymen
 
 type Where = "save" | "merge" | "archive";
 
+/** What a merge moves, in words: "Its 2 payments and the category under it move there, and Travel goes away." */
+function mergeHint(name: string, payments: number, under: number): string {
+  const moving = [payments > 0 && `its ${paymentsWord(payments)}`, under > 0 && `the ${under === 1 ? "category" : `${under} categories`} under it`].filter(Boolean);
+  if (moving.length === 0) return `It has no payments, so nothing moves; ${name} goes away. You can undo it.`;
+  const what = moving.join(" and ");
+  const verb = payments === 1 && under === 0 ? "moves" : "move";
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${verb} there, and ${name} goes away. You can undo it.`;
+}
+
 function CategoryForm({ editing, counts, onClose }: { editing: Category | "new"; counts: Record<string, number>; onClose: () => void }) {
   const { state } = useTabView();
   const [saving, setSaving] = useState(false);
@@ -175,7 +184,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
               <section aria-label="Merge" className="flex flex-col gap-2">
                 <Field
                   label="Merge into"
-                  hint={`Its ${paymentsWord(count)}${under.length > 0 ? ` and the ${under.length === 1 ? "category" : `${under.length} categories`} under it` : ""} move there, and ${existing.name} goes away. You can undo it.`}
+                  hint={mergeHint(existing.name, count, under.length)}
                 >
                   <select
                     value={mergeInto}

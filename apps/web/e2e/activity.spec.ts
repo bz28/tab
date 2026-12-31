@@ -204,8 +204,9 @@ test("G13 undo, then undo the undo: the first change no longer reads as undone",
 test("G5 archive a category: it stays on old rows and leaves the picker; + New makes one", async ({ page, december }) => {
   await open(page, "/accounts/categories");
   await page.getByTestId("category-row").filter({ hasText: "Bars" }).click();
-  await page.getByRole("button", { name: "Archive" }).click();
-  await expect(page.getByText(/Archived: kept on old rows/)).toBeVisible();
+  await page.getByRole("button", { name: "Merge or archive" }).click();
+  await page.getByRole("button", { name: "Archive Bars" }).click();
+  await expect(page.getByText(/Archived: kept on their payments/)).toBeVisible();
 
   await mainNav(page).getByRole("link", { name: "Activity" }).click();
   await openRow(page, december.rows["nye-bar"], "Bar Goto");
@@ -229,9 +230,10 @@ test("G3 G4 rename, then merge, and every row follows", async ({ page, december 
   await expect(page.getByTestId("category-row").filter({ hasText: "Eating out" })).toBeVisible();
 
   await page.getByTestId("category-row").filter({ hasText: "Entertainment" }).click();
+  await page.getByRole("button", { name: "Merge or archive" }).click();
   await page.getByLabel("Merge into").selectOption({ label: "Concerts" });
-  await expect(page.getByText(/1 row moves to Concerts/)).toBeVisible();
-  await page.getByRole("button", { name: "Merge into Concerts" }).click();
+  await expect(page.getByText(/Its 1 payment moves there/)).toBeVisible();
+  await page.getByRole("button", { name: "Merge 1 payment into Concerts" }).click();
   await expect(page.getByTestId("category-row").filter({ hasText: "Entertainment" })).toHaveCount(0);
   await expect(history(page).first()).toContainText("Merged: Entertainment → Concerts");
   await expectFitsWidth(page);

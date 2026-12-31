@@ -175,10 +175,11 @@ export function CategoryPicker({
               {error}
             </p>
           )}
+          <div role="separator" className="-mx-2 border-t" />
           <Link
             href={categoriesHref(pathname)}
             onClick={() => setOpen(false)}
-            className="tap flex h-10 items-center gap-2 rounded-md border-t px-2 pt-1 text-left text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+            className="tap flex h-10 items-center gap-2 rounded-md px-2 text-left text-muted-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
           >
             <Pencil className="size-4" aria-hidden />
             Edit categories…
