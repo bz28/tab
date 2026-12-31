@@ -328,17 +328,17 @@ flowchart LR
 Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.
 
 
-## To review as drafts, and one Confirm
+## To review as drafts, and one Save
 
-A card's answer is a draft: Next drafts it and shows the next card at once, and nothing counts until **Confirm**. The category is a fixed row on every card. The queue (a column on a laptop, the counter's sheet on a phone) lists what's left: ○ to do, ● drafted (with what it'll do), ⚠ look again. The summary lists every draft by what it does and what it changes; untick any to keep it drafted. ([decision](decisions/2026-12-31_review_drafts.md))
+A card's answer is a draft: Next drafts it and shows the next card at once, and nothing counts until **Save** (it was called Confirm before; see [Answers not saved yet](#answers-not-saved-yet-wherever-you-look)). The category is a fixed row on every card. The queue (a column on a laptop, the counter's sheet on a phone) lists what's left: ○ to do, ● drafted (with what it'll do), ⚠ look again. The summary lists every draft by what it does and what it changes; untick any to keep it drafted. ([decision](decisions/2026-12-31_review_drafts.md))
 
 ```mermaid
 flowchart LR
-  H["Home: 18 to review<br/>Start · Resume · Confirm N"] --> C["A card<br/>(category row, faces or shares)"]
+  H["Home: 18 to review<br/>Start · Resume · Save"] --> C["A card<br/>(category row, faces or shares)"]
   C -->|"Next"| C2["The next card still to do"]
   C2 -->|"Back, a card in the queue"| C
-  C2 -->|"every card drafted, or Confirm N"| S["Summary: what changes, each draft"]
-  S -->|"Confirm"| E["The next card still to do,<br/>or All caught up"]
+  C2 -->|"every card drafted, or Save N"| S["Summary: what changes, each draft"]
+  S -->|"Save N"| E["The next card still to do,<br/>or All caught up"]
 ```
 
 | | Before | Now |
@@ -374,3 +374,27 @@ flowchart LR
 | Deleted, with Undo | ![](design/added-deleted-phone.png) | ![](design/added-deleted-laptop.png) |
 
 Walking through it as a first-time user (phone 390 and laptop 1440, light and dark) found, and this PR fixed: a refusal ("Type how much it was") that stayed beside a field you'd already fixed; a row you added saying "The bank gave no category" and "Your share counts toward your spend" (neither true of it); Undo after Delete only in the history list below (now a button in the Deleted panel); and Home's bare "Add" beside the month switcher reading like adding a month (now "Add payment").
+
+## Answers not saved yet, wherever you look
+
+An answer on a card counts nowhere until **Save**, and every screen says so, with Save beside it: a bar above the tabs on a phone (at the top on a laptop), Home's review bar ("4 not saved yet · 13 to do", Save and Resume), "4 not saved" under To review in the laptop's sidebar, a tag on the payment in Activity, the payment's own screen (Save just this one, or Discard), and a person's page. Numbers stay what's saved. The summary's lines name each payment's amount and day; "N saved" has Undo for 5 seconds, which puts every answer back, not saved yet. ([decision](decisions/2026-12-31_unsaved_answers.md))
+
+```mermaid
+flowchart LR
+  C["A card: Next"] --> D["Not saved yet"]
+  D --> B["Every screen: N answers not saved yet · Save<br/>Activity tag · row: Save / Discard · person"]
+  B -->|"Save"| S["Summary: Save N"]
+  S --> N["N saved · Undo (5 s)"]
+  N -->|"Undo"| D
+```
+
+| | Before | Now |
+| --- | --- | --- |
+| A card after the first answer (phone) | ![](design/before-unsaved/card-phone.png) | ![](design/unsaved/card-phone.png) |
+| Home with answers waiting (phone) | ![](design/before-unsaved/home-phone.png) | ![](design/unsaved/home-phone.png) |
+| Activity (phone) | ![](design/before-unsaved/activity-phone.png) | ![](design/unsaved/activity-phone.png) |
+| The payment's screen (phone) | ![](design/before-unsaved/row-phone.png) | ![](design/unsaved/row-phone.png) |
+| The summary | ![](design/before-unsaved/summary-phone.png) | ![](design/unsaved/summary-undone-laptop.png) |
+| Home (laptop) | | ![](design/unsaved/home-laptop.png) |
+| Activity's tags (laptop) | | ![](design/unsaved/activity-laptop.png) |
+| Activity (Night, phone) | | ![](design/unsaved/activity-night-phone.png) |
