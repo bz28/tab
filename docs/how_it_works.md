@@ -368,11 +368,11 @@ flowchart TD
   Person --> Link
 ```
 
-You can link from a transaction or from a person. Categories have their own screen under Accounts. You can also pick or create a category right on any transaction.
+You can link from a transaction or from a person. Categories have their own screen under Accounts, opened too from "Edit categories" on Home's By category and at the bottom of the category picker. You can also pick or create a category right on any transaction.
 
 ### Smaller flows
 
-- **Categories:** rename, merge and archive them on the Categories screen.
+- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (No category unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
 - **Unlink:** remove a link on the transaction, and the balances go back.
 - **Login expired:** a Reconnect button shows on Accounts, and nothing is lost.
 - **Connecting:** your history takes a few minutes to arrive. Accounts says "Pulling your Chase history…" with the rows so far, then "Up to date"; Home and Activity show a quiet note meanwhile, and every screen fills in as rows arrive, with no reload. A sync that doesn't finish says so, with Retry ([decision](decisions/2026-12-29_live_screens.md)).

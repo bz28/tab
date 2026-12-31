@@ -116,7 +116,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G2 | +$40 refund on a $100 charge split 50/50 | Each share drops to $30 |
 | G3 | Rename a category | Every row shows the new name |
 | G4 | Merge Entertainment into Concerts | Rows move; history notes the merge |
-| G5 | Archive a category | Stays on old rows; gone from the picker |
+| G5 | Archive a category | Stays on old rows; gone from the picker; a parent goes with the ones under it (P23) |
 | G6 | Map the bank's "Entertainment" to your Concerts | Future rows arrive as Concerts |
 | G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
 | G8 | Just me on a row that's already just yours | Leaves To review; totals unchanged |
@@ -220,3 +220,18 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
 | N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows the person From names, never the sender Tab matched; no tabs, no "Nobody owes you anything"; Save never greyed out |
 | N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |
+
+**P. Editing a row, categories and Home** ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| P20 | Archive Travel while the bank's Travel lands in it | Archive asks "1 bank category lands here. Move it to" (No category unless you pick); one change, one history entry ("the bank's Travel now lands in No category"), one Undo puts both back; a new Travel purchase lands in No category; payments already here keep Travel |
+| P21 | Archive Bars, sending the bank's Bars to Restaurants | New bar purchases land in Restaurants; a pick that is being archived, or already archived, is refused by name |
+| P22 | The bank map and archived categories | Mapping a bank category to an archived one is refused ("Travel is archived: bring it back to use it"); bringing a category back leaves the bank map as it is; no change or undo may leave the map pointing at an archived category |
+| P23 | Archive a parent (Food & drink with Bars and Restaurants under it) | They go together, with the bank categories landing in any of them; Bring back brings them all back; one under an archived parent can't come back alone ("bring back Food & drink instead") |
+| P24 | Merge | Never into an archived category; Entertainment into Concerts moves its payments, the bank's Entertainment and what sits under it, and new Entertainment purchases land in Concerts |
+| P25 | A map from before this rule (Travel archived while the bank's Travel still landed there) | The next sync moves it to No category before its new rows arrive, through the write path as the sync, with history; payments already here keep Travel; nothing to do the second time |
+| P26 | Merge on the Categories sheet | Behind "Merge or archive"; always pressable: with nothing picked it says "Pick a category to merge into"; once picked it names what it does ("Merge 2 payments into Entertainment") |
+| P27 | Archive on the Categories sheet, at phone and laptop size | Asks where the bank's categories go, names them; after, "Bank's Travel →" shows where it now lands, never a stale "No category"; Undo from Recent changes puts both back |
+| P28 | Finding Categories | "Edit categories" on Home's By category heading and "Edit categories…" in the category picker; its back link returns to Home, the row or the review card (only Tab's own pages), else Accounts |
+| P29 | Categories' words and order | "1 payment", "0 payments", never "rows"; every category list (Categories, the picker, filters) sorted by name |
