@@ -489,3 +489,15 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | Mobile deposit | ![](design/before-money-in/X1-deposit-phone.png) | ![](design/X1-deposit-phone.png) | ![](design/X1-deposit-laptop.png) | ![](design/X1-deposit-dark-phone.png) | ![](design/X1-deposit-dark-laptop.png) |
 | Zelle from Alex | ![](design/before-money-in/X2-zelle-phone.png) | ![](design/X2-zelle-phone.png) | ![](design/X2-zelle-laptop.png) | ![](design/X2-zelle-dark-phone.png) | ![](design/X2-zelle-dark-laptop.png) |
+| Mobile deposit | ![](design/before-money-in/V1-deposit-phone.png) | ![](design/V1-deposit-phone.png) | ![](design/V1-deposit-laptop.png) | ![](design/V1-deposit-dark-phone.png) | ![](design/V1-deposit-dark-laptop.png) |
+| Zelle from Alex | ![](design/before-money-in/V2-zelle-phone.png) | ![](design/V2-zelle-phone.png) | ![](design/V2-zelle-laptop.png) | ![](design/V2-zelle-dark-phone.png) | ![](design/V2-zelle-dark-laptop.png) |
+
+## Review cards, faster
+
+The category search picks what you see: likely ones first, Enter on the highlighted line (the exact name you typed, else the first match), and **Create “x”** as its own line. A money-out card with no category says **pick one**, and the summary lists those first under **Still no category**. A "which one is the same money" card comes before the payments it's about (VENMO PAYMENT, Dec 21, before the two $32 Venmos). Pre-ticks say "N of M times" ([decision](decisions/2026-12-31_review_cards_faster.md), cases W1–W6).
+
+| | Before (phone) | Phone | Laptop | Phone, Night |
+| --- | --- | --- | --- | --- |
+| "gift" in the category search | ![](design/before-review-cards-W1-picker-phone.png) | ![](design/W1-category-search-phone.png) | ![](design/W1-category-search-laptop.png) | ![](design/W1-category-search-dark-phone.png) |
+| The summary, Still no category | | ![](design/W3-still-no-category-phone.png) | ![](design/W3-still-no-category-laptop.png) | ![](design/W3-still-no-category-dark-phone.png) |
+| The queue, a tie first | | | ![](design/W5-tie-first-laptop.png) | |
