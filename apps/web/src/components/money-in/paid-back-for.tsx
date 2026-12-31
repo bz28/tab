@@ -155,7 +155,8 @@ export function PaidBackFor({
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
   const note =
-    !refusedItem || fits(refusedItem)
+    // Only while picking what it paid back for: in Refund, any purchase can be tapped.
+    refund || !refusedItem || fits(refusedItem)
       ? ""
       : !who
         ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
