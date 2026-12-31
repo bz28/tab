@@ -367,8 +367,10 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
   await searchBox(page).fill("whole foods");
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole("button", { name: /Filters/ }).click();
-  await page.getByRole("button", { name: "December" }).click();
-  await page.getByRole("button", { name: "Show 1 payment" }).click();
+  const filters = page.getByRole("dialog", { name: "Filters" });
+  await filters.getByLabel("From").fill("2026-12-01");
+  await filters.getByLabel("To").fill("2026-12-31");
+  await filters.getByRole("button", { name: "Show 1 payment" }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(page).toHaveURL(/from=2026-12-01/);
   await expect(page).toHaveURL(/q=whole\+foods/);

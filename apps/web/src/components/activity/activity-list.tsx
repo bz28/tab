@@ -13,6 +13,7 @@ import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { Sheet } from "@/components/sheet";
 import { formatDay, formatMonth, shortMonth } from "@/lib/dates";
+import { accountWords } from "@/lib/labels/state";
 import { isLaptop } from "@/lib/laptop";
 import type { TabView } from "@/lib/server/labels/read";
 import { useThisYear } from "@/lib/tab/today";
@@ -23,12 +24,14 @@ import { cn } from "@/lib/utils";
 const countedLabels: Record<Counted, string> = { yourSpend: "your spend", totalPaid: "total paid", paidForOthers: "paid for others", pending: "pending" };
 
 /**
- * The columns: a phone's tile · who and what · amount; a laptop's table, Date · Name · Account · Category ·
- * People · Amount. One row of markup for both (the phone's inner boxes are `contents` on a laptop), so a
+ * The columns: a phone's tile · who and what · amount; a laptop's table, Date · Name · Category · People ·
+ * Amount, with Account too on a wide screen. One row of markup for both (the phone's inner boxes are `contents` on a laptop), so a
  * list never has two copies of a row.
  */
 const columns =
-  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 lg:grid-cols-[5.75rem_minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_7.5rem] lg:gap-x-4";
+  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 lg:grid-cols-[5.75rem_minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,0.9fr)_7.5rem] lg:gap-x-4 min-[90rem]:grid-cols-[5.75rem_minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_7.5rem]";
+/** The Account column, only where the table has room for it (the row beside the list names its account). */
+const accountColumn = "hidden min-[90rem]:block";
 
 /**
  * Activity's list: a month at a time, each under a sticky header with the month and what it adds up to
@@ -102,7 +105,7 @@ export function ActivityList({
         <div aria-hidden className={cn(columns, "sticky top-0 z-20 hidden h-9 border-b bg-background text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase lg:grid")}>
           <span>Date</span>
           <span>Name</span>
-          <span>Account</span>
+          <span className={accountColumn}>Account</span>
           <span>Category</span>
           <span>People</span>
           <span className="text-right">Amount</span>
@@ -249,11 +252,12 @@ function ActivityRow({
   const { row, labels, category } = view;
   const { state } = tab;
   const counted = labels.type === "Spending" || labels.type === "Refund" || labels.type === "Income";
-  const accountName = view.account?.name ?? "Unknown account";
+  // "Added by you · Cash" for a row you added: it's on no account.
+  const accountName = accountWords(view.account, row) || "Unknown account";
   const detail = [accountName, labels.type !== "Spending" ? labels.type : null].filter(Boolean).join(" · ");
   const badges = badgesOf(view);
-  // A laptop's columns already say transfer, payback and who it's split with: under the name, only what they don't.
-  const tableBadges = badges.filter((b) => b.kind !== "transfer" && b.kind !== "payback" && b.kind !== "split");
+  // A laptop's columns already say transfer, payback and who it's split with: there, only the badges they don't.
+  const inColumns = (kind: string) => kind === "transfer" || kind === "payback" || kind === "split";
   const people = peopleOn(state, view).map((id) => shortName(state, id));
   const split = (labels.type === "Spending" || labels.type === "Refund") && labels.shares.some((s) => s.person !== ME) && labels.shares.some((s) => s.person === ME);
   const share = person ? labels.shares.find((s) => s.person === person) : undefined;
@@ -280,14 +284,6 @@ function ActivityRow({
               {row.name}
               {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
             </span>
-            {/* A laptop's badges, under the name, so a long one never hides who it was. */}
-            {tableBadges.length > 0 && (
-              <span className="hidden flex-wrap gap-1 lg:flex">
-                {tableBadges.map((badge) => (
-                  <RowBadge key={badge.kind} badge={badge} className="h-5 px-2 text-[0.75rem]" />
-                ))}
-              </span>
-            )}
             {/* A phone's second line: account, category and who it's split with. On a laptop each is a column. */}
             <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground lg:hidden">
               <span className="truncate">{detail}</span>
@@ -311,7 +307,7 @@ function ActivityRow({
             </span>
           </span>
         </span>
-        <span className="hidden truncate text-caption text-muted-foreground lg:block" title={accountName}>
+        <span className={cn(accountColumn, "truncate text-caption text-muted-foreground")} title={accountName}>
           {accountName}
         </span>
         {/* The category; a transfer or a payback has none, so its type stands there instead. */}
@@ -339,9 +335,10 @@ function ActivityRow({
             colorIn={!view.asBankLabeled}
             className={cn("font-medium", (labels.type === "Transfer" || view.asBankLabeled) && "text-muted-foreground")}
           />
-          <span className="flex gap-1 lg:hidden">
+          {/* One set of badges for both widths, under the amount. */}
+          <span className="flex flex-wrap justify-end gap-1">
             {badges.map((badge) => (
-              <RowBadge key={badge.kind} badge={badge} />
+              <RowBadge key={badge.kind} badge={badge} className={cn(inColumns(badge.kind) && "lg:hidden")} />
             ))}
           </span>
           {share && person && (

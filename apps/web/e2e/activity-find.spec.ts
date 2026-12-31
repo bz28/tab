@@ -180,3 +180,32 @@ test("S5 a list that never adds to your spend (transfers) shows no month totals,
   await open(page, "/activity");
   await expect(page.getByTestId("month-total").first()).toBeVisible();
 });
+
+test("S6 beside the list, changing a payment you added follows it to its next version, saying Saved with Undo", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await open(page, "/activity");
+  await page.getByTestId("add-row").click();
+  const add = page.getByRole("dialog", { name: "Add a payment" });
+  await add.getByLabel("Amount").fill("60");
+  await add.getByLabel("Date").fill("2026-12-12");
+  await add.getByLabel("What it was").fill("Dinner at Lupa");
+  await add.getByRole("button", { name: "Add it" }).click();
+  await page.waitForURL(/\/activity\/[0-9a-f-]{36}$/);
+
+  await open(page, "/activity?q=lupa");
+  await rows(page).first().getByRole("link").click();
+  const panel = page.getByTestId("row-panel");
+  await expect(panel.getByRole("heading", { level: 2, name: "Dinner at Lupa" })).toBeVisible();
+  await panel.getByRole("button", { name: "Change", exact: true }).click();
+  const change = page.getByRole("dialog", { name: "Change this payment" });
+  await change.getByLabel("Amount").fill("66");
+  await change.getByRole("button", { name: "Save" }).click();
+  // The list stays; the panel is on the new version, and says so.
+  await expect(page).toHaveURL(/\/activity\?q=lupa$/);
+  await expect(panel.getByRole("heading", { level: 2, name: "Dinner at Lupa" })).toBeVisible();
+  await expect(panel).toContainText("−$66.00");
+  const notice = page.getByTestId("row-notice");
+  await expect(notice).toContainText("Saved");
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(panel).toContainText("−$60.00");
+});

@@ -153,7 +153,7 @@ Activity lists every payment a month at a time, newest first. Each month has a h
 - **Dates** (the chip beside the views, or Filters): Any time, This week, Last week, This month, Last month, This year, or any two days. They're Home's own periods: Home's This week and Activity's are the same Sunday to Saturday.
 - **Every date says its year when it isn't this one**: "Tue, Jan 14, 2025", on every screen.
 - **Split rows say who**: "with Alex, Sam". Filter by Alex and each row says "Alex's share $70.00".
-- **On a laptop** the list is a table (Date, Name, Account, Category, People, Amount); click a row and all of it opens beside the list, to change right there. **Open** opens its own screen ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md)).
+- **On a laptop** the list is a table (Date, Name, Category, People, Amount, and Account on a wide screen); click a row and all of it opens beside the list, to change right there. **Open** opens its own screen ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md)).
 
 ### Split, and remove someone
 
