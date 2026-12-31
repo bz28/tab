@@ -271,7 +271,7 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
 
 /** One step on a money-in card, and what must hold after it. */
 type CardStep =
-  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" }
+  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" }
   | { see: "shares" | "paidFor" | "refund"; whole?: "ticked" | "unticked"; lastShare?: "ticked" | "unticked" }
   | { alert: string | RegExp }
   | { drafted: RegExp | null };
@@ -293,6 +293,10 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         else if (step.do === "open shares") await page.getByRole("button", { name: "Alex's open shares" }).click();
         else if (step.do === "Refund") await page.getByRole("button", { name: "Refund", exact: true }).click();
         else if (step.do === "Not a refund") await page.getByRole("button", { name: "Not a refund" }).click();
+        else if (step.do === "Close") {
+          await page.getByRole("button", { name: /^Close/ }).click();
+          await page.waitForURL((url) => url.pathname === "/");
+        }
         else {
           // The card's Enter, with nothing focused (in a field, the field keeps its keys).
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -312,7 +316,12 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       } else {
         await draftsLanded(page);
         if (step.drafted === null) {
-          await expect(page.getByTestId("open-summary")).toHaveCount(0);
+          // Still on the card: nothing drafted anywhere. Left it: reopen it, and it has no draft.
+          if (new URL(page.url()).pathname === "/review") await expect(page.getByTestId("open-summary")).toHaveCount(0);
+          else {
+            await open(page, `/review?row=${row}`);
+            await expect(page.getByTestId("draft-note")).toHaveCount(0);
+          }
         } else {
           await open(page, `/review?row=${row}`);
           await expect(page.getByTestId("draft-note")).toContainText(step.drafted);
@@ -363,6 +372,24 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { drafted: null },
         { do: "leave the rest" },
         { do: "Enter" },
+        { drafted: /Whole Foods/ },
+      ],
+    },
+    {
+      name: "Alex owes: untick a share, then leave from what it paid back for: leaving keeps that view's answer, never the shares",
+      row: ids.rows["venmo-alex-150"] ?? "",
+      steps: [
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        // Whole Foods alone doesn't cover it: this view has nothing to send yet, so leaving keeps nothing.
+        { do: "Close" },
+        { drafted: null },
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "leave the rest" },
+        { do: "Close" },
         { drafted: /Whole Foods/ },
       ],
     },

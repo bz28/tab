@@ -3,9 +3,10 @@ import { describe, expect, test } from "vitest";
 import { back, firstView, go, mainAnswer, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "./money-in-views";
 
 /**
- * R11 the money-in card's views, every way through: where each step lands, that
- * moving never touches an answer (the answers here are fixed and must come back
- * unchanged), and that Enter takes the answer of the view on screen, never another's.
+ * R11 the money-in card's views, every way through: where each step lands, and that
+ * Enter takes the answer of the view on screen, never another's. (Each view's answer
+ * is the card's own state, kept because every view stays mounted: the e2e table in
+ * review.spec.ts proves those survive.)
  */
 
 /** A distinct answer per view, so it's plain which one Enter took. */
@@ -31,17 +32,14 @@ const paths: { owes: boolean; name: string; steps: Step[]; shows: MoneyInView[] 
 ];
 
 describe("R11 the money-in card's views", () => {
-  test.each(paths)("R11 $name (owes: $owes): lands right, keeps every answer, Enter takes the view on screen's", ({ owes, steps, shows }) => {
+  test.each(paths)("R11 $name (owes: $owes): lands right, and Enter takes the view on screen's answer", ({ owes, steps, shows }) => {
     let views: MoneyInViews = firstView(owes, undefined);
-    const before = JSON.stringify(answers);
     steps.forEach((step, i) => {
       views = step[0] === "go" ? go(views, step[1], owes) : back(views, owes);
       const visible = onScreen(views, owes);
       expect(visible, `after step ${i + 1}`).toBe(shows[i]);
       expect(mainAnswer(views, owes, answers), `Enter after step ${i + 1}`).toBe(answers[visible]);
     });
-    // Moving between views never touched an answer.
-    expect(JSON.stringify(answers)).toBe(before);
   });
 
   test("R11 a card opens on its draft's view: a refund on Refund (Back goes home), a paid-back-for on its list, else his shares when he owes you", () => {

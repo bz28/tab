@@ -2,7 +2,7 @@
 
 import { fillShares, ME, NEW_YORK, sameRef, suggestPayback, type PersonId, type ShareRef } from "@tab/ledger";
 import { Check } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
@@ -59,9 +59,15 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   );
   const [problem, setProblem] = useState("");
   const [asked, setAsked] = useState<Asked | null>(null);
+  // You've changed something on the card (a tick, a pick, an amount): only then does leaving it keep an answer.
+  const [touched, setTouched] = useState(false);
+  const heard = useRef(false);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
+    // The list's first report is what it opened with; any later one is you changing it.
+    if (heard.current) setTouched(true);
+    heard.current = true;
   }, []);
   const purchases = useMemo(() => purchasesFor(state), [state]);
   // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
@@ -104,13 +110,18 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {
     setProblem("");
+    setTouched(true);
     setTicks((t) => ({ ...(t ?? {}), [key(share)]: !isTicked(share) }));
   };
-  // Ticks you change are what the card would answer now: going Back or jumping away keeps them as the draft.
+  // What leaving the card (Back, a jump, Close) keeps as its draft: by the same rule as Enter, the view on screen's own
+  // answer (none on Refund, or while that view has nothing to send), once you've changed something on the card.
+  const onScreenAnswer = mainAnswer(views, owes, answers);
+  const working = "change" in onScreenAnswer ? onScreenAnswer.change : null;
+  const workingKey = touched ? JSON.stringify(working) : "";
   useEffect(() => {
-    if (ticks && shown === "shares" && fill.picks.length > 0) onWorking(linkAnswer());
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only ticks you change count
-  }, [ticks]);
+    if (touched) onWorking(working);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reported when what it would answer changes
+  }, [workingKey]);
   const open = (to: MoneyInView) => {
     setViews((v) => go(v, to, owes));
     setProblem("");
