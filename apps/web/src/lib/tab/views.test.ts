@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { byMonth, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
+import { byMonth, filtersFrom, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -123,4 +123,26 @@ test("T5 rows by month, newest first, as the list gives them", () => {
     ["2026-12", 2],
     ["2025-03", 1],
   ]);
+});
+
+describe("T6 J and K beside the list", () => {
+  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id } }) as never;
+  const [n, a, b, c, d] = [v("n", "2026-12-30"), v("a", "2026-12-20"), v("b", "2026-12-15"), v("c", "2026-12-10"), v("d", "2026-12-05")];
+  test("one row on from the picked one; nothing past either end", () => {
+    expect(stepFrom([a, b, c], b, "j")).toBe(2);
+    expect(stepFrom([a, b, c], b, "k")).toBe(0);
+    expect(stepFrom([a, b, c], c, "j")).toBe(-1);
+    expect(stepFrom([a, b, c], a, "k")).toBe(-1);
+    expect(stepFrom([a, b], undefined, "j")).toBe(0);
+    expect(stepFrom([a, b], undefined, "k")).toBe(-1);
+    expect(stepFrom([], a, "j")).toBe(-1);
+  });
+  test("a picked row an edit took out goes on from where it would sort now, whatever arrived above it since", () => {
+    // C was third; N arrived on top; an edit took C out: J is D (below it), K is B (above it).
+    expect(stepFrom([n, a, b, d], c, "j")).toBe(3);
+    expect(stepFrom([n, a, b, d], c, "k")).toBe(2);
+    // The top row taken out: K has nowhere to go; the bottom one: J hasn't.
+    expect(stepFrom([b, c], a, "k")).toBe(-1);
+    expect(stepFrom([a, b], c, "j")).toBe(-1);
+  });
 });

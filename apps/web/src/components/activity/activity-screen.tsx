@@ -31,6 +31,8 @@ import {
   filtersFrom,
   filtersToQuery,
   noFilters,
+  rowById,
+  stepFrom,
   views,
   type Filters,
 } from "@/lib/tab/views";
@@ -104,17 +106,13 @@ export function ActivityScreen() {
   const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
-  // The row you picked (a click, J or K), by id, and where it was in the list. An edit that takes it out of the
-  // list (a filter it no longer matches) leaves it beside the list, saying Saved with Undo; J and K go on from
-  // where it was. A row you added follows its next version (`RowBeside`).
-  const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
-  const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
+  // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
+  // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
+  // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected = picked ? rows.findIndex((v) => v.row.id === picked) : -1;
   // Set by J and K: the row they pick, to take focus once it's drawn.
   const focusPicked = useRef<string | null>(null);
-  const select = (at: number) => {
-    const view = rows[at];
-    setPicked(view ? { id: view.row.id, at } : null);
-  };
   // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
   const [pages, setPages] = useState(1);
   const drawn = rows.slice(0, Math.max(pages * PAGE, selected + 1));
@@ -166,14 +164,11 @@ export function ActivityScreen() {
       const key = event.key.toLowerCase();
       if (key === "j" || key === "k") {
         event.preventDefault();
-        // One row on from the picked one; from one that left the list, from the gap it left (J is the row now in its
-        // place). Nowhere to go (past either end, or an empty list) moves nothing: the row beside the list stays.
-        const from = at >= 0 || !picked ? at : key === "j" ? picked.at - 1 : picked.at;
-        const next = from + (key === "j" ? 1 : -1);
-        const view = list[next];
-        if (!view) return;
-        focusPicked.current = view.row.id;
-        select(next);
+        // One row on; nowhere to go (past either end, an empty list) moves nothing, so the row beside the list stays.
+        const next = list[stepFrom(list, picked ? rowById(tab, picked) : undefined, key)];
+        if (!next) return;
+        focusPicked.current = next.row.id;
+        setPicked(next.row.id);
         return;
       }
       // A row you've moved focus to (Tab) is the one the keys act on; otherwise the selected one.
@@ -216,7 +211,7 @@ export function ActivityScreen() {
   const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
 
   // On a laptop the picked row (a click, J/K), or the first, sits beside the list, all of it.
-  const besideId = picked?.id ?? rows[0]?.row.id ?? null;
+  const besideId = picked ?? rows[0]?.row.id ?? null;
   // What the list covers: its first and last day, with the years when they aren't this one.
   const days = rows.map((v) => v.date).sort();
   const first = days[0];
@@ -414,7 +409,7 @@ export function ActivityScreen() {
           selected={selected}
           besideId={laptop ? besideId : null}
           hrefOf={hrefOf}
-          onSelect={select}
+          onSelect={(i) => setPicked(rows[i]?.row.id ?? null)}
           onReveal={(count) => setPages((p) => Math.max(p, Math.ceil(count / PAGE)))}
           counted={heading?.counted ?? "yourSpend"}
           person={filters.person}
@@ -471,8 +466,8 @@ export function ActivityScreen() {
         rowId={besideId}
         hrefOf={hrefOf}
         // Using the panel pins its row (the first one shown is picked the moment you touch it), so it stays when an edit takes it out of the list.
-        onUse={(id) => setPicked((p) => (p?.id === id ? p : { id, at: Math.max(0, rows.findIndex((v) => v.row.id === id)) }))}
-        onMoved={(id) => setPicked((p) => ({ id, at: p?.at ?? 0 }))}
+        onUse={setPicked}
+        onMoved={setPicked}
       />
     )}
     </div>

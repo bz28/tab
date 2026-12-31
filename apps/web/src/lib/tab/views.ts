@@ -258,11 +258,30 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       if (filters.to && v.date > filters.to) return false;
       return matches(state, v, filters.q);
     })
-    .sort((a, b) =>
-      a.date === b.date
-        ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
-        : b.date.localeCompare(a.date),
-    );
+    .sort(newestFirst);
+}
+
+/** The list's one order: newest day first, then latest posted, then by name, then id (so it never ties). */
+export function newestFirst(a: Pick<RowView, "date" | "row">, b: Pick<RowView, "date" | "row">): number {
+  return a.date === b.date
+    ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
+    : b.date.localeCompare(a.date);
+}
+
+/**
+ * J or K from `picked` in `list` (the rows shown, newest first): the index of the row one on, or -1 when there's
+ * none (past either end, an empty list). A picked row that's left the list (an edit took it out) is placed where
+ * it would sort, from the list as it is now, so J is the row after that place and K the row before. Nothing picked:
+ * J is the first row.
+ */
+export function stepFrom(list: RowView[], picked: RowView | undefined, key: "j" | "k"): number {
+  const at = picked ? list.findIndex((v) => v.row.id === picked.row.id) : -1;
+  if (at >= 0) return key === "j" ? (at + 1 < list.length ? at + 1 : -1) : at - 1;
+  if (!picked) return key === "j" && list.length > 0 ? 0 : -1;
+  // Where it was: the rows that sort before it are above its place.
+  const gap = list.filter((v) => newestFirst(v, picked) < 0).length;
+  const next = key === "j" ? gap : gap - 1;
+  return next >= 0 && next < list.length ? next : -1;
 }
 
 /** Rows grouped by month (`YYYY-MM`), newest month first, as the list gives them. */
