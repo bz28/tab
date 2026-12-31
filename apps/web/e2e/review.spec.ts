@@ -81,9 +81,9 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(progress(page)).toContainText(`Card 2 of ${count}`);
   await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
   // The category is a fixed row on every card; picking one is part of the draft, nothing more.
-  await page.getByTestId("category-row").click();
+  await page.getByTestId("card-category").click();
   await page.getByRole("option", { name: "Gifts" }).click();
-  await expect(page.getByTestId("category-row")).toContainText("Gifts");
+  await expect(page.getByTestId("card-category")).toContainText("Gifts");
   await expect(card(page)).toContainText("Jordan Lee");
   await main(page).click();
 
@@ -107,6 +107,7 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(card(page)).toContainText("Zelle from Alex Chen");
 
   // Nothing counted yet: Home's numbers are what's confirmed.
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
   await open(page, "/");
   if (spendBefore) await expect(page.getByTestId("your-spend")).toHaveText(spendBefore);
   await expect(page.getByTestId("review-bar-details")).toContainText("3 drafted, not counted until you confirm");
@@ -201,11 +202,8 @@ test("R2 a draft changed underneath asks for another look, and Next keeps it", a
   const ids = await withSplitHistory(page, workerEmail);
   await open(page, "/review");
   await main(page).click();
-  // The draft lands on the server (a reload still has it) before you go elsewhere.
-  await expect.poll(async () => {
-    await open(page, `/review?row=${ids.rows["tacos-new"]}`);
-    return page.getByTestId("draft-note").isVisible();
-  }).toBe(true);
+  // The draft lands on the server before you go elsewhere.
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
   // Los Tacos gets a category on its own screen.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
   await page.getByRole("button", { name: /^Category:/ }).first().click();
@@ -216,6 +214,7 @@ test("R2 a draft changed underneath asks for another look, and Next keeps it", a
   await expect(page.getByTestId("draft-note")).toContainText("changed somewhere else");
   await expect(slot(page)).toHaveAttribute("data-state", "look");
   await main(page).click();
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
   await open(page, `/review?row=${ids.rows["tacos-new"]}`);
   await expect(slot(page)).toHaveAttribute("data-state", "drafted");
 });
@@ -245,6 +244,7 @@ test("M7 the next card shows at once while the draft is on its way, worked out w
   await expect(card(page)).toContainText("Jordan Lee", { timeout: 1_000 });
   await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
   await page.unrouteAll({ behavior: "wait" });
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
   // Saved on the server: a reload still has it.
   await open(page, `/review?row=${ids.rows["tacos-new"]}`);
   await expect(page.getByTestId("draft-note")).toContainText("Drafted.");

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { confirmDrafts, expect, expectFitsWidth, screenshot, test } from "./december";
+import { confirmDrafts, draftsLanded, expect, expectFitsWidth, screenshot, test } from "./december";
 import { addRows } from "./seed-accounts";
 
 /** Opens a screen and waits for React to take over (clicks and screenshots before that are lost or race it). */
@@ -49,11 +49,13 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("radio", { name: /Alex/ }).click();
   await tie.getByRole("button", { name: "Same money · Next" }).click();
+  await draftsLanded(page);
   // So is the pending charge a posted row replaced (E4).
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   const pick = page.getByTestId("pending-pick-card");
   await pick.getByRole("radio").first().click();
   await pick.getByRole("button", { name: "That one · Next" }).click();
+  await draftsLanded(page);
 
   // Every other card, then Confirm all of it.
   await open(page, "/review");
@@ -466,6 +468,7 @@ test.describe("signed out mid-session", () => {
     await open(page, `/review?row=${december.rows["venmo-fee"]}`);
     await page.context().clearCookies();
     await page.getByTestId("main-action").click();
-    await expect(page.getByTestId("undo-bar")).toContainText("Sign in again to save that");
+    // The draft couldn't be saved: the card says why, and it's To do again.
+    await expect(page.getByTestId("review-notice")).toContainText("Sign in again to save that");
   });
 });

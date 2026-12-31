@@ -52,12 +52,20 @@ export const test = base.extend<{ december: DecemberIds }>({
 
 export { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, screenshot } from "./fixtures";
 
+/** Waits until To review's drafts have reached the server (the screen is busy until they land). */
+export async function draftsLanded(page: import("@playwright/test").Page) {
+  const { expect } = await import("@playwright/test");
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+}
+
 /**
  * Confirm every To review draft (answers on cards are drafts until you do): the summary's Confirm, then the
  * next card or All caught up. Returns the summary's lines as they read before confirming.
  */
 export async function confirmDrafts(page: import("@playwright/test").Page): Promise<string[]> {
   const { expect } = await import("@playwright/test");
+  // A draft just answered is on its way to the server: let it land before leaving the page.
+  await draftsLanded(page);
   await page.goto("/review");
   await page.waitForLoadState("networkidle");
   const summary = page.getByTestId("review-summary");

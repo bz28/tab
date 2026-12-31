@@ -96,7 +96,7 @@ export function CategoryPicker({
         {row ? (
           <button
             type="button"
-            data-testid="category-row"
+            data-testid="card-category"
             aria-label={`${label}: ${current?.name ?? "No category"}${row.note ? `, ${row.note}` : ""}`}
             className="tap flex min-h-11 w-full items-center gap-3 rounded-xl border bg-card px-3 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
           >

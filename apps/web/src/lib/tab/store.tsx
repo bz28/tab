@@ -182,13 +182,13 @@ export function createServerStore(initial: TabView): TabStore {
       inflight -= 1;
       const why = await failed();
       const outcome = { ok: false as const, error: why.ok ? "" : why.error };
-      // What the server did is unknown: read it back (the screens show what it holds, or say Reload).
+      // What the server did is unknown: read it back. If that fails too (signed out, offline), the screen keeps
+      // the drafts the server last confirmed and says why; nothing counted either way, so there's nothing to reload for.
       if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
       try {
         await load();
       } catch {
-        lastLoadFailed = true;
-        savedSeq += 1;
+        view = { ...view, drafts: overlay(server) };
       }
       notify();
       return outcome;

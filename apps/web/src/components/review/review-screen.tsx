@@ -43,6 +43,8 @@ export function ReviewScreen() {
   const queue = useMemo(() => reviewQueue(tab), [tab]);
   const counts = queueCounts(queue);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  // Drafts on their way to the server: the screen says it's busy until they land.
+  const sending = useSyncExternalStore(store.subscribe, store.getPending, store.getPending) > 0;
 
   const [place, setPlace] = useState<Place | null>(() => {
     if (asked && queue.some((c) => c.rowId === asked)) return { card: asked };
@@ -200,7 +202,7 @@ export function ReviewScreen() {
 
   if (showSummary || !current || !view) {
     return (
-      <div className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div data-testid="review-screen" aria-busy={sending || undefined} className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
         {column}
         <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-4">
           <div className="flex items-center justify-between">
@@ -262,7 +264,7 @@ export function ReviewScreen() {
   };
 
   return (
-    <div className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div data-testid="review-screen" aria-busy={sending || undefined} className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
       {column}
       <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-4 pb-24 md:pb-0">
         <header className="flex flex-col gap-3">
