@@ -206,7 +206,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 
 | # | Case | Expected |
 | --- | --- | --- |
-| M1 | Who a money-out card suggests | Pre-ticked only with 2+ other rows of this same merchant split with them, and it says how many; the rest by how often, then how recently; dropped rows, money in and $0 shares don't count; the same ledger always suggests the same |
+| M1 | Who a money-out card suggests | Pre-ticked only with 2+ other rows of this same merchant split with them, more than half of the answered rows there, and it says how many of how many (W4); the rest by how often, then how recently; dropped rows, money in and $0 shares don't count; the same ledger always suggests the same |
 | M2 | Who a money-in card asks about | The sender only by exact name (case and spaces aside), read by N1's rule; when they owe you, their open shares newest first, none ticked (nothing by date or amount); a fill of what you tick goes as far as the payment, named by purchase and person ("Alex's share of Los Tacos No. 1"), the rest "$X left · stays on the payment to link later"; otherwise "What did they pay you back for?" (N2); two people with that name: it asks, never guesses; a fill never links more than the payment or a share |
 | M3 | The queue | Oldest first; every card left is in it (to do, drafted, look again) until it's confirmed; Next goes to the next card still waiting, going round once, so a skipped card comes round again; Back goes to the card before; once every card is drafted, the summary; Close and coming back (or another device) starts at the first card still waiting |
 | M4 | Home's review bar | "N to review", the queue's own count, about how long what's waiting takes and how many look like splits (M1's rule); with answers not saved yet, "D not saved yet · T to do" (together, the same count) with Save and Resume (U1); Start or Resume (or R) opens the queue; hidden at 0 |
@@ -374,3 +374,14 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | X2 | Alex owes $40.00 on Los Tacos (Dec 10) and $40.00 from 2025; his +$40.00 | His open shares newest first, the 2025 one saying 2025, none ticked, even the one of exactly the payment; Link · Next until you tick one, then Yes, link $40.00 · Next; every purchase 25 at a time with Show more, a pick further back still shown |
 | X3 | "Zelle from Alex Chen" +$110.00; Alex's Venmo; the deposit | "Alex Chen paid you · Zelle"; "Alex Chen paid you"; "Mobile deposit" |
 | X4 | A money-in card with a long list, on a phone | The main button stays in view at the bottom of the screen; one scroll, no list scrolling inside the card |
+
+**W. Review cards, faster and without surprises** ([decision](decisions/2026-12-31_review_cards_faster.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| W1 | The category search: "gift" + Enter with Gifts listed; ↓ then Enter; "Pet stuff" + Enter | Enter picks the highlighted line, the first match to start: Gifts, and no "gift" made; ↓ moves to the next; "Create “Pet stuff”" is its own line, and Enter picks it only when nothing matches |
+| W2 | The picker on a card or a row | Suggested first: the bank's guess, then this merchant's last two categories (newest first, each once, none archived), then every category A–Z |
+| W3 | A money-out card with No category; its answer on the summary | The category row says "No category · pick one"; the summary lists it first, under "Still no category", with "· No category" on its line; a category picked takes it out |
+| W4 | Sweetgreen −$17.45, Jordan on 3 past Sweetgreen splits among 8 answered Sweetgreen rows; Lilia split with Alex 3 of 3 | Jordan isn't ticked (3 of 8 is no split), still first among the faces; Alex is, "you split Lilia with them 3 of 3 times"; rows still in To review count neither way |
+| W5 | Two $32 Venmos (Dec 19, 20) and the Chase $32 (Dec 21) that's one of them | The "which one" card comes before both Venmos, not after |
+| W6 | The faces on a laptop | Every name whole ("Jordan" with its key), a long one on two lines; never cut |
