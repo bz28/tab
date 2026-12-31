@@ -2,7 +2,7 @@
 
 import { sameName } from "@tab/ledger";
 import { Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
@@ -142,8 +142,9 @@ export function PaidBackFor({
       words,
     };
   }
+  // Told in the same commit as the change that made it, so whoever saves (Enter, the main button) has it at once.
   const key = JSON.stringify(asked);
-  useEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
+  useLayoutEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
 
   const toggle = (item: Item) => {
     setRefused(null);

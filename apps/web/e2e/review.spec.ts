@@ -299,10 +299,8 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
           await page.waitForURL((url) => url.pathname === "/");
         }
         else {
-          // The card's Enter, with nothing focused (in a field, the field keeps its keys), once the card has caught up with
-          // what you just did (a person is never faster than the next frame; a test can be).
+          // The card's Enter, with nothing focused (in a field, the field keeps its keys).
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-          await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
           await page.keyboard.press("Enter");
         }
       } else if ("see" in step) {
@@ -450,3 +448,45 @@ test("R11 two payments from someone new: the second card answers them by name, a
   await open(page, "/people");
   await expect(page.getByTestId("person").filter({ hasText: "Sean Diaz" })).toHaveCount(1);
 });
+
+// A keyboard can tick and answer before the next frame (Space, then Enter): the answer is the one with that tick, never
+// the card as it was a render ago. Each case changes something and answers in one go, with nothing in between.
+for (const how of ["Enter", "the main button"] as const) {
+  const answer = how === "Enter" ? "blur-enter" : "main";
+  test(`R11 ${how} right after a tick, in the same moment, answers with that tick (money in): the card never reads a stale answer`, async ({ page, workerEmail }) => {
+    const ids = await withSplitHistory(page, workerEmail);
+    // The made-up Mobile deposit (+$500.00): what did it pay back for? Tick Whole Foods, leave the rest, answer.
+    await open(page, `/review?row=${ids.rows["deposit"]}`);
+    await page.getByText(/Leave the \$[\d.,]+ on the payment/).waitFor({ state: "detached" }).catch(() => undefined);
+    await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
+    await page.evaluate((answer) => {
+      [...document.querySelectorAll("label")]
+        .find((l) => /Leave the \$[\d.,]+ on the payment/.test(l.textContent ?? ""))
+        ?.querySelector("input")
+        ?.click();
+      if (answer === "main") return (document.querySelector("[data-testid=main-action]") as HTMLElement | null)?.click();
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, answer);
+    await draftsLanded(page);
+    await open(page, `/review?row=${ids.rows["deposit"]}`);
+    await expect(page.getByTestId("draft-note")).toContainText(/Mobile deposit → Whole Foods/);
+  });
+
+  test(`R11 ${how} right after a face, in the same moment, answers with that face (a split): the card never reads a stale answer`, async ({ page, workerEmail }) => {
+    await withSplitHistory(page, workerEmail);
+    // Los Tacos, Alex pre-ticked: tap Sam and answer at once.
+    await open(page, "/review");
+    await expect(card(page)).toContainText("Los Tacos No. 1");
+    const rowId = await slot(page).getAttribute("data-row-id");
+    await page.evaluate((answer) => {
+      (document.querySelector("[role=checkbox][aria-label^='Sam Park']") as HTMLElement | null)?.click();
+      if (answer === "main") return (document.querySelector("[data-testid=main-action]") as HTMLElement | null)?.click();
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, answer);
+    await draftsLanded(page);
+    await open(page, `/review?row=${rowId}`);
+    await expect(page.getByTestId("draft-note")).toContainText(/Los Tacos No\. 1 → .*Sam/);
+  });
+}

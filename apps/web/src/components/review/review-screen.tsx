@@ -14,6 +14,7 @@ import { draftedState, type Draft } from "@/lib/labels/drafts";
 import { draftLine, firstCard, nextCard, previousCard, queueCounts, reviewQueue, splitSuggestions, type SummaryGroup } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
+import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
 import { CategoryRow, DraftNote, Kbd, plainKey } from "./parts";
@@ -180,17 +181,13 @@ export function ReviewScreen() {
   }, [store]);
 
   // ← back, → skip, Esc close (the cards handle their own keys).
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!plainKey(event) || showSummary) return;
-      if (event.key === "ArrowRight") skip();
-      else if (event.key === "ArrowLeft") back();
-      else if (event.key === "Escape") close();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  useKeys((event) => {
+    if (!plainKey(event) || showSummary) return;
+    if (event.key === "ArrowRight") skip();
+    else if (event.key === "ArrowLeft") back();
+    else if (event.key === "Escape") close();
+    else return;
+    event.preventDefault();
   });
 
   if (stale) {

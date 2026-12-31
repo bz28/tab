@@ -5,6 +5,8 @@ import { evenShares, ME, type PersonId, type SplitSuggestion } from "@tab/ledger
 import { ChevronLeft, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useKeys, useNow } from "@/lib/use-now";
+
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
@@ -86,10 +88,11 @@ export function SpendCard({
   }, [touched, selected]);
 
   const justMe = () => onAnswer(justMeAnswer());
-  const split = () => {
+  // Enter and the main button answer with every face you tapped so far, even one a moment ago (`useNow`).
+  const split = useNow(() => {
     if (selected.length > 0 && !even.ok) return;
     onAnswer(splitAnswer(selected));
-  };
+  });
   const notMine = () => {
     if (selected.length === 0) return setProblem("Tap who it was for first, then Not mine.");
     onAnswer({ kind: "notMine", rowId: row.id, people: selected });
@@ -98,23 +101,18 @@ export function SpendCard({
   const openCustom = () => setCustom(Object.fromEntries(splitWith.map((id) => [id, centsInput(evenOf(id))])));
 
   // 1–9 toggle the faces in order, ↵ saves, M just me, N not mine, T transfer (the queue handles → and Esc).
-  useEffect(() => {
-    if (custom) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!plainKey(event)) return;
-      const key = event.key.toLowerCase();
-      const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-      const face = faces[digit];
-      if (face) toggle(face);
-      else if (event.key === "Enter" && enterSaves(event.target)) split();
-      else if (key === "m") justMe();
-      else if (key === "n") notMine();
-      else if (key === "t") transfer();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  useKeys((event) => {
+    if (custom || !plainKey(event)) return;
+    const key = event.key.toLowerCase();
+    const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+    const face = faces[digit];
+    if (face) toggle(face);
+    else if (event.key === "Enter" && enterSaves(event.target)) split();
+    else if (key === "m") justMe();
+    else if (key === "n") notMine();
+    else if (key === "t") transfer();
+    else return;
+    event.preventDefault();
   });
 
   if (custom) {
@@ -383,13 +381,14 @@ function CustomAmounts({
   const sum = cents.reduce<number>((a, c) => a + (c ?? 0), 0);
   const gap = total - sum;
   const sign = amount < 0 ? -1 : 1;
-  const save = () => {
+  // Saves the amounts as typed so far, even a keystroke a moment ago (`useNow`).
+  const save = useNow(() => {
     setTried(true);
     if (bad || gap !== 0) return;
     onSave(people.map((person, i) => ({ person, amount: sign * (cents[i] ?? 0) })));
-  };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+  });
+  useKeys(
+    (event) => {
       if (event.key === "Escape" && !document.querySelector("[role=dialog]")) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -398,10 +397,9 @@ function CustomAmounts({
         event.preventDefault();
         save();
       }
-    };
-    document.addEventListener("keydown", onKey, { capture: true });
-    return () => document.removeEventListener("keydown", onKey, { capture: true });
-  });
+    },
+    { capture: true },
+  );
   return (
     <div className="flex flex-col gap-4">
       <button type="button" onClick={onBack} className="tap -ml-2 inline-flex h-10 w-fit items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground">

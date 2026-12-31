@@ -338,6 +338,20 @@ test("C14 C16 Income or a gift: not a payback, and it says so; the $X left can b
   await expect(page.getByLabel("Count the $120.00 left as income")).toBeChecked();
 });
 
+test("R11 the Link sheet's Save right after a tick, in the same moment, saves with that tick: never a stale answer", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["venmo-alex-160"]}/link`);
+  await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
+  // Leave the rest and press Save in one go, nothing in between (as fast as any keyboard).
+  await page.evaluate(() => {
+    [...document.querySelectorAll("label")]
+      .find((l) => /Leave the \$120\.00 on the payment/.test(l.textContent ?? ""))
+      ?.querySelector("input")
+      ?.click();
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")?.click();
+  });
+  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $120.00 left");
+});
+
 test("a refund and a transfer say why there's nothing to link or split", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["carbone-refund"]}/link`);
   await expect(page.getByText(/This is a refund: it lowers its charge/)).toBeVisible();

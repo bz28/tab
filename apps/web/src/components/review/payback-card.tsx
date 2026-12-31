@@ -4,6 +4,8 @@ import { fillShares, ME, NEW_YORK, sameRef, suggestPayback, type PersonId, type 
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useKeys, useNow } from "@/lib/use-now";
+
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
@@ -104,11 +106,12 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     // A refund is answered by tapping its charge: Enter has nothing to send.
     refund: { problem: refundable?.charges.length ? "Tap the charge it refunds." : "There's no charge to pick here: tap Not a refund." },
   };
-  const save = () => {
+  // Enter and the main button answer with everything you did so far, even a tick a moment ago (`useNow`).
+  const save = useNow(() => {
     const answer = mainAnswer(views, owes, answers);
     if ("problem" in answer) return setProblem(answer.problem);
     onAnswer(answer.change);
-  };
+  });
   const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
@@ -136,21 +139,17 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   };
 
   // 1–9 tick shares (on the shares view), ↵ answers the view on screen, N not a payback, T transfer.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!plainKey(event)) return;
-      const k = event.key.toLowerCase();
-      const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-      const share = shown === "shares" ? shares[digit] : undefined;
-      if (share) toggle(share.share);
-      else if (event.key === "Enter" && enterSaves(event.target)) save();
-      else if (k === "n") notPayback();
-      else if (k === "t") transfer();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  useKeys((event) => {
+    if (!plainKey(event)) return;
+    const k = event.key.toLowerCase();
+    const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+    const share = shown === "shares" ? shares[digit] : undefined;
+    if (share) toggle(share.share);
+    else if (event.key === "Enter" && enterSaves(event.target)) save();
+    else if (k === "n") notPayback();
+    else if (k === "t") transfer();
+    else return;
+    event.preventDefault();
   });
 
   /** A view's wrapper: always mounted, so its answer survives; shown only when it's the one on screen. */
