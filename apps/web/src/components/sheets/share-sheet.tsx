@@ -27,6 +27,8 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   const { share, row } = sheet;
   const [way, setWay] = useState<Way>("link");
   const [payment, setPayment] = useState<string | null>(null);
+  // Save is never greyed out (DESIGN.md): pressed with nothing to save yet, it says what's missing.
+  const [tried, setTried] = useState(false);
   const { busy, notice, save, undo } = useSave();
   const ref = { rowId: row.id, person: share.person };
 
@@ -35,6 +37,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   if (seen !== sheetKey) {
     setSeen(sheetKey);
     setPayment(null);
+    setTried(false);
   }
 
   const asked: Change | null =
@@ -45,7 +48,8 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
   const canSave = !busy && !checking && !error && !!asked && !!preview?.ok && preview.changed;
 
   const onSave = () => {
-    if (!asked) return;
+    setTried(true);
+    if (!canSave || !asked) return;
     const words = asked.kind === "link" ? `Linked to ${share.name}'s share` : asked.kind === "paidInCash" ? "Marked paid in cash" : `${share.name}'s share is on you`;
     void save(asked, words);
   };
@@ -117,7 +121,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                       )
                     }
                   >
-                    {s.kind === "link" ? "Unlink" : "Undo"}
+                    {s.kind === "link" ? "Unlink" : "Remove"}
                   </Button>
                 )}
               </li>
@@ -190,7 +194,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
       {share.open > 0 && way !== "open" && (
         <SaveBar
           action={
-            <Button onClick={onSave} disabled={!canSave}>
+            <Button onClick={onSave} disabled={busy}>
               Save
             </Button>
           }
@@ -200,7 +204,9 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
           ) : checking ? (
             <span className="text-muted-foreground">Checking…</span>
           ) : way === "link" && !payment ? (
-            <span className="text-muted-foreground">Pick a payment</span>
+            <span role={tried ? "alert" : undefined} className={tried ? "font-medium text-attention" : "text-muted-foreground"}>
+              Pick a payment
+            </span>
           ) : way === "link" && piece ? (
             <span>
               Links <Money cents={piece.amount} />

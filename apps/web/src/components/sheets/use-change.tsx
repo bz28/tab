@@ -65,6 +65,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   paidBackFor: actions.paidBackFor,
   refund: actions.refund,
   setType: actions.setType,
+  pairTransfer: actions.pairTransfer,
+  unpair: actions.unpair,
   // People
   renamePerson: actions.renamePerson,
   setStartingBalance: actions.setStartingBalance,

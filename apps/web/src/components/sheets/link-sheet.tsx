@@ -22,7 +22,7 @@ const keyOf = (share: ShareRef) => JSON.stringify(share);
  * The Link sheet, on money that came in: what it's linked to (Unlink each),
  * and for what isn't linked yet, the same flow as the money-in card: "What
  * did Sean pay you back for?" over every purchase (`PaidBackFor`), or not a
- * payback (it becomes Income), or a refund of one of them. Save waits until
+ * payback (it becomes Income), or a refund (Refund of which charge, its own sheet). Save waits until
  * the picks add up, or you choose to leave the rest on the payment.
  */
 export function LinkSheet({
@@ -40,7 +40,6 @@ export function LinkSheet({
 }) {
   // Ticked at once; the save behind it follows (and a refusal puts it back).
   const [restIsIncome, setRestIsIncome] = useState(sheet.restIsIncome);
-  const [refund, setRefund] = useState(false);
   // Save is never greyed out: pressed before the picks add up, it says what's missing (DESIGN.md).
   const [tried, setTried] = useState(false);
   const [asked, setAsked] = useState<Asked | null>(null);
@@ -54,7 +53,6 @@ export function LinkSheet({
   if (seen !== sheetKey) {
     setSeen(sheetKey);
     setRestIsIncome(sheet.restIsIncome);
-    setRefund(false);
     setTried(false);
   }
 
@@ -174,9 +172,9 @@ export function LinkSheet({
           purchases={purchases}
           balances={balances}
           people={people}
-          refund={refund}
+          refund={false}
           onAsked={onAsked}
-          onRefund={(p) => void save({ kind: "refund", rowId: paymentRowId, of: p.id }, `A refund of ${p.name}`)}
+          onRefund={() => undefined}
         />
       )}
 
@@ -190,13 +188,14 @@ export function LinkSheet({
           <Button variant="secondary" onClick={() => void save({ kind: "setType", rowId: paymentRowId, type: "Transfer" }, "A transfer between your accounts")}>
             Transfer
           </Button>
-          <Button variant="secondary" aria-pressed={refund} onClick={() => setRefund((r) => !r)}>
-            {refund ? "Back" : "Refund"}
+          {/* "Refund of which charge?" is one list, on its own sheet, wherever you start. */}
+          <Button asChild variant="secondary">
+            <SheetLink href={`/activity/${paymentRowId}/refund?back=${encodeURIComponent(`/activity/${paymentRowId}/link`)}`}>Refund</SheetLink>
           </Button>
         </div>
       )}
 
-      {left > 0 && !refund && (
+      {left > 0 && (
         <SaveBar
           action={
             <Button onClick={onSave} disabled={busy}>

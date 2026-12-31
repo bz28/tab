@@ -298,11 +298,8 @@ test("N10 What's owed follows the person From names: another name shows their ow
   await carbone.getByRole("checkbox").click();
   await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Alex owes nothing on it" })).toBeVisible();
   await expect(carbone.getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
-  // In Refund, the note doesn't apply (any purchase can be tapped), so it goes; Back brings it back.
-  await page.getByRole("button", { name: "Refund" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "owes nothing" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Back" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Alex owes nothing" })).toBeVisible();
+  // Refund is its own sheet (Refund of which charge, P4), so the note never shows there.
+  await expect(page.getByRole("link", { name: "Refund" })).toHaveAttribute("href", /\/refund\?back=/);
   // The note follows From: Sam owes on it, so it goes.
   await page.getByLabel("Who it's from").fill("Sam Park");
   await expect(page.getByRole("alert").filter({ hasText: "Alex owes nothing" })).toHaveCount(0);

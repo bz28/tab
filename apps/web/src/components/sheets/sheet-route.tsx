@@ -49,7 +49,8 @@ export function SheetRoute({ title, back, body }: { title: string; back: string;
         )}
       >
         {!laptop && <div aria-hidden className="mx-auto mt-3 h-1.25 w-9 shrink-0 rounded-full bg-input" />}
-        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 pb-8 lg:px-7 lg:pt-8">
+        {/* No bottom padding on the scroller: a sticky Save bar sits on its very bottom edge, so nothing scrolls by beneath it. The room at the end is a spacer. */}
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 pt-4 lg:px-7 lg:pt-8">
           <header className="flex flex-col gap-1">
             <Link
               href={back}
@@ -63,6 +64,7 @@ export function SheetRoute({ title, back, body }: { title: string; back: string;
             </Drawer.Title>
           </header>
           {body}
+          <div aria-hidden className="-mt-5 h-8 shrink-0" />
         </div>
       </Drawer.Content>
     </Drawer.Root>

@@ -1,12 +1,14 @@
 "use client";
 
 import { ChevronRight, Plus, X } from "lucide-react";
+import { evenShares, ME, restOnMe, spreadEvenly, type Share } from "@tab/ledger";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
+import { gapWords } from "@/lib/labels/words";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -16,14 +18,15 @@ import { SheetLink } from "./sheet-link";
 import { AmountInput, LooseCard, SaveBar, Section, Segments } from "./parts";
 import { SaveNotice, usePreview, useSave } from "./use-change";
 
-const ME = "me";
-
 type Mode = "even" | "custom" | "justMe" | "notMine";
 
-/** The draft: what you're changing the split to. `remove` is "take this person out", spread the plan's way. */
+/**
+ * The draft: what you're changing the split to. `remove` is "take this person out", spread the plan's way.
+ * In custom, you take whatever the others leave (`restOnMe`), until you type your own amount (`pinned`).
+ */
 type Draft =
   | { kind: "remove"; person: string }
-  | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string> };
+  | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string>; pinned?: boolean };
 
 export interface PersonOption {
   id: string;
@@ -46,6 +49,30 @@ function savedDraft(sheet: RowSheet): Draft {
   };
 }
 
+/** Amounts typed (or shown) as cents with the row's sign; an empty field counts as $0.00 for what's left to you. */
+function typedShares(row: number, draft: Extract<Draft, { kind: "edit" }>, people: string[]): Share[] {
+  return people.map((person) => {
+    const cents = parseCents(draft.amounts[person] ?? "") ?? 0;
+    return { person, amount: row < 0 ? -cents : cents };
+  });
+}
+
+/** A custom draft's shares as they'd save: yours the rest of the row unless you typed it. */
+function customLines(row: number, draft: Extract<Draft, { kind: "edit" }>): Share[] {
+  const shares = typedShares(row, draft, draft.members);
+  return draft.pinned || !draft.members.includes(ME) ? shares : restOnMe(row, shares);
+}
+
+/** What's on screen for an even split (or just me, or not mine), the server's own way: what Custom starts from. */
+function shownAmounts(row: number, mode: Mode, members: string[]): Record<string, string> {
+  const others = members.filter((p) => p !== ME);
+  const people = mode === "justMe" ? [ME] : mode === "notMine" ? others : [ME, ...others];
+  const shares = people.length ? evenShares(row, people) : null;
+  const amounts: Record<string, string> = Object.fromEntries(members.map((p) => [p, "0.00"]));
+  if (shares?.ok) for (const s of shares.value) amounts[s.person] = centsInput(s.amount);
+  return amounts;
+}
+
 /** The change a draft asks for, or why it can't be asked yet. */
 function changeOf(sheet: RowSheet, draft: Draft, names: Record<string, string>): Change | string {
   const rowId = sheet.row.id;
@@ -59,24 +86,24 @@ function changeOf(sheet: RowSheet, draft: Draft, names: Record<string, string>):
     case "even":
       return others.length ? { kind: "splitEven", rowId, people: [ME, ...others] } : { kind: "justMe", rowId };
     case "custom": {
-      const shares = [];
+      // Everyone you didn't leave to the rest needs an amount (yours is the rest until you type it).
       for (const person of draft.members) {
-        const cents = parseCents(draft.amounts[person] ?? "");
-        if (cents === null) return `Type an amount for ${names[person] ?? "everyone"}`;
-        // A share has its row's sign: money out is negative.
-        shares.push({ person, amount: sheet.row.amount < 0 ? -cents : cents });
+        if (person === ME && !draft.pinned) continue;
+        if (parseCents(draft.amounts[person] ?? "") === null) return `Type an amount for ${person === ME ? "yourself" : (names[person] ?? "everyone")}`;
       }
-      return { kind: "splitCustom", rowId, shares };
+      // A share has its row's sign: money out is negative.
+      return { kind: "splitCustom", rowId, shares: customLines(sheet.row.amount, draft) };
     }
   }
 }
 
 /**
  * The Split sheet: who's in a row and how it's split. Even (to the cent),
- * custom amounts (Save waits until they add up and shows the gap), just me,
- * or not mine. Removing someone spreads their share across everyone left, you
- * included, in proportion; a payback that paid their share comes loose and
- * is flagged. Every amount shown comes from the server's preview.
+ * custom amounts (starting from what's on screen; you take whatever the
+ * others leave, so they add up, until you type yours), just me, or not mine.
+ * Removing someone spreads their share evenly over everyone left, you
+ * included, the odd cent on you; a payback that paid their share comes loose
+ * and is flagged. Every saved amount comes from the server's preview.
  */
 export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonOption[] }) {
   const [draft, setDraft] = useState<Draft>(() => savedDraft(sheet));
@@ -125,14 +152,25 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const setMode = (next: Mode) => {
     const base = editing();
     const withMe = next === "notMine" ? base.members.filter((p) => p !== ME) : base.members.includes(ME) ? base.members : [ME, ...base.members];
-    setDraft({ ...base, mode: next, members: next === "justMe" ? [ME] : withMe });
+    const members = next === "justMe" ? [ME] : withMe;
+    // Custom starts from the amounts on screen (an even split's, to the cent), and you take the rest from there.
+    const amounts = next === "custom" && base.mode !== "custom" ? shownAmounts(sheet.row.amount, base.mode, members) : base.amounts;
+    setDraft({ ...base, mode: next, members, amounts, pinned: next === "custom" && base.mode === "custom" && !!base.pinned });
   };
   const remove = (person: string) => {
-    // From the saved split, removing someone is the plan's rule: their share spreads across everyone left.
+    // From the saved split, removing someone is the plan's rule: their share spreads evenly over everyone left.
     if (pristine && savedPeople.has(person) && mode !== "notMine") return setDraft({ kind: "remove", person });
     const base = editing();
     const left = base.members.filter((p) => p !== person);
-    setDraft({ ...base, members: left, mode: base.mode === "custom" || left.some((p) => p !== ME) ? base.mode : "justMe" });
+    if (base.mode === "custom") {
+      // The same rule on the amounts you're editing: theirs spreads evenly over everyone left, the odd cent on you.
+      const lines = customLines(sheet.row.amount, base);
+      const removed = lines.find((l) => l.person === person)?.amount ?? 0;
+      const spread = spreadEvenly(lines.filter((l) => l.person !== person), removed);
+      const amounts = { ...base.amounts, ...Object.fromEntries(spread.map((l) => [l.person, centsInput(l.amount)])) };
+      return setDraft({ ...base, members: left, amounts });
+    }
+    setDraft({ ...base, members: left, mode: left.some((p) => p !== ME) ? base.mode : "justMe" });
   };
   const add = (person: string) => {
     const base = editing();
@@ -143,7 +181,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   };
   const setAmount = (person: string, text: string) => {
     const base = editing();
-    setDraft({ ...base, amounts: { ...base.amounts, [person]: text } });
+    // Typing your own amount stops you taking the rest: then what's left over shows as still to assign.
+    setDraft({ ...base, amounts: { ...base.amounts, [person]: text }, pinned: base.pinned || person === ME });
   };
   const createPerson = async () => {
     const result = await save({ kind: "createPerson", name: newName }, `Added ${newName.trim()}`);
@@ -156,9 +195,11 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
 
   // Nothing is called wrong before you tap Save. Amounts that don't add up yet show their gap as quiet help while you
   // type; after Save, that (or what's still missing) is the error.
-  const problem = typeof asked === "string" ? asked : preview && !preview.ok ? preview.error : null;
+  // You take the rest, so a custom split only goes wrong when the others come to more than it cost.
+  const over = draft.kind === "edit" && draft.mode === "custom" && !draft.pinned ? overBy(sheet.row.amount, draft) : 0;
+  const problem = over > 0 ? gapWords(over, false) : typeof asked === "string" ? asked : preview && !preview.ok ? preview.error : null;
   const error = tried ? problem : null;
-  const help = !tried && typeof asked !== "string" ? problem : null;
+  const help = !tried && (over > 0 || typeof asked !== "string") ? problem : null;
   const onSave = () => {
     setTried(true);
     // Missing amounts and a gap are on screen now. Once the preview is back it decides whether there's anything
@@ -258,10 +299,16 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
                   ) : (
                     <span className="truncate font-medium">{names[person]}</span>
                   )}
-                  <span className="text-caption text-muted-foreground">{status(person, line)}</span>
+                  <span className="text-caption text-muted-foreground">
+                    {person === ME && mode === "custom" && draft.kind === "edit" && !draft.pinned ? "the rest" : status(person, line)}
+                  </span>
                 </div>
                 {mode === "custom" && draft.kind === "edit" ? (
-                  <AmountInput label={`${names[person]}'s share`} value={draft.amounts[person] ?? ""} onChange={(t) => setAmount(person, t)} />
+                  <AmountInput
+                    label={person === ME ? "Your share" : `${names[person]}'s share`}
+                    value={person === ME && !draft.pinned ? centsInput(restOf(sheet.row.amount, draft)) : (draft.amounts[person] ?? "")}
+                    onChange={(t) => setAmount(person, t)}
+                  />
                 ) : (
                   <Money cents={line?.amount ?? 0} className={cn("font-medium", !line && "text-muted-foreground")} />
                 )}
@@ -314,7 +361,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
         </ul>
         {draft.kind === "remove" && (
           <p className="px-1 text-caption text-muted-foreground">
-            {names[draft.person]}&apos;s share spreads across everyone left, you included, in proportion.
+            {names[draft.person]}&apos;s share spreads evenly over everyone left, you included.
           </p>
         )}
         {/* Only from a fresh preview, so it never describes the split you just left. */}
@@ -355,11 +402,23 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   );
 }
 
+/** Your amount in a custom split you haven't typed: the rest of the row (may be over it, then $0.00 here and the gap below). */
+function restOf(row: number, draft: Extract<Draft, { kind: "edit" }>): number {
+  const mine = customLines(row, draft).find((s) => s.person === ME)?.amount ?? 0;
+  return mine * row < 0 ? 0 : mine;
+}
+
+/** How far the others go over what it cost, when you'd take the rest (0 when they don't). */
+function overBy(row: number, draft: Extract<Draft, { kind: "edit" }>): number {
+  const mine = customLines(row, draft).find((s) => s.person === ME)?.amount ?? 0;
+  return mine * row < 0 ? Math.abs(mine) : 0;
+}
+
 function status(person: string, line: ShareLine | undefined): string {
   if (!line) return "not in it yet";
   if (person === ME) return "your spend";
   if (line.owed === 0) return "owes nothing";
-  if (line.open === 0) return "settled";
+  if (line.open === 0) return line.settled.every((s) => s.kind === "onMe") ? "on me" : "paid back";
   return line.settled.length ? `owes ${formatCents(line.open)} more` : "owes you";
 }
 

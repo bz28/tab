@@ -2,14 +2,16 @@ import "server-only";
 
 import { RowSummary } from "@/components/sheets/parts";
 import { LinkSheet } from "@/components/sheets/link-sheet";
+import { PairSheet } from "@/components/sheets/pair-sheet";
+import { RefundSheet } from "@/components/sheets/refund-sheet";
 import { ShareSheet } from "@/components/sheets/share-sheet";
 import { SplitSheet } from "@/components/sheets/split-sheet";
 import { backHref } from "@/lib/back";
 import { yearIn } from "@/lib/dates";
-import { linkScreen, shareScreen, splitScreen } from "@/lib/server/labels/sheets";
+import { linkScreen, pairScreen, refundScreen, shareScreen, splitScreen } from "@/lib/server/labels/sheets";
 
 /**
- * Split, Link and a share, read for the signed-in user: a title, where Back
+ * Split, Link, a share, Refund of which charge and Same money as, read for the signed-in user: a title, where Back
  * goes and the sheet itself. The same content shows as a page (opened by its
  * address) or as a sheet over the screen you opened it from (bottom sheet on a
  * phone, side panel on a laptop: `@sheet`, Next's intercepting routes).
@@ -68,6 +70,38 @@ export async function shareRoute(rowId: string, personId: string, query: Query):
       <>
         <RowSummary row={sheet.row} year={year} />
         <ShareSheet year={year} sheet={sheet} />
+      </>
+    ),
+  };
+}
+
+export async function refundRoute(rowId: string, query: Query): Promise<SheetRouteContent | null> {
+  const choices = await refundScreen(rowId);
+  if (!choices) return null;
+  const year = thisYear();
+  return {
+    title: "Refund of which charge?",
+    back: backHref(query.back, `/activity/${rowId}`),
+    body: (
+      <>
+        <RowSummary row={choices.refund} year={year} />
+        <RefundSheet choices={choices} year={year} />
+      </>
+    ),
+  };
+}
+
+export async function pairRoute(rowId: string, query: Query): Promise<SheetRouteContent | null> {
+  const screen = await pairScreen(rowId);
+  if (!screen) return null;
+  const year = thisYear();
+  return {
+    title: "Same money as…",
+    back: backHref(query.back, `/activity/${rowId}`),
+    body: (
+      <>
+        <RowSummary row={screen.row} year={year} />
+        <PairSheet screen={screen} year={year} />
       </>
     ),
   };
