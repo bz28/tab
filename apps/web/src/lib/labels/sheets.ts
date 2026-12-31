@@ -361,6 +361,8 @@ export interface PersonSheet {
   open: OpenShare[];
   /** Nothing in Tab mentions them (no share, starting balance or payment), so removing them loses no history. */
   removable: boolean;
+  /** Names they go by on payments ("Sam P"), remembered when you said who sent one: payments from these match them. */
+  goesBy: string[];
 }
 
 /** A person's card (paid for them, paid back, on me, owes you today) and every share and payback with them, newest first. */
@@ -417,7 +419,8 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   const onARow = ledger.rows.some((r) => effectiveLabels(ledger, r).shares.some((x) => x.person === person));
   const removable = !onARow && !ledger.startingBalances.some((b) => b.person === person) && !state.cashPayments.some((c) => c.person === person);
   const open = openShares(state).find((o) => o.person === person)?.shares ?? [];
-  return { person, name: p.name, card: personCard(ledger, person), items, closedBy, open, removable };
+  const goesBy = (ledger.senderNames ?? []).filter((n) => n.person === person).map((n) => n.name);
+  return { person, name: p.name, card: personCard(ledger, person), items, closedBy, open, removable, goesBy };
 }
 
 /**

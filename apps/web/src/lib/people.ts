@@ -25,14 +25,6 @@ export function findPeople<P extends { name: string }>(people: readonly P[], que
   return [...starts, ...inside];
 }
 
-/**
- * Whether `name` is already one of yours, by the write path's rule (case aside): then "Add as a new person" isn't
- * offered, because the write path would refuse it ("You already have Alex Chen").
- */
-export function nameTaken(name: string, taken: readonly string[]): boolean {
-  const trimmed = name.trim().toLowerCase();
-  return taken.some((t) => t.trim().toLowerCase() === trimmed);
-}
 
 /**
  * People in the order the faces show them: the ids in `order` first (the people you split with most, from

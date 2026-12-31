@@ -1,7 +1,7 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { ME, type Labels, type StartingBalance } from "@tab/ledger";
+import { ME, type Labels, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
@@ -291,6 +291,16 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "person":
       if (p.after === undefined) return tx.delete(s.people).where(and(eq(s.people.userId, userId), eq(s.people.id, slot.id)));
       return writePerson(ctx, p.after as TabPerson);
+    case "senderName": {
+      if (p.after === undefined) return tx.delete(s.personNames).where(and(eq(s.personNames.userId, userId), eq(s.personNames.nameKey, slot.key)));
+      const n = p.after as SenderName;
+      // One person per name: the same name moved to someone else is the same row, pointed at them.
+      const values = { personId: n.person, name: n.name };
+      return tx
+        .insert(s.personNames)
+        .values({ userId, nameKey: slot.key, ...values })
+        .onConflictDoUpdate({ target: [s.personNames.userId, s.personNames.nameKey], set: values });
+    }
     case "startingBalance":
       if (p.after === undefined) return tx.delete(s.startingBalances).where(and(eq(s.startingBalances.userId, userId), eq(s.startingBalances.id, slot.id)));
       return writeStartingBalance(ctx, p.after as StartingBalance);

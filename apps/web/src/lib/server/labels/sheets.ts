@@ -1,6 +1,6 @@
 import "server-only";
 
-import { findRow, ME, senderOf } from "@tab/ledger";
+import { findRow, ME, senderMatch } from "@tab/ledger";
 
 import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
@@ -25,8 +25,8 @@ export async function splitScreen(rowId: string) {
 }
 
 /**
- * The Link sheet: the payment, who it's from (the person named exactly on it, else the name the row gives),
- * and every purchase it could have paid for. Whatever screen opened it, it's the same: nothing is picked for
+ * The Link sheet: the payment, who sent it as the row names them and who Tab knows them to be (a name you told it
+ * they go by, or their own: `senderMatch`), and every purchase it could have paid for. Whatever screen opened it, it's the same: nothing is picked for
  * anyone until you tap, and no screen can name someone else as the sender.
  */
 export async function linkScreen(rowId: string) {
@@ -34,10 +34,7 @@ export async function linkScreen(rowId: string) {
   const sheet = rowSheet(s, rowId);
   const row = findRow(s.ledger, rowId);
   if (!sheet || !row) return null;
-  const sender = senderOf(s.ledger, row);
-  const named = row.party ?? row.name;
-  const from = sender ? (s.ledger.people.find((p) => p.id === sender)?.name ?? named) : named;
-  return { sheet, from, purchases: purchasesFor(s), balances: openBalances(s), people: others(s) };
+  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), purchases: purchasesFor(s), balances: openBalances(s), people: others(s) };
 }
 
 export async function shareScreen(rowId: string, personId: string) {

@@ -23,10 +23,12 @@ import type {
   PersonId,
   Row,
   RowId,
+  SenderName,
   Settlement,
   ShareRef,
   StartingBalance,
 } from "@tab/ledger";
+import { nameKey } from "@tab/ledger";
 
 export const categoryColors = ["blue", "purple", "green", "amber", "red", "pink", "teal", "gray"] as const;
 export type CategoryColor = (typeof categoryColors)[number];
@@ -203,6 +205,8 @@ export type Slot =
   | { k: "category"; id: CategoryId }
   | { k: "bankMap"; name: string }
   | { k: "person"; id: PersonId }
+  /** A name someone goes by as a sender, by its `nameKey`: the person it is (`SenderName`). */
+  | { k: "senderName"; key: string }
   | { k: "startingBalance"; id: string }
   | { k: "cashPayment"; id: string }
   | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; cashPaymentId?: string; share: ShareRef };
@@ -282,6 +286,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return slot.name in state.bankMap ? state.bankMap[slot.name] : undefined;
     case "person":
       return state.ledger.people.find((p) => p.id === slot.id);
+    case "senderName":
+      return (state.ledger.senderNames ?? []).find((n) => nameKey(n.name) === slot.key);
     case "startingBalance":
       return state.ledger.startingBalances.find((b) => b.id === slot.id);
     case "cashPayment":
@@ -320,6 +326,10 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       return withBankMap(state, setKey(state.bankMap, slot.name, value as CategoryId | null | undefined));
     case "person":
       return { ...state, ledger: { ...ledger, people: upsertById(ledger.people, slot.id, value as TabPerson | undefined) } };
+    case "senderName": {
+      const others = (ledger.senderNames ?? []).filter((n) => nameKey(n.name) !== slot.key);
+      return { ...state, ledger: { ...ledger, senderNames: value ? [...others, value as SenderName] : others } };
+    }
     case "startingBalance":
       return {
         ...state,
@@ -373,6 +383,7 @@ function slotsOf(state: TabState): Slot[] {
     ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
     ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
     ...state.ledger.people.map((p): Slot => ({ k: "person", id: p.id })),
+    ...(state.ledger.senderNames ?? []).map((n): Slot => ({ k: "senderName", key: nameKey(n.name) })),
     ...state.ledger.startingBalances.map((b): Slot => ({ k: "startingBalance", id: b.id })),
     ...state.cashPayments.map((c): Slot => ({ k: "cashPayment", id: c.id })),
     ...state.ledger.settlements.map(settlementSlot),

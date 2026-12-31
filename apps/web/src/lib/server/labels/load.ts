@@ -24,7 +24,7 @@ const asColor = (c: string | null): CategoryColor => (categoryColors as readonly
 
 export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const mine = (t: { userId: AnyPgColumn }) => eq(t.userId, userId);
-  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash] = await Promise.all([
+  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash, senderNames] = await Promise.all([
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
     // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
     tx
@@ -72,6 +72,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     tx.select().from(s.onMeMarks).where(mine(s.onMeMarks)),
     tx.select().from(s.transferPairs).where(mine(s.transferPairs)),
     tx.select().from(s.cashPayments).where(mine(s.cashPayments)).orderBy(asc(s.cashPayments.createdAt), asc(s.cashPayments.id)),
+    tx.select({ name: s.personNames.name, personId: s.personNames.personId }).from(s.personNames).where(mine(s.personNames)).orderBy(asc(s.personNames.createdAt), asc(s.personNames.id)),
   ]);
 
   const bankMap: Record<string, string | null> = {};
@@ -176,6 +177,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       people: people.map((p) => ({ id: p.id, name: p.name, ...(p.venmoHandle ? { venmoHandle: p.venmoHandle } : {}) })),
       startingBalances: balances.map((b) => ({ id: b.id, person: b.personId, amount: b.amountCents, date: b.asOf })),
       settlements: sortSettlements(settlements, settledAt),
+      senderNames: senderNames.map((n) => ({ name: n.name, person: n.personId })),
     },
     accounts: accounts.map((a) => ({ id: a.id, name: a.name, mask: a.mask, kind: accountKind(a) })),
     categories: categories.map(

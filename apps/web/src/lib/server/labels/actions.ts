@@ -77,6 +77,7 @@ export const mapBankCategory = authedAction(act("mapBankCategory"));
 // People, and debts from before Tab
 export const createPerson = authedAction(act("createPerson"));
 export const renamePerson = authedAction(act("renamePerson"));
+export const forgetName = authedAction(act("forgetName"));
 export const setVenmoHandle = authedAction(act("setVenmoHandle"));
 export const deletePerson = authedAction(act("deletePerson"));
 export const setStartingBalance = authedAction(act("setStartingBalance"));
