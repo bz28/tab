@@ -9,6 +9,8 @@ const actions = vi.hoisted(() => {
     review: ReturnType<typeof vi.fn>;
     undo: ReturnType<typeof vi.fn>;
     readTab: ReturnType<typeof vi.fn>;
+    saveDraft: ReturnType<typeof vi.fn>;
+    clearDraft: ReturnType<typeof vi.fn>;
   };
 });
 vi.mock("@/lib/server/labels/actions", () => actions);
