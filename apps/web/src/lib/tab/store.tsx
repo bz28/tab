@@ -316,18 +316,33 @@ export function createServerStore(initial: TabView): TabStore {
       const sameList = read.key.screen === "activity" && key.screen === "activity" && read.key.query === key.query;
       const next: ScreenKey = sameList && key.screen === "activity" && read.key.screen === "activity" ? { ...read.key, rows: Math.max(read.key.rows, key.rows), beside: key.beside } : read.key;
       key = next;
-      if (sameList && !holds({ ...read, key: read.key }, next)) {
-        // Shorter than what's drawn, or without the row beside it: the list stays as it is until it's read at its size.
-        view = { ...view, key: next };
+      if (sameList && !holds(read, next) && view.activity) {
+        // Shorter than what's drawn, or without the row beside it: what it holds is laid over the list drawn (its rows as
+        // read now, the list's count and totals), the rows past it stay drawn, and the list is read again at its size.
+        const place = { ...view.place, ...read.place };
+        const drawn = view.activity;
+        view = take({
+          ...read,
+          key: next,
+          state: mergeSlices(view.state, read.state, (id) => place[id] ?? 0),
+          rows: [...view.rows.filter((r) => !read.rows.some((n) => n.row.id === r.row.id)), ...read.rows].sort((x, y) => (place[x.row.id] ?? 0) - (place[y.row.id] ?? 0)),
+          place,
+          activity: read.activity ? { ...read.activity, ids: drawn.ids, after: drawn.after } : drawn,
+        });
         first = false;
+        reflectsAll();
         void loadBack(false);
         return;
       }
       // The first page of a load came with the drafts the layout read: nothing to read again yet.
       view = { ...(first ? { ...read, drafts: shownDrafts() } : take(read)), key: next };
       first = false;
-      reflectsAll();
-      if (cached) void loadBack(false);
+      if (cached) {
+        // The router's copy, read before any change since: it reflects nothing new, so the reload notice stays as it is.
+        version += 1;
+        notify();
+        void loadBack(false);
+      } else reflectsAll();
     },
     hasShown: (read) => shown.has(read) && onPage(key, read.key),
     async setScreen(next) {

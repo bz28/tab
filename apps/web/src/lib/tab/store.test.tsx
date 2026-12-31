@@ -488,3 +488,37 @@ test("V6 a new server render of Activity (a sheet saved, a sync) keeps the rows 
   expect(store.getView().activity?.ids).toHaveLength(300);
   await vi.waitFor(() => expect(actions.readScreen).toHaveBeenCalledWith({ ...activity(""), rows: 300, beside: "r250" }));
 });
+
+test("V7 a screen brought back by Back never clears the reload notice: its copy is older than the save", async () => {
+  actions.readDrafts.mockResolvedValue([]);
+  const december = { screen: "home" as const, period: { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" } };
+  const homeDec = screenView(december, [{ id: "a", at: 0 }], { home: { recent: [] } as never });
+  const row = screenView({ screen: "row", rowId: "a" }, [{ id: "a", at: 0 }]);
+  const store = createServerStore(view);
+  store.show(homeDec);
+  store.show(row);
+  actions.review.mockResolvedValue(saved);
+  actions.readScreen.mockRejectedValue(new Error("network"));
+  await store.change({ kind: "review", rowId: "a" });
+  expect(store.getStale()).toBe(true);
+  store.show(homeDec);
+  await vi.waitFor(() => expect(actions.readScreen).toHaveBeenLastCalledWith(december));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(store.getStale()).toBe(true);
+});
+
+test("V6 a server render of Activity shorter than what's drawn is laid over it: its rows as rendered, the rows past it still drawn, even if the read at full size fails", async () => {
+  actions.readDrafts.mockResolvedValue([]);
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+  const page = (n: number) => ({ query: "", ids: ids(n), count: 400, span: null, listed: {}, months: [], after: null });
+  const drawn = screenView({ ...activity(""), rows: 300 }, ids(300).map((id, at) => ({ id, at })), { activity: page(300) as never });
+  const rendered = screenView(activity(""), ids(150).map((id, at) => ({ id, at, name: id === "r0" ? "renamed" : id })), { activity: page(150) as never });
+  const store = createServerStore(view);
+  store.show(drawn);
+  actions.readScreen.mockRejectedValue(new Error("network"));
+  store.show(rendered);
+  expect(store.getView().activity?.ids).toHaveLength(300);
+  expect(store.getView().rows.find((r) => r.row.id === "r0")?.row.name).toBe("renamed");
+  expect(store.getView().state.ledger.rows.find((r) => r.id === "r0")?.name).toBe("renamed");
+  expect(store.getView().rows).toHaveLength(300);
+});
