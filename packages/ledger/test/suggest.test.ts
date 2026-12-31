@@ -95,6 +95,21 @@ describe("M1 who to suggest on a money-out card", () => {
     expect(suggestSplits(half, ["new"], NEW_YORK, ["new"]).new?.ticked).toEqual([]);
   });
 
+  test("W4 a row never weighs against itself, in To review or not (the Split sheet on a row you already answered)", () => {
+    const l = splitAll(ledgerOf([lilia("a", "2026-11-01"), lilia("b", "2026-11-02"), lilia("solo", "2026-11-03"), lilia("x", "2026-12-26"), row({ id: "s1", amount: -1000, name: "Shell" }), row({ id: "s2", amount: -1000, name: "Shell" }), row({ id: "s3", amount: -1000, name: "Shell" })]), [
+      ["a", ["alex"]],
+      ["b", ["alex"]],
+      ["s1", ["sam"]],
+      ["s2", ["sam"]],
+      ["s3", ["sam"]],
+    ]);
+    const answered = suggestSplits(l, ["x"], NEW_YORK, []).x;
+    expect(answered?.ticked).toEqual([{ person: "alex", times: 2, of: 3 }]);
+    expect(answered).toEqual(suggestSplits(l, ["x"], NEW_YORK, ["x"]).x);
+    // Sam is on more splits overall, but Alex is ticked here, so Alex leads the faces.
+    expect(answered?.order[0]).toBe("alex");
+  });
+
   test("W4 rows still in To review aren't evidence you went alone: only answered rows weigh against a split", () => {
     const sweetgreen = (id: string, day: string) => row({ id, amount: -1745, name: "Sweetgreen", postedDate: day });
     const waiting = Array.from({ length: 5 }, (_, i) => sweetgreen(`wait${i}`, `2026-12-0${i + 1}`));

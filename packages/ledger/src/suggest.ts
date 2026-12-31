@@ -71,6 +71,7 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
   const answered = (s: Split) => s.people.length > 0 || !asked.has(s.rowId);
   const visits = new Map<string, number>();
   for (const s of spent) if (answered(s)) visits.set(s.merchant, (visits.get(s.merchant) ?? 0) + 1);
+  const spentById = new Map(spent.map((s) => [s.rowId, s]));
   const friends = ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
   const listed = new Map(friends.map((p, i) => [p, i]));
   const times = new Map<PersonId, number>();
@@ -104,8 +105,9 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
     const ranks = new Map(friends.map((p) => [p, rank(p)]));
     const r = (p: PersonId) => ranks.get(p) ?? { times: 0, here: 0, last: "" };
     const order = (p: PersonId) => listed.get(p) ?? 0;
-    // Your other rows here: the evidence a split with someone is weighed against (this row counts only if it's split).
-    const of = (visits.get(merchant) ?? 0) - (mine ? 1 : 0);
+    // Your other rows here: the evidence a split with someone is weighed against, never this row itself.
+    const itself = spentById.get(rowId);
+    const of = (visits.get(merchant) ?? 0) - (itself && itself.merchant === merchant && answered(itself) ? 1 : 0);
     const ticked = friends.flatMap((p) => (r(p).here >= PRETICK_TIMES && r(p).here * 2 > of ? [{ person: p, times: r(p).here, of }] : []));
     ticked.sort((a, b) => b.times - a.times || order(a.person) - order(b.person));
     const isTicked = new Set(ticked.map((t) => t.person));
