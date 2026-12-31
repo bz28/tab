@@ -152,3 +152,15 @@ export async function textContrast(locator: Locator) {
     return (light! + 0.05) / (dark! + 0.05);
   });
 }
+
+/**
+ * Puts someone in a split ("Who was this for?", the people picker on the review card and the Split sheet), by
+ * their whole name, unless they're in already: found through "Find someone", so it works wherever their face is.
+ */
+export async function putInSplit(page: Page, name: string) {
+  const face = page.getByRole("list", { name: /^(People you split with most|Everyone)$/ }).getByRole("checkbox", { name: new RegExp(`^${name}( \\(\\d\\))?$`) });
+  if ((await face.count()) > 0 && (await face.getAttribute("aria-checked")) === "true") return;
+  await page.getByRole("searchbox", { name: "Find someone" }).fill(name);
+  await page.getByRole("list", { name: /^People matching/ }).getByRole("checkbox", { name, exact: true }).click();
+  await expect(face).toHaveAttribute("aria-checked", "true");
+}

@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { draftsLanded, expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
 
 /**
- * Answers not saved yet, wherever you look (S1–S6): an answer on a To review card is a draft that counts nowhere,
+ * Answers not saved yet, wherever you look (U1–U6): an answer on a To review card is a draft that counts nowhere,
  * and every screen says so (the app-wide bar, Home's bar, the payment's row and its own screen, a person's page),
  * with Save. Numbers stay what's saved. Save's Undo puts the whole batch back, not saved yet.
  */
@@ -24,7 +24,7 @@ async function splitJordanWithSam(page: Page, rowId: string) {
   await draftsLanded(page);
 }
 
-test("S1 S2 S3 S4 an answer not saved yet shows on Home, Activity, its row and the person, with numbers unchanged", async ({ page, december }, testInfo) => {
+test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and the person, with numbers unchanged", async ({ page, december }, testInfo) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   const sam = december.people["sam"] ?? "";
   await open(page, "/");
@@ -76,7 +76,7 @@ test("S1 S2 S3 S4 an answer not saved yet shows on Home, Activity, its row and t
   await expect(page.getByTestId("confirm")).toHaveText("Save 1");
 });
 
-test("S2 Discard on the row's screen takes the answer and its tag away, and Undo brings it back", async ({ page, december }) => {
+test("U2 Discard on the row's screen takes the answer and its tag away, and Undo brings it back", async ({ page, december }) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   await splitJordanWithSam(page, jordan);
   await open(page, `/activity/${jordan}`);
@@ -95,7 +95,7 @@ test("S2 Discard on the row's screen takes the answer and its tag away, and Undo
   await expect(page.getByTestId("row-unsaved")).toHaveCount(0);
 });
 
-test("S2 Save on the row's screen saves just that answer: the split counts, and the bar goes", async ({ page, december }) => {
+test("U2 Save on the row's screen saves just that answer: the split counts, and the bar goes", async ({ page, december }) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   await splitJordanWithSam(page, jordan);
   await open(page, `/activity/${jordan}`);
@@ -106,7 +106,7 @@ test("S2 Save on the row's screen saves just that answer: the split counts, and 
   await expect(page.getByTestId("history-entry").first()).toContainText("Split");
 });
 
-test("S6 the summary's Save says 'N saved' with Undo, which puts every answer back, not saved yet, and the numbers back", async ({ page, december }, testInfo) => {
+test("U6 the summary's Save says 'N saved' with Undo, which puts every answer back, not saved yet, and the numbers back", async ({ page, december }, testInfo) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   await open(page, "/");
   const spend = await page.getByTestId("your-spend").innerText();
@@ -128,7 +128,7 @@ test("S6 the summary's Save says 'N saved' with Undo, which puts every answer ba
   await expect(page.getByTestId("not-saved")).toHaveText("2");
 });
 
-test("S2 a payment changed since you answered: its screen sends you to look again, with no Save or Discard", async ({ page, december }) => {
+test("U2 a payment changed since you answered: its screen sends you to look again, with no Save or Discard", async ({ page, december }) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   await splitJordanWithSam(page, jordan);
   // Changed on its own screen after you answered: look again.
@@ -145,7 +145,7 @@ test("S2 a payment changed since you answered: its screen sends you to look agai
   await expect(page.getByTestId("draft-note")).toContainText("Look again.");
 });
 
-test("S2 a payback whose share only another answer's split makes is saved with it, from the summary: never alone from its screen", async ({ page, december }) => {
+test("U2 a payback whose share only another answer's split makes is saved with it, from the summary: never alone from its screen", async ({ page, december }) => {
   const venmo = december.rows["venmo-sam-jan2"] ?? "";
   // Jordan Lee −$30.00 split with Sam, then Sam's $70.00 ticks his new share of it: both answers, neither saved.
   await splitJordanWithSam(page, december.rows["venmo-to-jordan"] ?? "");

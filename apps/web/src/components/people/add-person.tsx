@@ -36,12 +36,14 @@ export function AddPerson({ beforeTab }: { beforeTab: string }) {
     const result = await save(
       { kind: "createPerson", name: who, ...(amount ? { owes: { amount, date: beforeTab } } : {}) },
       amount ? `Added ${who}, who owes you ${formatCents(amount)}` : `Added ${who}`,
+      // Why it couldn't shows here in the sheet, once.
+      { errorHere: true },
     );
-    if (result?.ok) {
+    if (result.ok) {
       setOpen(false);
       setName("");
       setOwes("");
-    } else setProblem(result?.error ?? "That couldn't be saved. Try again");
+    } else setProblem(result.error);
   };
 
   return (

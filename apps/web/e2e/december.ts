@@ -50,7 +50,7 @@ export const test = base.extend<{ december: DecemberIds }>({
   ],
 });
 
-export { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, screenshot } from "./fixtures";
+export { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, putInSplit, screenshot } from "./fixtures";
 
 /** Waits until To review's drafts have reached the server (the screen is busy until they land). */
 export async function draftsLanded(page: import("@playwright/test").Page) {

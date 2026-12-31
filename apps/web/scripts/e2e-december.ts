@@ -15,6 +15,8 @@
  * `--new-sender` adds Island Grind −$173.65 (Dec 26) and a Venmo +$47.00 from Sean Diaz, someone
  * Tab doesn't know yet, with its note in the name as Plaid sends it (Dec 28): the money-in card's "What did
  * Sean pay you back for?" (N2).
+ * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
+ * one with an accent (Chloé Martin), for the people picker (S2–S4).
  */
 import { createDb, schema as s } from "@tab/db";
 import { eq } from "drizzle-orm";
@@ -33,6 +35,8 @@ const LONG = {
 if (!/^demo-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@example\.com$/.test(email)) {
   throw new Error("e2e-december: only the screen tests' own demo-<uuid>@example.com accounts");
 }
+// Fake friends only: never split with on December's rows, so they come after Alex, Sam and Jordan, in this order.
+const MORE_PEOPLE = ["Riley Kim", "Morgan Diaz", "Taylor Brooks", "Chloé Martin", "Priya Shah", "Casey Nguyen"];
 const { db, close } = createDb(process.env.DATABASE_URL ?? "");
 try {
   const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, email));
@@ -105,6 +109,12 @@ try {
         .values([arrive("island-grind", "sapphire", -17365, "2026-12-26", "Island Grind"), arrive("venmo-sean-47", "venmo", 4700, "2026-12-28", 'Sean Diaz "coffee run ☕"')])
         .returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
       for (const r of added) ids.rows[r.key] = r.id;
+    }
+    if (process.argv.includes("--more-people")) {
+      for (const name of MORE_PEOPLE) {
+        const made = await change(db, user.id, "user", { kind: "createPerson", name });
+        if (!made.ok) throw new Error(`e2e-december: ${made.error}`);
+      }
     }
     if (process.argv.includes("--no-rows")) {
       // Everything that hangs off rows, then the rows: the accounts stay, as right after connecting.

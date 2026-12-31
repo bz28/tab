@@ -28,7 +28,7 @@ async function pressSave(entries: string[]) {
   return { store, say };
 }
 
-test("S2 S6 Save on a payment's screen offers Undo only when it wrote history: an answer that changed nothing has nothing to put back", async () => {
+test("U2 U6 Save on a payment's screen offers Undo only when it wrote history: an answer that changed nothing has nothing to put back", async () => {
   const none = await pressSave([]);
   expect(none.store.confirm).toHaveBeenCalledWith(["r"]);
   expect(none.say).toHaveBeenCalledWith("Saved", undefined);
@@ -40,7 +40,7 @@ test("S2 S6 Save on a payment's screen offers Undo only when it wrote history: a
   expect(one.store.undoSave).toHaveBeenCalledWith(["e1"], [{ rowId: "r", draft: draft.draft }]);
 });
 
-test("S2 Discard's Undo puts the answer back as it was answered (its seen), never as the screen shows the row now", async () => {
+test("U2 Discard's Undo puts the answer back as it was answered (its seen), never as the screen shows the row now", async () => {
   const store = { clearDraft: vi.fn().mockResolvedValue({ ok: true }), saveDraft: vi.fn().mockResolvedValue({ ok: true }) } as unknown as TabStore;
   const say = vi.fn();
   const el = document.createElement("div");

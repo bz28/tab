@@ -171,7 +171,7 @@ test("P10 P11 Paid in cash and On me are on each share; on me never reads as pai
 
   // Split Los Tacos three ways, put Alex's share on you, then undo the older change (the split) from History.
   await open(page, `/activity/${december.rows["dinner-tacos"]}/split`);
-  await page.getByRole("button", { name: "Sam Park: not in it" }).click();
+  await page.getByRole("checkbox", { name: "Sam Park", exact: true }).click();
   await page.getByRole("button", { name: "Save split" }).click();
   await page.getByRole("status").filter({ hasText: "Split saved" }).waitFor();
   await open(page, `/activity/${december.rows["dinner-tacos"]}`);

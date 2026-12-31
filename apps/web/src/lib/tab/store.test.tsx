@@ -306,7 +306,7 @@ test("M7 a lost Confirm reply is judged by every asked draft, not only the ones 
   expect(await store.confirm(["r"])).toEqual({ failed: expect.stringContaining("didn't hear back") });
 });
 
-test("S6 Save's Undo waits behind every draft write before it, then shows the server's answers and saved state again", async () => {
+test("U6 Save's Undo waits behind every draft write before it, then shows the server's answers and saved state again", async () => {
   let finishSave: (v: unknown) => void = () => {};
   actions.saveDraft.mockImplementation(() => new Promise((resolve) => (finishSave = resolve)));
   actions.undoSave.mockResolvedValue({ ok: true, entries: [], restored: ["r"] });
@@ -331,7 +331,7 @@ test("S6 Save's Undo waits behind every draft write before it, then shows the se
   expect(await store.undoSave(["e1"], [])).toEqual({ ok: false, error: "This changed again since: undo the newer change first" });
 });
 
-test("S2 a draft put back (Discard's Undo) goes with the row as it was answered, never as the screen shows it now", async () => {
+test("U2 a draft put back (Discard's Undo) goes with the row as it was answered, never as the screen shows it now", async () => {
   actions.saveDraft.mockImplementation(async ({ rowId, draft, seen }: { rowId: string; draft: unknown; seen: unknown }) => ({ ok: true, draft: { rowId, draft, seen, status: "look", why: "changed" } }));
   const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
   const answered = { version: "as-answered", amount: -1000 };
@@ -340,7 +340,7 @@ test("S2 a draft put back (Discard's Undo) goes with the row as it was answered,
   expect(store.getView().drafts[0]).toMatchObject({ status: "look", seen: answered });
 });
 
-test("S6 Save's Undo is offered only when the Save wrote something, and undoes exactly the answers it saved", async () => {
+test("U6 Save's Undo is offered only when the Save wrote something, and undoes exactly the answers it saved", async () => {
   actions.undoSave.mockResolvedValue({ ok: true, entries: [], restored: ["r"] });
   const store = createServerStore(withDraft());
   const drafts = [

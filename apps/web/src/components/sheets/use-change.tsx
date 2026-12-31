@@ -92,12 +92,18 @@ export function useSave() {
   const [reading, startReading] = useTransition();
   const [notice, setNotice] = useState<Notice | null>(null);
 
-  const send = async (run: () => Promise<ChangeResult>, words: string): Promise<ChangeResult | null> => {
+  /**
+   * Every save answers with what happened, in words when it didn't work (a failed request reads as the store's own
+   * words). `errorHere`: the caller shows that next to what was tapped (the people picker's Add, a sheet on People),
+   * so the notice doesn't say it a second time.
+   */
+  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult> => {
     setSaving(true);
     try {
       const result = await run();
-      if (!result.ok) setNotice({ text: result.error, error: true });
-      else {
+      if (!result.ok) {
+        if (!errorHere) setNotice({ text: result.error, error: true });
+      } else {
         setNotice({ text: words, ...(result.entry ? { undo: result.entry.id } : {}) });
         startReading(() => router.refresh());
       }
@@ -105,17 +111,18 @@ export function useSave() {
     } catch {
       // Signed out reads differently from a failed save (the store's own words).
       const why = await failed();
-      setNotice({ text: why.ok ? "That couldn't be saved. Try again" : why.error, error: true });
-      return null;
+      const text = why.ok ? "That couldn't be saved. Try again" : why.error;
+      if (!errorHere) setNotice({ text, error: true });
+      return { ok: false, error: text };
     } finally {
       setSaving(false);
     }
   };
 
-  const save = (change: Change, words: string) => {
+  const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => {
     const { kind, ...input } = change;
     const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
-    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words);
+    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words, errorHere);
   };
   const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 

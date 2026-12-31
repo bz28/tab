@@ -120,7 +120,7 @@ describe("M4 Home's review bar", () => {
 describe("R7 the summary says what each draft will do", () => {
   const rows = [row("tacos", "2026-12-10", -8000, "Los Tacos No. 1"), row("alex", "2026-12-12", 15000, "Alex Chen"), row("deposit", "2026-12-18", 50000, "Mobile deposit")];
   const tab = tabOf(rows, ["tacos", "alex", "deposit"]);
-  test("R7 S5 a split, a payback with what's left, income, a match: each line names its payment's amount and day", () => {
+  test("R7 U5 a split, a payback with what's left, income, a match: each line names its payment's amount and day", () => {
     expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, "2026")).toEqual({
       group: "Splits",
       what: "split 2 with Alex (you $40.00 · Alex $40.00)",
@@ -138,7 +138,7 @@ describe("R7 the summary says what each draft will do", () => {
     expect(draftLine(tab, "tacos", { answer: { kind: "splitCustom", rowId: "tacos", shares: [{ person: ME, amount: -5000 }, { person: "sam", amount: -3000 }] } }, "2026")?.what).toBe("split 2 with Sam (you $50.00 · Sam $30.00)");
   });
 
-  test("S5 two answers on payments of one name read apart: each says its amount and day, with the year when it isn't this year", () => {
+  test("U5 two answers on payments of one name read apart: each says its amount and day, with the year when it isn't this year", () => {
     const jordan = tabOf([row("j1", "2026-12-11", -3000, "Jordan Lee"), row("j2", "2025-12-11", -3000, "Jordan Lee")], ["j1", "j2"]);
     const justMe = (id: string) => draftLine(jordan, id, { answer: { kind: "justMe", rowId: id } }, "2026")?.words;
     expect(justMe("j1")).toBe("Jordan Lee −$30.00 · Dec 11 → just you");
@@ -151,7 +151,7 @@ describe("R7 the summary says what each draft will do", () => {
     expect(draftLine(two, "alex", link, "2026")?.what).toBe("Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
   });
 
-  test("S4 the people an answer is about: a split's, a payback's shares (and a debt from before Tab's person), a sender of yours", () => {
+  test("U4 the people an answer is about: a split's, a payback's shares (and a debt from before Tab's person), a sender of yours", () => {
     const ledger = { ...tab.state.ledger, startingBalances: [{ id: "sb", person: "sam", amount: 1000, date: "2026-11-30" }] };
     expect(draftPeople(ledger, { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } })).toEqual(["alex"]);
     expect(draftPeople(ledger, { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" } }, { share: { startingBalanceId: "sb" } }] } })).toEqual(["alex", "sam"]);
@@ -162,7 +162,7 @@ describe("R7 the summary says what each draft will do", () => {
     expect(draftPeople(ledger, { answer: null, categoryId: null })).toEqual([]);
   });
 
-  test("S1 the cards not saved yet: drafted and look again, never to do", () => {
+  test("U1 the cards not saved yet: drafted and look again, never to do", () => {
     const look: DraftView = { rowId: "alex", draft: { answer: { kind: "notPayback", paymentRowId: "alex" } }, seen, status: "look", why: "changed" };
     const withDrafts = tabOf(rows, ["tacos", "alex", "deposit"], undefined, [drafted("tacos"), look]);
     expect(notSaved(reviewQueue(withDrafts)).map((c) => c.rowId)).toEqual(["tacos", "alex"]);

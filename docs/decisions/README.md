@@ -46,6 +46,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Archived categories and the bank](2026-12-31_archived_categories_and_the_bank.md) | The bank map never points at an archived category: archiving moves its bank categories in the same change; old maps fixed by the sync |
 | [Home's numbers open their rows](2026-12-31_home_numbers_open_their_rows.md) | One per-row definition of what each total counts, so each of Home's numbers opens exactly its rows; Remind or Add Venmo username for everyone owed |
 | [Rows you add](2026-12-31_rows_you_add.md) | + Add for cash and other money your bank won't show: rows of their own provider ("manual"), versioned on every change, deleted and undone through the write path; option A: never in your spend, their shares count in owed to you |
+| [One people picker](2026-12-31_people_picker.md) | "Who was this for?" is one picker on the card and the Split sheet: the four you split with most, See all N, and a Find someone… search (any part of a name, case and accents aside) with Add "Name" as a new person last |
 
 ## Adding a decision
 

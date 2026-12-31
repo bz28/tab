@@ -385,7 +385,7 @@ export function ReviewScreen() {
             ? "← back · → skip · Esc close"
             : view.row.amount > 0
             ? "1–9 tick shares · ↵ next · N income or a gift · T transfer · ← back · → skip · Esc close"
-            : "1–9 pick people · ↵ next · M just me · N not mine · T transfer · ← back · → skip · Esc close"}
+            : "1–9 pick people · / find someone · ↵ next · M just me · N not mine · T transfer · ← back · → skip · Esc close"}
         </p>
         <p className="text-center text-caption">
           <Link

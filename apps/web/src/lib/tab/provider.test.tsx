@@ -66,7 +66,7 @@ test("M7 a draft saved while a refresh is on its way stays: the new server rende
   await act(async () => root.unmount());
 });
 
-test("S2 leaving the page while an answer is on its way to the server asks first, on any screen (not only To review)", async () => {
+test("U2 leaving the page while an answer is on its way to the server asks first, on any screen (not only To review)", async () => {
   const { clearDraft } = (await import("@/lib/server/labels/actions")) as unknown as { clearDraft: ReturnType<typeof vi.fn> };
   let finish: (v: unknown) => void = () => {};
   clearDraft.mockImplementation(() => new Promise((resolve) => (finish = resolve)));

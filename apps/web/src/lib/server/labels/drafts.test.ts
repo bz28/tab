@@ -291,7 +291,7 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect((await d.view()).drafts).toEqual([expect.objectContaining({ rowId: tied, status: "dropped" })]);
   });
 
-  test("S6 Save's Undo: the batch undone together (one undo entry per card) and every answer back, not saved yet, exactly as before Save", async () => {
+  test("U6 Save's Undo: the batch undone together (one undo entry per card) and every answer back, not saved yet, exactly as before Save", async () => {
     const d = await fresh();
     const drafts: [string, Draft][] = [
       [d.row("venmo-alex-150"), alexPaysTacos(d)],
@@ -323,7 +323,7 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect((await confirmDrafts(testDb.db, d.userId, drafts.map(([id]) => id), "confirm")).confirmed).toHaveLength(3);
   });
 
-  test("S6 Save's Undo is all or nothing, only ever puts back answers for the rows it undid, and never twice", async () => {
+  test("U6 Save's Undo is all or nothing, only ever puts back answers for the rows it undid, and never twice", async () => {
     const d = await fresh();
     const tacos = d.row("dinner-tacos");
     const jordan = d.row("venmo-to-jordan");
@@ -353,7 +353,7 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect(await undoSave(testDb.db, d.userId, ["not-an-id"], [])).toEqual({ ok: false, error: "There's nothing to undo" });
   });
 
-  test("S2 a draft says the row as it was answered (seen); saved again with it after a discard, a row changed since still asks you to look again", async () => {
+  test("U2 a draft says the row as it was answered (seen); saved again with it after a discard, a row changed since still asks you to look again", async () => {
     const d = await fresh();
     const tacos = d.row("dinner-tacos");
     const asked = await okSave(d, tacos, tacosWithAlex(d));
