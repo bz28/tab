@@ -166,19 +166,19 @@ export function rowVersion(state: TabState, rowId: RowId): string {
  */
 export function draftStatus(state: TabState, pendingPicks: Record<RowId, RowId[]>, stored: StoredDraft): Pick<DraftView, "status" | "why"> {
   const row = findRow(state.ledger, stored.rowId);
-  if (!row) return { status: "dropped", why: "This payment isn't here any more, so its draft was dropped." };
-  if (row.removed) return { status: "dropped", why: `The bank dropped ${row.name}, so your draft was dropped.` };
-  if (state.pairs[row.id]) return { status: "dropped", why: `${row.name} was matched as a transfer, so your draft was dropped.` };
+  if (!row) return { status: "dropped", why: "This payment isn't here any more, so your answer was dropped." };
+  if (row.removed) return { status: "dropped", why: `The bank dropped ${row.name}, so your answer was dropped.` };
+  if (state.pairs[row.id]) return { status: "dropped", why: `${row.name} was matched as a transfer, so your answer was dropped.` };
   const answer = stored.draft.answer;
-  if (answer?.kind === "pickTie" && !state.ties[row.id]) return { status: "dropped", why: `${row.name}'s match was picked already, so your draft was dropped.` };
+  if (answer?.kind === "pickTie" && !state.ties[row.id]) return { status: "dropped", why: `${row.name}'s match was picked already, so your answer was dropped.` };
   if (answer?.kind === "carryOver" && !pendingPicks[row.id]?.includes(answer.fromRowId)) {
-    return { status: "dropped", why: `${row.name}'s pending charge was picked already, so your draft was dropped.` };
+    return { status: "dropped", why: `${row.name}'s pending charge was picked already, so your answer was dropped.` };
   }
   if (row.amount !== stored.draftedAmount) {
-    return { status: "look", why: `${row.name} changed from ${money(Math.abs(stored.draftedAmount))} to ${money(Math.abs(row.amount))} after you drafted. Check it, then press Next.` };
+    return { status: "look", why: `${row.name} changed from ${money(Math.abs(stored.draftedAmount))} to ${money(Math.abs(row.amount))} after you answered. Check it, then press Next.` };
   }
   if (rowVersion(state, row.id) !== stored.rowVersion) {
-    return { status: "look", why: `${row.name} was changed somewhere else after you drafted. Check your draft, then press Next to keep it.` };
+    return { status: "look", why: `${row.name} was changed somewhere else after you answered. Check your answer, then press Next to keep it.` };
   }
   return { status: "ready", why: null };
 }
