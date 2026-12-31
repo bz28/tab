@@ -22,15 +22,26 @@ const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("
 function useLeaving(queue: readonly QueueCard[]): { card: QueueCard; leaving: boolean }[] {
   const [gone, setGone] = useState<{ card: QueueCard; index: number }[]>([]);
   const last = useRef(queue);
+  // Each departing card's own timer: a later change to the list never cancels one (only leaving the screen does).
+  const timers = useRef(new Set<number>());
   useEffect(() => {
     const now = new Set(queue.map((c) => c.rowId));
     const left = last.current.flatMap((card, index) => (now.has(card.rowId) ? [] : [{ card, index }]));
     last.current = queue;
     if (left.length === 0 || reducedMotion()) return;
     setGone((g) => [...g.filter((x) => !now.has(x.card.rowId)), ...left]);
-    const timer = window.setTimeout(() => setGone((g) => g.filter((x) => !left.some((l) => l.card.rowId === x.card.rowId))), LEAVE_MS);
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      setGone((g) => g.filter((x) => !left.some((l) => l.card.rowId === x.card.rowId)));
+    }, LEAVE_MS);
+    timers.current.add(timer);
   }, [queue]);
+  useEffect(() => {
+    const all = timers.current;
+    return () => {
+      for (const t of all) window.clearTimeout(t);
+    };
+  }, []);
   const shown: { card: QueueCard; leaving: boolean }[] = queue.map((card) => ({ card, leaving: false }));
   for (const g of [...gone].sort((a, b) => a.index - b.index)) {
     if (!shown.some((s) => s.card.rowId === g.card.rowId)) shown.splice(Math.min(g.index, shown.length), 0, { card: g.card, leaving: true });
