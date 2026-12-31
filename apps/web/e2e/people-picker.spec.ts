@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { draftsLanded, expect, isPhone, runDecember, screenshot, test } from "./december";
 
 /**
- * Finding anyone to split with (S2–S5): the people picker under "Who was this for?", the same one on the review
+ * Finding anyone to split with (S2–S6): the people picker under "Who was this for?", the same one on the review
  * card and the Split sheet. Nine friends (December's three and six more, fake), so most aren't on the faces row.
  */
 test.describe.configure({ timeout: 150_000 });
