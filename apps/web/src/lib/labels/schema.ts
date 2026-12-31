@@ -68,7 +68,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("renameCategory"), id, name }),
   z.strictObject({ kind: z.literal("setParent"), id, parentId: id.nullable() }),
   z.strictObject({ kind: z.literal("setColor"), id, color }),
-  z.strictObject({ kind: z.literal("archiveCategory"), id, archived: z.boolean() }),
+  z.strictObject({ kind: z.literal("archiveCategory"), id, archived: z.boolean(), bankTo: id.nullable().optional() }),
   z.strictObject({ kind: z.literal("mergeCategory"), from: id, into: id }),
   z.strictObject({ kind: z.literal("mapBankCategory"), name: z.string().min(1).max(200), categoryId: id.nullable() }),
   z.strictObject({ kind: z.literal("createPerson"), name, owes: z.strictObject({ amount: cents, date: z.string().max(10) }).optional() }),

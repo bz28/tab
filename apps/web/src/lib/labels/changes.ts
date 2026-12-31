@@ -56,7 +56,7 @@ import {
 
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
-import { ledgerErrorWords, money, signedMoney } from "./words";
+import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
   // A row's labels
@@ -115,7 +115,11 @@ export type Change =
   | { kind: "renameCategory"; id: CategoryId; name: string }
   | { kind: "setParent"; id: CategoryId; parentId: CategoryId | null }
   | { kind: "setColor"; id: CategoryId; color: CategoryColor }
-  | { kind: "archiveCategory"; id: CategoryId; archived: boolean }
+  /**
+   * Archive a category (and the ones under it), or bring it back (with them). Archiving moves the bank
+   * categories that land in it to `bankTo` (default: No category), so no new row ever lands in an archived one.
+   */
+  | { kind: "archiveCategory"; id: CategoryId; archived: boolean; bankTo?: CategoryId | null | undefined }
   | { kind: "mergeCategory"; from: CategoryId; into: CategoryId }
   | { kind: "mapBankCategory"; name: string; categoryId: CategoryId | null }
   /** The sync only, once per user: Tab's starting categories and where the bank's land, never over yours (default-categories.ts). */
@@ -677,15 +681,13 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const seen = change.name in state.bankMap || ledger.rows.some((r) => r.bankCategory === change.name || r.bankDetail === change.name);
       // The sync maps a bank category just before its first rows arrive (Venmo's fee lands in Fees, F5).
       if (!seen && ctx.who !== "sync") return "Tab hasn't seen that bank category";
-      if (change.categoryId && !liveCategory(state, change.categoryId)) return "That category isn't here";
-      // Future rows arrive in the new category. Rows already here keep theirs: untouched ones whose category would move get it written down.
-      const mapped = withBankMap(state, { ...state.bankMap, [change.name]: change.categoryId });
-      const labels = { ...ledger.labels };
-      for (const [i, row] of ledger.rows.entries()) {
-        if (!labels[row.id] && mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
+      if (change.categoryId) {
+        const category = liveCategory(state, change.categoryId);
+        if (!category) return "That category isn't here";
+        if (category.archived) return `${category.name} is archived: bring it back to use it`;
       }
-      const next = withLedger(mapped, { ...ledger, labels });
-      return { next, what: `Bank's ${change.name}`, before: categoryName(state, state.bankMap[change.name]), after: categoryName(state, change.categoryId), entityId: change.categoryId ?? ctx.newId(), loose: [] };
+      const next = remapBank(state, { ...state.bankMap, [change.name]: change.categoryId });
+      return { next, what: `Bank's ${bankWords(change.name)}`, before: categoryName(state, state.bankMap[change.name]), after: categoryName(state, change.categoryId), entityId: change.categoryId ?? ctx.newId(), loose: [] };
     }
     case "addDefaultCategories":
       return ctx.who === "sync" ? planDefaults(state, ctx) : "Only Tab adds its starting categories";
@@ -815,8 +817,55 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
     case "setColor":
       return save({ ...category, color: change.color }, `${category.name}'s color`, category.color, change.color);
     case "archiveCategory":
-      return save({ ...category, archived: change.archived }, change.archived ? "Archived" : "Brought back", category.name, category.name);
+      return planArchive(state, category, change);
   }
+}
+
+/**
+ * New rows take their category from the bank map; rows already here keep
+ * theirs: an untouched row whose category the new map would move gets the
+ * one it has written down, so remapping never rewrites the past.
+ */
+function remapBank(state: TabState, bankMap: TabState["bankMap"]): TabState {
+  const ledger = state.ledger;
+  const mapped = withBankMap(state, bankMap);
+  const labels = { ...ledger.labels };
+  for (const [i, row] of ledger.rows.entries()) {
+    if (!labels[row.id] && mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
+  }
+  return withLedger(mapped, { ...ledger, labels });
+}
+
+/**
+ * Archive a category, or bring it back. A top-level one goes with the
+ * categories under it, both ways (a live category under an archived one
+ * would be in no list to find). Archiving also moves every bank category
+ * that lands in them to `bankTo` (No category unless you pick one), in the
+ * same change, so new rows never land in an archived category; rows already
+ * here keep theirs. Bringing it back leaves the bank map as it is.
+ */
+function planArchive(state: TabState, category: Category, change: Extract<Change, { kind: "archiveCategory" }>): Outcome {
+  if (!change.archived && category.parentId) {
+    const parent = liveCategory(state, category.parentId);
+    if (parent?.archived) return `${category.name} sits under ${parent.name}: bring back ${parent.name} instead`;
+  }
+  const group = new Set([category.id, ...activeCategories(state).filter((c) => c.parentId === category.id).map((c) => c.id)]);
+  const categories = state.categories.map((c) => (group.has(c.id) ? { ...c, archived: change.archived } : c));
+  const what = change.archived ? "Archived" : "Brought back";
+  if (!change.archived) return { next: { ...state, categories }, what, before: category.name, after: category.name, entityId: category.id, loose: [] };
+  const bankTo = change.bankTo ?? null;
+  if (bankTo) {
+    const target = liveCategory(state, bankTo);
+    if (!target) return "That category isn't here";
+    if (group.has(bankTo)) return `Pick a category outside ${category.name} for the bank's to land in`;
+    if (target.archived) return `${target.name} is archived: bring it back to use it`;
+  }
+  const moving = Object.entries(state.bankMap).filter(([, id]) => id !== null && group.has(id));
+  if (moving.length === 0) return { next: { ...state, categories }, what, before: category.name, after: category.name, entityId: category.id, loose: [] };
+  const bankMap = { ...state.bankMap, ...Object.fromEntries(moving.map(([name]) => [name, bankTo])) };
+  const next = remapBank({ ...state, categories }, bankMap);
+  const after = `${category.name}; the bank's ${moving.length === 1 ? bankWords(moving[0]![0]) : `${moving.length} categories`} now ${moving.length === 1 ? "lands" : "land"} in ${categoryName(state, bankTo)}`;
+  return { next, what, before: category.name, after, entityId: category.id, loose: [] };
 }
 
 /**
@@ -872,6 +921,7 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
   if (!from || !into) return "That category isn't here";
   if (from.id === into.id) return "Pick a different category to merge into";
   if (into.parentId === from.id) return `${into.name} sits under ${from.name}; move it out first`;
+  if (into.archived) return `${into.name} is archived: bring it back to merge into it`;
   const labels = { ...ledger.labels };
   for (const row of ledger.rows) {
     const l = effectiveLabels(ledger, row);

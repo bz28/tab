@@ -273,12 +273,16 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const foodId = food.patches.find((p) => p.slot.k === "category")?.slot;
       const id = foodId && "id" in foodId ? foodId.id : "";
       await d.ok({ kind: "setParent", id: d.category("bars"), parentId: id });
-      expect(await d.refused({ kind: "archiveCategory", id, archived: true })).toBe("Bars sits under Food & drink: archive both, or bring both back");
-      const barsArchived = await d.ok({ kind: "archiveCategory", id: d.category("bars"), archived: true });
+      // Archiving the parent takes Bars along (P23); Bars can't come back on its own.
       await d.ok({ kind: "archiveCategory", id, archived: true });
       expect(await d.refused({ kind: "archiveCategory", id: d.category("bars"), archived: false })).toMatch(/sits under Food & drink/);
+      expect(await d.refused({ kind: "createCategory", name: "Wine bars", parentId: id, color: "amber" })).toMatch(/sits under Food & drink/);
+      // Undoing a child's archive while its parent stays archived is refused too.
+      await d.ok({ kind: "archiveCategory", id, archived: false });
+      const barsArchived = await d.ok({ kind: "archiveCategory", id: d.category("bars"), archived: true });
+      await d.ok({ kind: "archiveCategory", id, archived: true });
       const undone = await d.undo(barsArchived.id);
-      expect(undone.ok ? "" : undone.error).toMatch(/sits under Food & drink/);
+      expect(undone.ok ? "" : undone.error).toMatch(/changed again|sits under Food & drink/);
     });
 
     test("G6 map the bank's Entertainment to Concerts: future rows arrive as Concerts, old rows keep theirs", async () => {

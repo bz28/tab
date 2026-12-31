@@ -1,7 +1,7 @@
 import "server-only";
 
 import { type Db, schema as s, type UserTx, withUser } from "@tab/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { changeIn } from "./write-path";
 
@@ -25,3 +25,25 @@ export async function ensureDefaultCategories(tx: UserTx, userId: string): Promi
 
 /** The same, in a transaction of its own as the user: sign-up, and the backfill for people who signed up before it. */
 export const addDefaultCategories = (db: Db, userId: string) => withUser(db, userId, (tx) => ensureDefaultCategories(tx, userId));
+
+/**
+ * New rows never land in an archived category: archiving moves the bank's
+ * categories that land in it, and the write path refuses any map that points
+ * at one. A map written before that rule (archived while the bank still
+ * pointed there) moves to No category here, through the write path as the
+ * sync, one history entry per bank category, before the sync's new rows
+ * arrive; rows already here keep theirs. Does nothing once none is left.
+ */
+export async function unmapArchived(tx: UserTx, userId: string): Promise<number> {
+  const stale = await tx
+    .select({ name: s.bankCategoryMappings.bankCategory })
+    .from(s.bankCategoryMappings)
+    .innerJoin(s.categories, eq(s.categories.id, s.bankCategoryMappings.categoryId))
+    .where(and(eq(s.categories.archived, true), isNull(s.categories.mergedIntoId)));
+  let moved = 0;
+  for (const { name } of stale) {
+    const result = await changeIn(tx, userId, "sync", { kind: "mapBankCategory", name, categoryId: null });
+    if (result.ok && result.entry) moved++;
+  }
+  return moved;
+}

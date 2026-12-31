@@ -248,7 +248,7 @@ test("G6 map the bank's Entertainment to your Concerts", async ({ page }) => {
   await open(page, "/accounts/categories");
   const select = page.getByLabel("Bank's Entertainment becomes");
   await select.selectOption({ label: "Concerts" });
-  await expect(history(page).first()).toContainText("Bank's ENTERTAINMENT: Entertainment → Concerts");
+  await expect(history(page).first()).toContainText("Bank's Entertainment: Entertainment → Concerts");
   await open(page, "/accounts/categories");
   await expect(page.getByLabel("Bank's Entertainment becomes").locator("option:checked")).toHaveText("Concerts");
 });

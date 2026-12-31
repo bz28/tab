@@ -9,6 +9,12 @@ import { formatCents } from "@/lib/money";
 export const money = (cents: number) => formatCents(cents);
 export const signedMoney = (cents: number) => formatCents(cents, "USD", { signed: true });
 
+/** The bank's category words as a person would write them: "FOOD_AND_DRINK" → "Food and drink". */
+export function bankWords(words: string): string {
+  const plain = words.replace(/_/g, " ").toLowerCase().trim();
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
 /** Why a money-math step can't be saved, in words. */
 export function ledgerErrorWords(error: LedgerError): string {
   switch (error.code) {
