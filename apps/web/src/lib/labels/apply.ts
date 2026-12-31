@@ -5,7 +5,7 @@
  * runs these inside one database transaction and writes the patches with a
  * history row; nothing else writes labels.
  */
-import { check, effectiveLabels, indexLedger, type Instant } from "@tab/ledger";
+import { check, effectiveLabels, indexLedger, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
@@ -85,6 +85,18 @@ export function invalid(state: TabState): Invalid[] {
     const person = "rowId" in share ? share.person : state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
     if (!payment) problems.push({ key: `cash-payment-gone:${s.cashPaymentId}`, words: "Paid in cash points at a payment that's gone" });
     else if (person !== payment.person) problems.push({ key: `cash-payment-other-person:${s.cashPaymentId}`, words: "A payment another way can only cover its own person's shares" });
+  }
+  // Everything you decided sits on a row that's here. Only a row you added can leave the state (Delete takes what's on
+  // it off with it; an Undo of its Add or of a change to it puts back only that change), so a split, link, note or
+  // mark made on it since would be left on nothing: refused, and you undo the newer change first.
+  const here = new Set(state.ledger.rows.map((r) => r.id));
+  const onGone = (rowId: RowId) => problems.push({ key: `on-gone-row:${rowId}`, words: "Something was done to that payment since (a split, a link, a note): undo that first" });
+  for (const rowId of [...Object.keys(state.ledger.labels), ...Object.keys(state.reviewed), ...Object.keys(state.notes), ...Object.keys(state.loose)]) {
+    if (!here.has(rowId)) onGone(rowId);
+  }
+  for (const s of state.ledger.settlements) {
+    if ("rowId" in s.share && !here.has(s.share.rowId)) onGone(s.share.rowId);
+    if (s.kind === "link" && !here.has(s.paymentRowId)) onGone(s.paymentRowId);
   }
   // A row is in one pair at most: hidden once, or counted once, never both.
   const uses = counts([...Object.keys(state.pairs), ...Object.values(state.pairs)]);

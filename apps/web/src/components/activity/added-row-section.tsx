@@ -123,7 +123,11 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
             </div>
           }
         >
-          <p>This payment you added is gone, with its split and links. Undo brings all of it back.</p>
+          <p>
+            {now.gone.what === "Deleted"
+              ? "This payment you added is gone, with its split and links. Undo brings all of it back."
+              : "You undid adding this payment. Undo brings it back."}
+          </p>
         </EmptyState>
         <Section title="History">
           <HistoryList rowId={rowId} limit={3} />

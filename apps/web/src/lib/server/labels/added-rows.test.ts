@@ -132,6 +132,32 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(again.entityId).not.toBe(next);
   });
 
+  test("Q5 Q7 Undo of an Add, or of a change, never leaves a split or a link on a version that's gone: it's refused until the newer change is undone", async () => {
+    d = await december(testDb.db);
+    const venmo = await d.arrive({ amount: 2000, name: "Alex Chen", bankCategory: null, date: "2026-12-13", account: "venmo" });
+    const words = "Something was done to that payment since (a split, a link, a note): undo that first";
+    // (a) Added with no category, split, Alex's Venmo linked: undoing the Add is refused, and nothing moves.
+    const added = await d.ok({ kind: "addRow", ...dinner });
+    await d.ok({ kind: "splitEven", rowId: added.entityId, people: [ME, d.person("alex"), d.person("sam")] });
+    const link = await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: added.entityId, person: d.person("alex") } }] });
+    const before = await d.state();
+    expect(await d.undo(added.id)).toEqual({ ok: false, error: words });
+    expect(await d.state()).toEqual(before);
+    // Undo the newer changes first, then the Add goes.
+    expect((await d.undo(link.id)).ok).toBe(true);
+    const split = (await history(testDb.db, d.userId, added.entityId)).find((e) => e.what === "Split");
+    expect((await d.undo(split?.id ?? "")).ok).toBe(true);
+    expect((await d.undo(added.id)).ok).toBe(true);
+    expect((await viewOf(venmo))?.left).toBe(2000);
+    // (b) Changed to $66, then the Venmo linked to the new version: undoing the change is refused.
+    const id = await addDinner();
+    await d.ok({ kind: "splitEven", rowId: id, people: [ME, d.person("alex"), d.person("sam")] });
+    const edit = await d.ok({ kind: "editRow", rowId: id, ...dinner, amount: -6600 });
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: edit.entityId, person: d.person("alex") } }] });
+    expect(await d.undo(edit.id)).toEqual({ ok: false, error: words });
+    expect((await viewOf(edit.entityId))?.labels.shares).toHaveLength(3);
+  });
+
   test("Q7 money out becomes money in only while it's just yours and nothing's linked; it starts over as is", async () => {
     d = await december(testDb.db);
     const id = await addDinner();
