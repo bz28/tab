@@ -230,3 +230,44 @@ test("S6 the row first shown beside the list stays there when an edit takes it o
   await expect(page.getByTestId("row-notice")).toContainText("Saved");
   await expect(income).toBeFocused();
 });
+
+test("S6 Change on the payment you added shown first beside the list, with nothing clicked: it follows the change, saying Saved with Undo", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await open(page, "/activity");
+  await page.getByTestId("add-row").click();
+  const add = page.getByRole("dialog", { name: "Add a payment" });
+  await add.getByLabel("Amount").fill("60");
+  await add.getByLabel("Date").fill("2026-12-12");
+  await add.getByLabel("What it was").fill("Dinner at Lupa");
+  await add.getByRole("button", { name: "Add it" }).click();
+  await page.waitForURL(/\/activity\/[0-9a-f-]{36}$/);
+
+  await open(page, "/activity?q=lupa");
+  const panel = page.getByTestId("row-panel");
+  await panel.getByRole("button", { name: "Change", exact: true }).click();
+  const change = page.getByRole("dialog", { name: "Change this payment" });
+  await change.getByLabel("Amount").fill("66");
+  await change.getByRole("button", { name: "Save" }).click();
+  await expect(panel).toContainText("−$66.00");
+  const notice = page.getByTestId("row-notice");
+  await expect(notice).toContainText("Saved");
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(panel).toContainText("−$60.00");
+});
+
+test("S6 K at the top of the list moves nothing, and later changes to the list never pull focus out of the panel", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await open(page, "/activity?view=left");
+  await page.keyboard.press("k");
+  await page.keyboard.press("k");
+  const first = rows(page).first();
+  const id = (await first.getAttribute("data-row-id")) ?? undefined;
+  await expect(first.getByRole("link")).toBeFocused();
+  // Income takes it out of Not linked; Undo brings it back to the top, and focus stays in the panel.
+  const panel = page.getByTestId("row-panel");
+  await panel.getByRole("radio", { name: "Income" }).click();
+  await expect(row(page, id)).toHaveCount(0);
+  await page.getByTestId("row-notice").getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, id)).toBeVisible();
+  await expect(row(page, id).getByRole("link")).not.toBeFocused();
+});

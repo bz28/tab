@@ -109,8 +109,8 @@ export function ActivityScreen() {
   // where it was. A row you added follows its next version (`RowBeside`).
   const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
   const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
-  // Set by J and K: the row they pick takes focus once it's drawn.
-  const focusPicked = useRef(false);
+  // Set by J and K: the row they pick, to take focus once it's drawn.
+  const focusPicked = useRef<string | null>(null);
   const select = (at: number) => {
     const view = rows[at];
     setPicked(view ? { id: view.row.id, at } : null);
@@ -168,8 +168,9 @@ export function ActivityScreen() {
         event.preventDefault();
         // From the picked row; one that left the list leaves its place, so J is the row now there.
         const from = at >= 0 || !picked ? at : key === "j" ? picked.at - 1 : picked.at;
-        focusPicked.current = true;
-        select(Math.max(0, Math.min(list.length - 1, from + (key === "j" ? 1 : -1))));
+        const next = Math.max(0, Math.min(list.length - 1, from + (key === "j" ? 1 : -1)));
+        focusPicked.current = list[next]?.row.id ?? null;
+        select(next);
         return;
       }
       // A row you've moved focus to (Tab) is the one the keys act on; otherwise the selected one.
@@ -191,15 +192,17 @@ export function ActivityScreen() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  // J and K bring the row they pick into focus and view, once: never again when the data changes under it (an edit
-  // in the panel beside the list, a live refresh), so focus stays where you are, typing a note included.
+  // J and K bring the row they pick into focus and view, once, right after that pick (every pick is a new `picked`):
+  // never when the data changes under it (an edit in the panel beside the list, a live refresh), so focus stays where
+  // you are, typing a note included.
   useEffect(() => {
-    if (!focusPicked.current || selected < 0) return;
-    focusPicked.current = false;
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-selected] [data-row-link]`);
+    const id = focusPicked.current;
+    focusPicked.current = null;
+    if (!id) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"] [data-row-link]`);
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
+  }, [picked]);
 
   const filterCount = activeFilterCount(filters);
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
@@ -464,8 +467,8 @@ export function ActivityScreen() {
       <RowBeside
         rowId={besideId}
         hrefOf={hrefOf}
-        // An edit pins the row beside the list (the first one shown is picked the moment you change it), so it stays when it leaves the list.
-        onEdit={(id) => setPicked((p) => (p?.id === id ? p : { id, at: Math.max(0, rows.findIndex((v) => v.row.id === id)) }))}
+        // Using the panel pins its row (the first one shown is picked the moment you touch it), so it stays when an edit takes it out of the list.
+        onUse={(id) => setPicked((p) => (p?.id === id ? p : { id, at: Math.max(0, rows.findIndex((v) => v.row.id === id)) }))}
         onMoved={(id) => setPicked((p) => ({ id, at: p?.at ?? 0 }))}
       />
     )}

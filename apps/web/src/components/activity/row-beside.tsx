@@ -13,27 +13,24 @@ import { SAID } from "@/lib/tab/views";
 export function RowBeside({
   rowId,
   hrefOf,
-  onEdit,
+  onUse,
   onMoved,
 }: {
   rowId: string;
   hrefOf: (rowId: string) => string;
-  /** Before an edit is sent: the row it's on, so the list keeps it beside it whatever the edit does to the list. */
-  onEdit: (rowId: string) => void;
+  /** The moment you touch or tab into the panel, before anything in it can change the row: its row, so the list keeps it beside it whatever an edit does to the list. */
+  onUse: (rowId: string) => void;
   onMoved: (rowId: string) => void;
 }) {
   const store = useTabStore();
-  const own = useRowNotice(store);
-  const { say } = own;
-  const notice = {
-    ...own,
-    change: (c: Parameters<typeof own.change>[0]) => {
-      onEdit(rowId);
-      return own.change(c);
-    },
-  };
+  const notice = useRowNotice(store);
+  const { say } = notice;
   return (
-    <aside aria-label="Selected row" data-testid="row-panel" className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[18px] border bg-card p-5">
+    <aside aria-label="Selected row" data-testid="row-panel" className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[18px] border bg-card p-5"
+      // Every way in (a tap, a click, Tab) pins the row first, whichever path then changes it: an edit, the Change sheet, Delete.
+      onPointerDownCapture={() => onUse(rowId)}
+      onFocusCapture={() => onUse(rowId)}
+    >
       <RowDetail
         key={rowId}
         rowId={rowId}
