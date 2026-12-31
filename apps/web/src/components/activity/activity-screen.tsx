@@ -189,7 +189,8 @@ export function ActivityScreen() {
 
   const filterCount = activeFilterCount(filters);
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
-  const anyFilter = filterCount > 0 || search.trim() !== "" || filters.counts !== null || filters.groups !== null;
+  // Narrowed at all (dates included: the badge leaves them out, the list's own line doesn't).
+  const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null;
   const heading = countedHeading(tab, filters);
   // What the rows on screen add up to (the ledger's totals for exactly these rows), so a number on Home matches its list.
   const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
