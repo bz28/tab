@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
 import { inArray } from "drizzle-orm";
 import * as december from "@tab/fixtures";
-import { ME } from "@tab/ledger";
+import { ME, type Row } from "@tab/ledger";
 
 import type { Change } from "@/lib/labels/changes";
 
@@ -94,9 +94,29 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
       if (row) ids.people[p.id] = row.id;
     }
 
-    for (const r of december.rows) {
+  });
+  await addRows(db, userId, ids, december.rows);
+
+  for (const b of december.startingBalances) {
+    const person = ids.people[b.person];
+    const result = await change(db, userId, "user", { kind: "setStartingBalance", person, amount: b.amount, date: b.date });
+    if (!result.ok || !result.entry) throw new Error(`loadDecember: starting balance refused: ${result.ok ? "no change" : result.error}`);
+    ids.startingBalances[b.id] = result.entry.patches[0]?.slot.k === "startingBalance" ? result.entry.patches[0].slot.id : "";
+  }
+  return ids;
+}
+
+/**
+ * Puts fixture rows in for a December user as the bank would send them
+ * (provider "fixture", fake raw JSON with the bank's finer words, nothing
+ * labeled), into the accounts `loadDecember` made, and records their new ids.
+ * Tests add rows of their own this way (`beforeTabRows`).
+ */
+export async function addRows(db: Db, userId: string, ids: DecemberIds, rows: readonly Row[]): Promise<void> {
+  await withUser(db, userId, async (tx) => {
+    for (const r of rows) {
       const accountId = ids.accounts[r.accountId];
-      if (!accountId) throw new Error(`loadDecember: no account ${r.accountId}`);
+      if (!accountId) throw new Error(`addRows: no account ${r.accountId}`);
       const [row] = await tx
         .insert(s.transactions)
         .values({
@@ -111,22 +131,15 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
           postedDate: r.postedDate,
           pending: r.pending,
           merchant: r.name,
-          bankCategory: r.bankCategoryId ? bankWords(r.bankCategoryId) : null,
+          bankCategory: r.bankCategory ?? (r.bankCategoryId ? bankWords(r.bankCategoryId) : null),
           namedAccount: r.namedAccount ?? null,
-          raw: { fixture: true, name: r.name },
+          // The bank's finer words live in the raw row, where Plaid puts them.
+          raw: { fixture: true, name: r.name, ...(r.bankDetail ? { personal_finance_category: { detailed: r.bankDetail } } : {}) },
         })
         .returning({ id: s.transactions.id });
       if (row) ids.rows[r.id] = row.id;
     }
   });
-
-  for (const b of december.startingBalances) {
-    const person = ids.people[b.person];
-    const result = await change(db, userId, "user", { kind: "setStartingBalance", person, amount: b.amount, date: b.date });
-    if (!result.ok || !result.entry) throw new Error(`loadDecember: starting balance refused: ${result.ok ? "no change" : result.error}`);
-    ids.startingBalances[b.id] = result.entry.patches[0]?.slot.k === "startingBalance" ? result.entry.patches[0].slot.id : "";
-  }
-  return ids;
 }
 
 /**

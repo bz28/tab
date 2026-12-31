@@ -11,6 +11,7 @@ flowchart LR
 
 - `december`: the whole month as a ledger, nothing labeled yet.
 - `rows`: every row, each commented with the cases it serves. A row the bank later dropped is marked `removed` (E4's two pending bar tabs): the app loads it as first sent, labels it, then marks it removed, as a sync would.
+- `beforeTabRows`: November's money in and transfers from before the start date (a paycheck, casino winnings, a merchant refund, a card payment, a loan credit, a cash advance, friends' Venmo and Zelle filed as INCOME, a Venmo and Zelles), kept out of `rows` (the month the sandbox recording holds); tests add them to a December user.
 - `people`, `accounts`, `categories`, `startingBalances`, `START_DATE` (Dec 1, the day Tab starts: a week before `CONNECTED_DATE`, Dec 8).
 
-Tests: `src/december.test.ts` runs A3, C1, C3, C10, G12, G2, E2, H2 and H4 on the month.
+Tests: `src/december.test.ts` runs A3, C1, C3, C10, G12, G2, E2, H2, H4 and G15–G19 (with `beforeTabRows`) on the month.
