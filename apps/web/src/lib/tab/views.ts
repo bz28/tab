@@ -20,7 +20,7 @@ import {
 } from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
-import { deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
+import { accountWords, deepEqual, readSlot, type Category, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
@@ -220,7 +220,8 @@ function matches(state: TabState, view: RowView, q: string): boolean {
     view.note ?? "",
     view.row.venmoNote ?? "",
     view.category?.name ?? "",
-    view.account?.name ?? "",
+    // "cash" finds what you added and paid in cash.
+    accountWords(view.account, view.row),
     view.labels.type,
     formatCents(view.row.amount),
   ]
@@ -287,8 +288,8 @@ const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeri
 export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T12:00:00Z`));
 
 /** "Chase Sapphire ··4821", or just "Venmo". */
-export const accountLabel = (account: Account | undefined) =>
-  account ? (account.mask ? `${account.name} ··${account.mask}` : account.name) : "Unknown account";
+/** Where a row's money was: its account with its last four, or "Added by you · Cash" (`accountWords`). */
+export const accountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, true);
 
 /** The person's name, or "You". */
 export const personName = (state: TabState, id: string) =>

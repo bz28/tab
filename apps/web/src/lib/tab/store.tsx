@@ -52,6 +52,9 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   archiveCategory: actions.archiveCategory,
   mergeCategory: actions.mergeCategory,
   mapBankCategory: actions.mapBankCategory,
+  addRow: actions.addRow,
+  editRow: actions.editRow,
+  deleteRow: actions.deleteRow,
 };
 
 export interface TabStore {

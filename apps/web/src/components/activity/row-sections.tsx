@@ -252,7 +252,7 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
                   {from && (
                     <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
                       <span className="block truncate">
-                        {from.name} · {accountLabel(fromView?.account)} · {formatDay(fromView?.date ?? "")}
+                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "")}
                       </span>
                     </Link>
                   )}
@@ -317,7 +317,7 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{other.name}</span>
           <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            {accountLabel(otherView.account)} · {formatDay(otherView.date)}
+            {accountLabel(otherView)} · {formatDay(otherView.date)}
             {otherView.category && (
               <>
                 <span aria-hidden>·</span>

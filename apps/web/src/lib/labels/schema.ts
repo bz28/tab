@@ -77,6 +77,9 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("setVenmoHandle"), id, handle: z.string().max(100) }),
   z.strictObject({ kind: z.literal("setStartingBalance"), id: id.optional(), person: id, amount: cents, date: z.string().max(10) }),
   z.strictObject({ kind: z.literal("removeStartingBalance"), id }),
+  z.strictObject({ kind: z.literal("addRow"), amount: cents, date: z.string().max(10), name, how: z.string().max(200), categoryId: id.nullable().optional() }),
+  z.strictObject({ kind: z.literal("editRow"), rowId: id, amount: cents, date: z.string().max(10), name, how: z.string().max(200) }),
+  z.strictObject({ kind: z.literal("deleteRow"), rowId: id }),
 ]);
 
 /** The change, if it has a change's shape; otherwise null. */

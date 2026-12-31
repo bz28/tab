@@ -81,6 +81,10 @@ export const setVenmoHandle = authedAction(act("setVenmoHandle"));
 export const deletePerson = authedAction(act("deletePerson"));
 export const setStartingBalance = authedAction(act("setStartingBalance"));
 export const removeStartingBalance = authedAction(act("removeStartingBalance"));
+// Rows you add yourself: money your bank won't show. Only these can be edited or deleted.
+export const addRow = authedAction(act("addRow"));
+export const editRow = authedAction(act("editRow"));
+export const deleteRow = authedAction(act("deleteRow"));
 
 // To review's drafts: saved per row, never labels; Confirm sends the ones you keep through the write path as one batch.
 export const saveDraft = authedAction((user, input: { rowId: string; draft: Draft; seen: Seen }) => {

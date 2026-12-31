@@ -87,7 +87,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
         <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[4rem]" />
         {row.venmoNote && <p data-testid="venmo-note" className="text-muted-foreground">“{row.venmoNote}”</p>}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
-          <span>{accountLabel(view.account)}</span>
+          <span>{accountLabel(view)}</span>
           <span aria-hidden>·</span>
           <span>{formatDay(view.date)}</span>
           {badgesOf(view).map((badge) => (

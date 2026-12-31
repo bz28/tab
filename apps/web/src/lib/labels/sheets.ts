@@ -34,8 +34,9 @@ import {
   type SplitMode,
 } from "@tab/ledger";
 
-import { pairOf, personName } from "./changes";
-import { settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
+import { pairOf } from "./changes";
+import { personName } from "./plan-parts";
+import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
 
 /** A row in one line: enough to name it on any screen. */
@@ -114,7 +115,7 @@ export function rowLine(state: TabState, row: SourceRow): RowLine {
     name: row.name,
     amount: row.amount,
     date: purchaseDate(row, NEW_YORK),
-    account: state.accounts.find((a) => a.id === row.accountId)?.name ?? "",
+    account: accountWords(state.accounts.find((a) => a.id === row.accountId), row),
     pending: row.pending,
     type: effectiveLabels(state.ledger, row).type,
     ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
@@ -150,7 +151,7 @@ export function shareWhat(state: TabState, share: ShareRef): string {
  * ("Los Tacos No. 1"), or for money you sent a person on Venmo (a row that names one: `party`), "your $30.00 Venmo to Jordan Lee", so
  * Alex's share of it never reads as if it were Jordan's.
  */
-export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string; party?: string }): string {
+export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string | null; party?: string }): string {
   const venmo = state.accounts.find((a) => a.id === row.accountId)?.kind === "venmo";
   return venmo && row.amount < 0 && row.party ? `your ${money(-row.amount)} Venmo to ${row.party}` : row.name;
 }
@@ -495,7 +496,7 @@ export interface Purchase {
  */
 export function purchasesFor(state: TabState): Purchase[] {
   const ledger = state.ledger;
-  const accounts = new Map(state.accounts.map((a) => [a.id, a.name]));
+  const accounts = new Map(state.accounts.map((a) => [a.id, a]));
   // The hidden side of a pair is the same money as a row that's already listed (a Venmo and the bank row that paid it).
   const hidden = new Set(Object.keys(state.pairs));
   const refunded = refundedCharges(ledger);
@@ -516,7 +517,7 @@ export function purchasesFor(state: TabState): Purchase[] {
       id: row.id,
       name: purchaseWords(state, row),
       date: purchaseDate(row, NEW_YORK),
-      account: accounts.get(row.accountId) ?? "",
+      account: accountWords(accounts.get(row.accountId ?? ""), row),
       amount: -row.amount,
       yours,
       owedBy,
@@ -568,7 +569,8 @@ export function refundChoices(state: TabState, rowId: RowId): RefundChoices | nu
   // Each charge's refunds from one pass over the rows (the ledger's index), never a scan per charge.
   const at = indexLedger(ledger);
   const charges = ledger.rows
-    .filter((r) => !r.removed && r.amount < 0 && effectiveLabels(ledger, r).type === "Spending")
+    // A row you added is never refunded (the ledger's check holds it): not a charge to pick.
+    .filter((r) => !r.removed && !r.added && r.amount < 0 && effectiveLabels(ledger, r).type === "Spending")
     .filter((r) => {
       const others = at.refundsOf(r.id).filter((x) => x.id !== row.id);
       return -r.amount - others.reduce((total, x) => total + x.amount, 0) >= row.amount;
@@ -612,7 +614,8 @@ export function pairChoices(state: TabState, rowId: RowId): PairChoices | null {
   if (effectiveLabels(ledger, row).type !== "Transfer") return { row: rowLine(state, row), pairedWith: null, choices: [] };
   const day = purchaseDate(row, NEW_YORK);
   const choices = ledger.rows
-    .filter((r) => r.id !== row.id && !r.removed && !r.pending && !paired.has(r.id) && Math.abs(r.amount) === Math.abs(row.amount))
+    // A row you added is on no account: never the same money as one of yours (apply.ts refuses the pair).
+    .filter((r) => r.id !== row.id && !r.removed && !r.added && !r.pending && !paired.has(r.id) && Math.abs(r.amount) === Math.abs(row.amount))
     .filter((r) => Math.abs(daysBetween(day, purchaseDate(r, NEW_YORK))) <= PAIR_BY_HAND_DAYS)
     .map((r): PairChoice => ({ row: rowLine(state, r as SourceRow), ...pairSides(row, r, state.accounts) }))
     .sort((a, b) => newestFirst(a.row, b.row));

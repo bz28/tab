@@ -248,7 +248,7 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
     if (pending?.pending) moves.push({ fromRowId: pending.id, toRowId: posted.id });
   }
   if (byRule.length > 0) {
-    const pool = await strandedPending(tx, [...new Set(byRule.map((r) => r.accountId))]);
+    const pool = await strandedPending(tx, [...new Set(byRule.flatMap((r) => (r.accountId ? [r.accountId] : [])))]);
     const { paired } = matchPending(matchRows(pool), matchRows(byRule));
     for (const [postedId, pendingId] of paired) moves.push({ fromRowId: pendingId, toRowId: postedId });
   }
@@ -331,10 +331,11 @@ export function strandedPending(tx: UserTx, accountIds?: string[]) {
     );
 }
 
-/** Rows for the pending rule; a row that needs attention has no amount and never matches. */
+/** Rows for the pending rule; a row that needs attention (no amount) or one you added (no account) never matches. */
 export const matchRows = (rows: Pick<Current, keyof typeof matchColumns>[]): MatchRow[] =>
   rows.flatMap((r) =>
-    r.amountCents === null
+    // A row that needs attention has no amount; a row you added is on no account and is never pending.
+    r.amountCents === null || r.accountId === null
       ? []
       : [{ id: r.id, accountId: r.accountId, merchant: r.merchant, day: rowDay({ authorized_date: r.authorizedDate, date: r.postedDate ?? "" }), amountCents: r.amountCents }],
   );

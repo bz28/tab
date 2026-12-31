@@ -53,6 +53,63 @@ export interface SourceRow extends Row {
   logoUrl?: string;
   /** A Venmo row's note ("pizza 🍕"), read out of the name Venmo sent (`venmoParty`); the name is then who it's with. */
   venmoNote?: string;
+  /** A row you added yourself: how you paid, and `key`, the id every version of it shares (its first version's). */
+  added?: { how: string; key: string };
+}
+
+/**
+ * A row you added, as you entered it: what its `addedRow` slot holds. Editing
+ * it stores the next version (a new row, the same `key`) and takes the old
+ * one off; nothing you entered is ever overwritten.
+ */
+export interface AddedRow {
+  key: string;
+  /** Integer cents; money out is negative. */
+  amount: Cents;
+  date: LocalDate;
+  name: string;
+  /** "Cash", or your own words for how it was paid. */
+  how: string;
+}
+
+/** A row you added, as the state holds it: the one shape `load.ts` reads it into and the `addedRow` slot writes. On no account; never pending, never before Tab. */
+export function addedSourceRow(id: RowId, value: AddedRow): SourceRow {
+  return {
+    id,
+    accountId: null,
+    amount: value.amount,
+    currency: "USD",
+    name: value.name,
+    postedDate: value.date,
+    authorizedDate: value.date,
+    pending: false,
+    bankCategoryId: null,
+    bankCategory: null,
+    beforeTab: false,
+    added: { how: value.how, key: value.key },
+  };
+}
+
+/** The provider of a row you added: you. Its rows are on no account. */
+export const ADDED_PROVIDER = "manual";
+
+/** What a row you added says it's on: there's no account, only how you paid. */
+export const ADDED_BY_YOU = "Added by you";
+
+/**
+ * Where a row's money was, in words, the one way every screen says it: its account's name (with its last four,
+ * `withMask`), or for a row you added "Added by you · Cash" (how you paid, in your words).
+ */
+export function accountWords(account: Account | undefined, row: { added?: { how: string } | undefined }, withMask = false): string {
+  if (row.added) return `${ADDED_BY_YOU} · ${row.added.how}`;
+  if (!account) return withMask ? "Unknown account" : "";
+  return withMask && account.mask ? `${account.name} ··${account.mask}` : account.name;
+}
+
+/** What a row you added holds, or undefined for any other row (the bank's rows are never in a patch). */
+export function addedRowOf(row: SourceRow | undefined): AddedRow | undefined {
+  if (!row?.added) return undefined;
+  return { key: row.added.key, amount: row.amount, date: row.postedDate, name: row.name, how: row.added.how };
 }
 
 /**
@@ -135,6 +192,8 @@ export function withBankMap(state: TabState, bankMap: TabState["bankMap"]): TabS
 
 /** One piece of state a change touches. */
 export type Slot =
+  /** A row you added (only those: a bank row is never in a slot). */
+  | { k: "addedRow"; rowId: RowId }
   | { k: "labels"; rowId: RowId }
   | { k: "reviewed"; rowId: RowId }
   | { k: "note"; rowId: RowId }
@@ -203,6 +262,8 @@ function upsertById<T extends { id: string }>(list: T[], id: string, value: T | 
 
 export function readSlot(state: TabState, slot: Slot): unknown {
   switch (slot.k) {
+    case "addedRow":
+      return addedRowOf(state.ledger.rows.find((r) => r.id === slot.rowId));
     case "labels":
       return state.ledger.labels[slot.rowId];
     case "reviewed":
@@ -236,6 +297,11 @@ export function readSlot(state: TabState, slot: Slot): unknown {
 export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState {
   const ledger = state.ledger;
   switch (slot.k) {
+    case "addedRow": {
+      const others = ledger.rows.filter((r) => r.id !== slot.rowId);
+      const rows = value === undefined ? others : [...others, addedSourceRow(slot.rowId, value as AddedRow)];
+      return { ...state, ledger: { ...ledger, rows } };
+    }
     case "labels":
       return { ...state, ledger: { ...ledger, labels: setKey(ledger.labels, slot.rowId, value as Labels | undefined) } };
     case "reviewed":
@@ -297,6 +363,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
 /** Every slot that holds something in `state`. */
 function slotsOf(state: TabState): Slot[] {
   return [
+    ...state.ledger.rows.flatMap((r): Slot[] => (r.added ? [{ k: "addedRow", rowId: r.id }] : [])),
     ...Object.keys(state.ledger.labels).map((rowId): Slot => ({ k: "labels", rowId })),
     ...Object.keys(state.reviewed).map((rowId): Slot => ({ k: "reviewed", rowId })),
     ...Object.keys(state.notes).map((rowId): Slot => ({ k: "note", rowId })),
@@ -316,7 +383,8 @@ const slotId = (slot: Slot) => (slot.k === "settlement" ? `settlement:${settleme
 
 /**
  * The patches that turn `before` into `after`: every slot whose value differs,
- * with both values exactly. Rows are never in a patch: they're the bank's.
+ * with both values exactly. The bank's rows are never in a patch; a row you
+ * added is (`addedRow`).
  */
 export function diff(before: TabState, after: TabState): Patch[] {
   const seen = new Set<string>();
@@ -335,6 +403,7 @@ export function diff(before: TabState, after: TabState): Patch[] {
 /** Row ids a slot is about (for a row's history). */
 export function rowsOfSlot(slot: Slot): RowId[] {
   switch (slot.k) {
+    case "addedRow":
     case "labels":
     case "reviewed":
     case "note":

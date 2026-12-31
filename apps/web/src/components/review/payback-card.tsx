@@ -157,7 +157,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const showShares = shown === "shares";
 
   const title = showShares ? `${row.name} paid you` : row.name;
-  const meta = [accountLabel(view.account), formatDay(view.date)].join(" · ");
+  const meta = [accountLabel(view), formatDay(view.date)].join(" · ");
   const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : undefined;
 
   return (

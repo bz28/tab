@@ -8,7 +8,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTies } from "@/lib/labels/changes";
 import { accountKind } from "@/lib/server/plaid/kind";
 import { readRowName } from "@/lib/row-name";
-import { bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
+import { ADDED_PROVIDER, addedSourceRow, bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
  * Reads one user's whole state from Postgres, as the write path and the
@@ -52,9 +52,15 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         // One field of the bank's JSON, read in the database: the raw JSON itself is never selected.
         logoUrl: sql<string | null>`${s.transactions.raw}->>'logo_url'`,
         createdAt: s.transactions.createdAt,
+        provider: s.transactions.provider,
+        providerTransactionId: s.transactions.providerTransactionId,
+        // A row you added: how you paid, as you typed it (what you entered is its raw JSON; only this field is read).
+        how: sql<string | null>`case when ${s.transactions.provider} = 'manual' then ${s.transactions.raw}->>'how' end`,
       })
       .from(s.transactions)
-      .where(and(mine(s.transactions), isNull(s.transactions.supersededById)))
+      // The current version of each row. A row you added and then edited or deleted is removed: gone from everything
+      // (a bank row the bank dropped stays, counted nowhere, for what still points at it).
+      .where(and(mine(s.transactions), isNull(s.transactions.supersededById), sql`not (${s.transactions.provider} = 'manual' and ${s.transactions.removed})`))
       .orderBy(sql`coalesce(${s.transactions.authorizedDate}, ${s.transactions.postedDate})`, asc(s.transactions.createdAt), asc(s.transactions.id)),
     tx.select().from(s.categories).where(mine(s.categories)).orderBy(asc(s.categories.createdAt), asc(s.categories.id)),
     tx.select().from(s.bankCategoryMappings).where(mine(s.bankCategoryMappings)),
@@ -78,6 +84,11 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   // A row's name, its Venmo note and who it's with are read here (row-name.ts), the one place a row is read.
   const kindOf = new Map(accounts.map((a) => [a.id, accountKind(a)]));
   const rows: SourceRow[] = counted.map((t) => {
+    if (t.provider === ADDED_PROVIDER) {
+      const date = t.authorizedDate ?? t.postedDate ?? localDate(t.createdAt.toISOString(), NEW_YORK);
+      return addedSourceRow(t.id, { key: t.providerTransactionId, amount: t.amountCents, date, name: t.merchant ?? "", how: t.how ?? "" });
+    }
+    if (t.accountId === null) throw new Error("load: a bank row on no account");
     const detail = bankDetailOf(t.bankCategory, t.bankDetail);
     const kind = kindOf.get(t.accountId);
     const read = readRowName(t.merchant ?? t.counterparty ?? "Unknown", kind ?? "checking");

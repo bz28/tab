@@ -147,13 +147,20 @@ export const accounts = pgTable(
  * pointing at it. A trigger refuses every other update; the only changes
  * allowed are setting `removed` and, once, `superseded_by_id`. The app role
  * can't delete rows.
+ *
+ * A row you added yourself (provider "manual", on no account) is a row too,
+ * versioned the same way: an edit is its next version and Delete marks it
+ * removed, both through the write path with history (an `addedRow` slot), and
+ * Undo moves which version is current back. What you entered is never edited.
  */
 export const transactions = pgTable(
   "transactions",
   {
     id: id(),
     userId: userId(),
-    accountId: uuid("account_id").notNull(),
+    /** The account it's on. None exactly when it's a row you added yourself (provider "manual"): it's on no account. */
+    accountId: uuid("account_id"),
+    /** Who sent it: "plaid", or "manual" for a row you added (its `raw` is what you entered: name, amount, date, how you paid). */
     provider: text("provider").notNull(),
     providerTransactionId: text("provider_transaction_id").notNull(),
     /** Integer cents; money out is negative. None only when the row needs attention (the provider's amount isn't whole cents). */
@@ -193,6 +200,10 @@ export const transactions = pgTable(
     foreignKey({ columns: [t.userId, t.accountId], foreignColumns: [accounts.userId, accounts.id] }),
     foreignKey({ columns: [t.userId, t.supersededById], foreignColumns: [t.userId, t.id] }),
     check("transactions_version_positive", sql`${t.version} >= 1`),
+    // A row you added is on no account and never pending; every row from a provider is on one of your accounts.
+    check("transactions_manual_has_no_account", sql`(${t.provider} = 'manual') = (${t.accountId} is null)`),
+    // ...and has one current version at a time by `removed` alone: an edit removes the old version, Undo brings it back.
+    check("transactions_manual_never_pending_or_superseded", sql`${t.provider} <> 'manual' or (not ${t.pending} and ${t.supersededById} is null)`),
     index("transactions_user_authorized_idx").on(t.userId, t.authorizedDate),
     currencyCheck("transactions", t.currency),
   ],

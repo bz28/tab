@@ -34,7 +34,7 @@ export interface Invalid {
 /**
  * What must hold besides the money math: everything a label points at is
  * still there, and a pair still hides its money exactly once (rule 5: both
- * rows still there and not dropped by the bank, the hidden row a Transfer,
+ * rows still there, from your accounts and not dropped by the bank, the hidden row a Transfer,
  * and so is the counted one when the money went between your accounts; and
  * each row in one pair at most).
  */
@@ -98,6 +98,11 @@ export function invalid(state: TabState): Invalid[] {
     const counted = at.row(countedId);
     if (!hidden || !counted || hidden.removed || counted.removed) {
       problems.push({ key: `pair-row-gone:${hiddenId}`, words: "A pair points at a row the bank dropped: unpair it first" });
+      continue;
+    }
+    // The same money in two places is two of your accounts' rows: a row you added is on none, and counts in no spend.
+    if (hidden.added || counted.added) {
+      problems.push({ key: `pair-added-row:${hiddenId}`, words: "A payment you added is never the same money as a bank row" });
       continue;
     }
     const isTransfer = (row: typeof hidden) => effectiveLabels(state.ledger, row).type === "Transfer";
