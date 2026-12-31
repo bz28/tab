@@ -366,13 +366,7 @@ export function undoProblem(state: TabState, patches: Patch[]): string | null {
  * Whether an entry can be undone now: exactly whether `undoEntry` would do it (its own checks, then every rule on the
  * result), so History's Undo button shows only when Undo works. Pure, on the state the screen already holds.
  */
-export const canUndo = (state: TabState, patches: Patch[]): boolean => undoRefusal(state, patches) === null;
-
-/** Why `undoEntry` would refuse to undo these patches now, in its own words, or null when it would do it. */
-export function undoRefusal(state: TabState, patches: Patch[]): string | null {
-  const outcome = undoEntry(state, { what: "", before: "", after: "", entityId: "", patches });
-  return outcome.ok ? null : outcome.error;
-}
+export const canUndo = (state: TabState, patches: Patch[]): boolean => undoEntry(state, { what: "", before: "", after: "", entityId: "", patches }).ok;
 
 
 /**

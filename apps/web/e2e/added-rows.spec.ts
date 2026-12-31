@@ -166,7 +166,7 @@ test("Q17 money in you add, and where + Add is: Activity always, Home on a lapto
   await expectFitsWidth(page);
 });
 
-test("Q18 a Delete that can't be undone (someone on only its split removed since) says why, and Add it again fills in what you had", async ({ page }) => {
+test("Q18 a Delete that can't be undone (someone on only its split removed since) has no Undo, says something changed since, and Add it again fills in its amount, day and name", async ({ page }) => {
   await open(page, "/people");
   await page.getByRole("button", { name: "Add person" }).click();
   await page.getByLabel("Name").fill("Riley Kim");

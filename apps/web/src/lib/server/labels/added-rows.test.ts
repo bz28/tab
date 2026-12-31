@@ -4,7 +4,7 @@ import { effectiveLabels, findRow, ME } from "@tab/ledger";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { applyChange, canUndo, undoProblem, undoRefusal } from "@/lib/labels/apply";
+import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
 import { typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -225,7 +225,8 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const soloGone = await d.ok({ kind: "deleteRow", rowId: solo });
     await d.ok({ kind: "deletePerson", id: riley });
     // Riley, on only its split, removed since: Undo isn't offered, and the Deleted screen gives the write path's reason.
-    expect(undoRefusal(await d.state(), soloGone.patches)).toBe("That person isn't in Tab");
+    expect(canUndo(await d.state(), soloGone.patches)).toBe(false);
+    expect(await d.undo(soloGone.id)).toEqual({ ok: false, error: "That person isn't in Tab" });
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();
     const tacos = d.row("dinner-tacos");

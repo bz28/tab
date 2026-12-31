@@ -14,8 +14,7 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
-import { undoRefusal } from "@/lib/labels/apply";
-import { addedRowHref, addedRowNow, type RowView } from "@/lib/tab/views";
+import { addedRowHref, addedRowNow, canUndo, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -112,8 +111,8 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const header = (title: string) => <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
-    // The write path's own answer: null when Undo works, else why not (the same call History's button makes).
-    const undoable = undoRefusal(tab.state, now.gone.patches) === null;
+    // Whether the write path would undo it: the same call History's button makes.
+    const undoable = canUndo(tab.state, now.gone);
     return (
       <div className="flex flex-col gap-6">
         {header(now.last?.name ?? "Row")}
@@ -129,7 +128,7 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
         >
           <p>
             {now.gone.what === "Deleted" ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
-            {/* Undo is promised only while it works (the write path's own answer, `undoRefusal`). */}
+            {/* Undo is promised only while it works (`canUndo`, the write path's own answer). */}
             {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
           {/* Something changed since (a payback's flag answered, someone on its split removed): say so plainly, and offer the
