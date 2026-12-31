@@ -275,3 +275,29 @@ test("V2 a tick never moves what's on screen: no line appears or drops out at th
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("V2 unticking a pick past the first page keeps its line, unticked, where it was", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const all = Array.from({ length: 60 }, (_, i) => ({ ...purchase(`p${i}`, `Shop ${i}`), amount: 100, yours: 100, date: `2026-${String(12 - Math.floor(i / 28)).padStart(2, "0")}-${String(28 - (i % 28)).padStart(2, "0")}` }));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }], leaveRest: false }} />
+      </TodayProvider>,
+    ),
+  );
+  const lines = () => [...el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]')];
+  const names = () => lines().map((l) => l.querySelector(".font-medium")?.textContent);
+  const button = () => [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show "))?.textContent;
+  const before = names();
+  expect(before.at(-1)).toBe("Shop 40");
+  const label = button();
+  await act(async () => (lines().at(-1)?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  expect(names()).toEqual(before);
+  expect(lines().at(-1)?.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
+  expect(button()).toBe(label);
+  await act(async () => root.unmount());
+  el.remove();
+});

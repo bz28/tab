@@ -88,6 +88,8 @@ export function PaidBackFor({
   const [q, setQ] = useState("");
   // How many of every purchase show: one scroll with the card, a page at a time (all history can be thousands).
   const [limit, setLimit] = useState(PAGE);
+  // Every line picked since the list opened (a drafted answer's picks, then each tick): they stay on screen.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set((initial?.picked ?? []).map((p) => p.id)));
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
   const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who sent it now, so it never goes stale.
@@ -173,17 +175,17 @@ export function PaidBackFor({
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) return setRefused(item.id);
     onEdit?.();
+    setKept((k) => (k.has(item.id) ? k : new Set([...k, item.id])));
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
   const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
     !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
-  // The first `limit` by position (a tick never moves what shows), and every pick wherever it sits.
-  const isPicked = (i: Item) => live.some((p) => p.id === i.id);
-  const visible = shown.filter((i, n) => n < limit || isPicked(i));
-  // What's still hidden, by position: Show more reveals the next PAGE of these, and says exactly how many.
-  const hidden = shown.flatMap((i, n) => (n >= limit && !isPicked(i) ? [n] : []));
+  // What shows: the first `limit` by position, and every line you've picked since the list opened, ticked or not
+  // now. Nothing on screen ever leaves because you tapped it; Show more reveals the next PAGE still hidden.
+  const visible = shown.filter((i, n) => n < limit || kept.has(i.id));
+  const hidden = shown.flatMap((i, n) => (n >= limit && !kept.has(i.id) ? [n] : []));
   const more = Math.min(PAGE, hidden.length);
   const type = (id: string, text: string) => {
     onEdit?.();
