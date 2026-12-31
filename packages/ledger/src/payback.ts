@@ -1,4 +1,4 @@
-import { effectiveLabels, findRow, openOn, refundsOf } from "./ledger";
+import { effectiveLabels, findRow, openOn, refundedCharges } from "./ledger";
 import { leftOnPayment, linkToShares } from "./links";
 import { splitCustom } from "./split";
 import { fail, ME, ok, type Cents, type Ledger, type PersonId, type Result, type RowId, type Settlement, type Share, type ShareRef } from "./types";
@@ -19,11 +19,12 @@ export type PaidFor = { rowId: RowId; amount: Cents } | { startingBalanceId: str
  * +$47: Sean's share is $47, linked, and your part of it is $126.65. Alex
  * paying $70 for the tickets he already owes $70 on just links it.
  *
- * Only a purchase (Spending, money out, not dropped, with no refund) can be
- * paid for, and only up to what they owe on it plus your own part
- * ("more-than-yours"). A refunded purchase is split from its own screen
- * ("purchase-refunded"): a refund shrinks every share in proportion, so a
- * share grown here couldn't be linked for exactly what you picked. A
+ * Only a purchase (Spending, money out, not dropped) can be paid for, and
+ * only up to what they owe on it plus your own part ("more-than-yours"). On
+ * a purchase with a refund, only what they already owe ("purchase-refunded"
+ * past that): a refund shrinks every share in proportion, so a share grown
+ * here couldn't be linked for exactly what you picked; that split is made on
+ * the purchase's own screen. A
  * starting balance must be the sender's, up to what's open on it.
  * Whatever the picks leave of the payment stays on it, "$X left".
  */
@@ -44,6 +45,7 @@ export function paidBackFor(
   let next = ledger;
   const loose: Settlement[] = [];
   const seen = new Set<string>();
+  const refunded = refundedCharges(ledger);
   const links: { share: ShareRef; amount: Cents }[] = [];
   for (const pick of picks) {
     if (!Number.isSafeInteger(pick.amount) || pick.amount <= 0) return fail({ code: "not-cents", value: pick.amount });
@@ -60,12 +62,14 @@ export function paidBackFor(
     if (!row || row.removed || row.amount >= 0) return fail({ code: "not-a-purchase", rowId: pick.rowId });
     const labels = effectiveLabels(next, row);
     if (labels.type !== "Spending" || labels.refundOf !== undefined) return fail({ code: "not-a-purchase", rowId: pick.rowId });
-    if (refundsOf(next, row.id).length > 0) return fail({ code: "purchase-refunded", rowId: pick.rowId });
     // What they still owe on it is paid first; the rest grows their share out of yours (your part, as positive
     // cents: shares carry the row's sign, money out is negative).
     const theirs = labels.shares.some((s) => s.person === person);
     const owed = theirs ? Math.max(0, openOn(next, { rowId: row.id, person })) : 0;
     const grow = Math.max(0, pick.amount - owed);
+    // Growing a share on a refunded purchase can't land exactly (the refund shrinks it in proportion): that's split
+    // on its own screen. Paying what they already owe on it is just a link.
+    if (grow > 0 && refunded.has(row.id)) return fail({ code: "purchase-refunded", rowId: pick.rowId });
     const yours = -(labels.shares.find((s) => s.person === ME)?.amount ?? 0);
     if (grow > yours) return fail({ code: "more-than-yours", rowId: pick.rowId, over: grow - yours });
     links.push({ share: { rowId: row.id, person }, amount: pick.amount });

@@ -48,10 +48,18 @@ describe("N. Money in: what did they pay you back for", () => {
     expect(paidBackFor(l, "sean-47", "sean", [{ rowId: "island", amount: 17366 }])).toMatchObject({ ok: false, error: { code: "payment-over" } });
   });
 
-  test("N3 a refunded purchase is split from its own screen: refused by name, never linked for less than picked", () => {
+  test("N3 a refunded purchase: what they already owe on it is linked; growing their share there is refused by name, never linked for less", () => {
     let l = withSean(ledgerOf([row({ id: "charge", amount: -10000 }), row({ id: "back", amount: 5000 }), row({ id: "pay", amount: 4700 })]));
     l = must(applyRefund(l, "back", "charge")).ledger;
     expect(paidBackFor(l, "pay", "sean", [{ rowId: "charge", amount: 4700 }])).toEqual({ ok: false, error: { code: "purchase-refunded", rowId: "charge" } });
+    // Sean on half of it before the refund: he owes $25.00 after it, and a payback of that just links.
+    let split = must(splitCustom(withSean(ledgerOf([row({ id: "charge", amount: -10000 }), row({ id: "back", amount: 5000 }), row({ id: "pay", amount: 4700 })])), "charge", [{ person: ME, amount: -5000 }, { person: "sean", amount: -5000 }])).ledger;
+    split = must(applyRefund(split, "back", "charge")).ledger;
+    expect(openOn(split, { rowId: "charge", person: "sean" })).toBe(2500);
+    const paid = must(paidBackFor(split, "pay", "sean", [{ rowId: "charge", amount: 2500 }]));
+    expect(openOn(paid.ledger, { rowId: "charge", person: "sean" })).toBe(0);
+    expect(labelsOf(paid.ledger, "charge")).toEqual(labelsOf(split, "charge"));
+    expect(paidBackFor(split, "pay", "sean", [{ rowId: "charge", amount: 2501 }])).toMatchObject({ ok: false, error: { code: "purchase-refunded" } });
   });
 
   test("N3 what Sean owed before Tab: a payback can pay it, his own only, up to what's open", () => {

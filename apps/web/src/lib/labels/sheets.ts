@@ -18,6 +18,7 @@ import {
   owedToYou,
   personCard,
   purchaseDate,
+  refundedCharges,
   sameRef,
   type Cents,
   type LocalDate,
@@ -471,7 +472,7 @@ export interface Purchase {
   yours: Cents;
   /** What each person still owes on it, by person (only those who owe something). */
   owedBy: Record<PersonId, Cents>;
-  /** It has a refund: its shares follow the refund, so it's split from its own screen, not by a payback. */
+  /** It has a refund: a payback can pay what someone already owes on it, but a share is grown only on its own screen. */
   refunded: boolean;
   logoUrl?: string;
 }
@@ -490,7 +491,7 @@ export function purchasesFor(state: TabState): Purchase[] {
   const accounts = new Map(state.accounts.map((a) => [a.id, a.name]));
   // The hidden side of a pair is the same money as a row that's already listed (a Venmo and the bank row that paid it).
   const hidden = new Set(Object.keys(state.pairs));
-  const refunded = new Set(ledger.rows.flatMap((r) => (!r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf ? [ledger.labels[r.id]?.refundOf ?? ""] : [])));
+  const refunded = refundedCharges(ledger);
   const out: Purchase[] = [];
   for (const row of ledger.rows) {
     if (row.removed || row.amount >= 0 || hidden.has(row.id)) continue;

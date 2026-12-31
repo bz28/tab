@@ -101,8 +101,9 @@ export function PaidBackFor({
   ];
   const shown = items.filter((i) => !needle || i.name.toLowerCase().includes(needle));
   const byId = new Map(items.map((i) => [i.id, i]));
-  // A pick whose item is gone (From now names someone else, whose balance it isn't) drops out.
-  const live = picked.filter((p) => byId.has(p.id));
+  // A pick that no longer fits who From names drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
+  const fits = (i: Item | undefined) => !!i && !(i.purchase?.refunded && i.owed === 0);
+  const live = picked.filter((p) => fits(byId.get(p.id)));
 
   // Each pick's amount: what you typed, or what's left of the payment after the picks before it, up to what it can take.
   const amounts: (number | null)[] = [];
@@ -147,9 +148,11 @@ export function PaidBackFor({
   const toggle = (item: Item) => {
     setNote("");
     if (refund) return item.purchase && onRefund(item.purchase);
-    // A refunded purchase's shares follow its refund: it's split from its own screen, never picked here.
-    if (item.purchase?.refunded && !picked.some((p) => p.id === item.id)) return setNote(`${item.name} has a refund, so split it from its own screen first.`);
-    setPicked((now) => (now.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now, { id: item.id, text: null }]));
+    // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
+    if (!fits(item)) {
+      return setNote(`${item.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`);
+    }
+    setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const type = (id: string, text: string) => setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
 

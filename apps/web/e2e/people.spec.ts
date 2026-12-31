@@ -288,9 +288,15 @@ test("N10 What's owed follows the person From names: another name shows their ow
   // Filled with what Sam owes on it, not your part.
   await page.getByTestId("purchase").filter({ hasText: "Ticketmaster" }).getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Ticketmaster")).toHaveValue("70.00");
-  // A refunded purchase can't be picked here, and says why.
-  await page.getByTestId("purchase").filter({ hasText: "Carbone" }).first().getByRole("checkbox").click();
-  await expect(page.getByRole("alert").filter({ hasText: "has a refund" })).toBeVisible();
-  await expect(page.getByTestId("purchase").filter({ hasText: "Carbone" }).first().getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+  // A refunded purchase: Sam can pay what he already owes on it (his share after the refund)...
+  const carbone = page.getByTestId("purchase").filter({ hasText: "Carbone" }).filter({ hasText: "has a refund" });
+  await expect(carbone).toContainText("Sam owes $30.00");
+  await carbone.getByRole("checkbox").click();
+  await expect(page.getByLabel("Amount for Carbone")).toHaveValue("30.00");
+  // ...but for Alex, who owes nothing on it, it can't be picked here, and says why.
+  await page.getByLabel("Who it's from").fill("Alex Chen");
+  await carbone.getByRole("checkbox").click();
+  await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Alex owes nothing on it" })).toBeVisible();
+  await expect(carbone.getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
 });
 
