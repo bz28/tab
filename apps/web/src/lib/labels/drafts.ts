@@ -125,6 +125,9 @@ function stable(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stable(v)}`).join(",")}}`;
 }
 
+/** Whether two drafts say the same thing (whatever order their keys came in). */
+export const sameDraft = (a: Draft, b: Draft) => stable(a) === stable(b);
+
 /** FNV-1a, two ways, as 16 hex characters: a short fingerprint (not a secret, and nothing about it is). */
 function fingerprint(text: string): string {
   let a = 0x811c9dc5;

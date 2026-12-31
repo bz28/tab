@@ -169,3 +169,21 @@ test("M7 clearing leaves no draft; a save whose answer never came back is read a
   expect(actions.readTab).toHaveBeenCalled();
   expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["review"]);
 });
+
+test("M7 a save whose reply was lost, but which the server holds, is saved: no 'try again'", async () => {
+  const sent = { answer: { kind: "justMe" as const, rowId: "r" } };
+  actions.saveDraft.mockRejectedValue(new Error("network"));
+  // Read back: the server holds exactly what was sent (its keys in its own order).
+  actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [{ rowId: "r", draft: { answer: { rowId: "r", kind: "justMe" } }, status: "ready", why: null }] } as unknown as TabView);
+  const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
+  expect(await store.saveDraft("r", sent)).toEqual({ ok: true });
+  expect(store.getView().drafts.map((d) => d.rowId)).toEqual(["r"]);
+});
+
+test("M7 a draft saved again goes last, as the server keeps them (the order Confirm plans in)", async () => {
+  const two = { ...withDraft(), drafts: [...withDraft().drafts, { rowId: "s", draft: { answer: { kind: "justMe", rowId: "s" } }, status: "ready", why: null }] } as unknown as TabView;
+  actions.saveDraft.mockImplementation(async ({ rowId, draft }: { rowId: string; draft: unknown }) => ({ ok: true, draft: { rowId, draft, status: "ready", why: null } }));
+  const store = createServerStore(two);
+  await store.saveDraft("r", { answer: { kind: "setType", rowId: "r", type: "Transfer" } });
+  expect(store.getView().drafts.map((d) => d.rowId)).toEqual(["s", "r"]);
+});

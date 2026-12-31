@@ -9,10 +9,10 @@
  * (To review's next card waits for that read, so it's never worked out
  * from a ledger the last save already changed).
  */
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
-import { rowVersion, type Draft, type DraftView } from "@/lib/labels/drafts";
+import { rowVersion, sameDraft, type Draft, type DraftView } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
 import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
@@ -62,6 +62,8 @@ export interface TabStore {
   getStale(): boolean;
   /** How many changes are on their way to the server. */
   getSaving(): number;
+  /** A fresh read of everything from the server (a new server render): it replaces the view, with the drafts still on their way laid over. */
+  replace(view: TabView): void;
   /** Changes and draft saves on their way: a background refresh waits until there are none. */
   getPending(): number;
   subscribe(listener: () => void): () => void;
@@ -180,18 +182,21 @@ export function createServerStore(initial: TabView): TabStore {
       result = await inOrder(send);
     } catch {
       inflight -= 1;
-      const why = await failed();
-      const outcome = { ok: false as const, error: why.ok ? "" : why.error };
-      // What the server did is unknown: read it back. If that fails too (signed out, offline), the screen keeps
-      // the drafts the server last confirmed and says why; nothing counted either way, so there's nothing to reload for.
+      // What the server did is unknown: read it back, and the answer is what it holds. If that fails too (signed
+      // out, offline), the screen keeps the drafts the server last confirmed and says why; nothing counted either
+      // way, so there's nothing to reload for.
       if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
       try {
         await load();
+        const held = server.get(rowId);
+        const landed = draft === null ? !held : !!held && sameDraft(held.draft, draft);
+        if (landed) return { ok: true };
       } catch {
         view = { ...view, drafts: overlay(server) };
+        notify();
       }
-      notify();
-      return outcome;
+      const why = await failed();
+      return { ok: false, error: why.ok ? "" : why.error };
     }
     inflight -= 1;
     took(result);
@@ -207,6 +212,13 @@ export function createServerStore(initial: TabView): TabStore {
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
     getSaving: () => saving,
     getPending: () => saving + inflight,
+    replace(read) {
+      view = withPending(read);
+      loadedSeq = savedSeq;
+      lastLoadFailed = false;
+      version += 1;
+      notify();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -226,7 +238,11 @@ export function createServerStore(initial: TabView): TabStore {
       // The row as this screen shows it: a change made somewhere else since asks you to look again.
       const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
       const result = await draftOp(rowId, draft, () => actions.saveDraft({ rowId, draft, seen }), (r) => {
-        if (r.ok) server.set(rowId, r.draft);
+        // The server keeps drafts in the order they were last saved: this one goes last.
+        if (r.ok) {
+          server.delete(rowId);
+          server.set(rowId, r.draft);
+        }
       });
       return result.ok ? { ok: true } : result;
     },
@@ -274,11 +290,19 @@ const StoreContext = createContext<TabStore | null>(null);
 
 /**
  * `initial` is the layout's own `readTab`, new on every server render (a full load, or
- * `router.refresh()` after Accounts connects or disconnects). A new one starts a new store
- * on that data, so the screens never keep rows the server no longer has.
+ * `router.refresh()` after Accounts connects or disconnects, or a sync). Each new one is read
+ * into the same store (`replace`), so the screens never keep rows the server no longer has,
+ * and a draft save still on its way (or its reply) is never lost to a fresh store.
  */
 export function TabProvider({ initial, children }: { initial: TabView; children: React.ReactNode }) {
-  const store = useMemo(() => createServerStore(initial), [initial]);
+  // One store for the page's life: a new server render (router.refresh) is read into it, keeping the drafts still on their way.
+  const [store] = useState(() => createServerStore(initial));
+  const first = useRef(initial);
+  useLayoutEffect(() => {
+    if (first.current === initial) return;
+    first.current = initial;
+    store.replace(initial);
+  }, [store, initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   return (
     <StoreContext.Provider value={store}>

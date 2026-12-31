@@ -7,10 +7,10 @@ import type { TabView } from "@/lib/server/labels/read";
 
 vi.mock("@/lib/server/labels/actions", () =>
   Object.fromEntries(
-    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history"].map((n) => [n, vi.fn()]),
+    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm", "pickPending"].map((n) => [n, vi.fn()]),
   ),
 );
-const { TabProvider, useTabView } = await import("./store");
+const { TabProvider, useTabStore, useTabView } = await import("./store");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -27,5 +27,41 @@ test("a new view from the server (router.refresh after Accounts deletes rows) re
   expect(el.textContent).toContain("27 rows");
   await act(async () => root.render(<TabProvider initial={viewWith(20)}><Count /></TabProvider>));
   expect(el.textContent).toContain("20 rows");
+  await act(async () => root.unmount());
+});
+
+test("M7 a draft saved while a refresh is on its way stays: the new server render is read into the same store", async () => {
+  const { saveDraft } = (await import("@/lib/server/labels/actions")) as unknown as { saveDraft: ReturnType<typeof vi.fn> };
+  let finish: (v: unknown) => void = () => {};
+  saveDraft.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+  const withRow = () =>
+    ({
+      rows: [{ row: { id: "r", amount: -1000 } }],
+      state: { ledger: { rows: [{ id: "r", amount: -1000 }], labels: {}, settlements: [] }, reviewed: {}, pairs: {} },
+      toReview: ["r"],
+      ties: {},
+      drafts: [],
+    }) as unknown as TabView;
+  let store: ReturnType<typeof useTabStore> | null = null;
+  function Drafts() {
+    store = useTabStore();
+    return <span>{useTabView().drafts.length} drafts</span>;
+  }
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<TabProvider initial={withRow()}><Drafts /></TabProvider>));
+  const draft = { answer: { kind: "justMe" as const, rowId: "r" } };
+  let saved: Promise<unknown> = Promise.resolve();
+  await act(async () => {
+    saved = (store as unknown as ReturnType<typeof useTabStore>).saveDraft("r", draft);
+  });
+  // The refresh's render, read before the save landed: no draft in it.
+  await act(async () => root.render(<TabProvider initial={withRow()}><Drafts /></TabProvider>));
+  expect(el.textContent).toBe("1 drafts");
+  await act(async () => {
+    finish({ ok: true, draft: { rowId: "r", draft, status: "ready", why: null } });
+    await saved;
+  });
+  expect(el.textContent).toBe("1 drafts");
   await act(async () => root.unmount());
 });
