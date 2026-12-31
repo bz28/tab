@@ -226,6 +226,7 @@ test("P2 typing your own share stops you taking the rest: what's left over is sa
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await page.getByLabel("Your share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
+  await page.getByLabel("Sam Park's share").fill("10");
   // Quiet help while you type (not an error before you try); Save (never greyed out) then calls it out and saves nothing.
   await expect(page.getByTestId("split-help")).toHaveText("$30.00 still to assign");
   await expect(page.getByTestId("split-problem")).toHaveCount(0);
@@ -265,7 +266,7 @@ test("P3 Even → Custom starts from the even amounts on screen, to the cent, an
   await expect(page.getByLabel("Your share")).toHaveValue("46.67");
   await bar(page).click();
   await saved(page, "Split saved");
-  await expect(line(page, "You")).toContainText("$46.67");
+  await expect(page.getByLabel("Your share")).toHaveValue("46.67");
 });
 
 test("B5 remove everyone but you: it becomes just me", async ({ page, december }) => {

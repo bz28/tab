@@ -147,7 +147,7 @@ flowchart LR
   S & Sh & L -->|preview as you edit, then Save| W["one write path → history → Undo"]
 ```
 
-- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (Save waits until the amounts add up and shows the gap), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads across everyone left, you included, in proportion, and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
+- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
 - **Link** (`/activity/[rowId]/link`, on money in): apply it to a person, their oldest shares first, each piece shown, with **Change an amount** to edit one by hand; or pick purchases with amounts (filled in the order you tick them); or "not a payback", which makes it Income. "$X left" shows as you go; Save waits on "$X over". What it's already linked to can be unlinked, and the $X left can be counted as income.
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
@@ -263,4 +263,26 @@ flowchart LR
 | ![People, phone](design/people-list-phone.png) | ![People, laptop](design/people-list-laptop.png) |
 | ![Paid me back, phone](design/person-paid-me-back-phone.png) | ![Paid me back, laptop](design/person-paid-me-back-laptop.png) |
 | ![A person's history, phone](design/person-history-phone.png) | ![A person's history, laptop](design/person-history-laptop.png) |
+
+## Editing a row (feat/editing)
+
+A row's own screen is where anything about it is fixed, and every edit there says **Saved** with **Undo** ([decision](decisions/2026-12-31_editing_a_row.md)).
+
+- **Type:** Refund is offered on money in; picking it opens **Refund of which charge?** (`/activity/[rowId]/refund`), a plain list of purchases from before it with room for it, newest first. A refund says what it's money back from, with "Change the charge". A refunded charge says "Refunded $40.00 · Carbone refund", and each share "$50.00 − $20.00 refund = owes $30.00".
+- **Shares:** each open share has **Paid in cash**, **On me** (save at once) and **Link a payment**; its status reads from how it was settled ("Paid back $20.00 · owes $20.00", "$40.00 on me").
+- **Same money:** a paired row shows the other row and **Not the same money: unpair**. Changing its type explains and offers **Unpair and make it Spending**, one change. A transfer that isn't paired has **Same money as…** (`/activity/[rowId]/pair`), rows of the same amount within 10 days.
+- **Split:** Custom starts from the amounts on screen; you take whatever is left ("the rest") until you type yours. Removing someone spreads their share evenly, the odd cent on you.
+- **A share:** Save is never greyed out ("Pick a payment"), and nothing scrolls under the Save bar.
+
+```mermaid
+flowchart LR
+  R["A row"] -->|"Type: Refund"| F["Refund of which charge?"]
+  R -->|"Same money as…"| P["Rows of the same amount"]
+  R -->|"Paid in cash / On me"| S["Saved · Undo"]
+  R -->|"paired, new type"| U["Unpair and make it Spending"] --> S
+  F --> S
+  P --> S
+```
+
+Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.
 

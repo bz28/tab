@@ -60,9 +60,12 @@ test("P4 Refund is a type you pick: it asks which charge, from a plain list, and
   await expect(picked).toHaveAttribute("aria-pressed", "true");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "refund-sheet");
-  await page.getByTestId("pick-row").filter({ hasText: "Los Tacos No. 1" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Refund of Los Tacos No. 1" })).toBeVisible();
-  await expect(page.getByTestId("pick-row").filter({ hasText: "Los Tacos No. 1" })).toHaveAttribute("aria-pressed", "true");
+  // Only charges from before it: Los Tacos (Dec 10) isn't one.
+  await expect(page.getByTestId("pick-row").filter({ hasText: "Los Tacos No. 1" })).toHaveCount(0);
+  const wholeFoods = page.getByTestId("pick-row").filter({ hasText: "Whole Foods" }).first();
+  await wholeFoods.click();
+  await expect(page.getByRole("status").filter({ hasText: "Refund of Whole Foods" })).toBeVisible();
+  await expect(wholeFoods).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
   await expect(picked).toHaveAttribute("aria-pressed", "true");
 
@@ -164,7 +167,7 @@ test("P10 P11 Paid in cash and On me are on each share; on me never reads as pai
   await open(page, `/activity/${december.rows["dinner-tacos"]}`);
   await share(page, alex).getByRole("button", { name: "Put Alex Chen's share on you" }).click();
   await expect(share(page, alex).getByTestId("share-status")).toHaveText("$26.67 on me");
-  await page.getByTestId("history-entry").filter({ hasText: /^Split/ }).first().getByRole("button", { name: /Undo/ }).click();
+  await page.getByRole("button", { name: /^Undo split: you \$26\.67/ }).click();
   // Back to two ways ($40.00 each): $26.67 of Alex's is on you, $13.33 still owed. On me is never "Paid back", and never a link.
   await expect(share(page, alex).getByTestId("share-status")).toHaveText("$26.67 on me · owes $13.33");
   await expect(page.getByText("Alex Chen, on me")).toHaveCount(0);
