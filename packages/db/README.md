@@ -16,6 +16,7 @@ flowchart LR
 - `encryptToken` / `decryptToken` — AES-256-GCM for Plaid access tokens (key `PLAID_TOKEN_KEY`).
 - `0003_plaid_sync.sql` — a Plaid item's last sync and disconnect time (its token cleared on disconnect), a row's `needs_attention` (then it has no amount), and `delete_plaid_item_history(item)`: "disconnect and delete" for the signed-in user's own item only (F4).
 - `0004_transfer_pairing.sql` — the account a Venmo row names (`transactions.named_account`, as sent) and, on labels, the rows you kept apart (ties are derived, not stored).
+- `0010_rows_you_add.sql` — rows you add yourself: `transactions.account_id` is null exactly for provider "manual", which is never pending and never superseded (an edit is the next version; the old one is marked removed, which Undo turns back). The 0001 trigger keeps what you entered unedited.
 - `pnpm db:migrate`, `pnpm db:seed` — apply migrations; add two fake users. The made-up December is `pnpm --filter @tab/web seed:december`.
 - `pnpm db:deploy` — the deploy's migration step (`deploy.ts`): production migrates through `DATABASE_URL_UNPOOLED` (else `DATABASE_URL`), a Vercel preview skips, no URL (or no `VERCEL_ENV` on Vercel) fails ([deploy.md](../../docs/deploy.md)).
 - `createDb` drops `channel_binding` from the URL: Neon's strings carry it, and Postgres would refuse it from postgres.js. Its `onQuery` (tests only) hears every statement sent: `createTestDatabase`'s `queries()` counts them, which is how the sync's tests pin its round trips (E11).

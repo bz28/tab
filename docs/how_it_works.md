@@ -38,7 +38,7 @@ Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, 
 | **Your spend** | Your shares only. What things really cost you |
 | **Total paid** | Everything that left your bank, card or Venmo for purchases: your spend + paid for others. Matches your statements; paybacks never change it |
 | **Paid for others** | Other people's shares that you paid for |
-| **Owed to you** | Paid for others minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month |
+| **Owed to you** | Paid for others, plus friends' shares of payments you added, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month |
 | **Paid back** | Money a friend returned: linked to their share, or marked "paid in cash" |
 | **On me** | You decide a friend doesn't owe their share; it becomes your spend |
 | **Link** | Attaching money that came in to the share(s) it pays back |
@@ -49,6 +49,7 @@ Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, 
 | **"$X left"** | The part of a payment that isn't linked to any share yet |
 | **Plaid** | The service that connects to your bank, read-only. Your bank password never reaches Tab |
 | **Passkey** | Signing in with Face ID or Touch ID instead of a password |
+| **Added by you** | A payment you added for money your bank won't show, like cash. It's there to split and link paybacks to; it's never in your spend, which counted the money when it left your bank |
 
 Every row has one of five types: Spending, Income, Transfer, Payback, Refund.
 
@@ -71,7 +72,7 @@ These are the product in plain words. The engineering rules that keep them true 
 1. Bank and Venmo rows are stored exactly as they came in. They are never edited.
 2. You add labels on top: a type (Spending, Income, Transfer, Payback, Refund), a category (Groceries and so on), and who it was for.
 3. Money that comes in can be linked to what people owe you.
-4. Your spend is your shares. Paid for others is their shares that you paid. Total paid is the two together. Owed to you is paid for others minus what's been paid back.
+4. Your spend is your shares. Paid for others is their shares that you paid. Total paid is the two together. Owed to you is paid for others (and their shares of payments you added) minus what's been paid back.
 5. The same money in two places counts once.
 
 ## The formulas
@@ -79,7 +80,7 @@ These are the product in plain words. The engineering rules that keep them true 
 ```
 Total paid = Your spend + Paid for others
 
-Owed to you (today) = Paid for others - Paid back    (both all time)
+Owed to you (today) = Paid for others + their shares of payments you added - Paid back    (all time)
 ```
 
 ### Worked example
@@ -93,12 +94,14 @@ Owed to you (today) = Paid for others - Paid back    (both all time)
 | $40 refund on a $100 dinner split 50/50 | $50 becomes $30 | $100 becomes $60 |
 | "On me" for Sam's $70 | goes up $70 | unchanged |
 | Alex pays you back $70 | unchanged | unchanged |
+| A $60 cash dinner you added, split 3 ways | unchanged | unchanged |
 
 A few things to notice:
 
 - A split changes your spend, not total paid. Total paid always matches your statements.
 - A payback changes neither. It only lowers what's owed to you.
 - "On me" moves a friend's share into your spend. Total paid stays the same, because the money already left your account.
+- A payment you added counts in neither: its money counted when it left your bank (the ATM withdrawal). Friends' shares of it still count in what they owe you.
 
 ## Flow by flow
 
@@ -255,6 +258,23 @@ flowchart LR
 
 Tracking "I owe Jordan" before you pay comes in a later phase.
 
+### Money your bank won't show (+ Add)
+
+You pay $60 cash for dinner with Alex and Sam. Your bank only shows the ATM withdrawal, −$200 a week before, already your spend. **+ Add** on Activity (and beside Home's month on a laptop) adds the dinner: Money out, $60.00, Dec 12, "Dinner at Lupa", paid with Cash (or Other, in your words), and a category if you like. It opens on its own screen, "Added by you · Cash", ready to split.
+
+```mermaid
+flowchart LR
+  A["ATM −$200<br/>(bank row)"] --> S["Your spend $200"]
+  D["+ Add: Dinner at Lupa −$60<br/>Cash, split 3 ways"] --> O["Alex and Sam owe $20 each"]
+  D -. "never" .-> S
+  V["Alex's Venmo +$20"] -->|"link"| O
+```
+
+- **It counts nowhere in your spend or total paid** (option A): the money counted when it left your bank. Split it and friends' shares count toward what they owe you; your own share adds nothing; On me only changes what they owe. Money in you add can be linked to what someone owes, like any money in, or be Income.
+- **Only payments you added can be changed or deleted.** Change opens the same sheet; the change is the payment's next version, with its split, links and note carried over (an even split re-splits), and its history keeps every step. Delete asks once, then takes its split off with it; paybacks linked to it come loose on the money they came from, so you see what to relink. Undo brings back exactly what was there.
+- **It's for money your bank won't show.** A card or Venmo payment comes in on its own; adding it too would count it twice.
+- It's only ever Spending, Income or a Payback: never a transfer or a refund, and never paired as the same money as a bank row ([decision](decisions/2026-12-31_rows_you_add.md)).
+
 ### Same money, counted once
 
 You Venmo Sam $32 for sushi, paid from Chase. Two rows arrive:
@@ -345,6 +365,7 @@ Transfers are still paired, so old months don't count anything twice. Debts from
 | Paid in cash | no change | owes you goes down | owed to you down |
 | On me | no change | owes you goes down | owed down, your spend up |
 | Transfer | hidden | no change | not counted |
+| + Add (cash), split | "Added by you · Cash", "split 3" | owes you goes up | no change |
 
 ### Each person
 
@@ -381,6 +402,8 @@ flowchart TD
   Home --> People
   Home --> Accounts
   Activity --> Transaction
+  Activity --> Add["+ Add a payment"]
+  Add --> Transaction
   People --> Person
   Accounts --> Categories
   Transaction --> Split

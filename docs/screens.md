@@ -350,3 +350,27 @@ flowchart LR
 | A match to pick (Night / Paper) | ![](design/before-drafts/tie-night-phone.png) | ![](design/drafts/tie-phone.png) |
 | Activity (phone) | ![](design/before-drafts/activity-phone.png) | ![](design/drafts/activity-phone.png) |
 | Activity (laptop) | ![](design/before-drafts/activity-laptop.png) | ![](design/drafts/activity-laptop.png) |
+
+## + Add: money your bank won't show (rows you add)
+
+**+ Add** on Activity (and **Add payment** beside Home's month on a laptop) opens "Add a payment": Money out or Money in, the amount, the day (today unless you change it), what it was, how it was paid (Cash, or Other in your words) and, for money out, a category. It opens on its own screen saying **Added**, with Undo, ready to split. Only rows you added have **Change** and **Delete**; a change opens the payment's next version, saying Saved, with its split carried over; Delete asks once, then says **Deleted** under the payment's name, with Undo ([decision](decisions/2026-12-31_rows_you_add.md)).
+
+```mermaid
+flowchart LR
+  A["Activity · + Add"] --> S["Add a payment<br/>out/in · amount · day · what · Cash/Other · category"]
+  S -->|"Add it"| R["Its screen: Added · Undo<br/>'Added by you · Cash'"]
+  R -->|Split| P["Split sheet"] --> R
+  R -->|Change| C["Change this payment"] -->|Save| R2["Next version: Saved · Undo"]
+  R -->|"Delete → Delete it"| D["Deleted · Undo"]
+  D -->|Undo| R
+```
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| Activity, before (no + Add) | ![](design/activity-phone.png) | ![](design/activity-laptop.png) |
+| Activity, after | ![](design/added-activity-phone.png) | ![](design/added-activity-laptop.png) |
+| Add a payment | ![](design/added-sheet-phone.png) | ![](design/added-sheet-laptop.png) |
+| Its screen, split, dark | ![](design/added-row-dark-phone.png) | ![](design/added-row-dark-laptop.png) |
+| Deleted, with Undo | ![](design/added-deleted-phone.png) | ![](design/added-deleted-laptop.png) |
+
+Walking through it as a first-time user (phone 390 and laptop 1440, light and dark) found, and this PR fixed: a refusal ("Type how much it was") that stayed beside a field you'd already fixed; a row you added saying "The bank gave no category" and "Your share counts toward your spend" (neither true of it); Undo after Delete only in the history list below (now a button in the Deleted panel); and Home's bare "Add" beside the month switcher reading like adding a month (now "Add payment").
