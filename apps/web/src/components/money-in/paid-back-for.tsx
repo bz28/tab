@@ -180,7 +180,10 @@ export function PaidBackFor({
   const note =
     !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
   // A page at a time, and every pick wherever it sits (a drafted answer reopened on an older purchase shows it).
-  const visible = shown.filter((i, n) => n < limit || live.some((p) => p.id === i.id));
+  const isPicked = (i: Item) => live.some((p) => p.id === i.id);
+  const visible = shown.filter((i, n) => n < limit || isPicked(i));
+  // What the next page adds: its lines that aren't already showing as picks.
+  const more = shown.slice(limit, limit + PAGE).filter((i) => !isPicked(i)).length;
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -288,13 +291,13 @@ export function PaidBackFor({
             {visible.map(line)}
           </ul>
         )}
-        {visible.length < shown.length && (
+        {more > 0 && (
           <button
             type="button"
             onClick={() => setLimit((n) => n + PAGE)}
             className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
           >
-            Show {Math.min(PAGE, shown.length - visible.length)} more · {shown.length - visible.length} older
+            Show {more} more
           </button>
         )}
       </section>

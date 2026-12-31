@@ -160,15 +160,6 @@ describe("M2 who's paying you back on a money-in card", () => {
     expect(fill.leftOver).toBe(0);
   });
 
-  test("V2 a share of exactly the payment's amount isn't ticked either", () => {
-    const l = charges();
-    const exact = { ...l, rows: l.rows.map((r) => (r.id === "pay" ? { ...r, amount: 3200 } : r)) };
-    const s = suggestPayback(exact, "pay", NEW_YORK);
-    expect(s?.shares.some((x) => x.open === 3200)).toBe(true);
-    expect(fillShares(s?.shares ?? [], () => false, s?.budget ?? 0).picks).toEqual([]);
-    expect(s).not.toHaveProperty("ticked");
-  });
-
   test("M2 no exact name, or two people with that name: no one is guessed", () => {
     const l = charges();
     expect(suggestPayback(l, "zelle", NEW_YORK)?.person).toBeNull();

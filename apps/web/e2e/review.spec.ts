@@ -415,6 +415,21 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       ],
     },
     {
+      // V1: with no one said, Enter answers Income or a gift only from the view that offers it, never from Refund's.
+      name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter drafts Income",
+      row: ids.rows["deposit"] ?? "",
+      steps: [
+        { do: "Refund" },
+        { see: "refund" },
+        { do: "Enter" },
+        { alert: "There's no charge to pick here: tap Not a refund." },
+        { drafted: null },
+        { do: "Not a refund" },
+        { do: "Enter" },
+        { drafted: /You answered: Income/ },
+      ],
+    },
+    {
       name: "nobody owes: paid back for (Whole Foods) → refund (no charge to pick) → back → Enter drafts what it paid back for",
       row: ids.rows["deposit"] ?? "",
       steps: [

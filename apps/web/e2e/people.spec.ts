@@ -142,6 +142,14 @@ test("N3 V2 V3 money in from someone who owes: their shares, newest first, none 
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Zelle from Alex Chen \+\$[\d.,]+ · \w+ \d+ → Income/)]);
 });
 
+test("V2 a share of exactly the payment isn't ticked either: Alex's $40.00 Venmo, with his $40.00 shares open", async ({ page, december }) => {
+  await open(page, `/review?row=${december.rows["venmo-alex-40"]}`);
+  const shares = page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox");
+  await expect(shares.filter({ hasText: "$40.00" }).first()).toBeVisible();
+  for (const box of await shares.all()) await expect(box).toHaveAttribute("aria-checked", "false");
+  await expect(main(page)).toHaveText(/^Link · Next/);
+});
+
 test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
   await expect(page.getByText("What did Alex pay you back for?")).toBeVisible();

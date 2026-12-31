@@ -7,7 +7,7 @@
 - **Nothing is ticked for you on a payback.** A money-in card lists the sender's open shares, **newest first**, none ticked: no oldest-first fill, no exact-amount tick. The main button says **Link · Next** until you tick one, then **Yes, link $30.00 · Next**. The "What did Sam pay you back for?" list does the same: Sam's open shares on top, newest first, nothing picked.
 - **No one said yet, no purchase list.** Money in with no sender (a bank's "Mobile deposit", or a name that isn't anyone's yet) asks **"What's this $500.00?"**, with **Income or a gift · Next** as the main button (↵) and **Who is this?** under it for someone paying you back. The purchases show once you say who sent it, on the card and on the Link sheet alike (`PaidBackFor` shows nothing without a sender).
 - **The heading names the person and how:** "Alex Chen paid you · Zelle" (from the one row-name reader: `party`, and `via` for a bank's Zelle row), "Alex Chen paid you" for a Venmo; a bank's own words stay its name ("Mobile deposit").
-- **The main button is always in view** on a review card (sticky at the bottom of the screen), and the list of every purchase scrolls with the card, 25 at a time with **Show 25 more** (a pick further back stays shown), never a scroll inside a scroll.
+- **The main button is always in view** on a review card (sticky at the bottom of the screen), and the list of every purchase scrolls with the card, 25 at a time with **Show 25 more** (fewer at the end; a pick further back stays shown, and isn't counted again), never a scroll inside a scroll.
 
 ## Why
 

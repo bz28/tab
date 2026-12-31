@@ -155,7 +155,9 @@ test("V2 a sender's open shares come newest first, none ticked; every purchase a
   // 25 a page, plus the pick from further back.
   expect(all()).toHaveLength(26);
   expect(all().at(-1)?.textContent).toContain("Shop 30");
-  const more5 = [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show 4 more"));
+  // The next page is Shop 26 to Shop 30, and Shop 30 already shows: 4 more, as it says.
+  const more5 = [...el.querySelectorAll("button")].find((b) => b.textContent === "Show 4 more");
+  expect(more5).toBeTruthy();
   await act(async () => more5?.click());
   expect(all()).toHaveLength(30);
   expect([...el.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Show "))).toBe(false);
@@ -192,6 +194,33 @@ test("S16 a drafted share's 'not saved yet' says so right under the line you tap
   const alert = el.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("not saved yet");
   expect(alert?.closest('[data-testid="purchase"]')).toBe(lines[1]);
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("V2 Show N more says exactly what the next page adds, a pick already showing not counted twice", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // 60 purchases, newest first; a drafted answer picked the 31st.
+  const all = Array.from({ length: 60 }, (_, i) => ({ ...purchase(`p${i}`, `Shop ${i}`), date: `2026-${String(12 - Math.floor(i / 28)).padStart(2, "0")}-${String(28 - (i % 28)).padStart(2, "0")}` }));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }], leaveRest: false }} />
+      </TodayProvider>,
+    ),
+  );
+  const lines = () => el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]').length;
+  const button = () => [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show "));
+  expect(lines()).toBe(26);
+  expect(button()?.textContent).toBe("Show 24 more");
+  await act(async () => button()?.click());
+  expect(lines()).toBe(50);
+  expect(button()?.textContent).toBe("Show 10 more");
+  await act(async () => button()?.click());
+  expect(lines()).toBe(60);
+  expect(button()).toBeUndefined();
   await act(async () => root.unmount());
   el.remove();
 });

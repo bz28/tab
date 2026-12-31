@@ -69,6 +69,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   }, [ledger, row.id, saved]);
   const [sender, setSender] = useState<Sender | null>(() => draftedSender(a, ledger) ?? (match ? { person: match.person } : null));
   const senderPerson = sender && "person" in sender ? sender.person : null;
+  // No one said yet: what's most likely is income or a gift, so that's the answer of the view on screen; a purchase list waits for a sender.
+  const noSender = sender === null;
   const how = match && senderPerson === match.person ? match.how : null;
   const raw = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK, senderPerson ?? undefined), [ledger, row.id, senderPerson]);
   // Someone new, or no one said yet: no one's shares to offer.
@@ -125,7 +127,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   // Each view's own answer, worked out from that view's own state.
   const answers: Record<MoneyInView, ViewAnswer> = {
     shares: fill.picks.length > 0 ? { change: linkAnswer() } : { problem: "Tick a share it paid back, or choose Something else." },
-    paidFor: asked ?? { problem: "Tap what it paid you back for" },
+    // No one said yet: the likely answer, income or a gift (Who is this? is there for someone paying you back).
+    paidFor: noSender ? { change: { kind: "notPayback", paymentRowId: row.id } } : (asked ?? { problem: "Tap what it paid you back for" }),
     // A refund is answered by tapping its charge: Enter has nothing to send.
     refund: { problem: refundable?.charges.length ? "Tap the charge it refunds." : "There's no charge to pick here: tap Not a refund." },
   };
@@ -138,9 +141,6 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
-  // No one said yet: what's most likely is income or a gift, so that's the main button; a purchase list waits for a sender.
-  const noSender = sender === null;
-  const main = noSender ? notPayback : save;
   const toggle = (share: ShareRef) => {
     setProblem("");
     setTouched(true);
@@ -179,7 +179,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
     const share = shown === "shares" ? shares[digit] : undefined;
     if (share) toggle(share.share);
-    else if (event.key === "Enter" && enterSaves(event.target)) main();
+    else if (event.key === "Enter" && enterSaves(event.target)) save();
     else if (k === "n") notPayback();
     else if (k === "t") transfer();
     else return;
@@ -198,7 +198,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
-        <CardHead title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
@@ -321,7 +321,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
         )}
       </Card>
       {shown !== "refund" && (
-        <MainButton onClick={main}>
+        <MainButton onClick={save}>
           {noSender ? "Income or a gift · Next" : showShares ? (linked > 0 ? `Yes, link ${formatCents(linked)} · Next` : "Link · Next") : "Save · Next"}
         </MainButton>
       )}
