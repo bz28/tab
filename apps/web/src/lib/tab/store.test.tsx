@@ -253,3 +253,23 @@ test("M7 a lost-reply save replaced by a later answer to the same card isn't rep
   await second;
   expect(store.getView().drafts.map((d) => d.draft.answer?.kind)).toEqual(["setType"]);
 });
+
+test("M7 confirmed drafts leave the screen as soon as Confirm answers, before any read of the drafts", async () => {
+  actions.confirm.mockResolvedValue({ confirmed: ["r"], refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: [{ id: "e1" }] });
+  actions.readTab.mockResolvedValue({ ...withDraft(), toReview: [], drafts: [] } as unknown as TabView);
+  actions.readDrafts.mockImplementation(() => new Promise(() => {}));
+  const store = createServerStore(withDraft());
+  await store.confirm(["r"]);
+  expect(store.getView().drafts).toEqual([]);
+});
+
+test("M7 a Confirm whose reply was lost, that landed with one draft refused: the rest are confirmed and read back", async () => {
+  const two = { ...withDraft(), drafts: [...withDraft().drafts, { rowId: "s", draft: { answer: { kind: "justMe", rowId: "s" } }, status: "ready", why: null }] } as unknown as TabView;
+  actions.confirm.mockRejectedValue(new Error("network"));
+  // After the batch: r confirmed (gone), s refused (still drafted, saying why).
+  actions.readDrafts.mockResolvedValue([{ rowId: "s", draft: { answer: { kind: "justMe", rowId: "s" } }, status: "look", why: "Sam's share was paid since" }]);
+  actions.readTab.mockResolvedValue(two);
+  const store = createServerStore(two);
+  expect(await store.confirm(["r", "s"])).toMatchObject({ confirmed: ["r"], refused: [{ rowId: "s", error: "Sam's share was paid since" }] });
+  expect(actions.readTab).toHaveBeenCalled();
+});

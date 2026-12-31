@@ -257,15 +257,24 @@ export function createServerStore(initial: TabView): TabStore {
         try {
           run = await inOrder(() => actions.confirm(rowIds));
         } catch {
-          // The reply was lost. Confirm is one transaction: if none of these drafts is left on the server, it landed.
+          // The reply was lost. Confirm is one transaction that deletes every draft it confirms: if any asked draft
+          // is gone, it committed, and the ones still there were refused; if none is, it didn't land.
           await readDraftsAgain();
-          const landed = rowIds.length > 0 && rowIds.every((id) => !server.has(id));
-          if (!landed) {
+          const gone = rowIds.filter((id) => !server.has(id));
+          if (gone.length === 0) {
             const why = await failed();
             return { failed: why.ok ? "" : why.error };
           }
-          run = { confirmed: rowIds, refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: [] };
+          run = {
+            confirmed: gone,
+            refused: rowIds.filter((id) => server.has(id)).map((id) => ({ rowId: id, error: server.get(id)?.why ?? "Look at it again first" })),
+            changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] },
+            entries: [],
+          };
         }
+        // The reply is a reply in the queue: the drafts it confirmed are gone on the server, in the same transaction.
+        for (const id of run.confirmed) server.delete(id);
+        showDrafts();
         if (run.entries.length > 0 || run.confirmed.length > 0) {
           savedSeq += 1;
           try {
