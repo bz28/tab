@@ -63,6 +63,8 @@ export interface Row {
   removed?: boolean;
   /** The bank's category, already mapped to one of yours. */
   bankCategoryId: CategoryId | null;
+  /** The bank's main category words (Plaid's primary, e.g. FOOD_AND_DRINK, INCOME, TRANSFER_IN), when it gave them. */
+  bankCategory?: string | null;
   /**
    * The bank's own words for what the row is, as finely as it says
    * (Plaid's detailed personal finance category, e.g.
@@ -76,6 +78,14 @@ export interface Row {
    * Chase ··0193", or "Venmo balance". Transfer pairing reads it.
    */
   namedAccount?: string;
+  /** The kind of account it's on (worked out on read): money into Venmo could always be a friend (`mayBeAPerson`). */
+  accountKind?: Account["kind"];
+  /**
+   * Bought before your start date (7 days before you first connected).
+   * Worked out from the start date on every read, never stored. Untouched,
+   * money in such a row that could be a person stays quiet (`asIsType`).
+   */
+  beforeTab?: boolean;
 }
 
 /** The part of a row that's one person's. Same sign as the row. */

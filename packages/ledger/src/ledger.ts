@@ -25,18 +25,115 @@ export const OWN_MONEY_MOVES: readonly string[] = [
   "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS",
 ];
 
-/** The type a row you never touched has: a Transfer when the bank says it's your own money moving, else Spending (money out) or Payback (money in). */
+/** Whether the bank's words are `group` or one of its finer kinds (INCOME_WAGES is INCOME). */
+const saysBank = (words: string | null, group: string) => words !== null && (words === group || words.startsWith(`${group}_`));
+
+/**
+ * What the bank's words make untouched money in, on any date, first match
+ * wins (finer words first): the table in
+ * docs/decisions/2026-12-30_before_your_start_date.md. "person" is money that
+ * could be someone paying you back (`mayBeAPerson`); every other line is a
+ * kind of money that never is one, so it keeps its type whatever the date.
+ */
+export const MONEY_IN: readonly { words: string; in: RowType | "person" }[] = [
+  // Your own money moving: a card payment arriving, from savings or investments (OWN_MONEY_MOVES).
+  ...OWN_MONEY_MOVES.map((words) => ({ words, in: "Transfer" as const })),
+  // A Zelle or Venmo from a friend looks like this.
+  { words: "TRANSFER_IN", in: "person" },
+  // A credit on a loan's own account is a loan payment arriving: your own money.
+  { words: "LOAN_PAYMENTS", in: "Transfer" },
+  // A cash advance or a loan paid out to you is borrowed money: not income, not a refund.
+  { words: "LOAN_DISBURSEMENTS", in: "Transfer" },
+  // A paycheck. (From Zelle or Venmo by name, it could be a friend: `mayBeAPerson`.)
+  { words: "INCOME", in: "Income" },
+  // Winnings are income. Before ENTERTAINMENT, which would make them a refund.
+  { words: "ENTERTAINMENT_CASINOS_AND_GAMBLING", in: "Income" },
+  // A merchant's category: money back is a Refund, lowering that category.
+  ...[
+    "BANK_FEES",
+    "ENTERTAINMENT",
+    "FOOD_AND_DRINK",
+    "GENERAL_MERCHANDISE",
+    "GENERAL_SERVICES",
+    "GOVERNMENT_AND_NON_PROFIT",
+    "HOME_IMPROVEMENT",
+    "MEDICAL",
+    "PERSONAL_CARE",
+    "RENT_AND_UTILITIES",
+    "TRANSPORTATION",
+    "TRAVEL",
+  ].map((words) => ({ words, in: "Refund" as const })),
+];
+
+/** The `MONEY_IN` line a row's words match: its finer words first, then its main ones. */
+function moneyInLine(row: Row) {
+  for (const words of [row.bankDetail ?? null, row.bankCategory ?? null]) {
+    const line = MONEY_IN.find((l) => saysBank(words, l.words));
+    if (line) return line;
+  }
+  return undefined;
+}
+
+const ownMoneyMove = (row: Row) => row.bankDetail !== undefined && OWN_MONEY_MOVES.includes(row.bankDetail);
+
+/**
+ * Money in that could be someone paying you back: anything into Venmo (Plaid
+ * calls some friends' Venmos INCOME), a TRANSFER_IN (a Zelle), INCOME on a
+ * bank account that's from Zelle or Venmo by name, and money in whose words
+ * Tab doesn't know or the bank didn't give (Tab doesn't guess). Never your own
+ * money moving.
+ */
+export function mayBeAPerson(row: Row): boolean {
+  if (row.amount <= 0 || ownMoneyMove(row)) return false;
+  if (row.accountKind === "venmo") return true;
+  const line = moneyInLine(row);
+  if (line?.words === "INCOME") return /\b(zelle|venmo)\b/i.test(row.name);
+  return line === undefined || line.in === "person";
+}
+
+/**
+ * The type a row you never touched has, one rule for every row:
+ * - Money out is Spending, or a Transfer when the bank says it's your own
+ *   money moving (a card payment, savings). A Zelle or Venmo to a friend is
+ *   Spending, on any date.
+ * - Money in that could be someone paying you back (`mayBeAPerson`) is, from
+ *   your start date on, a Payback waiting to be linked (it asks, in To
+ *   review); before it, quiet: Income where the bank says INCOME, else a
+ *   Transfer, counted nowhere.
+ * - Any other money in is what its bank words say (`MONEY_IN`), on any date.
+ */
 export function asIsType(row: Row): RowType {
-  if (row.bankDetail !== undefined && OWN_MONEY_MOVES.includes(row.bankDetail)) return "Transfer";
-  return row.amount < 0 ? "Spending" : "Payback";
+  if (row.amount < 0) return ownMoneyMove(row) ? "Transfer" : "Spending";
+  if (mayBeAPerson(row)) {
+    if (row.beforeTab !== true) return "Payback";
+    return moneyInLine(row)?.words === "INCOME" ? "Income" : "Transfer";
+  }
+  // Not a person, so its words matched a line that isn't one.
+  const line = moneyInLine(row);
+  return line && line.in !== "person" ? line.in : "Payback";
+}
+
+/**
+ * Money in that can pay shares back: a Payback or Income, not dropped by the
+ * bank. And money in from before your start date that could be someone
+ * paying you back (`mayBeAPerson`) while it still has its quiet as-is type
+ * (a Transfer), whatever else sits on it (a category, a pair's own label):
+ * you can still link it by hand, which makes it a Payback. (Pairing is the
+ * caller's: a row paired as the same money never pays anything back.)
+ */
+export function canPayBack(ledger: Ledger, row: Row): boolean {
+  if (row.amount <= 0 || row.removed) return false;
+  const type = effectiveLabels(ledger, row).type;
+  if (type === "Payback" || type === "Income") return true;
+  return row.beforeTab === true && mayBeAPerson(row) && type === asIsType(row);
 }
 
 /**
  * A row's labels, or the "as is" labels of a row you never touched: 100%
- * yours, in the bank's category. Money out is your Spending. Money in is
- * unsorted: a Payback with nothing linked, so all of it shows as "$X left"
- * and it never counts as income until you label it Income. Your own money
- * moving (a card payment, savings) is a Transfer (`asIsType`).
+ * yours, in the bank's category, with its as-is type (`asIsType`). From your
+ * start date on, money out is your Spending, and money in is unsorted: a
+ * Payback with nothing linked, so all of it shows as "$X left" and it never
+ * counts as income until you label it Income. Before it, the bank's type.
  */
 export function effectiveLabels(ledger: Ledger, row: Row): Labels {
   return (

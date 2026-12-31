@@ -183,6 +183,40 @@ describe("L4 asIsType: what the bank's words make an untouched row", () => {
     expect(asIsType(r(-100))).toBe("Spending");
   });
 
+  test("G15 one table for money in, on any date; the start date only quiets money that could be a person", () => {
+    const type = (amount: number, words: Partial<Row> = {}, beforeTab = false) =>
+      asIsType(row({ id: "x", accountId: "checking", amount, name: "x", postedDate: "2026-11-01", beforeTab, ...words }));
+    const is = (bankCategory: string, bankDetail?: string): Partial<Row> => ({ bankCategory, ...(bankDetail ? { bankDetail } : {}) });
+    const both = (amount: number, words: Partial<Row> = {}) => [type(amount, words, false), type(amount, words, true)];
+    // Never a person: the same type before and after the start date.
+    expect(both(240000, is("INCOME", "INCOME_WAGES"))).toEqual(["Income", "Income"]);
+    expect(both(240000, is("INCOME"))).toEqual(["Income", "Income"]);
+    expect(both(41000, is("ENTERTAINMENT", "ENTERTAINMENT_CASINOS_AND_GAMBLING"))).toEqual(["Income", "Income"]);
+    expect(both(70700, is("LOAN_PAYMENTS", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"))).toEqual(["Transfer", "Transfer"]);
+    expect(both(5000, is("TRANSFER_IN", "TRANSFER_IN_SAVINGS"))).toEqual(["Transfer", "Transfer"]);
+    expect(both(101500, is("LOAN_PAYMENTS", "LOAN_PAYMENTS_OTHER_PAYMENT"))).toEqual(["Transfer", "Transfer"]);
+    expect(both(37500, is("LOAN_DISBURSEMENTS", "LOAN_DISBURSEMENTS_CASH_ADVANCES"))).toEqual(["Transfer", "Transfer"]);
+    expect(both(1240, is("FOOD_AND_DRINK", "FOOD_AND_DRINK_GROCERIES"))).toEqual(["Refund", "Refund"]);
+    expect(both(9200, is("TRAVEL", "TRAVEL_FLIGHTS"))).toEqual(["Refund", "Refund"]);
+    expect(both(1999, is("GENERAL_MERCHANDISE"))).toEqual(["Refund", "Refund"]);
+    // Could be a person: a Payback that asks from the start date on; before it, quiet (Income where the bank says INCOME).
+    expect(both(5000, is("TRANSFER_IN", "TRANSFER_IN_ACCOUNT_TRANSFER"))).toEqual(["Payback", "Transfer"]);
+    expect(both(4500)).toEqual(["Payback", "Transfer"]);
+    expect(both(3300, { ...is("INCOME", "INCOME_OTHER_INCOME"), accountKind: "venmo" })).toEqual(["Payback", "Income"]);
+    expect(both(1240, { ...is("FOOD_AND_DRINK"), accountKind: "venmo" })).toEqual(["Payback", "Transfer"]);
+    expect(both(3000, { ...is("INCOME", "INCOME_OTHER_INCOME"), name: "Zelle from Jordan Lee" })).toEqual(["Payback", "Income"]);
+    expect(both(3000, { ...is("INCOME"), name: "VENMO CASHOUT" })).toEqual(["Payback", "Income"]);
+    expect(both(3000, { ...is("INCOME"), name: "Venmonica Payroll" })).toEqual(["Income", "Income"]);
+    // Words Tab doesn't know (or a word only starting like one) could be anything: treated like no words.
+    expect(both(100, is("OTHER", "OTHER_OTHER"))).toEqual(["Payback", "Transfer"]);
+    expect(both(100, is("INCOMEX"))).toEqual(["Payback", "Transfer"]);
+    // Money out is main's rule on every date: a Zelle or Venmo to a friend, a cash advance, a car payment are Spending.
+    for (const words of [is("TRANSFER_OUT", "TRANSFER_OUT_ACCOUNT_TRANSFER"), is("LOAN_DISBURSEMENTS", "LOAN_DISBURSEMENTS_CASH_ADVANCES"), is("LOAN_PAYMENTS", "LOAN_PAYMENTS_CAR_PAYMENT"), is("ENTERTAINMENT", "ENTERTAINMENT_CASINOS_AND_GAMBLING"), { accountKind: "venmo" as const }, {}]) {
+      expect(both(-4100, words)).toEqual(["Spending", "Spending"]);
+    }
+    expect(both(-4100, is("LOAN_PAYMENTS", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT"))).toEqual(["Transfer", "Transfer"]);
+  });
+
   test("G14 addDays counts back across a month", () => {
     expect(addDays("2026-12-03", -7)).toBe("2026-11-26");
     expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
