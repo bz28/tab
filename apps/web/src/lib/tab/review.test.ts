@@ -119,19 +119,19 @@ describe("R7 the summary says what each draft will do", () => {
   const rows = [row("tacos", "2026-12-10", -8000, "Los Tacos No. 1"), row("alex", "2026-12-12", 15000, "Alex Chen"), row("deposit", "2026-12-18", 50000, "Mobile deposit")];
   const tab = tabOf(rows, ["tacos", "alex", "deposit"]);
   test("R7 a split, a payback with what's left, income, a match", () => {
-    expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } })).toEqual({ group: "Splits", words: "Los Tacos No. 1 → you $40.00 · Alex $40.00" });
-    expect(draftLine(tab, "alex", { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } })).toEqual({
+    expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, "2026")).toEqual({ group: "Splits", words: "Los Tacos No. 1 → you $40.00 · Alex $40.00" });
+    expect(draftLine(tab, "alex", { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } }, "2026")).toEqual({
       group: "Paybacks",
       words: "Alex Chen → Los Tacos No. 1 $40.00 · $110.00 left",
     });
-    expect(draftLine(tab, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } })).toEqual({ group: "Income, transfers and refunds", words: "Mobile deposit → Income" });
-    expect(draftLine(tab, "tacos", { answer: null, categoryId: null })).toEqual({ group: "Categories", words: "Los Tacos No. 1 → No category" });
+    expect(draftLine(tab, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } }, "2026")).toEqual({ group: "Income, transfers and refunds", words: "Mobile deposit → Income" });
+    expect(draftLine(tab, "tacos", { answer: null, categoryId: null }, "2026")).toEqual({ group: "Categories", words: "Los Tacos No. 1 → No category" });
   });
 
   test("R7 a payback that pays two purchases of one name tells them apart by day", () => {
     const two = tabOf([...rows, row("tacos2", "2026-12-02", -6000, "Los Tacos No. 1")], ["alex"]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos2", person: "alex" }, amount: 3000 }, { share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
-    expect(draftLine(two, "alex", link)?.words).toBe("Alex Chen → Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
+    expect(draftLine(two, "alex", link, "2026")?.words).toBe("Alex Chen → Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
   });
 
   test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {

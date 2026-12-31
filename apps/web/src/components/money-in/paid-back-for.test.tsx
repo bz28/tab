@@ -5,6 +5,8 @@ import { expect, test, vi } from "vitest";
 
 import type { Purchase } from "@/lib/labels/sheets";
 
+import { TodayProvider } from "@/lib/tab/today";
+
 import { PaidBackFor } from "./paid-back-for";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,6 +22,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
   await act(async () =>
     root.render(
       <StrictMode>
+        <TodayProvider today="2026-12-31">
         <PaidBackFor
           payment={{ id: "p", name: "Alex Chen", left: 2000 }}
           from="Alex Chen"
@@ -30,6 +33,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
           onEdit={onEdit}
           initial={{ name: "Alex Chen", picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
         />
+        </TodayProvider>
       </StrictMode>,
     ),
   );

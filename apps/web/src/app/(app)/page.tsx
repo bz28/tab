@@ -1,4 +1,4 @@
-import { localDate, NEW_YORK } from "@tab/ledger";
+import { todayIn } from "@/lib/dates";
 import type { Metadata } from "next";
 
 import { HomeScreen } from "@/components/home/home-screen";
@@ -10,6 +10,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(await searchParams)) if (typeof value === "string") params.set(key, value);
   // "This month" is New York's today, read once here so the page and the browser agree on it.
-  const today = localDate(new Date().toISOString(), NEW_YORK);
+  const today = todayIn(new Date());
   return <HomeScreen period={periodFrom(params, today)} today={today} />;
 }

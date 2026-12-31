@@ -15,7 +15,9 @@ import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@ta
 import type { Change } from "@/lib/labels/changes";
 import type { TabView } from "@/lib/server/labels/read";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
-import { accountLabel, formatDay, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
+import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 /** A section of the row screen: a small caption title, an optional action on the right. */
@@ -92,6 +94,7 @@ export function shareStatus(owed: number, settled: { paidBack: number; onMe: num
  * Paid in cash and On me save at once (with Undo); Link opens their share.
  */
 export function SharesSection({ view, tab, onChange }: { view: RowView; tab: TabView; onChange: RowChange }) {
+  const thisYear = useThisYear();
   const state = tab.state;
   const { labels, row } = view;
   if (labels.type !== "Spending" && labels.type !== "Refund") return null;
@@ -118,7 +121,7 @@ export function SharesSection({ view, tab, onChange }: { view: RowView; tab: Tab
             <Link href={`/activity/${encodeURIComponent(r.id)}`} className="hit font-medium text-link">
               {r.name}
             </Link>
-            {refund && `, ${formatDay(refund.date)}`}. Each share below is less its part of it.
+            {refund && `, ${formatDay(refund.date, thisYear, { weekday: true })}`}. Each share below is less its part of it.
           </p>
         );
       })}
@@ -202,6 +205,7 @@ export function SharesSection({ view, tab, onChange }: { view: RowView; tab: Tab
  * show on the share itself.
  */
 export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
+  const thisYear = useThisYear();
   const state = tab.state;
   const { row } = view;
   const fromThis = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === row.id);
@@ -253,7 +257,7 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
                   {from && (
                     <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
                       <span className="block truncate">
-                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "")}
+                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "", thisYear, { weekday: true })}
                       </span>
                     </Link>
                   )}
@@ -291,6 +295,7 @@ export function LinksSection({ view, tab }: { view: RowView; tab: TabView }) {
  * hand: Same money as… opens a plain list of rows of the same amount.
  */
 export function PairSection({ view, tab, query, onChange }: { view: RowView; tab: TabView; query: string; onChange: RowChange }) {
+  const thisYear = useThisYear();
   const { row } = view;
   const otherView = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
   const other = otherView?.row;
@@ -318,7 +323,7 @@ export function PairSection({ view, tab, query, onChange }: { view: RowView; tab
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{other.name}</span>
           <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            {accountLabel(otherView)} · {formatDay(otherView.date)}
+            {accountLabel(otherView)} · {formatDay(otherView.date, thisYear, { weekday: true })}
             {otherView.category && (
               <>
                 <span aria-hidden>·</span>

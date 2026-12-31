@@ -9,9 +9,8 @@ import { AllSquare } from "@/components/people/all-square";
 import { Avatar } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
-import { localDate, NEW_YORK } from "@tab/ledger";
 
-import { formatDay, yearIn } from "@/lib/dates";
+import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
@@ -44,7 +43,7 @@ export default async function PersonPage({
   // The clock, read once here: days in this year show without it.
   const now = new Date();
   const year = yearIn(now);
-  const today = localDate(now.toISOString(), NEW_YORK);
+  const today = todayIn(now);
   const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, REQUEST_NOTE);
   // All square after a payback: only when what closed the balance (the last settlement made, of any kind) was a
   // payment linked to their shares, and then what that payment covered. Cash or on me shows the plain card.

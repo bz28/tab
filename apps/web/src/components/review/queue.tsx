@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Money } from "@/components/money";
 import { Sheet } from "@/components/sheet";
+import { useThisYear } from "@/lib/tab/today";
 import { draftLine, type QueueCard } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
@@ -62,6 +63,7 @@ function Mark({ state }: { state: QueueCard["state"] }) {
  */
 export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCard[]; current: string | null; onOpen: (rowId: string) => void }) {
   const tab = useTabView();
+  const thisYear = useThisYear();
   const shown = useLeaving(queue);
   return (
     <ol aria-label="Cards left" className="flex flex-col">
@@ -69,7 +71,7 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
         const v = rowById(tab, card.rowId);
         if (!v) return null;
         const on = card.rowId === current;
-        const line = card.draft ? draftLine(tab, card.rowId, card.draft.draft) : null;
+        const line = card.draft ? draftLine(tab, card.rowId, card.draft.draft, thisYear) : null;
         // What it will do, without its own name again.
         const words = line?.words.replace(`${v.row.name} `, "").replace(/^→ /, "") ?? null;
         return (

@@ -4,7 +4,9 @@ import { ownerDb } from "@/lib/server/db";
 import { readTab } from "@/lib/server/labels/read";
 import { freshness } from "@/lib/server/plaid/status";
 import { requireUser } from "@/lib/server/session";
+import { todayIn } from "@/lib/dates";
 import { TabProvider } from "@/lib/tab/store";
+import { TodayProvider } from "@/lib/tab/today";
 
 /**
  * The app around every signed-in screen: a bottom bar on a phone, a sidebar on
@@ -17,7 +19,10 @@ export default async function AppLayout({ children, sheet }: Readonly<{ children
   const fresh = await freshness(ownerDb(), user.id);
   // Everything the screens show, read as you (your rows only); changes go through the write path's actions.
   const view = await readTab(ownerDb(), user.id);
+  // Today in New York, read once here: every date on every screen says its year when it isn't this one.
+  const today = todayIn(new Date());
   return (
+    <TodayProvider today={today}>
     <TabProvider initial={view}>
     <LiveData fresh={fresh} />
     <div className="flex min-h-dvh">
@@ -33,5 +38,6 @@ export default async function AppLayout({ children, sheet }: Readonly<{ children
       <BottomBar />
     </div>
     </TabProvider>
+    </TodayProvider>
   );
 }

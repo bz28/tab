@@ -8,6 +8,7 @@
 import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
 import type { Draft, DraftView } from "@/lib/labels/drafts";
+import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/server/labels/read";
 
@@ -110,10 +111,6 @@ export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
 // ---------------------------------------------------------------- the summary
 
-const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-/** "Nov 25". */
-const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
-
 /** The summary's groups, in the order it lists them. */
 export const SUMMARY_GROUPS = ["Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
 export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
@@ -122,7 +119,7 @@ export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
  * What one draft will do, in a line for the summary: "Ticketmaster → you $60.00 · Alex $70.00 · Sam $70.00",
  * "Alex +$150.00 → Los Tacos No. 1 $40.00 · $110.00 left", "Mobile deposit → Income", with the category it sets.
  */
-export function draftLine(tab: TabView, rowId: string, draft: Draft): { group: SummaryGroup; words: string } | null {
+export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: string): { group: SummaryGroup; words: string } | null {
   const view = tab.rows.find((r) => r.row.id === rowId);
   if (!view) return null;
   const { row } = view;
@@ -135,7 +132,7 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft): { group: S
     return ids.map((id, i) => {
       const name = seen[i] ?? "a purchase";
       const row = tab.rows.find((r) => r.row.id === id)?.row;
-      return seen.filter((n) => n === name).length > 1 && row ? `${name}, ${shortDay(rowDate(row))}` : name;
+      return seen.filter((n) => n === name).length > 1 && row ? `${name}, ${formatDay(rowDate(row), thisYear)}` : name;
     });
   };
   const category = draft.categoryId !== undefined ? (state.categories.find((c) => c.id === draft.categoryId)?.name ?? "No category") : null;

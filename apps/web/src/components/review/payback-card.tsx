@@ -19,7 +19,9 @@ import { centsInput, formatCents } from "@/lib/money";
 import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
 import { firstName } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
-import { accountLabel, formatDay, rowDate, type RowView } from "@/lib/tab/views";
+import { accountLabel, rowDate, type RowView } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
@@ -46,6 +48,7 @@ const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.per
  * and not one another drafted payment already takes.
  */
 export function PaybackCard({ view, state, draft, onAnswer, onWorking, category }: CardProps & { view: RowView; state: TabState }) {
+  const thisYear = useThisYear();
   const { row } = view;
   const ledger = state.ledger;
   // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
@@ -157,7 +160,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const showShares = shown === "shares";
 
   const title = showShares ? `${row.name} paid you` : row.name;
-  const meta = [accountLabel(view), formatDay(view.date)].join(" · ");
+  const meta = [accountLabel(view), formatDay(view.date, thisYear, { weekday: true })].join(" · ");
   const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : undefined;
 
   return (
@@ -200,7 +203,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : `What ${firstName(nameOf(person))} owed before Tab`}</span>
                         <span className="text-caption text-muted-foreground">
-                          {date ? formatDay(date) : ""}
+                          {date ? formatDay(date, thisYear, { weekday: true }) : ""}
                           {i === 0 && shares.length > 1 ? " · oldest" : ""}
                           {on && pick && pick.amount < s.open ? ` · ${formatCents(s.open - pick.amount)} stays open` : ""}
                         </span>
