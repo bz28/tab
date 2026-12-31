@@ -507,18 +507,32 @@ test("V7 a screen brought back by Back never clears the reload notice: its copy 
   expect(store.getStale()).toBe(true);
 });
 
-test("V6 a server render of Activity shorter than what's drawn is laid over it: its rows as rendered, the rows past it still drawn, even if the read at full size fails", async () => {
+test("V6 a server render of Activity shorter than what's drawn is never shown over it: the list stays and is read at its size; if that fails, the screen says it's behind, and the layout's read never says otherwise", async () => {
   actions.readDrafts.mockResolvedValue([]);
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
   const page = (n: number) => ({ query: "", ids: ids(n), count: 400, span: null, listed: {}, months: [], after: null });
-  const drawn = screenView({ ...activity(""), rows: 300 }, ids(300).map((id, at) => ({ id, at })), { activity: page(300) as never });
+  const drawn = screenView({ ...activity(""), rows: 300, beside: "r250" }, ids(300).map((id, at) => ({ id, at })), { activity: page(300) as never });
   const rendered = screenView(activity(""), ids(150).map((id, at) => ({ id, at, name: id === "r0" ? "renamed" : id })), { activity: page(150) as never });
   const store = createServerStore(view);
   store.show(drawn);
   actions.readScreen.mockRejectedValue(new Error("network"));
   store.show(rendered);
+  store.replace(screenView({ screen: "shell" }, []));
   expect(store.getView().activity?.ids).toHaveLength(300);
-  expect(store.getView().rows.find((r) => r.row.id === "r0")?.row.name).toBe("renamed");
-  expect(store.getView().state.ledger.rows.find((r) => r.id === "r0")?.name).toBe("renamed");
-  expect(store.getView().rows).toHaveLength(300);
+  expect(store.getView().rows.find((r) => r.row.id === "r0")?.row.name).toBe("r0");
+  await vi.waitFor(() => expect(store.getStale()).toBe(true));
+  expect(actions.readScreen).toHaveBeenCalledWith({ ...activity(""), rows: 300, beside: "r250" });
+});
+
+test("V7 the layout's read never clears the reload notice: the screen's own rows aren't in it", async () => {
+  actions.readDrafts.mockResolvedValue([]);
+  const row = screenView({ screen: "row", rowId: "a" }, [{ id: "a", at: 0 }]);
+  const store = createServerStore(view);
+  store.show(row);
+  actions.review.mockResolvedValue(saved);
+  actions.readScreen.mockRejectedValue(new Error("network"));
+  await store.change({ kind: "review", rowId: "a" });
+  expect(store.getStale()).toBe(true);
+  store.replace(screenView({ screen: "shell" }, []));
+  expect(store.getStale()).toBe(true);
 });

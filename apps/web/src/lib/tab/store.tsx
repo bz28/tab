@@ -301,9 +301,16 @@ export function createServerStore(initial: TabView): TabStore {
     getSaving: () => saving,
     getPending: () => saving + queued.length,
     replace(read) {
-      if (sameScreen(read.key, key)) view = take(read);
-      else view = take(overShell(view, read));
-      reflectsAll();
+      if (sameScreen(read.key, key)) {
+        view = take(read);
+        reflectsAll();
+        return;
+      }
+      // Only what every screen counts: the screen's own rows and numbers are the page's read, which says on its own
+      // whether it's caught up (`show`), so this never clears the reload notice.
+      view = take(overShell(view, read));
+      version += 1;
+      notify();
     },
     show(read) {
       // Shown already and still on screen: nothing to do (React running the effect twice, a re-render).
@@ -316,22 +323,13 @@ export function createServerStore(initial: TabView): TabStore {
       const sameList = read.key.screen === "activity" && key.screen === "activity" && read.key.query === key.query;
       const next: ScreenKey = sameList && key.screen === "activity" && read.key.screen === "activity" ? { ...read.key, rows: Math.max(read.key.rows, key.rows), beside: key.beside } : read.key;
       key = next;
-      if (sameList && !holds(read, next) && view.activity) {
-        // Shorter than what's drawn, or without the row beside it: what it holds is laid over the list drawn (its rows as
-        // read now, the list's count and totals), the rows past it stay drawn, and the list is read again at its size.
-        const place = { ...view.place, ...read.place };
-        const drawn = view.activity;
-        view = take({
-          ...read,
-          key: next,
-          state: mergeSlices(view.state, read.state, (id) => place[id] ?? 0),
-          rows: [...view.rows.filter((r) => !read.rows.some((n) => n.row.id === r.row.id)), ...read.rows].sort((x, y) => (place[x.row.id] ?? 0) - (place[y.row.id] ?? 0)),
-          place,
-          activity: read.activity ? { ...read.activity, ids: drawn.ids, after: drawn.after } : drawn,
-        });
+      if (sameList && !holds(read, next)) {
+        // Shorter than what's drawn, or without the row beside it: never shown over the list drawn (part of it would be
+        // older than the rest). The list is read again at its size; until then it stays as it is, and if that read fails,
+        // the screen says it's behind (Reload), as after a save.
+        view = { ...view, key: next };
         first = false;
-        reflectsAll();
-        void loadBack(false);
+        void loadBack(true);
         return;
       }
       // The first page of a load came with the drafts the layout read: nothing to read again yet.
