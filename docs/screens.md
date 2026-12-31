@@ -469,3 +469,23 @@ Every payback list (the money-in card, the Link sheet, a person's Paid me back) 
 | The card: Sam's open shares first | ![](design/payback-drafts/card-open-shares-phone.png) | ![](design/payback-drafts/card-open-shares-laptop.png) |
 | The Link sheet: a drafted share tapped | ![](design/payback-drafts/link-sheet-phone.png) | ![](design/payback-drafts/link-sheet-night-laptop.png) |
 | Sam's Paid me back | ![](design/payback-drafts/paid-me-back-phone.png) | |
+
+## Money in at real size
+
+A money-in card ticks nothing for you: the sender's open shares, newest first, and **Link · Next** until you tick one. The heading names who and how ("Alex Chen paid you · Zelle"). Money from no one asks "What's this $500.00?", with **Income or a gift · Next** as the main button and Who is this? for someone paying you back; no purchase list until you say who. The main button stays at the bottom of the screen ([decision](decisions/2026-12-31_money_in_real_size.md), cases X1–X4).
+
+```mermaid
+flowchart LR
+  A["Money in"] --> B{"Who sent it?"}
+  B -- "no one yet" --> C["What's this $500.00?<br/>Income or a gift · Next"]
+  C -- "Who is this? → someone" --> B
+  B -- "someone who owes you" --> D["Is this (them) paying you back?<br/>newest first, none ticked"]
+  B -- "someone who owes nothing" --> F
+  D -- "tick a share" --> E["Yes, link $40.00 · Next"]
+  D -- "Something else" --> F["What did (they) pay you back for?<br/>25 at a time"]
+```
+
+| | Before (phone) | Phone | Laptop | Phone, Night | Laptop, Night |
+| --- | --- | --- | --- | --- | --- |
+| Mobile deposit | ![](design/before-money-in/X1-deposit-phone.png) | ![](design/X1-deposit-phone.png) | ![](design/X1-deposit-laptop.png) | ![](design/X1-deposit-dark-phone.png) | ![](design/X1-deposit-dark-laptop.png) |
+| Zelle from Alex | ![](design/before-money-in/X2-zelle-phone.png) | ![](design/X2-zelle-phone.png) | ![](design/X2-zelle-laptop.png) | ![](design/X2-zelle-dark-phone.png) | ![](design/X2-zelle-dark-laptop.png) |

@@ -37,8 +37,8 @@ describe("N1 a row's name: a Venmo row's person and note read apart, and who a Z
     expect(venmo("Instant transfer fee")).toMatchObject({ party: null });
   });
 
-  test("N1 a bank's Zelle row keeps its name, and says who it's with; other bank rows name no one, quotes and all", () => {
-    expect(readRowName("Zelle from Alex Chen", "checking")).toEqual({ name: "Zelle from Alex Chen", note: null, party: "Alex Chen" });
+  test("N1 X3 a bank's Zelle row keeps its name, and says who it's with (and that it's Zelle); other bank rows name no one, quotes and all", () => {
+    expect(readRowName("Zelle from Alex Chen", "checking")).toEqual({ name: "Zelle from Alex Chen", note: null, party: "Alex Chen", via: "Zelle" });
     expect(readRowName("Zelle payment from ALEX CHEN WFCT0Q2K3ZX9", "checking")).toMatchObject({ party: "ALEX CHEN" });
     expect(readRowName("Zelle payment to Sam Park Conf# 7ab3c", "checking")).toMatchObject({ party: "Sam Park" });
     expect(readRowName("Zelle to Jordan Lee", "checking")).toMatchObject({ party: "Jordan Lee" });

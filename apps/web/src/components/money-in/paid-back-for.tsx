@@ -86,6 +86,10 @@ export function PaidBackFor({
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
+  // How many of every purchase show: one scroll with the card, a page at a time (all history can be thousands).
+  const [limit, setLimit] = useState(PAGE);
+  // Every line picked since the list opened (a drafted answer's picks, then each tick): they stay on screen.
+  const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set((initial?.picked ?? []).map((p) => p.id)));
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
   const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who sent it now, so it never goes stale.
@@ -116,8 +120,8 @@ export function PaidBackFor({
       }),
     ),
   ];
-  // What the sender owes goes first, oldest first ("Sam's open shares"); then every purchase, newest first, with the filter.
-  const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1)) : [];
+  // What the sender owes goes first, newest first like the rest ("Sam's open shares"); then every purchase, with the filter.
+  const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1)) : [];
   const shown = items.filter((i) => !open.includes(i) && (!needle || i.name.toLowerCase().includes(needle)));
   const byId = new Map(items.map((i) => [i.id, i]));
   // A pick that no longer fits who sent it drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
@@ -171,16 +175,18 @@ export function PaidBackFor({
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) return setRefused(item.id);
     onEdit?.();
+    setKept((k) => (k.has(item.id) ? k : new Set([...k, item.id])));
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
   const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
-    !refusedItem || draftedNote || fits(refusedItem)
-      ? ""
-      : !who
-        ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
-        : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
+    !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
+  // What shows: the first `limit` by position, and every line you've picked since the list opened, ticked or not
+  // now. Nothing on screen ever leaves because you tapped it; Show more reveals the next PAGE still hidden.
+  const visible = shown.filter((i, n) => n < limit || kept.has(i.id));
+  const hidden = shown.flatMap((i, n) => (n >= limit && !kept.has(i.id) ? [n] : []));
+  const more = Math.min(PAGE, hidden.length);
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -238,9 +244,12 @@ export function PaidBackFor({
     );
   };
 
+  // The purchases come once you say who sent it: until then there's no one to have paid you back.
+  if (!who) return null;
+
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-title font-semibold">What did {who ? first : "this payment"} pay you back for?</h3>
+      <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>
       {open.length > 0 && (
         <section aria-labelledby="open-shares" className="flex flex-col gap-1">
           <h4 id="open-shares" className="text-caption font-semibold text-muted-foreground">
@@ -281,9 +290,18 @@ export function PaidBackFor({
                   : `No purchase named “${q.trim()}”.`}
           </p>
         ) : (
-          <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex max-h-[22rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
-            {shown.map(line)}
+          <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex flex-col divide-y px-1">
+            {visible.map(line)}
           </ul>
+        )}
+        {more > 0 && (
+          <button
+            type="button"
+            onClick={() => setLimit((hidden[more - 1] ?? limit) + 1)}
+            className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+          >
+            Show {more} more
+          </button>
         )}
       </section>
       {note && (
@@ -322,6 +340,9 @@ export function PaidBackFor({
     </div>
   );
 }
+
+/** Purchases shown at a time in the list of every purchase. */
+const PAGE = 25;
 
 /** One line of the list: a purchase, or what the sender owed before Tab. */
 interface Item {

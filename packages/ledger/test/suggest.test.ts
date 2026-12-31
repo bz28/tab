@@ -143,20 +143,21 @@ describe("M2 who's paying you back on a money-in card", () => {
       ],
     );
 
-  test("M2 the sender by exact name: their open shares, oldest first, ticked as far as the payment goes", () => {
+  test("M2 X2 the sender by exact name: their open shares, newest first, and nothing ticked for you", () => {
     const l = charges();
     const s = suggestPayback(l, "pay", NEW_YORK);
     expect(s?.person).toBe("alex");
     expect(s?.shares.map((x) => [("rowId" in x.share && x.share.rowId) || "", x.open])).toEqual([
-      ["old", 1000],
-      ["lilia", 3200],
       ["tix", 5000],
+      ["lilia", 3200],
+      ["old", 1000],
     ]);
-    // $78: Shell $10, Lilia $32, then $36 of Ticketmaster's $50.
-    const fill = fillShares(s?.shares ?? [], () => true, s?.budget ?? 0);
-    expect(fill.picks.map((p) => p.amount)).toEqual([1000, 3200, 3600]);
+    // No tick by date or by amount: a suggestion carries the shares, never a pick (Ben, Dec 31: "dont do suggestions yet").
+    expect(s).not.toHaveProperty("ticked");
+    // What you tick fills in the list's order: $78 is Ticketmaster's $50, then $28 of Lilia's $32.
+    const fill = fillShares(s?.shares ?? [], (x) => "rowId" in x.share && x.share.rowId !== "old", s?.budget ?? 0);
+    expect(fill.picks.map((p) => p.amount)).toEqual([5000, 2800]);
     expect(fill.leftOver).toBe(0);
-    expect(s?.ticked).toHaveLength(3);
   });
 
   test("M2 no exact name, or two people with that name: no one is guessed", () => {

@@ -111,7 +111,10 @@ test("U6 the summary's Save says 'N saved' with Undo, which puts every answer ba
   await open(page, "/");
   const spend = await page.getByTestId("your-spend").innerText();
   await splitJordanWithSam(page, jordan);
-  await page.getByTestId("main-action").click();
+  // The next card, answered plainly: money in Tab ticks nothing on (Link · Next) is Income or a gift.
+  const main = page.getByTestId("main-action");
+  if (/^Link · Next/.test(await main.innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+  else await main.click();
   await draftsLanded(page);
   await page.getByTestId("open-summary").click();
   await expect(page.getByTestId("summary-line")).toHaveCount(2);

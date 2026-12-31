@@ -85,14 +85,18 @@ export function Kbd({ children, dark }: { children: React.ReactNode; dark?: bool
 
 /** The top of every card: the merchant (or who sent it), where and when, and the amount, big. */
 export function CardHead({
-  title,
+  name,
+  title = name,
   logoUrl,
   tile,
   meta,
   amount,
   currency,
 }: {
-  title: string;
+  /** The row's name: what its tile is drawn from, the same on every screen. */
+  name: string;
+  /** The heading, when it isn't just the name ("Alex Chen paid you · Zelle"). */
+  title?: string;
   logoUrl?: string | undefined;
   /** A face instead of the merchant's tile (money in from a friend). */
   tile?: React.ReactNode;
@@ -103,7 +107,7 @@ export function CardHead({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
-        {tile ?? <MerchantTile name={title} logoUrl={logoUrl} size="lg" />}
+        {tile ?? <MerchantTile name={name} logoUrl={logoUrl} size="lg" />}
         <div className="flex min-w-0 flex-col">
           <h2 className="truncate text-title font-semibold">{title}</h2>
           <p className="truncate text-caption text-muted-foreground">{meta}</p>
@@ -142,7 +146,9 @@ export function SideButton({ children, keyName, onClick, testId }: { children: R
 
 /** The one main button: what pressing it saves, then the next card. */
 export function MainButton({ children, onClick, busy = false }: { children: React.ReactNode; onClick: () => void; busy?: boolean }) {
+  // Sticky at the bottom of the screen: however long the card, its one action stays in view.
   return (
+    <div className="sticky bottom-0 z-10 -mx-1 bg-background px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
     <button
       type="button"
       data-testid="main-action"
@@ -153,5 +159,6 @@ export function MainButton({ children, onClick, busy = false }: { children: Reac
       {busy ? "Saving…" : children}
       <Kbd dark>↵</Kbd>
     </button>
+    </div>
   );
 }

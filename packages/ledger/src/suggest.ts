@@ -177,18 +177,17 @@ export function fillShares(shares: readonly OpenShareRef[], ticked: (s: OpenShar
 export interface PaybackSuggestion {
   /** Who it's from: the sender by exact name, or the person you chose; null when Tab can't tell. */
   person: PersonId | null;
-  /** That person's open shares, oldest first. */
+  /** That person's open shares, newest first: a payback is most often for something recent. */
   shares: OpenShareRef[];
-  /** The shares pre-ticked: oldest first, as far as the payment goes. */
-  ticked: ShareRef[];
   /** What the payment has that isn't linked yet. */
   budget: Cents;
 }
 
 /**
  * What a money-in card asks: is this <person> paying you back, and for which
- * shares. Oldest first, up to the amount; `person` overrides the sender
- * (you picked who it's from).
+ * shares. Their open shares, newest first, with nothing ticked: which ones it
+ * pays is always yours to say (Tab never guesses it, by date or by amount).
+ * `person` overrides the sender (you picked who it's from).
  */
 export function suggestPayback(ledger: Ledger, paymentRowId: RowId, tz: TimeZone, person?: PersonId): PaybackSuggestion | null {
   const at = indexLedger(ledger);
@@ -196,10 +195,11 @@ export function suggestPayback(ledger: Ledger, paymentRowId: RowId, tz: TimeZone
   if (!row || row.amount <= 0 || row.removed) return null;
   const who = person ?? senderOf(ledger, row);
   const budget = leftOnPayment(ledger, paymentRowId, at);
-  if (!who) return { person: null, shares: [], ticked: [], budget };
-  const shares = openSharesOf(ledger, who, tz, at).map((share) => ({ share, open: openWith(ledger, at, share) }));
-  const ticked = fillShares(shares, () => true, budget).picks.map((p) => p.share);
-  return { person: who, shares, ticked, budget };
+  if (!who) return { person: null, shares: [], budget };
+  const shares = openSharesOf(ledger, who, tz, at)
+    .reverse()
+    .map((share) => ({ share, open: openWith(ledger, at, share) }));
+  return { person: who, shares, budget };
 }
 
 /** What's still open on a share, read through one index. */

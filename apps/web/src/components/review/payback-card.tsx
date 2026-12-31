@@ -32,9 +32,11 @@ const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.per
 /**
  * A money-in card. When the sender (matched by their exact name; Venmo names
  * who paid) owes you something: "Is Alex paying you back?", their open
- * shares ticked oldest first as far as the payment goes, with what's left
- * over. Otherwise, or when you say it's something else: "What did Sean pay
- * you back for?", a plain list of your purchases (`PaidBackFor`). Not a
+ * shares newest first, none ticked: you tick what it paid back, and see
+ * what's left over. No one said yet: "What's this $500.00?", with Income or a
+ * gift as the main button and "Who is this?" for someone paying you back.
+ * Otherwise, or when you say it's something else: "What did Sean pay you
+ * back for?", a plain list of your purchases (`PaidBackFor`). Not a
  * payback, Transfer and Refund are always one tap away. A button drafts the
  * answer (it counts nowhere until you confirm); a card with a draft opens on it.
  *
@@ -67,10 +69,12 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   }, [ledger, row.id, saved]);
   const [sender, setSender] = useState<Sender | null>(() => draftedSender(a, ledger) ?? (match ? { person: match.person } : null));
   const senderPerson = sender && "person" in sender ? sender.person : null;
+  // No one said yet: what's most likely is income or a gift, so that's the answer of the view on screen; a purchase list waits for a sender.
+  const noSender = sender === null;
   const how = match && senderPerson === match.person ? match.how : null;
   const raw = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK, senderPerson ?? undefined), [ledger, row.id, senderPerson]);
   // Someone new, or no one said yet: no one's shares to offer.
-  const suggestion = knownSender(raw && senderPerson === null ? { ...raw, person: null, shares: [], ticked: [] } : raw, saved);
+  const suggestion = knownSender(raw && senderPerson === null ? { ...raw, person: null, shares: [] } : raw, saved);
   const person = suggestion?.person ?? null;
   const shares = suggestion?.shares ?? [];
   const owes = person !== null && shares.length > 0;
@@ -97,7 +101,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads; undefined until it's here.
   const refundable = useMemo(() => (lists ? refundChoicesFrom(state, row.id, plannedCharges(lists.charges, state, draftsOn)) : undefined), [lists, state, row.id, draftsOn]);
   const balances = useMemo(() => openBalances(state), [state]);
-  const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
+  // Nothing is ticked for you: which shares it pays back is yours to say.
+  const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
   // Matched by name against your real people only: someone only planned is "someone new", answered by name.
@@ -122,7 +127,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   // Each view's own answer, worked out from that view's own state.
   const answers: Record<MoneyInView, ViewAnswer> = {
     shares: fill.picks.length > 0 ? { change: linkAnswer() } : { problem: "Tick a share it paid back, or choose Something else." },
-    paidFor: asked ?? { problem: "Tap what it paid you back for" },
+    // No one said yet: the likely answer, income or a gift (Who is this? is there for someone paying you back).
+    paidFor: noSender ? { change: { kind: "notPayback", paymentRowId: row.id } } : (asked ?? { problem: "Tap what it paid you back for" }),
     // A refund is answered by tapping its charge: Enter has nothing to send.
     refund: { problem: refundable?.charges.length ? "Tap the charge it refunds." : "There's no charge to pick here: tap Not a refund." },
   };
@@ -184,19 +190,29 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const viewBox = (v: MoneyInView) => ({ "data-view": v, className: shown === v ? "contents" : "hidden" });
   const showShares = shown === "shares";
 
-  const title = showShares ? `${row.name} paid you` : row.name;
+  // Who the row says paid you, and how ("Alex Chen paid you · Zelle"); a bank's own words ("Mobile deposit") stay its name.
+  const title = row.party ? `${row.party} paid you${row.via ? ` · ${row.via}` : ""}` : row.name;
   const meta = [accountLabel(view), formatDay(view.date, thisYear, { weekday: true })].join(" · ");
   const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : undefined;
 
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
-        <CardHead title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
           </p>
+        )}
+        {shown !== "refund" && noSender && (
+          <div className="flex flex-col gap-1">
+            <h3 data-testid="whats-this" className="text-title font-semibold">
+              What&apos;s this {formatCents(row.amount, row.currency)}?
+            </h3>
+            {/* Two questions on one card read as one: income is the button, someone paying you back starts with who. */}
+            <p className="text-caption text-muted-foreground">Income or a gift is the button below. If someone paid you back, say who first.</p>
+          </div>
         )}
         {shown !== "refund" && (
           <WhoIsThis sentAs={row.party ?? row.name} isName={!!row.party} people={people} sender={sender} how={how} onChange={pickSender} />
@@ -206,7 +222,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <div className="flex flex-col gap-3">
             <h3 className="text-title font-semibold">Is this {firstName(nameOf(person))} paying you back?</h3>
             <ul aria-label={`${nameOf(person)}'s open shares`} className="flex flex-col divide-y">
-              {shares.map((s, i) => {
+              {shares.map((s) => {
                 const on = isTicked(s.share);
                 const pick = fill.picks.find((p) => sameRef(p.share, s.share));
                 const { what, date } = describe(s.share);
@@ -234,7 +250,6 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                         <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : `What ${firstName(nameOf(person))} owed before Tab`}</span>
                         <span className="text-caption text-muted-foreground">
                           {date ? formatDay(date, thisYear, { weekday: true }) : ""}
-                          {i === 0 && shares.length > 1 ? " · oldest" : ""}
                           {on && pick && pick.amount < s.open ? ` · ${formatCents(s.open - pick.amount)} stays open` : ""}
                         </span>
                         {drafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
@@ -311,7 +326,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       </Card>
       {shown !== "refund" && (
         <MainButton onClick={save}>
-          {showShares ? `Yes, link ${formatCents(linked)} · Next` : "Save · Next"}
+          {noSender ? "Income or a gift · Next" : showShares ? (linked > 0 ? `Yes, link ${formatCents(linked)} · Next` : "Link · Next") : "Save · Next"}
         </MainButton>
       )}
       <div className="flex flex-wrap justify-center gap-2">
@@ -323,9 +338,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <SideButton onClick={goBack}>Not a refund</SideButton>
         ) : (
           <>
-            <SideButton keyName="N" onClick={notPayback}>
-              Income or a gift
-            </SideButton>
+            {!noSender && (
+              <SideButton keyName="N" onClick={notPayback}>
+                Income or a gift
+              </SideButton>
+            )}
             <SideButton keyName="T" onClick={transfer}>
               Transfer
             </SideButton>
