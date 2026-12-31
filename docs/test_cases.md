@@ -20,6 +20,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | J. Screens, clicked end to end | PRs 7 to 11 (screens track) |
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
+| P. Editing a row, categories and Home | feat/editing |
 
 **A. Money math**
 
@@ -36,7 +37,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | B1 | Remove Jordan from a 4-way $200 | $66.67 / $66.67 / $66.66 |
-| B2 | Custom (you $100, Alex $60, Sam $40); remove Sam | You $125, Alex $75 |
+| B2 | Custom (you $100, Alex $60, Sam $40); remove Sam | You $120, Alex $80 (his $40 spread evenly) |
 | B3 | Remove Jordan after his payback was linked | His payment comes loose and is flagged; no total changes on its own |
 | B4 | Add a 4th person to an even split | Re-split 4 ways, to the cent |
 | B5 | Remove everyone but you | Becomes "just me" |
@@ -220,3 +221,21 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
 | N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows the person From names, never the sender Tab matched; no tabs, no "Nobody owes you anything"; Save never greyed out |
 | N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |
+
+**P. Editing a row, categories and Home**
+
+| # | Case | Expected |
+| --- | --- | --- |
+| P1 | Custom split (you $45.00, Alex $20.00, Jordan $0.00, Sam $15.01); remove Sam, from the saved split or while editing | His $15.01 spreads evenly over everyone left, the odd cent on you: you $50.01, Alex $25.00, Jordan $5.00; always adds up exactly |
+| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150 | You take the rest ($100.00, "the rest"); once you type yours, "$30.00 still to assign" (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost" |
+| P3 | Los Tacos $80 split even, add Sam, tap Custom | The fields start at the even amounts ($26.67 / $26.67 / $26.66), Sam's line in it; editing Alex moves yours |
+| P4 | Pick Refund on money in; change the charge of Carbone refund | Refund is offered (the write path's own list, `typesFor`), asks "Refund of which charge?" from a plain list (purchases from before it with room for it, newest first), saves with Undo; the row shows Refund and "Money back from Carbone" |
+| P5 | Carbone −$100, split with Sam, refunded $40 | The charge says "Refunded $40.00 · Carbone refund"; Sam's share "$50.00 − $20.00 refund = owes $30.00", yours "= $30.00 your spend" |
+| P6 | A paired card payment | Same money shows the other row and "Not the same money: unpair"; unpairing saves with Undo and both count by type again (never re-paired by the sync, D7) |
+| P7 | A transfer that isn't paired: Same money as… | A plain list of rows of the same amount within 10 days, newest first; tapping one pairs them, hiding the side the rules would (`pairSides`) |
+| P8 | Change a paired row's type to Spending | It says it's paired and offers "Unpair and make it Spending" (or keep it paired); one change, one history entry, one Undo puts back both |
+| P9 | Change a category, a type, a note on the row screen | Each says "Saved" with Undo (5 seconds); Undo puts it back |
+| P10 | An open share on a purchase | Paid in cash and On me are buttons on it (save at once, with Undo), Link a payment opens the share; history says "On me: Alex Chen's $40.00 on Los Tacos No. 1 → now your spend" |
+| P11 | On me on a share, then undo an older change (the split) | Statuses come from how it was settled: "$26.67 on me · owes $13.33", never "Paid back", never listed as a link |
+| P12 | The share sheet with nothing picked; scrolled to the end on a phone | Save is never greyed out and says "Pick a payment"; no payment shows under the Save bar |
+

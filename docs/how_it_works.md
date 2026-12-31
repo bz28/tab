@@ -132,7 +132,7 @@ Activity stays the place to browse and fix anything: a row's own screen, Split, 
 
 You split a $200 Ticketmaster charge four ways: you, Alex, Sam and Jordan. Each share is $50.
 
-Then you remove Jordan. His $50 is spread across everyone left, you included, in proportion to their shares. An even split stays even:
+Then you remove Jordan. His $50 is spread evenly over everyone left, you included. An even split stays even:
 
 | Person | Before | After removing Jordan |
 | --- | --- | --- |
@@ -142,14 +142,14 @@ Then you remove Jordan. His $50 is spread across everyone left, you included, in
 | Jordan | $50 | removed |
 | **Total** | **$200** | **$200** |
 
-Shares always add up to the row, to the cent. The odd cent goes to one person.
+Shares always add up to the row, to the cent. The odd cent goes to you first (you paid it). A custom split works the same way: with you $100, Alex $60 and Sam $40, removing Sam gives you $120 and Alex $80 ([decision](decisions/2026-12-31_editing_a_row.md)).
 
 If Jordan had already paid you back, his payment comes loose. It waits for you to link it again. No total changes on its own.
 
 Split modes:
 
 - **Even**: split to the cent.
-- **Custom amounts**: you type each share. They must add up to the row.
+- **Custom amounts**: start from the amounts on screen (switching from Even keeps the even amounts). You type everyone else's; **you take whatever is left**, so they always add up. Type your own and that stops: then the sheet says what's still to assign, or how far over the shares go.
 - **Just me**: the whole row is yours.
 - **Not mine**: bought entirely for someone else. Your share is $0.
 
@@ -221,6 +221,8 @@ You can change any amount. Whatever isn't covered stays owed. Here, Sam still ow
 
 #### Other ways a share ends
 
+On a purchase's screen, each open share shows **Paid in cash** and **On me** as buttons (each saves at once, with Undo), and **Link a payment**, which opens their share. A share says how it ended: "Paid back $20.00 · owes $20.00", "$40.00 on me". On me is never "paid back", and never listed with the links.
+
 - **Paid in cash**: the share is settled. There's nothing to link.
 - **Paid back another way**: on a person's page, Paid me back · **Cash** or **Other** (how, in your words: Apple Cash, a check). An amount, a day and a note. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
 - **On me**: their share becomes yours, so your spend goes up.
@@ -256,6 +258,8 @@ Tab pairs two rows only when exactly one candidate fits:
 - within 3 days.
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
+
+On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. Changing a paired row's type says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo). A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it (the bank's row beside a Venmo is hidden; between two of your accounts, the side the money left).
 
 ```mermaid
 flowchart LR
@@ -365,8 +369,13 @@ flowchart TD
   Accounts --> Categories
   Transaction --> Split
   Transaction --> Link
+  Transaction --> Share
+  Transaction --> Refund["Refund of which charge?"]
+  Transaction --> Pair["Same money as…"]
   Person --> Link
 ```
+
+On a transaction, every edit (type, category, note, Paid in cash, On me, Unpair) says **Saved** with **Undo** for 5 seconds. Picking **Refund** as the type asks which charge it refunds, from a plain list of purchases from before it, newest first; the refund then says what it's money back from, and the charge says "Refunded $40.00 · Carbone refund", with each share as "$50.00 − $20.00 refund = owes $30.00".
 
 You can link from a transaction or from a person. Categories have their own screen under Accounts. You can also pick or create a category right on any transaction.
 

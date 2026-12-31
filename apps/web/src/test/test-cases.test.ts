@@ -43,12 +43,12 @@ function titles(): { title: string; file: string }[] {
   return found;
 }
 
-const cases = [...readFileSync(join(repo, "docs/test_cases.md"), "utf8").matchAll(/^\| ([A-N]\d+) \|/gm)].map((m) => m[1] ?? "");
+const cases = [...readFileSync(join(repo, "docs/test_cases.md"), "utf8").matchAll(/^\| ([A-P]\d+) \|/gm)].map((m) => m[1] ?? "");
 
 describe("every test case is named by a test", () => {
   const all = titles();
   /** A title names a case when it starts with a run of case IDs that includes it ("B1 B4 add a 4th person…"). */
-  const names = (title: string, id: string) => (/^(?:[A-N]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).includes(id);
+  const names = (title: string, id: string) => (/^(?:[A-P]\d+[ ,]+)+/.exec(title)?.[0] ?? "").split(/[ ,]+/).includes(id);
 
   test("the cases are read from docs/test_cases.md", () => {
     expect(cases.length).toBeGreaterThan(70);
