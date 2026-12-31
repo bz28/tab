@@ -12,6 +12,7 @@ export type RowBadgeKind =
   | { kind: "payback" }
   | { kind: "transfer" }
   | { kind: "pending" }
+  | { kind: "countedOnce" }
   | { kind: "left"; cents: number; currency?: string };
 
 const tones = {
@@ -35,6 +36,8 @@ function describe(badge: RowBadgeKind): { text: string; tone: keyof typeof tones
       return { text: "transfer", tone: "neutral" };
     case "pending":
       return { text: "pending", tone: "neutral" };
+    case "countedOnce":
+      return { text: "counted once", tone: "neutral" };
     case "left":
       return { text: `${formatCents(badge.cents, badge.currency)} left`, tone: "attention" };
   }

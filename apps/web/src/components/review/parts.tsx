@@ -1,13 +1,55 @@
 "use client";
 
+import { CategoryPicker } from "@/components/activity/category-picker";
 import { MerchantTile } from "@/components/avatar";
 import { HeroMoney } from "@/components/money";
 import type { Change } from "@/lib/labels/changes";
-import type { DoneCard } from "@/lib/tab/review";
+import type { DraftView } from "@/lib/labels/drafts";
 import { cn } from "@/lib/utils";
 
-/** What a card hands the queue when you press one of its buttons: the change to save, and how the run counts it. */
-export type CardSave = (change: Change, card: Omit<DoneCard, "entryId" | "rowId" | "at">) => void;
+/**
+ * What a card hands the queue: the answer one of its buttons gives (drafted, then the next card), and,
+ * while you change things on it without pressing a button yet, what it would answer now (kept when you
+ * go Back or jump to another card, so leaving a card never loses what you did on it).
+ */
+export interface CardProps {
+  /** The card's draft, when it has one: the card opens on it. */
+  draft: DraftView | null;
+  onAnswer: (answer: Change) => void;
+  onWorking: (answer: Change | null) => void;
+  /** The category row, which the queue keeps (it's in the draft with the answer). */
+  category: React.ReactNode;
+}
+
+/**
+ * The category, in the same place on every card: a full-width row under the amount. It's part of the
+ * card's draft like everything else, so picking one saves nothing and counts nothing on its own.
+ */
+export function CategoryRow({ value, touched, onPick }: { value: string | null; touched: boolean; onPick: (id: string | null) => void }) {
+  return <CategoryPicker value={value} onPick={onPick} label="Category" row={{ note: touched ? undefined : value ? "bank's guess" : undefined }} />;
+}
+
+/** A drafted card says so at the top, with what it will do and a way back to To do; a card changed underneath says why. */
+export function DraftNote({ draft, words, onClear }: { draft: DraftView | null; words: string | null; onClear: () => void }) {
+  if (!draft) return null;
+  const look = draft.status === "look";
+  return (
+    <div
+      role="status"
+      data-testid="draft-note"
+      className={cn("flex items-start gap-3 rounded-2xl px-4 py-3 text-caption", look ? "bg-attention-soft text-foreground" : "bg-primary-soft text-foreground")}
+    >
+      <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", look ? "bg-attention" : "bg-primary")} />
+      <p className="min-w-0 flex-1">
+        <span className="font-semibold">{look ? "Look again. " : "Drafted. "}</span>
+        {look ? draft.why : words ? `${words}. Not counted until you confirm.` : "Not counted until you confirm."}
+      </p>
+      <button type="button" onClick={onClear} className="hit shrink-0 font-semibold text-link underline-offset-4 hover:underline">
+        Clear draft
+      </button>
+    </div>
+  );
+}
 
 /** True while a person is typing in a field: the queue's letter keys stay out of the way. */
 export const isTyping = (target: EventTarget | null) =>

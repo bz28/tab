@@ -21,10 +21,13 @@ export function CategoryPicker({
   value,
   onPick,
   label = "Category",
+  row,
 }: {
   value: string | null;
   onPick: (categoryId: string | null) => void;
   label?: string;
+  /** A full-width row ("Category  ● Restaurants ▾"), with a quiet note beside the name ("bank's guess"). */
+  row?: { note?: string | undefined };
 }) {
   const { state } = useTabView();
   const store = useTabStore();
@@ -90,6 +93,22 @@ export function CategoryPicker({
       }}
     >
       <Popover.Trigger asChild>
+        {row ? (
+          <button
+            type="button"
+            data-testid="category-row"
+            aria-label={`${label}: ${current?.name ?? "No category"}${row.note ? `, ${row.note}` : ""}`}
+            className="tap flex min-h-11 w-full items-center gap-3 rounded-xl border bg-card px-3 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <span className="text-caption text-muted-foreground">{label}</span>
+            <span className="ml-auto flex min-w-0 items-center gap-2 font-medium">
+              <CategoryDot color={current?.color} />
+              <span className="truncate">{current?.name ?? "No category"}</span>
+            </span>
+            {row.note && <span className="shrink-0 text-caption text-muted-foreground">{row.note}</span>}
+            <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        ) : (
         <button
           type="button"
           aria-label={`${label}: ${current?.name ?? "No category"}`}
@@ -100,6 +119,7 @@ export function CategoryPicker({
           {current?.archived && <span className="text-caption text-muted-foreground">archived</span>}
           <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </button>
+        )}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content

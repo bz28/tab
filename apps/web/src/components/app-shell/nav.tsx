@@ -1,15 +1,16 @@
 "use client";
 
-import { House, Landmark, List, Users } from "lucide-react";
+import { House, Inbox, Landmark, List, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSelectedLayoutSegments } from "next/navigation";
 
+import { queueCounts, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
-import { toReviewCount } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 export const navItems = [
   { href: "/", label: "Home", icon: House },
+  { href: "/review", label: "To review", icon: Inbox },
   { href: "/activity", label: "Activity", icon: List },
   { href: "/people", label: "People", icon: Users },
   { href: "/accounts", label: "Accounts", icon: Landmark },
@@ -30,8 +31,9 @@ export function BottomBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
+      {/* Four places; To review is Home's bar on a phone. */}
       <ul className="mx-auto grid max-w-md grid-cols-4">
-        {navItems.map(({ href, label, icon: Icon }) => {
+        {navItems.filter((i) => i.href !== "/review").map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href, pathname);
           return (
             <li key={href}>
@@ -54,10 +56,10 @@ export function BottomBar() {
   );
 }
 
-/** The laptop's sidebar: the same four places, with how many rows wait in To review beside Activity. */
+/** The laptop's sidebar: the same places plus To review, with the queue's count (the same number Home and To review show) beside it. */
 export function Sidebar() {
   const pathname = usePathname();
-  const reviewCount = toReviewCount(useTabView());
+  const reviewCount = queueCounts(reviewQueue(useTabView())).left;
   return (
     <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-8 border-r px-4 py-8 md:flex">
       <Link href="/" className="hero w-fit px-3 text-[1.75rem]">
@@ -80,8 +82,8 @@ export function Sidebar() {
                   <Icon className="size-[18px]" strokeWidth={current ? 2 : 1.5} aria-hidden />
                   {label}
                 </Link>
-                {/* Beside the link, not in it, so the link's name stays "Activity". */}
-                {href === "/activity" && reviewCount > 0 && (
+                {/* Beside the link, not in it, so the link's name stays "To review". */}
+                {href === "/review" && reviewCount > 0 && (
                   <span
                     data-testid="nav-review-count"
                     aria-label={`${reviewCount} to review`}

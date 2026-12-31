@@ -128,7 +128,20 @@ flowchart LR
   N -->|"none left"| D["All caught up"]
 ```
 
-Activity stays the place to browse and fix anything: a row's own screen, Split, Link. Transfers that pair up on their own skip To review.
+**Drafts, then one Confirm.** Answering a card drafts it: nothing counts yet, Home's numbers don't move, and no history is written. Next, Back, Skip and jumping (the list beside the card on a laptop, the counter's sheet on a phone) move freely, and the draft is kept on the server, so you can carry on on another device. When every card is drafted, or whenever you press **Confirm N**, the summary lists each draft by what it does and what it changes ("Your spend in December $545.15 → $485.15 · Alex owes you $80.00 → $0.00"). Untick anything you're not sure of; **Confirm** saves the rest together, and each is in its payment's history, where you can undo it. If a drafted payment changes underneath (the bank's new amount, or you changed it on its own screen), its card asks you to look again; Tab never changes a draft by itself ([decision](decisions/2026-12-31_review_drafts.md)).
+
+```mermaid
+flowchart LR
+  C["A card"] -->|"Next"| D["Draft<br/>(counts nowhere)"]
+  D -->|"Back, jump"| C
+  D --> S["Summary<br/>what each draft does, what changes"]
+  S -->|"Confirm"| W["The write path, one batch<br/>one history entry per card"]
+  S -->|"untick"| D
+  D -->|"row changed underneath"| L["Look again"]
+  L -->|"Next"| D
+```
+
+Activity stays the place to browse and fix anything: a row's own screen, Split, Link. It lists every payment, the half of a paired transfer included ("counted once", out of every total). Transfers that pair up on their own skip To review.
 
 ### Split, and remove someone
 

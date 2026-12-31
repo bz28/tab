@@ -121,7 +121,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G6 | Map the bank's "Entertainment" to your Concerts | Future rows arrive as Concerts |
 | G7 | New rows sync in | All in To review, labeled "just me" with the bank's category |
 | G8 | Just me on a row that's already just yours | Leaves To review; totals unchanged |
-| G9 | Paired transfers | Skip To review |
+| G9 | Paired transfers | Skip To review; in Activity's All, tagged "counted once" and out of every total |
 | G10 | Rows before your start date (7 days before you first connect) | Not in To review, ties included (a tie waits on its row), shown grey with a note naming the date, still editable |
 | G11 | Edit a pre-Tab row to a split | Counts as reviewed; that month's totals update |
 | G15 | An untouched row | Money out exactly as before (Spending; a Transfer for your own money moving; a Venmo or Zelle to a friend Spending) on any date. Money in by one table on any date: paychecks and casino winnings Income; card payments, loan credits, cash advances Transfers; merchant credits Refunds. Money in that could be a person (TRANSFER_IN, any Venmo, INCOME from Zelle or Venmo by name, unknown or no words) is a Payback from the start date on, and before it quiet (Income for INCOME, else a Transfer), grey, not in To review |
@@ -205,12 +205,30 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | --- | --- | --- |
 | M1 | Who a money-out card suggests | Pre-ticked only with 2+ other rows of this same merchant split with them, and it says how many; the rest by how often, then how recently; dropped rows, money in and $0 shares don't count; the same ledger always suggests the same |
 | M2 | Who a money-in card asks about | The sender only by exact name (case and spaces aside), read by N1's rule; when they owe you, their open shares ticked oldest first as far as the payment goes, named by purchase and person ("Alex's share of Los Tacos No. 1"), the rest "$X left · stays on the payment to link later"; otherwise "What did they pay you back for?" (N2); two people with that name: it asks, never guesses; a fill never links more than the payment or a share |
-| M3 | The queue | Oldest first; skipped cards at the end in the order skipped; done cards never come back until undone (here or anywhere: the server wins, and the run forgets them for good); an Undo leaves the card counted until the server says it's back in To review, so a card its category still checks stays done (keeping its suggestion) and Skip moves on with it counted; a save not read back changes nothing in the run until the reload; Close and coming back starts at the first card left; All caught up counts reviewed, splits, paybacks and minutes |
-| M4 | Home's review bar | "N to review · about M minutes · K look like splits", K by M1's rule; Start (or R) opens the queue; hidden at 0 |
-| M5 | Start → split with a pre-tick → custom amounts → Undo → money in linked → All caught up, at phone and laptop size | Nothing saves before a button; amounts must add up to the row; Undo brings the card back as it was, through history; the payback links oldest first |
-| M6 | The keys on a laptop | In a text field the field keeps ⌘Z and ↵ on Back to card goes back; 1–9 toggle people, ↵ saves, M just me, N not mine (not a payback), T transfer, → skip, ⌘Z undo, Esc close; R on Home starts; the queue on the left jumps to any card |
-| M7 | A card while the last save is on its way | The next card shows only once the save is read back (a card never offers a share the last save just paid); presses meanwhile do nothing, and the button says Saving…; a save that can't be read back holds the queue with Reload |
+| M3 | The queue | Oldest first; every card left is in it (to do, drafted, look again) until it's confirmed; Next goes to the next card still waiting, going round once, so a skipped card comes round again; Back goes to the card before; once every card is drafted, the summary; Close and coming back (or another device) starts at the first card still waiting |
+| M4 | Home's review bar | "N to review", the queue's own count, with "D drafted, not counted until you confirm", about how long what's waiting takes and how many look like splits (M1's rule); Start, Resume or Confirm D (or R) opens the queue; hidden at 0 |
+| M5 | Start → split with a pre-tick → category → money in linked → Back → jump → summary → confirm part → another device → confirm the rest, at phone and laptop size | Nothing counts before Confirm; amounts must add up to the row; a money-in card sees the shares a drafted split makes; the confirmed cards leave, the rest stay drafted and show on the other device |
+| M6 | The keys on a laptop | ↵ on Back to card goes back; 1–9 toggle people, ↵ next (drafts), M just me, N not mine (not a payback), T transfer, ← back, → skip, Esc close; R on Home starts; the queue on the left opens any card |
+| M7 | A card while its draft is on its way to the server | The next card shows at once (a draft counts nowhere, so nothing waits on it), and it's worked out with that draft on top; drafts go to the server in order; one the server refuses comes back as it was, with why |
 | M8 | Sync now on Accounts | Pulls what Plaid has for each login now (/transactions/sync, never the billed /transactions/refresh); each login says "Checking now…"; once a minute per login (claimed in one update, two at once start one sync); someone else's login is "not here" |
+
+**R. To review drafts** ([decision](decisions/2026-12-31_review_drafts.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| R1 | Answer a card | A draft, saved on the server per row: no total, balance, To review or history changes; it reads back on any device; only your own rows, only while To review holds the row (or it already has a draft), only an answer about that row |
+| R2 | A drafted row changes underneath | Never adjusted: labels saved elsewhere, or the bank's new amount ("changed from $34.00 to $36.00"), ask you to look again and wait out of Confirm until Next; a dropped, paired or already-answered row drops it; a draft follows its row to the bank's next version |
+| R3 | Confirm | The drafts you keep through the one write path in one transaction, one history entry per card (its answer and category together), in order (matches, spending, money in); the same end as one change at a time |
+| R4 | Confirm part | Only the ticked drafts are written; the rest stay drafted; a payback that needs a drafted split you left out is held back, saying so |
+| R5 | A payback on a share only a drafted split makes | Offered on its card; Confirm writes the split first; the summary's "what changes" is worked out exactly as Confirm will |
+| R6 | A drafted payback's share was paid since | Confirm refuses it by name and it stays drafted; the rest confirm |
+| R7 | The summary | Every draft by what it does (splits, just you, paybacks, income and transfers, matches, categories) with what it changes in your spend and what each person owes |
+| R8 | One count | The header, Home's bar and the laptop's To review badge show the same number of cards left |
+| R9 | The laptop's queue | Every card left, in order, each one a button; drafted cards say what they'll do; a confirmed card folds away (at once with reduced motion); on a phone the counter opens it as a sheet |
+| R10 | Category on every card | A fixed full-width row under the amount, on spending and money in; part of the draft |
+| R11 | A tie or pending pick | The main button is never disabled ("Pick one, or tap Neither."); Tab's words; a pending pick shows the split it brings at the posted amount |
+| R12 | Activity | "All payments · N · Nov 20 – Jan 2"; Filters labeled, each active filter a chip that takes it off; search finds rows by the people with shares; All lists paired halves tagged "counted once" |
+| R13 | `pnpm demo` / `seed:december` on a signed-up account | Loads: December reuses your categories by name and never maps over your mappings |
 
 **N. People, and what money in paid for** ([decision](decisions/2026-12-30_people_and_money_in.md))
 

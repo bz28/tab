@@ -51,3 +51,20 @@ export const test = base.extend<{ december: DecemberIds }>({
 });
 
 export { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, screenshot } from "./fixtures";
+
+/**
+ * Confirm every To review draft (answers on cards are drafts until you do): the summary's Confirm, then the
+ * next card or All caught up. Returns the summary's lines as they read before confirming.
+ */
+export async function confirmDrafts(page: import("@playwright/test").Page): Promise<string[]> {
+  const { expect } = await import("@playwright/test");
+  await page.goto("/review");
+  await page.waitForLoadState("networkidle");
+  const summary = page.getByTestId("review-summary");
+  if (!(await summary.isVisible())) await page.getByTestId("open-summary").click();
+  await expect(summary).toBeVisible();
+  const lines = await page.getByTestId("summary-line").allInnerTexts();
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("review-notice").or(page.getByTestId("all-caught-up"))).toBeVisible({ timeout: 15_000 });
+  return lines;
+}

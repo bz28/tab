@@ -88,7 +88,8 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
     otherGroups: rest.map((g) => g.categoryId),
     owedToYou: tab.owedToYou.total,
     moneyLeft: { cents: tab.moneyLeft.reduce((sum, m) => sum + m.left, 0), payments: tab.moneyLeft.length },
-    recent: filterRows(tab, periodFilters(period)).slice(0, RECENT_ROWS),
+    // The latest that count: the half of a pair counted once is in Activity, not here.
+    recent: filterRows(tab, periodFilters(period)).filter((v) => !v.hidden).slice(0, RECENT_ROWS),
     beforeTab: before,
     noAccounts: state.accounts.length === 0,
     owing: open

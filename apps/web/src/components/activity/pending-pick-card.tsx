@@ -1,5 +1,6 @@
 "use client";
 
+import { carryOver, ME } from "@tab/ledger";
 import { Clock } from "lucide-react";
 import { useState } from "react";
 
@@ -8,52 +9,68 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { Button } from "@/components/ui/button";
+import type { Change } from "@/lib/labels/changes";
+import { formatCents } from "@/lib/money";
+import { firstName } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { accountLabel, formatDay, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
  * The bank swapped two or more pending charges, each with your labels, for one
- * posted row and didn't say which it replaced (E4). Tab won't guess: you pick,
- * and that row's labels move to the posted one (`pickPending`, through the
- * write path, with history). Neither keeps the posted row as it is and marks
- * it reviewed. The choices are worked out on every load, never stored.
+ * charge that posted and didn't say which it replaced (E4). Tab won't guess:
+ * you pick, and that charge's split moves to the posted one. Once you pick,
+ * the card shows the split as it will be at the posted amount (the ledger's
+ * own `carryOver`, the same math the write path runs). Neither keeps the
+ * posted charge as it is. In To review the answer is a draft (`onAnswer`); on
+ * a payment's own screen it saves at once. The main button is never disabled.
  */
-export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (message: string, entryId: string | null) => void }) {
+export function PendingPickCard({
+  rowId,
+  onDone,
+  onAnswer,
+  initial = null,
+}: {
+  rowId: string;
+  onDone?: (message: string, entryId: string | null) => void;
+  onAnswer?: (answer: Change) => void;
+  /** The pending charge a draft picked. */
+  initial?: string | null;
+}) {
   const tab = useTabView();
   const store = useTabStore();
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(initial);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const posted = rowById(tab, rowId);
   const candidates = tab.pendingPicks[rowId];
   if (!posted || !candidates) return null;
   const row = posted.row;
+  const nameOf = (id: string) => (id === ME ? "you" : firstName(tab.state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
+  // The split as it will be on the posted charge, worked out by the ledger exactly as the move would.
+  const moved = pick ? carryOver(tab.state.ledger, pick, rowId) : null;
+  const shares = moved?.ok ? (moved.value.ledger.labels[rowId]?.shares ?? []) : [];
 
   const save = async (choice: string | null) => {
+    if (onAnswer) return onAnswer(choice ? { kind: "carryOver", fromRowId: choice, toRowId: rowId } : { kind: "review", rowId });
     setSaving(true);
     const outcome = choice ? await store.pickPending({ postedRowId: rowId, pendingRowId: choice }) : await store.change({ kind: "review", rowId });
     setSaving(false);
     if (!outcome.ok) return setError(outcome.error);
-    onDone?.(choice ? `${row.name}: your labels moved from the pending charge.` : `${row.name} keeps its own labels.`, outcome.entry?.id ?? null);
+    onDone?.(choice ? `${row.name}: your split moved from the pending charge.` : `${row.name} keeps its own split.`, outcome.entry?.id ?? null);
   };
+  const move = () => (pick ? void save(pick) : setError("Pick one, or tap Neither."));
 
   return (
-    <section
-      aria-labelledby={`pending-pick-${rowId}`}
-      data-testid="pending-pick-card"
-      className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4"
-    >
+    <section aria-labelledby={`pending-pick-${rowId}`} data-testid="pending-pick-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
       <div className="flex flex-col gap-1">
         <h2 id={`pending-pick-${rowId}`} className="flex items-center gap-2 font-semibold">
           <Clock className="size-4 text-attention" aria-hidden />
-          Which pending charge became this one?
+          {row.name} charged {formatCents(Math.abs(row.amount))}. Which tab was it?
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(posted.account)} shows <span className="font-medium text-foreground">{row.name}</span>{" "}
-          <Money cents={row.amount} signed className="font-medium text-foreground" /> on {formatDay(posted.date)}. The bank
-          dropped {candidates.length} <Term name="pending" label="pending" /> charges that could have become it without
-          saying which, so Tab won&apos;t guess. Pick one and its labels move to this row.
+          {accountLabel(posted.account)}, {formatDay(posted.date)}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
+          that could have become this one without saying which, so Tab won&apos;t guess. Pick one and its split comes with it.
         </p>
       </div>
       <div role="radiogroup" aria-label="Pending charges" className="flex flex-col gap-2">
@@ -68,7 +85,10 @@ export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (me
               type="button"
               role="radio"
               aria-checked={checked}
-              onClick={() => setPick(id)}
+              onClick={() => {
+                setPick(id);
+                setError("");
+              }}
               className={cn(
                 "press flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-transparent bg-card p-2 pr-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
                 checked && "border-positive ring-2 ring-positive",
@@ -87,17 +107,23 @@ export function PendingPickCard({ rowId, onDone }: { rowId: string; onDone?: (me
           );
         })}
       </div>
+      {shares.length > 0 && (
+        <p data-testid="moved-shares" className="text-caption">
+          <span className="text-muted-foreground">At {formatCents(Math.abs(row.amount))}, its split is: </span>
+          <span className="font-medium tabular-nums">{shares.map((s) => `${nameOf(s.person)} ${formatCents(Math.abs(s.amount))}`).join(", ")}</span>
+        </p>
+      )}
       {error && (
-        <p role="alert" className="text-caption text-destructive">
+        <p role="alert" className="text-caption font-medium text-attention">
           {error}
         </p>
       )}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="ghost" disabled={saving} onClick={() => save(null)}>
+        <Button variant="ghost" disabled={saving} onClick={() => void save(null)}>
           Neither
         </Button>
-        <Button disabled={!pick || saving} onClick={() => save(pick)}>
-          Move its labels
+        <Button aria-busy={saving || undefined} onClick={move}>
+          {onAnswer ? "That one · Next" : "That one"}
         </Button>
       </div>
     </section>

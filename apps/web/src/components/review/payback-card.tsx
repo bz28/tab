@@ -9,13 +9,14 @@ import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { openBalances, purchaseWords, purchasesFor } from "@/lib/labels/sheets";
-import { formatCents } from "@/lib/money";
+import type { Change } from "@/lib/labels/changes";
+import type { TabState } from "@/lib/labels/state";
+import { centsInput, formatCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
-import { useTabView } from "@/lib/tab/store";
 import { accountLabel, formatDay, rowDate, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardSave } from "./parts";
+import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.person}` : `balance:${share.startingBalanceId}`);
 
@@ -25,27 +26,36 @@ const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.per
  * shares ticked oldest first as far as the payment goes, with what's left
  * over. Otherwise, or when you say it's something else: "What did Sean pay
  * you back for?", a plain list of your purchases (`PaidBackFor`). Not a
- * payback, Transfer and Refund are always one tap away. Nothing is saved
- * until you press a button.
+ * payback, Transfer and Refund are always one tap away. A button drafts the
+ * answer (it counts nowhere until you confirm); a card with a draft opens on it.
+ *
+ * `state` is your state with the other cards' drafts planned on top
+ * (`draftedState`): Alex's payment sees the share a drafted split gives him,
+ * and not one another drafted payment already takes.
  */
-export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boolean; onSave: CardSave }) {
-  const tab = useTabView();
+export function PaybackCard({ view, state, draft, onAnswer, onWorking, category }: CardProps & { view: RowView; state: TabState }) {
   const { row } = view;
-  const ledger = tab.state.ledger;
+  const ledger = state.ledger;
   const suggestion = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]);
   const person = suggestion?.person ?? null;
   const shares = suggestion?.shares ?? [];
   const owes = person !== null && shares.length > 0;
-  const [mode, setMode] = useState<"shares" | "purchases" | "refund">(owes ? "shares" : "purchases");
-  const [ticks, setTicks] = useState<Record<string, boolean> | null>(null);
+  const a = draft?.draft.answer;
+  const [mode, setMode] = useState<"shares" | "purchases" | "refund">(() =>
+    a?.kind === "paidBackFor" ? "purchases" : a?.kind === "refund" ? "refund" : owes ? "shares" : "purchases",
+  );
+  // A drafted link opens with its shares ticked, and only those.
+  const [ticks, setTicks] = useState<Record<string, boolean> | null>(() =>
+    a?.kind === "link" ? Object.fromEntries([...shares.map((s) => [key(s.share), false] as const), ...a.picks.map((p) => [key(p.share), true] as const)]) : null,
+  );
   const [problem, setProblem] = useState("");
   const [asked, setAsked] = useState<Asked | null>(null);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
   }, []);
-  const purchases = useMemo(() => purchasesFor(tab.state), [tab.state]);
-  const balances = useMemo(() => openBalances(tab.state), [tab.state]);
+  const purchases = useMemo(() => purchasesFor(state), [state]);
+  const balances = useMemo(() => openBalances(state), [state]);
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
@@ -61,35 +71,32 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
       };
     const r = ledger.rows.find((x) => x.id === share.rowId);
     return {
-      what: r ? purchaseWords(tab.state, r) : "A row",
+      what: r ? purchaseWords(state, r) : "A row",
       date: r ? rowDate(r) : undefined,
     };
   };
 
+  const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks });
   const save = () => {
     if (showShares) {
       if (fill.picks.length === 0) return setProblem("Tick a share it paid back, or choose Something else.");
-      const left = fill.leftOver > 0 ? ` · ${formatCents(fill.leftOver)} left` : "";
-      return onSave(
-        { kind: "link", paymentRowId: row.id, picks: fill.picks },
-        {
-          kind: "payback",
-          words: `Linked ${formatCents(linked)} from ${firstName(nameOf(person))} · ${fill.picks.length === 1 ? "1 share" : `${fill.picks.length} shares`} paid back${left}`,
-        },
-      );
+      return onAnswer(linkAnswer());
     }
     if (!asked || "problem" in asked) return setProblem(asked && "problem" in asked ? asked.problem : "Tap what it paid you back for");
-    onSave(asked.change, { kind: "payback", words: asked.words });
+    onAnswer(asked.change);
   };
-  const notPayback = () => onSave({ kind: "notPayback", paymentRowId: row.id }, { kind: "other", words: `${row.name}: income or a gift, not a payback` });
-  const transfer = () =>
-    onSave({ kind: "setType", rowId: row.id, type: "Transfer" }, { kind: "other", words: `${row.name}: a transfer between your accounts` });
-  const refund = (of: { id: string; name: string }) =>
-    onSave({ kind: "refund", rowId: row.id, of: of.id }, { kind: "other", words: `${row.name}: a refund of ${of.name}` });
+  const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
+  const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
+  const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {
     setProblem("");
     setTicks((t) => ({ ...(t ?? {}), [key(share)]: !isTicked(share) }));
   };
+  // Ticks you change are what the card would answer now: going Back or jumping away keeps them as the draft.
+  useEffect(() => {
+    if (ticks && showShares && fill.picks.length > 0) onWorking(linkAnswer());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only ticks you change count
+  }, [ticks]);
   const switchTo = (next: typeof mode) => {
     setMode(next);
     setProblem("");
@@ -121,6 +128,7 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
         <CardHead title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        {category}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
@@ -193,6 +201,15 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
             refund={mode === "refund"}
             onAsked={onAsked}
             onRefund={refund}
+            {...(a?.kind === "paidBackFor"
+              ? {
+                  initial: {
+                    name: "name" in a.from ? a.from.name : nameOf(a.from.person),
+                    picked: a.picks.map((p) => ({ id: "rowId" in p ? p.rowId : `balance:${p.startingBalanceId}`, text: centsInput(p.amount) })),
+                    leaveRest: !!a.leaveRest,
+                  },
+                }
+              : {})}
           />
         )}
         {problem && (
@@ -202,7 +219,7 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
         )}
       </Card>
       {mode !== "refund" && (
-        <MainButton busy={busy} onClick={save}>
+        <MainButton onClick={save}>
           {showShares ? `Yes, link ${formatCents(linked)} · Next` : "Save · Next"}
         </MainButton>
       )}

@@ -8,6 +8,7 @@ export function PageHeader({
   back,
   count,
   leading,
+  subtitle,
 }: {
   title: React.ReactNode;
   action?: React.ReactNode;
@@ -16,6 +17,8 @@ export function PageHeader({
   count?: number | undefined;
   /** Before the title: a row's merchant tile. */
   leading?: React.ReactNode;
+  /** Under the title, quiet: what the screen shows ("All payments · 31 · Nov 20 – Jan 2"). */
+  subtitle?: React.ReactNode;
 }) {
   return (
     <header className="flex flex-col gap-1">
@@ -36,6 +39,7 @@ export function PageHeader({
         </h1>
         {action}
       </div>
+      {subtitle && <p className="text-caption text-muted-foreground tabular-nums">{subtitle}</p>}
     </header>
   );
 }

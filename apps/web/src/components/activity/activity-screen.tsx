@@ -21,6 +21,8 @@ import { useTabSaving, useTabView } from "@/lib/tab/store";
 import {
   activeFilterCount,
   byDay,
+  categoryName,
+  NO_CATEGORY,
   filterRows,
   filtersFrom,
   filtersToQuery,
@@ -31,6 +33,10 @@ import {
   type Filters,
 } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
+
+const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** "Nov 20". */
+const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -172,12 +178,29 @@ export function ActivityScreen() {
 
   // On a laptop the selected row (J/K, or the first) sits beside the list.
   const panelRow = rows[selected] ?? rows[0];
+  // What the list covers: its first and last day.
+  const days = rows.map((v) => v.date).sort();
+  const span = days.length ? (days[0] === days.at(-1) ? shortDay(days[0] ?? "") : `${shortDay(days[0] ?? "")} – ${shortDay(days.at(-1) ?? "")}`) : null;
+  // Each filter that's on, by name, and what taking it off leaves.
+  const personNameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name ?? "Someone";
+  const onFilters: { key: string; label: string; off: Partial<Filters> }[] = [
+    ...(filters.from || filters.to ? [{ key: "date", label: filters.from && filters.to ? `${shortDay(filters.from)} – ${shortDay(filters.to)}` : filters.from ? `From ${shortDay(filters.from)}` : `To ${shortDay(filters.to ?? "")}`, off: { from: null, to: null } }] : []),
+    ...(filters.account ? [{ key: "account", label: tab.state.accounts.find((a) => a.id === filters.account)?.name ?? "An account", off: { account: null } }] : []),
+    ...(filters.category ? [{ key: "category", label: filters.category === NO_CATEGORY ? "No category" : categoryName(tab.state, filters.category), off: { category: null } }] : []),
+    ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
+    ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
+  ];
 
   return (
     <div className="grid gap-x-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Activity"
+        subtitle={
+          <span data-testid="activity-summary">
+            {[views.find((v) => v.value === filters.view)?.label === "All" ? "All payments" : views.find((v) => v.value === filters.view)?.label, `${rows.length}`, span].filter(Boolean).join(" · ")}
+          </span>
+        }
         action={
           // A change is on its way to the server: don't close the tab yet.
           saving ? (
@@ -212,7 +235,7 @@ export function ActivityScreen() {
         </label>
         <Button variant="outline" onClick={() => setSheetOpen(true)} aria-label={`Filters${filterCount ? `, ${filterCount} on` : ""}`}>
           <SlidersHorizontal aria-hidden />
-          <span className="hidden sm:inline">Filters</span>
+          <span>Filters</span>
           {filterCount > 0 && (
             <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[0.6875rem] text-primary-foreground tabular-nums">
               {filterCount}
@@ -227,12 +250,26 @@ export function ActivityScreen() {
             {v.label}
           </Chip>
         ))}
+        {/* The filters that are on, each one tap to take off. */}
+        {onFilters.map((f) => (
+          <button
+            key={f.key}
+            type="button"
+            data-testid="filter-chip"
+            onClick={() => go(f.off)}
+            aria-label={`${f.label}: take this filter off`}
+            className="tap inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-soft px-3 text-caption font-medium text-primary-soft-foreground"
+          >
+            {f.label}
+            <X className="size-3.5" aria-hidden />
+          </button>
+        ))}
       </div>
 
       {anyFilter ? (
         <div className="-mt-2 flex items-start justify-between gap-3 text-caption text-muted-foreground">
           <span data-testid="list-totals" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1.5">
-            <span>{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
+            <span>{rows.length === 1 ? "1 payment" : `${rows.length} payments`}</span>
             {/* Under one of Home's numbers, its line above already says what these rows add up to. */}
             {!heading && (
               <>
@@ -270,8 +307,8 @@ export function ActivityScreen() {
         >
           <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
           <span className="flex-1">
-            <span className="font-medium">{asks === 1 ? "1 row needs" : `${asks} rows need`} you to pick its match</span>
-            <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which row is the same money. It waits in To review.</span>
+            <span className="font-medium">{asks === 1 ? "1 payment needs" : `${asks} payments need`} you to pick what it matches</span>
+            <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which payment is the same money. It waits in To review.</span>
           </span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
         </Link>

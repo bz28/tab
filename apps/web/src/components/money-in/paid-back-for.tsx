@@ -54,6 +54,7 @@ export function PaidBackFor({
   refund,
   onAsked,
   onRefund,
+  initial,
 }: {
   payment: Payment;
   /** Who sent it: the name the row gives (or the person Tab matched), editable; saving finds them by exact name, or adds them. */
@@ -67,11 +68,13 @@ export function PaidBackFor({
   refund: boolean;
   onAsked: (asked: Asked) => void;
   onRefund: (purchase: Purchase) => void;
+  /** Where to start: a drafted answer reopened in To review (who, what was picked and the amounts, leaving the rest). */
+  initial?: { name: string; picked: Picked[]; leaveRest: boolean };
 }) {
-  const [name, setName] = useState(from);
+  const [name, setName] = useState(initial?.name ?? from);
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Picked[]>([]);
-  const [leaveRest, setLeaveRest] = useState(false);
+  const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
+  const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who From names now, so it never goes stale.
   const [refused, setRefused] = useState<string | null>(null);
   const who = name.trim();

@@ -39,6 +39,7 @@ try {
   if (!user) throw new Error("e2e-december: no such test account");
   // Children before parents, so every foreign key holds as it goes.
   const tables = [
+    s.reviewDrafts,
     s.labelEvents,
     s.transferPairs,
     s.onMeMarks,
