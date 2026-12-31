@@ -18,7 +18,7 @@ async function render(props: { sentAs: string; isName: boolean; sender: Sender |
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
-  await act(async () => root.render(<WhoIsThis people={people} how={null} when="when you confirm" onChange={props.onChange ?? vi.fn()} {...props} />));
+  await act(async () => root.render(<WhoIsThis people={people} how={null} when="when you save" onChange={props.onChange ?? vi.fn()} {...props} />));
   return { el, done: async () => act(async () => root.unmount()).then(() => el.remove()) };
 }
 
@@ -35,7 +35,7 @@ test("S12 another person's own name picked as Alex: no promise to remember it (i
   expect(el.textContent).not.toContain("Tab remembers");
   const named = await render({ sentAs: "Sam P", isName: true, sender: { person: "sam" } });
   expect(named.el.textContent).toContain("Sam P is Sam Park");
-  expect(named.el.textContent).toContain("Tab remembers this when you confirm.");
+  expect(named.el.textContent).toContain("Tab remembers this when you save.");
   await named.done();
   await done();
 });

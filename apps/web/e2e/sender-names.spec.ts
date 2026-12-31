@@ -60,7 +60,7 @@ test("S9 S10 pick Sam Park for a payment from Sam P; the next payment from Sam P
   await expect(whoIs(page)).toContainText("Who is this?");
 });
 
-test("S11 add someone new from the sender, with the name changed first: a draft, made at Confirm, and remembered", async ({ page }) => {
+test("S11 add someone new from the sender, with the name changed first: not saved yet, made at Save, and remembered", async ({ page }) => {
   const [first, second] = await addRows(page, [
     { account: "Venmo", amount: 2500, name: 'Riles "lunch"', date: "2026-12-27" },
     { account: "Venmo", amount: 1500, name: 'Riles "coffee"', date: "2026-12-29" },
@@ -70,11 +70,11 @@ test("S11 add someone new from the sender, with the name changed first: a draft,
   await search(page).fill("Riley Stone");
   await whoIs(page).getByRole("button", { name: "Add “Riley Stone” as a new person" }).click();
   await expect(whoIs(page)).toContainText("Riles is someone new, Riley Stone");
-  await expect(whoIs(page)).toContainText("Added to People when you confirm.");
+  await expect(whoIs(page)).toContainText("Added to People when you save.");
   await expect(card(page)).toContainText("What did Riley pay you back for?");
   await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
   await main(page).click();
-  // A draft: Riley isn't on People until Confirm.
+  // Not saved yet: Riley isn't on People until Save.
   await open(page, "/people");
   await expect(page.getByTestId("person").filter({ hasText: "Riley Stone" })).toHaveCount(0);
   expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringContaining("Riles → Whole Foods $25.00")]));
@@ -85,7 +85,7 @@ test("S11 add someone new from the sender, with the name changed first: a draft,
   await expect(whoIs(page)).toContainText("Riles is Riley Stone");
 });
 
-test("S12 change the match: a payment from Sam P that Tab takes to be Sam is Jordan's instead; Confirm moves the name", async ({ page, december }) => {
+test("S12 change the match: a payment from Sam P that Tab takes to be Sam is Jordan's instead; Save moves the name", async ({ page, december }) => {
   const [first, second] = await addRows(page, [
     { account: "Venmo", amount: 3000, name: 'Sam P "dinner"', date: "2026-12-27" },
     { account: "Venmo", amount: 2000, name: 'Sam P "drinks"', date: "2026-12-29" },
@@ -103,7 +103,7 @@ test("S12 change the match: a payment from Sam P that Tab takes to be Sam is Jor
   await search(page).fill("jordan");
   await whoIs(page).getByRole("checkbox", { name: "Jordan Lee", exact: true }).click();
   await expect(whoIs(page)).toContainText("Sam P is Jordan Lee");
-  await expect(whoIs(page)).toContainText("Tab remembers this when you confirm.");
+  await expect(whoIs(page)).toContainText("Tab remembers this when you save.");
   // Jordan owes you: the card asks about his open shares now, and linking to them is the answer.
   await expect(card(page)).toContainText("Is this Jordan paying you back?");
   await main(page).click();

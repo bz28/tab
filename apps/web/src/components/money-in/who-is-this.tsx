@@ -40,7 +40,7 @@ export function WhoIsThis({
   /** How Tab matched `sender` before you said (null: you picked it, or there's no match). */
   how: SenderHow | null;
   onChange: (sender: Sender) => void;
-  /** When what you picked is kept: "when you confirm", "when you save". */
+  /** When what you picked is kept: "when you save", "when you save". */
   when: string;
 }) {
   const [changing, setChanging] = useState(false);
@@ -109,7 +109,7 @@ export function WhoIsThis({
         isOn={(id) => person?.id === id}
         onPick={(id) => pick({ person: id })}
         onAdd={(name) => {
-          // The write path's own rule for a new name, said here where it was typed (never first at Save or Confirm).
+          // The write path's own rule for a new name, said here where it was typed (never first at Save).
           const problem = nameProblem(name, people.map((p) => p.name));
           if (problem) return problem;
           pick({ name: name.trim() });
