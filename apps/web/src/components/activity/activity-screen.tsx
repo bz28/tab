@@ -34,6 +34,9 @@ import {
 } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
+/** Payments drawn per page of the list. */
+const PAGE = 150;
+
 const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 /** "Nov 20". */
 const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
@@ -100,15 +103,28 @@ export function ActivityScreen() {
   const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
-  const groups = byDay(rows);
+  const [picked, setSelected] = useState(-1);
+  // The selection stays on the list as it shrinks (rows leave To review).
+  const selected = Math.min(picked, rows.length - 1);
+  // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
+  const [pages, setPages] = useState(1);
+  const drawn = rows.slice(0, Math.max(pages * PAGE, selected + 1));
+  const groups = byDay(drawn);
+  const more = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = more.current;
+    if (!el) return;
+    const seen = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setPages((p) => p + 1);
+    }, { rootMargin: "800px" });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [drawn.length, rows.length]);
   // Matches to pick wait in To review; the list says so, once.
   const askIds = filters.view === "all" ? [...Object.keys(tab.ties), ...Object.keys(tab.pendingPicks)] : [];
   const asks = askIds.length;
 
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [picked, setSelected] = useState(-1);
-  // The selection stays on the list as it shrinks (rows leave To review).
-  const selected = Math.min(picked, rows.length - 1);
   const position = new Map(rows.map((v, i) => [v.row.id, i]));
   const listRef = useRef<HTMLUListElement | null>(null);
 
@@ -364,6 +380,11 @@ export function ActivityScreen() {
             );
           })}
         </ul>
+      )}
+      {drawn.length < rows.length && (
+        <div ref={more} data-testid="more-rows" className="py-4 text-center text-caption text-muted-foreground">
+          Showing {drawn.length} of {rows.length}…
+        </div>
       )}
 
       <p className="hidden flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground md:flex">

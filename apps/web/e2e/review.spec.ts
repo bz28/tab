@@ -123,9 +123,9 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(page.getByTestId("confirm")).toHaveText("Confirm 2");
   await screenshot(page, testInfo, "review-summary");
   await page.getByTestId("confirm").click();
-  // The confirmed two leave the queue; Jordan stays drafted.
-  await expect.poll(async () => await total(page).catch(() => -1)).not.toBe(count);
+  // The confirmed two leave the queue; Jordan stays drafted, on the summary.
   await expect(lines(page)).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: "2 confirmed" })).toBeVisible();
 
   // The split is saved, with history.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
