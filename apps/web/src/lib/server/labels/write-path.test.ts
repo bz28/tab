@@ -419,9 +419,9 @@ describe.skipIf(!serverUrl)("the write path", () => {
       await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-sushi"), countedRowId: d.row("venmo-sam-sushi") });
       await d.ok({ kind: "pairTransfer", hiddenRowId: d.row("chase-venmo-transfer-in"), countedRowId: d.row("venmo-transfer-out") });
       const before = await d.december();
-      expect(await d.refused({ kind: "setType", rowId: d.row("chase-venmo-sushi"), type: "Spending" })).toMatch(/unpair it first/);
+      expect(await d.refused({ kind: "setType", rowId: d.row("chase-venmo-sushi"), type: "Spending" })).toMatch(/: unpair it to make it Spending$/);
       expect(await d.refused({ kind: "notPayback", paymentRowId: d.row("chase-venmo-transfer-in") })).toMatch(/unpair it first/);
-      expect(await d.refused({ kind: "setType", rowId: d.row("venmo-transfer-out"), type: "Spending" })).toMatch(/unpair it first/);
+      expect(await d.refused({ kind: "setType", rowId: d.row("venmo-transfer-out"), type: "Spending" })).toMatch(/: unpair it to make it Spending$/);
       expect((await d.december()).totals).toEqual(before.totals);
       // Unpair first, and then it counts by type again.
       await d.ok({ kind: "unpair", hiddenRowId: d.row("chase-venmo-sushi") });
@@ -461,7 +461,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       .values({ userId: d.userId, hiddenTransactionId: d.row("chase-venmo-32"), countedTransactionId: d.row("venmo-alex-32"), pairedBy: "rule" });
     await d.ok({ kind: "review", rowId: d.row("venmo-fee") });
     // A change that adds a problem of its own is still refused.
-    expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/gap/);
+    expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/still to assign$/);
   });
 
   describe("an undo can't bring back what the bank dropped", () => {
@@ -522,7 +522,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       await fresh();
       const before = await d.state();
       const error = await d.refused({ kind: "splitCustom", rowId: d.row("tickets"), shares: [{ person: ME, amount: -10000 }, { person: d.person("alex"), amount: -9000 }] });
-      expect(error).toBe("The shares don't add up to the row: $10.00 gap");
+      expect(error).toBe("$10.00 still to assign");
       expect(await d.state()).toEqual(before);
     });
 

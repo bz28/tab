@@ -4,7 +4,7 @@ import { schema as s, withUser } from "@tab/db";
 import { findRow, ME, senderOf } from "@tab/ledger";
 import { and, eq } from "drizzle-orm";
 
-import { moneyInRows, openBalances, personSheet, peopleList, purchasesFor, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -65,4 +65,14 @@ export async function personScreen(personId: string) {
 export async function peopleScreen() {
   const s = await state();
   return { ...peopleList(s), startDate: s.startDate };
+}
+
+/** "Refund of which charge?" for money in. */
+export async function refundScreen(rowId: string) {
+  return refundChoices(await state(), rowId);
+}
+
+/** "Same money as which row?" for a row that isn't paired. */
+export async function pairScreen(rowId: string) {
+  return pairChoices(await state(), rowId);
 }

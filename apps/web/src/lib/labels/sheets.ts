@@ -6,6 +6,7 @@
  */
 import {
   canPayBack,
+  daysBetween,
   effectiveLabels,
   findRow,
   leftOnPayment,
@@ -16,9 +17,11 @@ import {
   openSharesOf,
   owedOn,
   owedToYou,
+  pairSides,
   personCard,
   purchaseDate,
   refundedCharges,
+  refundsOf,
   sameRef,
   type Cents,
   type LocalDate,
@@ -31,7 +34,7 @@ import {
   type SplitMode,
 } from "@tab/ledger";
 
-import { personName } from "./changes";
+import { pairOf, personName } from "./changes";
 import { settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
 
@@ -536,3 +539,74 @@ export function openBalances(state: TabState): OpenBalance[] {
     .filter((b) => b.open > 0);
 }
 
+
+const newestFirst = (a: RowLine, b: RowLine) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
+/**
+ * "Refund of which charge?": money in, and every charge it could refund, as a
+ * plain list, newest first. A charge is a purchase (Spending) from on or before
+ * the refund's day with room for it (its amount, less its other refunds). The
+ * write path checks the same when you pick (`applyRefund`).
+ */
+export interface RefundChoices {
+  refund: RowLine;
+  /** The charge it refunds now, if it's a refund already. */
+  current: RowId | null;
+  charges: RowLine[];
+}
+
+export function refundChoices(state: TabState, rowId: RowId): RefundChoices | null {
+  const ledger = state.ledger;
+  const row = findRow(ledger, rowId) as SourceRow | undefined;
+  if (!row || row.removed || row.amount <= 0) return null;
+  const refund = rowLine(state, row);
+  const current = effectiveLabels(ledger, row).refundOf ?? null;
+  const charges = ledger.rows
+    .filter((r) => !r.removed && r.amount < 0 && effectiveLabels(ledger, r).type === "Spending")
+    .filter((r) => {
+      const others = refundsOf(ledger, r.id).filter((x) => x.id !== row.id);
+      return -r.amount - others.reduce((total, x) => total + x.amount, 0) >= row.amount;
+    })
+    .map((r) => rowLine(state, r as SourceRow))
+    .filter((r) => r.date <= refund.date)
+    .sort(newestFirst);
+  return { refund, current, charges };
+}
+
+/**
+ * "Same money as which row?": a row and every row it could be paired with by
+ * hand, as a plain list, newest first: the same amount either way, within 10
+ * days, not pending, not dropped by the bank and not in a pair already. Each
+ * says which side the pair hides (`pairSides`, the rules' own way).
+ */
+export interface PairChoice {
+  row: RowLine;
+  hidden: RowId;
+  counted: RowId;
+}
+
+export const PAIR_BY_HAND_DAYS = 10;
+
+export interface PairChoices {
+  row: RowLine;
+  /** The row it's paired with now (then there's nothing to pick). */
+  pairedWith: RowLine | null;
+  choices: PairChoice[];
+}
+
+export function pairChoices(state: TabState, rowId: RowId): PairChoices | null {
+  const ledger = state.ledger;
+  const row = findRow(ledger, rowId) as SourceRow | undefined;
+  if (!row || row.removed) return null;
+  const paired = new Set([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
+  const pair = pairOf(state, row.id);
+  const other = pair ? findRow(ledger, pair.other) : undefined;
+  if (pair) return { row: rowLine(state, row), pairedWith: other ? rowLine(state, other as SourceRow) : null, choices: [] };
+  const day = purchaseDate(row, NEW_YORK);
+  const choices = ledger.rows
+    .filter((r) => r.id !== row.id && !r.removed && !r.pending && !paired.has(r.id) && Math.abs(r.amount) === Math.abs(row.amount))
+    .filter((r) => Math.abs(daysBetween(day, purchaseDate(r, NEW_YORK))) <= PAIR_BY_HAND_DAYS)
+    .map((r): PairChoice => ({ row: rowLine(state, r as SourceRow), ...pairSides(row, r, state.accounts) }))
+    .sort((a, b) => newestFirst(a.row, b.row));
+  return { row: rowLine(state, row), pairedWith: null, choices };
+}

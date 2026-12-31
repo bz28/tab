@@ -38,7 +38,7 @@ describe("G13 undone", () => {
 test("a row offers only the types that fit its direction (as the write path allows)", () => {
   const row = { id: "r", accountId: "a", currency: "USD" as const, name: "x", postedDate: "2026-12-01", pending: false, bankCategoryId: null };
   expect(typesFor({ ...row, amount: -100 })).toEqual(["Spending", "Transfer"]);
-  expect(typesFor({ ...row, amount: 100 })).toEqual(["Income", "Payback", "Transfer"]);
+  expect(typesFor({ ...row, amount: 100 })).toEqual(["Income", "Payback", "Refund", "Transfer"]);
 });
 
 test("the bank's category words read like a person wrote them", () => {

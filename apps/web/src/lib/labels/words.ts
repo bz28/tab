@@ -2,7 +2,7 @@
  * Plain words for what the write path refuses, and for what a change did.
  * Every refusal reads as a sentence a person can act on ("$10.00 over").
  */
-import type { LedgerError, Problem } from "@tab/ledger";
+import type { Cents, LedgerError, Problem } from "@tab/ledger";
 
 import { formatCents } from "@/lib/money";
 
@@ -22,8 +22,7 @@ export function ledgerErrorWords(error: LedgerError): string {
     case "not-cents":
       return "Amounts are whole cents, more than $0";
     case "custom-gap": {
-      // gap is row minus shares, signed like the row: same sign as the row means the shares fall short.
-      return `The shares don't add up to the row: ${money(Math.abs(error.gap))} gap`;
+      return gapWords(error.gap, error.short);
     }
     case "wrong-sign":
       return "A share is part of its row, so it can't go the other way";
@@ -84,4 +83,9 @@ export function problemWords(problem: Problem): string {
     case "link-from-non-payback":
       return "Only a payback's money can pay shares back: unlink it first";
   }
+}
+
+/** Custom shares that don't add up, in the screen's words (never "row"): what's left to hand out, or how far over they go. */
+export function gapWords(gap: Cents, short: boolean): string {
+  return short ? `${money(Math.abs(gap))} still to assign` : `${money(Math.abs(gap))} over: the shares add up to more than it cost`;
 }

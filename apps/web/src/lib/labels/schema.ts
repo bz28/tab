@@ -22,7 +22,7 @@ const loose = z.union([
 ]);
 
 const change = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType }),
+  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType, unpair: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
   z.strictObject({ kind: z.literal("setNote"), rowId: id, note: z.string().max(2000) }),
   z.strictObject({ kind: z.literal("review"), rowId: id }),

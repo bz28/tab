@@ -39,10 +39,8 @@ export function bankWords(words: string): string {
 
 // ---------------------------------------------------------------- rows
 
-/** The types that fit a row's direction, as the write path allows them (a Refund is picked with its charge, in Split). */
-export function typesFor(row: Row): RowType[] {
-  return row.amount < 0 ? ["Spending", "Transfer"] : ["Income", "Payback", "Transfer"];
-}
+/** The types that fit a row's direction: the write path's own list. */
+export { typesFor } from "@/lib/labels/changes";
 
 export const rowDate = (row: Row) => purchaseDate(row, NEW_YORK);
 

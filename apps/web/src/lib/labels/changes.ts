@@ -31,6 +31,7 @@ import {
   retype,
   sameRef,
   setRestIsIncome,
+  settledOn,
   splitCustom,
   splitEven,
   trimSettlements,
@@ -60,7 +61,11 @@ import { ledgerErrorWords, money, signedMoney } from "./words";
 
 export type Change =
   // A row's labels
-  | { kind: "setType"; rowId: RowId; type: RowType }
+  /**
+   * A row's type. A row paired as the same money keeps its pair (and so stays a Transfer) unless `unpair`:
+   * then the pair goes in the same change (one history entry, one Undo), as Unpair would.
+   */
+  | { kind: "setType"; rowId: RowId; type: RowType; unpair?: boolean | undefined }
   | { kind: "setCategory"; rowId: RowId; categoryId: CategoryId | null }
   | { kind: "setNote"; rowId: RowId; note: string }
   | { kind: "review"; rowId: RowId }
@@ -165,13 +170,24 @@ export const personName = (state: TabState, id: PersonId) =>
 const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
 const liveCategory = (state: TabState, id: CategoryId) => activeCategories(state).find((c) => c.id === id);
 
-function refWords(state: TabState, ref: ShareRef): string {
+/** "Alex Chen's share of Los Tacos", or with an amount "Alex Chen's $20.00 on Los Tacos". */
+function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
   if ("startingBalanceId" in ref) {
     const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
-    return b ? `${personName(state, b.person)}'s starting balance` : "a starting balance";
+    const whose = b ? `${personName(state, b.person)}'s` : "a";
+    return amount === undefined ? `${whose} starting balance` : `${whose} ${money(amount)} starting balance`;
   }
   const row = findRow(state.ledger, ref.rowId);
-  return `${personName(state, ref.person)}'s share of ${row?.name ?? "a row"}`;
+  const whose = `${personName(state, ref.person)}'s`;
+  return amount === undefined ? `${whose} share of ${row?.name ?? "a row"}` : `${whose} ${money(amount)} on ${row?.name ?? "a row"}`;
+}
+
+/** The pair a row is in, either side: the hidden row's id (what Unpair takes) and the other row. */
+export function pairOf(state: TabState, rowId: RowId): { hidden: RowId; other: RowId } | null {
+  const counted = state.pairs[rowId];
+  if (counted) return { hidden: rowId, other: counted };
+  const hidden = Object.keys(state.pairs).find((h) => state.pairs[h] === rowId);
+  return hidden ? { hidden, other: hidden } : null;
 }
 
 function splitWords(state: TabState, rowId: RowId): string {
@@ -277,11 +293,17 @@ function howProblem(how: string, note: string | undefined): string | null {
   return (note ?? "").trim().length > 200 ? "Keep the note under 200 characters" : null;
 }
 
-/** Which types fit which way the money went: Spending is money out; Income, Payback and Refund are money in. */
-function typeFits(type: RowType, amount: Cents): boolean {
-  if (type === "Transfer") return true;
-  return type === "Spending" ? amount < 0 : amount > 0;
+/**
+ * The types a row can have, by which way the money went: the one list the row
+ * screen offers and the write path allows. Spending is money out; Income,
+ * Payback and Refund are money in (a Refund is picked with its charge); a
+ * Transfer either way.
+ */
+export function typesFor(row: { amount: Cents }): RowType[] {
+  return row.amount < 0 ? ["Spending", "Transfer"] : ["Income", "Payback", "Refund", "Transfer"];
 }
+
+const typeFits = (type: RowType, amount: Cents) => typesFor({ amount }).includes(type);
 
 /**
  * A row gets a new type. What no longer fits comes loose and is flagged:
@@ -353,14 +375,14 @@ function clearLooseFor(state: TabState, shares: ShareRef[]): TabState {
 }
 
 /** A change to how one share ended (cash, on me), through the ledger. */
-function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string): Outcome {
+function settleChange(state: TabState, share: ShareRef, result: Result<Ledger>, what: string, after: string, before = refWords(state, share)): Outcome {
   if (!result.ok) return fail(result.error);
   const rowId = "rowId" in share ? share.rowId : undefined;
   const entityId = "rowId" in share ? share.rowId : share.startingBalanceId;
   return {
     next: withLedger(state, result.value),
     what,
-    before: refWords(state, share),
+    before,
     after,
     entityId,
     ...(rowId ? { rowId } : {}),
@@ -391,8 +413,20 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       }
       if (change.type === "Refund") return "Pick the charge it refunds";
       const before = effectiveLabels(ledger, row).type;
-      const retyped = retypeRow(clearLoose(state, row.id), row.id, change.type);
-      return { next: markReviewed(retyped.state, row.id), what: "Type", before, after: change.type, entityId: row.id, rowId: row.id, loose: retyped.loose };
+      // A paired row stays a Transfer while it's paired: changing its type means unpairing it, said out loud.
+      const pair = pairOf(state, row.id);
+      let from = state;
+      let unpaired = "";
+      if (pair && change.type !== "Transfer") {
+        const other = findRow(ledger, pair.other);
+        if (!change.unpair) return `It's paired with ${other?.name ?? "another row"} as the same money: unpair it to make it ${change.type}`;
+        const planned = plan(state, { kind: "unpair", hiddenRowId: pair.hidden }, ctx);
+        if (typeof planned === "string") return planned;
+        from = planned.next;
+        unpaired = `, unpaired from ${other?.name ?? "its pair"}`;
+      }
+      const retyped = retypeRow(clearLoose(from, row.id), row.id, change.type);
+      return { next: markReviewed(retyped.state, row.id), what: "Type", before, after: `${change.type}${unpaired}`, entityId: row.id, rowId: row.id, loose: retyped.loose };
     }
     case "setCategory": {
       const row = editableRow(state, change.rowId);
@@ -504,9 +538,13 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     case "onMe": {
       const problem = knownShare(state, change.share);
       if (problem) return problem;
+      const result = change.kind === "paidInCash" ? paidInCash(ledger, change.share, change.amount) : onMe(ledger, change.share, change.amount);
+      // "On me: Alex Chen's $20.00 on Los Tacos → now your spend".
+      const amount = result.ok ? settledOn(result.value, change.share) - settledOn(ledger, change.share) : 0;
+      const words = `${refWords(state, change.share, amount)}`;
       return change.kind === "paidInCash"
-        ? settleChange(clearLooseFor(state, [change.share]), change.share, paidInCash(ledger, change.share, change.amount), "Paid in cash", "settled in cash")
-        : settleChange(clearLooseFor(state, [change.share]), change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
+        ? settleChange(clearLooseFor(state, [change.share]), change.share, result, "Paid in cash", "paid back in cash", words)
+        : settleChange(clearLooseFor(state, [change.share]), change.share, result, "On me", "now your spend", words);
     }
     case "unsettle": {
       // A piece of a payment another way isn't undone here: it's that payment's, edited or removed as one.
