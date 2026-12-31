@@ -9,16 +9,18 @@
  * (To review's next card waits for that read, so it's never worked out
  * from a ledger the last save already changed).
  */
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
+import { rowVersion, sameDraft, type Draft, type DraftView } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
+import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { TabView } from "@/lib/server/labels/read";
 import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { failed } from "./failed";
 
-export type { ChangeResult, HistoryEntry };
+export type { ChangeResult, ConfirmRun, HistoryEntry };
 
 /** A change's result, as the screens see it. */
 export type SavedResult = ChangeResult;
@@ -60,15 +62,59 @@ export interface TabStore {
   getStale(): boolean;
   /** How many changes are on their way to the server. */
   getSaving(): number;
+  /** A fresh read of everything from the server (a new server render): it replaces the view, with the drafts still on their way laid over. */
+  replace(view: TabView): void;
+  /** Changes and draft saves on their way: a background refresh waits until there are none. */
+  getPending(): number;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
   /** Which dropped pending row a posted row replaced (E4): its labels move there. */
   pickPending(choice: { postedRowId: string; pendingRowId: string }): Promise<SavedResult>;
   undo(entryId: string): Promise<SavedResult>;
   history(rowId?: string): Promise<HistoryEntry[]>;
+  /**
+   * To review's drafts. Saving or clearing one shows at once (nothing that counts reads drafts, so there's
+   * nothing to wait for) and goes to the server in the background, in order; a refusal puts the draft back
+   * as the server has it and says why.
+   */
+  saveDraft(rowId: string, draft: Draft): Promise<{ ok: true } | { ok: false; error: string }>;
+  clearDraft(rowId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
+  previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
+  /** Confirm: the drafts through the one write path in one batch; then everything is read again. */
+  confirm(rowIds: string[]): Promise<ConfirmRun | { failed: string }>;
 }
 
 export function createServerStore(initial: TabView): TabStore {
+  /**
+   * Drafts, in one model. Every server call that touches them (a save, a clear, a read of them, Confirm) goes
+   * through one queue, one at a time, in order (`inOrder`), so each sees every write before it. The screen shows
+   * the server's drafts (`server`, taken only from replies in that queue) with the writes still in the queue
+   * applied in order: when a write comes back it leaves the queue, and a saved draft is the server's copy now, a
+   * refused one never was. A full read of everything (a change read back, a new server render) never sets the
+   * drafts, since when it was read against the writes isn't known: it puts a read of the drafts on the queue, after
+   * every write, instead. A write or Confirm whose reply was lost is settled the same way.
+   */
+  let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
+  type DraftWrite = { rowId: string; draft: Draft | null };
+  const queued: DraftWrite[] = [];
+  const shownDrafts = (): DraftView[] => {
+    const shown = new Map(server);
+    for (const w of queued) {
+      shown.delete(w.rowId);
+      if (w.draft) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, status: "ready", why: null });
+    }
+    return [...shown.values()];
+  };
+  const showDrafts = () => {
+    view = { ...view, drafts: shownDrafts() };
+    notify();
+  };
+  /** A full read from the server: everything but the drafts, which are read again through the queue. */
+  const take = (read: TabView): TabView => {
+    void readDraftsAgain();
+    return { ...read, drafts: shownDrafts() };
+  };
   let view = initial;
   let version = 0;
   // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
@@ -81,7 +127,7 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    view = await actions.readTab();
+    view = take(await actions.readTab());
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -106,26 +152,92 @@ export function createServerStore(initial: TabView): TabStore {
       return failed();
     }
     if (!result.ok || !result.entry) return result;
-    savedSeq += 1;
-    // Saved; the change stands whatever happens next. Load it back, trying twice;
-    // only when both fail is the load "failed" (the notice follows the counters).
+    // Saved; the change stands whatever happens next.
+    await loadBack(true);
+    return result;
+  };
+  /**
+   * Reads everything back, trying twice: the one rule for every read-back. Only after something was saved
+   * (`saved`) does a read that fails both times bring the Reload notice ("Saved. Reload to see it."): a read
+   * after an answer that never came is just tried, never taken as proof of a save.
+   */
+  const loadBack = async (saved: boolean) => {
+    if (saved) savedSeq += 1;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await load();
-        return result;
+        return;
       } catch {
         // try once more
       }
     }
-    lastLoadFailed = true;
-    notify();
-    return result;
+    if (saved) {
+      lastLoadFailed = true;
+      notify();
+    }
+  };
+  // Draft saves go one after another, so the last one you made is the one the server keeps.
+  let draftQueue: Promise<unknown> = Promise.resolve();
+  const inOrder = <T,>(send: () => Promise<T>): Promise<T> => {
+    const run = draftQueue.then(send, send);
+    draftQueue = run.catch(() => undefined);
+    return run;
+  };
+  /** Reads the server's drafts again, through the queue (so after every write before it). */
+  /** True when the read came back; when it couldn't (signed out, offline), the screen keeps the drafts the server last confirmed. */
+  const readDraftsAgain = async (): Promise<boolean> => {
+    try {
+      const fresh = await inOrder(() => actions.readDrafts());
+      server = new Map(fresh.map((d) => [d.rowId, d]));
+      showDrafts();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** One draft save or clear: on screen at once, then through the queue; the answer is the server's. */
+  const write = async <R extends { ok: true; draft?: DraftView } | { ok: false; error: string }>(w: DraftWrite, send: () => Promise<R>): Promise<{ ok: true } | { ok: false; error: string }> => {
+    queued.push(w);
+    showDrafts();
+    let result: R | null = null;
+    try {
+      result = await inOrder(send);
+    } catch {
+      result = null;
+    }
+    queued.splice(queued.indexOf(w), 1);
+    // A later answer for this row is already on its way: this one's outcome is replaced on purpose.
+    const replaced = queued.some((q) => q.rowId === w.rowId);
+    if (result?.ok) {
+      // The server keeps drafts in the order they were last saved: this one goes last.
+      server.delete(w.rowId);
+      if (result.draft) server.set(w.rowId, result.draft);
+      showDrafts();
+      return { ok: true };
+    }
+    showDrafts();
+    if (result) return { ok: false, error: result.error };
+    if (replaced) return { ok: true };
+    // The reply was lost: what the server holds is the answer.
+    await readDraftsAgain();
+    const held = server.get(w.rowId);
+    if (w.draft ? !!held && sameDraft(held.draft, w.draft) : !held) return { ok: true };
+    const why = await failed();
+    return { ok: false, error: why.ok ? "" : why.error };
   };
   return {
     getView: () => view,
     getVersion: () => version,
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
     getSaving: () => saving,
+    getPending: () => saving + queued.length,
+    replace(read) {
+      view = take(read);
+      loadedSeq = savedSeq;
+      lastLoadFailed = false;
+      version += 1;
+      notify();
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -139,6 +251,48 @@ export function createServerStore(initial: TabView): TabStore {
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
+    saveDraft(rowId, draft) {
+      const row = view.rows.find((r) => r.row.id === rowId)?.row;
+      if (!row) return Promise.resolve({ ok: false, error: "That row isn't here" });
+      // The row as this screen shows it: a change made somewhere else since asks you to look again.
+      const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
+      return write({ rowId, draft }, () => actions.saveDraft({ rowId, draft, seen }));
+    },
+    clearDraft: (rowId) => write({ rowId, draft: null }, () => actions.clearDraft(rowId)),
+    previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
+    async confirm(rowIds) {
+      saving += 1;
+      notify();
+      try {
+        let run: ConfirmRun;
+        try {
+          run = await inOrder(() => actions.confirm(rowIds));
+        } catch {
+          // The reply was lost. What Confirm did can't be told from which drafts are gone (a draft it dropped, or
+          // one the sync moved, is gone too), so the screen reads back what's true and says so, without guessing.
+          if (!(await readDraftsAgain())) {
+            return { failed: "Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." };
+          }
+          // Confirm deletes what it confirms in one transaction: every asked draft still there means nothing landed.
+          if (rowIds.every((id) => server.has(id))) {
+            const why = await failed();
+            return { failed: why.ok ? "" : why.error };
+          }
+          await loadBack(false);
+          return { failed: "Tab didn't hear back from Confirm. The drafts here are the ones still waiting; each payment's history says what happened to the rest." };
+        }
+        // The reply is a reply in the queue: the drafts it confirmed are gone on the server, in the same transaction.
+        for (const id of run.confirmed) server.delete(id);
+        showDrafts();
+        // Nothing confirmed (the drafts were gone already, or all refused): read them again, so the screen is the server's.
+        if (run.confirmed.length === 0) void readDraftsAgain();
+        if (run.entries.length > 0 || run.confirmed.length > 0) await loadBack(true);
+        return run;
+      } finally {
+        saving -= 1;
+        notify();
+      }
+    },
   };
 }
 
@@ -146,11 +300,19 @@ const StoreContext = createContext<TabStore | null>(null);
 
 /**
  * `initial` is the layout's own `readTab`, new on every server render (a full load, or
- * `router.refresh()` after Accounts connects or disconnects). A new one starts a new store
- * on that data, so the screens never keep rows the server no longer has.
+ * `router.refresh()` after Accounts connects or disconnects, or a sync). Each new one is read
+ * into the same store (`replace`), so the screens never keep rows the server no longer has,
+ * and a draft save still on its way (or its reply) is never lost to a fresh store.
  */
 export function TabProvider({ initial, children }: { initial: TabView; children: React.ReactNode }) {
-  const store = useMemo(() => createServerStore(initial), [initial]);
+  // One store for the page's life: a new server render (router.refresh) is read into it, keeping the drafts still on their way.
+  const [store] = useState(() => createServerStore(initial));
+  const first = useRef(initial);
+  useLayoutEffect(() => {
+    if (first.current === initial) return;
+    first.current = initial;
+    store.replace(initial);
+  }, [store, initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   return (
     <StoreContext.Provider value={store}>

@@ -23,6 +23,9 @@ import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
 import { pendingToPick } from "@/lib/server/plaid/questions";
 
+import type { DraftView } from "@/lib/labels/drafts";
+
+import { draftViews, loadDrafts } from "./drafts";
 import { loadState } from "./load";
 
 /** One row as the screens show it: the bank's row, its labels (or "as is"), and what's on it. */
@@ -64,6 +67,8 @@ export interface TabView {
   pendingPicks: Record<string, string[]>;
   /** Each friend's Venmo username you saved (person → username), for Home's Remind. Only friends with one. */
   venmoHandles: Record<string, string>;
+  /** To review's drafts, with whether each still stands. Read only by To review and its counts: nothing that counts reads them. */
+  drafts: DraftView[];
 }
 
 /**
@@ -72,7 +77,7 @@ export interface TabView {
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
+export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
   if (row.beforeTab || row.removed) return false;
   // A tie, or a pending row to pick, waits for you, whatever marked the row reviewed.
   if (state.ties[row.id] || pendingPicks[row.id]) return true;
@@ -93,7 +98,7 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 
 /** Everything the screens read: rows with labels, and every total computed by the ledger (never stored). */
 export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabView> {
-  const [loaded, picks] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx)] as const);
+  const [loaded, picks, stored] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx), await loadDrafts(tx, userId)] as const);
   // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
   const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
   const pendingPicks = Object.fromEntries(picks.filter((q) => recent.has(q.postedRowId)).map((q) => [q.postedRowId, q.pendingRowIds]));
@@ -130,5 +135,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),
     pendingPicks,
     venmoHandles: Object.fromEntries(ledger.people.flatMap((p) => (p.venmoHandle ? [[p.id, p.venmoHandle]] : []))),
+    drafts: draftViews(loaded, Object.fromEntries(picks.map((q) => [q.postedRowId, q.pendingRowIds])), stored),
   };
 }

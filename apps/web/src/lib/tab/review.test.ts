@@ -4,7 +4,9 @@ import { describe, expect, test } from "vitest";
 
 import type { TabView } from "@/lib/server/labels/read";
 
-import { cardsLeft, finish, newRun, progress, reviewBar, reviewOrder, skip, splitWords, tally, undone, withServer, type DoneCard } from "./review";
+import type { DraftView } from "@/lib/labels/drafts";
+
+import { draftLine, firstCard, needs, nextCard, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -18,7 +20,7 @@ const row = (id: string, day: string, amount = -1000, name = id): Row => ({
 });
 
 /** Enough of `readTab` for the queue: rows, To review, and the ledger. */
-function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger = (l) => l): TabView {
+function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger = (l) => l, drafts: DraftView[] = []): TabView {
   const ledger = labeled({
     rows,
     labels: {},
@@ -30,100 +32,69 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
     settlements: [],
   });
   return {
-    state: { ledger } as TabView["state"],
-    rows: rows.map((r) => ({ row: r }) as TabView["rows"][number]),
+    state: { ledger, categories: [] } as unknown as TabView["state"],
+    rows: rows.map((r) => ({ row: r, labels: { type: r.amount < 0 ? "Spending" : "Income", categoryId: null, mode: "even", shares: [{ person: ME, amount: r.amount }] } }) as unknown as TabView["rows"][number]),
     toReview,
     ties: {},
     pendingPicks: {},
+    drafts,
   } as unknown as TabView;
 }
 
-const card = (rowId: string, kind: DoneCard["kind"] = "other", at = 0): DoneCard => ({ rowId, entryId: null, kind, words: "", at });
+const drafted = (rowId: string, status: DraftView["status"] = "ready"): DraftView => ({ rowId, draft: { answer: { kind: "justMe", rowId } }, status, why: status === "ready" ? null : "why" });
 
-describe("M3 the queue: oldest first, skipped at the end, and coming back starts at the first card left", () => {
+describe("M3 the queue: oldest first, drafts stay until confirmed, Next goes to the next card still to do", () => {
   test("M3 oldest first by purchase day, then posted day, name and id", () => {
     const tab = tabOf([row("c", "2026-12-20"), row("a", "2026-12-02", -1000, "Zed"), row("b", "2026-12-02", -500, "Alpha")], ["c", "a", "b"]);
     expect(reviewOrder(tab)).toEqual(["b", "a", "c"]);
   });
 
-  test("M3 done cards leave; skipped come round at the end, in the order skipped; Undo puts a card back in its place", () => {
-    const order = ["a", "b", "c", "d"];
-    let run = newRun(1);
-    run = skip(run, "a");
-    run = finish(run, card("b"));
-    run = skip(run, "c");
-    expect(cardsLeft(order, run)).toEqual(["d", "a", "c"]);
-    // Skipped again: to the very back.
-    run = skip(run, "a");
-    expect(cardsLeft(order, run)).toEqual(["d", "c", "a"]);
-    // "i of N" counts the cards done this run.
-    expect(progress(run, cardsLeft(order, run), "d")).toEqual({ at: 2, of: 4 });
-    // Undone: back in the line once the server says so (its row is back in To review), where it was.
-    run = undone(run, "b", "b: reviewed", 2);
-    expect(cardsLeft(order, withServer(run, order))).toEqual(["b", "d", "c", "a"]);
+  test("R8 each card's state, and the one count: a drafted card stays in the queue; one changed underneath asks again; a dropped one is gone", () => {
+    const rows = ["a", "b", "c", "d", "e"].map((id, i) => row(id, `2026-12-0${i + 1}`));
+    // d left To review elsewhere but still has a draft (look again); e's draft was dropped with its row.
+    const tab = tabOf(rows, ["a", "b", "c", "e"], undefined, [drafted("b"), drafted("d", "look"), drafted("e", "dropped")]);
+    const queue = reviewQueue(tab);
+    expect(queue.map((c) => [c.rowId, c.state])).toEqual([
+      ["a", "todo"],
+      ["b", "drafted"],
+      ["c", "todo"],
+      ["d", "look"],
+      ["e", "todo"],
+    ]);
+    expect(queueCounts(queue)).toEqual({ left: 5, toDo: 3, drafted: 1, look: 1 });
+    // Home's bar says the same count.
+    expect(reviewBar(tab)).toMatchObject({ left: 5, toDo: 3, drafted: 1, look: 1 });
   });
 
-  test("M3 a card done elsewhere (it left To review) just isn't there; one that came back is", () => {
-    const run = finish(newRun(1), card("a"));
-    expect(cardsLeft(["b"], run)).toEqual(["b"]);
-    expect(cardsLeft(["a", "b"], withServer(run, ["a", "b"]))).toEqual(["a", "b"]);
+  test("M3 Next goes to the next card still waiting, going round once; Back to the one before; the summary once all are drafted", () => {
+    const rows = ["a", "b", "c", "d"].map((id, i) => row(id, `2026-12-0${i + 1}`));
+    const queue = reviewQueue(tabOf(rows, ["a", "b", "c", "d"], undefined, [drafted("b")]));
+    expect(firstCard(queue)).toBe("a");
+    expect(nextCard(queue, "a")).toBe("c");
+    expect(nextCard(queue, "d")).toBe("a");
+    // A skipped card comes round again; the card you're on isn't next.
+    expect(nextCard(queue, "c")).toBe("d");
+    expect(previousCard(queue, "c")).toBe("b");
+    expect(previousCard(queue, "a")).toBeNull();
+    const all = reviewQueue(tabOf(rows, ["a", "b"], undefined, [drafted("a"), drafted("b")]));
+    expect(firstCard(all)).toBeNull();
+    expect(nextCard(all, "a")).toBeNull();
   });
 
-  test("M3 an undo never takes a card out of the run by itself: one an earlier change still checks (its category saved) stays done, can't be undone twice, and isn't a split", () => {
-    let run = finish(newRun(1), card("a", "split"));
-    run = undone(run, "a", "a: reviewed", 5);
-    // The server still has it reviewed (not in To review): counted, no entry to undo again.
-    const live = withServer(run, ["b"]);
-    expect(live.done).toEqual([{ rowId: "a", entryId: null, kind: "other", words: "a: reviewed", at: 5 }]);
-    expect(cardsLeft(["b"], live)).toEqual(["b"]);
-    expect(tally(live)).toMatchObject({ reviewed: 1, splits: 0 });
-  });
-
-  test("M3 any run of skips and saves: every card still waiting shows exactly once, none done comes back, and position never passes the total (random)", () => {
+  test("M3 any drafts and moves: every card shows once, Next never lands on a drafted card or the one you're on (random)", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
-    const step = fc.oneof(
-      fc.record({ kind: fc.constant("skip" as const), id: fc.constantFrom(...ids) }),
-      fc.record({ kind: fc.constant("finish" as const), id: fc.constantFrom(...ids) }),
-      fc.record({ kind: fc.constant("undone" as const), id: fc.constantFrom(...ids) }),
-    );
+    const rows = ids.map((id, i) => row(id, `2026-12-0${i + 1}`));
     fc.assert(
-      fc.property(fc.array(step, { maxLength: 30 }), (steps) => {
-        let run = newRun(1);
-        for (const s of steps) run = s.kind === "skip" ? skip(run, s.id) : s.kind === "finish" ? finish(run, card(s.id)) : withServer(undone(run, s.id, "", 0), ids.filter((id) => id === s.id));
-        const left = cardsLeft(ids, run);
-        const done = new Set(run.done.map((d) => d.rowId));
-        expect(new Set(left).size).toBe(left.length);
-        expect([...left, ...done].sort()).toEqual([...ids].sort());
-        const { at, of } = progress(run, left, left[0] ?? null);
-        expect(of).toBe(ids.length);
-        expect(at).toBeLessThanOrEqual(of);
-        // Unskipped cards keep the month's order ahead of the skipped ones.
-        const unskipped = left.filter((id) => !run.skipped.includes(id));
-        expect(unskipped).toEqual(ids.filter((id) => unskipped.includes(id)));
-        expect(left.slice(0, unskipped.length)).toEqual(unskipped);
+      fc.property(fc.subarray(ids), fc.constantFrom(...ids), (draftedIds, at) => {
+        const queue = reviewQueue(tabOf(rows, ids, undefined, draftedIds.map((id) => drafted(id))));
+        expect(queue.map((c) => c.rowId)).toEqual(ids);
+        const next = nextCard(queue, at);
+        if (next) {
+          expect(next).not.toBe(at);
+          expect(draftedIds).not.toContain(next);
+        } else expect(ids.filter((id) => id !== at && !draftedIds.includes(id))).toEqual([]);
       }),
     );
-  });
-
-  test("M3 a card whose change was undone elsewhere (back in To review) is back in the line, and not counted done", () => {
-    const run = finish(finish(newRun(1), card("a", "split")), card("b"));
-    // The server says a is back in To review (undone from its row's history); b is still done.
-    const live = withServer(run, ["a", "c"]);
-    expect(live.done.map((d) => d.rowId)).toEqual(["b"]);
-    expect(cardsLeft(["a", "c"], live)).toEqual(["a", "c"]);
-    expect(progress(live, cardsLeft(["a", "c"], live), "a")).toEqual({ at: 2, of: 3 });
-    expect(tally(live)).toMatchObject({ reviewed: 1, splits: 0 });
-    // Nothing back: the same run.
-    expect(withServer(run, ["c"])).toBe(run);
-  });
-
-  test("M3 All caught up counts what the run did, and how long it took (at least a minute)", () => {
-    let run = newRun(1_000);
-    run = finish(run, card("a", "split", 61_000));
-    run = finish(run, card("b", "payback", 150_000));
-    run = finish(run, card("c", "other", 200_000));
-    expect(tally(run)).toEqual({ minutes: 3, reviewed: 3, splits: 1, paybacks: 1 });
-    expect(tally(finish(newRun(1_000), card("a", "other", 2_000))).minutes).toBe(1);
   });
 });
 
@@ -136,21 +107,37 @@ describe("M4 Home's review bar", () => {
         return r.ok ? r.value.ledger : x;
       }, l),
     );
-    expect(reviewBar(tab)).toEqual({ count: 2, minutes: 1, splits: 1 });
-    // 18 cards, about 7 seconds each: about 2 minutes.
+    expect(reviewBar(tab)).toEqual({ left: 2, toDo: 2, drafted: 0, look: 0, minutes: 1, splits: 1 });
+    // 18 cards, about 7 seconds each: about 2 minutes; drafted ones don't count toward the time.
     const many = Array.from({ length: 18 }, (_, i) => row(`r${i}`, "2026-12-10"));
-    expect(reviewBar(tabOf(many, many.map((r) => r.id)))).toEqual({ count: 18, minutes: 2, splits: 0 });
+    expect(reviewBar(tabOf(many, many.map((r) => r.id)))).toMatchObject({ left: 18, minutes: 2 });
+    expect(reviewBar(tabOf(many, many.map((r) => r.id), undefined, many.slice(0, 17).map((r) => drafted(r.id))))).toMatchObject({ left: 18, drafted: 17, minutes: 1 });
   });
 });
 
-describe("the undo bar names the change", () => {
-  const names: Record<string, string> = { alex: "Alex Chen", sam: "Sam Park" };
-  const nameOf = (p: string) => names[p] ?? "You";
-  test("M5 an even split, custom amounts, not mine, and just you", () => {
-    expect(splitWords("Lilia", [{ person: ME, amount: -3200 }, { person: "alex", amount: -3200 }, { person: "sam", amount: -3200 }], nameOf)).toBe("Lilia split 3 ways · Alex and Sam owe $32.00 each");
-    expect(splitWords("Lilia", [{ person: ME, amount: -4000 }, { person: "alex", amount: -2800 }, { person: "sam", amount: -2800 }], nameOf)).toBe("Lilia split 3 ways · Alex and Sam owe $28.00 each");
-    expect(splitWords("Lilia", [{ person: ME, amount: -4000 }, { person: "alex", amount: -3000 }, { person: "sam", amount: -2600 }], nameOf)).toBe("Lilia split 3 ways · Alex owes $30.00, Sam owes $26.00");
-    expect(splitWords("Lilia", [{ person: "alex", amount: -9600 }], nameOf)).toBe("Lilia: not yours · Alex owes $96.00");
-    expect(splitWords("Lilia", [{ person: ME, amount: -9600 }], nameOf)).toBe("Lilia: just you");
+describe("R7 the summary says what each draft will do", () => {
+  const rows = [row("tacos", "2026-12-10", -8000, "Los Tacos No. 1"), row("alex", "2026-12-12", 15000, "Alex Chen"), row("deposit", "2026-12-18", 50000, "Mobile deposit")];
+  const tab = tabOf(rows, ["tacos", "alex", "deposit"]);
+  test("R7 a split, a payback with what's left, income, a match", () => {
+    expect(draftLine(tab, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } })).toEqual({ group: "Splits", words: "Los Tacos No. 1 → you $40.00 · Alex $40.00" });
+    expect(draftLine(tab, "alex", { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } })).toEqual({
+      group: "Paybacks",
+      words: "Alex Chen → Los Tacos No. 1 $40.00 · $110.00 left",
+    });
+    expect(draftLine(tab, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } })).toEqual({ group: "Income, transfers and refunds", words: "Mobile deposit → Income" });
+    expect(draftLine(tab, "tacos", { answer: null, categoryId: null })).toEqual({ group: "Categories", words: "Los Tacos No. 1 → No category" });
+  });
+
+  test("R7 a payback that pays two purchases of one name tells them apart by day", () => {
+    const two = tabOf([...rows, row("tacos2", "2026-12-02", -6000, "Los Tacos No. 1")], ["alex"]);
+    const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos2", person: "alex" }, amount: 3000 }, { share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
+    expect(draftLine(two, "alex", link)?.words).toBe("Alex Chen → Los Tacos No. 1, Dec 2 $30.00, Los Tacos No. 1, Dec 10 $40.00 · $80.00 left");
+  });
+
+  test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {
+    const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, status: "ready", why: null }]);
+    const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
+    expect(needs(withDraft, link)).toEqual(["tacos"]);
+    expect(needs(tab, link)).toEqual([]);
   });
 });

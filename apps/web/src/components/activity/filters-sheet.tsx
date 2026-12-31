@@ -160,7 +160,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
         >
           Clear
         </Button>
-        <Button onClick={() => onApply(draft)}>{count === 1 ? "Show 1 row" : `Show ${count} rows`}</Button>
+        <Button onClick={() => onApply(draft)}>{count === 1 ? "Show 1 payment" : `Show ${count} payments`}</Button>
       </div>
     </>
   );

@@ -2,7 +2,7 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { NEW_YORK, totals } from "@tab/ledger";
@@ -305,5 +305,26 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     // The total is Home's "Owed to you · today": everyone's balance added up by the ledger.
     expect(peopleList(state).total).toBe((await d.view()).owedToYou.total);
     expect(personSheet(state, ME), "you have no person card").toBeNull();
+  });
+
+  test("R11 the charges a refund can be from are worked out in one pass, not a scan of every row per charge", async () => {
+    await fresh();
+    const state = await d.state();
+    // Many more charges (copies of December's spending), then count how many times the rows are read.
+    const spending = state.ledger.rows.filter((r) => r.amount < 0);
+    const many = Array.from({ length: 40 }, (_, k) => spending.map((r) => ({ ...r, id: `${r.id}-copy-${k}` }))).flat();
+    const rows = [...state.ledger.rows, ...many];
+    let reads = 0;
+    const counted = new Proxy(rows, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const big = { ...state, ledger: { ...state.ledger, rows: counted } };
+    const choices = refundChoices(big, d.row("carbone-refund"));
+    expect(choices?.charges.length).toBeGreaterThan(40);
+    // Linear: a few passes over the rows. A scan per charge would be rows × charges (tens of thousands here).
+    expect(reads).toBeLessThan(rows.length * 10);
   });
 });

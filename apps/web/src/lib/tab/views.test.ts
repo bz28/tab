@@ -87,3 +87,9 @@ test("P28 Categories' back link goes where you came from, and only to Tab's own 
     expect(categoriesBack(elsewhere)).toEqual({ href: "/accounts", label: "Accounts" });
   }
 });
+
+test("R12 the Filters count leaves out the dates: a Home link's period is the list's frame, not a filter you added", async () => {
+  const { activeFilterCount } = await import("./views");
+  expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31" })).toBe(0);
+  expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31", category: "c1" })).toBe(1);
+});

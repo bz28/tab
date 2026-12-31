@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import type { OpenBalance, Purchase, RowSheet } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
+import { useNow } from "@/lib/use-now";
 
 import { SheetLink } from "./sheet-link";
 
@@ -57,10 +58,11 @@ export function LinkSheet({
   }
 
   const ready = asked && "change" in asked ? asked : null;
-  const onSave = () => {
+  // Saves what the list says as of every change so far, even a tick a moment ago (`useNow`).
+  const onSave = useNow(() => {
     setTried(true);
     if (ready) void save(ready.change, ready.words);
-  };
+  });
 
   if (sheet.row.amount <= 0) {
     return (
@@ -172,9 +174,7 @@ export function LinkSheet({
           purchases={purchases}
           balances={balances}
           people={people}
-          refund={false}
           onAsked={onAsked}
-          onRefund={() => undefined}
         />
       )}
 

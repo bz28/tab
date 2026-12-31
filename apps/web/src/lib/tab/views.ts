@@ -34,7 +34,7 @@ export interface RowView extends SavedRow {
   bankGuess: string | null;
   /** Before your start date and never reviewed by you (every edit of yours reviews it; pairing doesn't): shown grey, "as the bank labeled it", and never asked about. */
   asBankLabeled: boolean;
-  /** A bank row that's the same money as `pairedWith`: kept, but out of your totals and the main list. */
+  /** A bank row that's the same money as `pairedWith`: listed (tagged "counted once"), and out of your totals. */
   hidden: boolean;
 }
 
@@ -93,6 +93,8 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
   const badges: RowBadgeKind[] = [];
   const { labels, row } = view;
   if (row.pending) badges.push({ kind: "pending" });
+  // The same money as another row (a pair): listed, so the list matches the bank, and out of every total.
+  if (view.hidden) badges.push({ kind: "countedOnce" });
   if (labels.type === "Transfer") badges.push({ kind: "transfer" });
   if (labels.type === "Spending" || labels.type === "Refund") {
     const others = labels.shares.filter((s) => s.person !== ME).length;
@@ -182,9 +184,11 @@ export function filtersToQuery(filters: Filters): string {
   return query ? `?${query}` : "";
 }
 
-/** How many filters past the view are on (for the Filters button). */
-export const activeFilterCount = (f: Filters) =>
-  [f.account, f.type, f.category, f.person, f.from ?? f.to].filter(Boolean).length;
+/**
+ * How many filters past the view are on, for the Filters button. The dates aren't counted: they're the list's
+ * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
+ */
+export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
 
 function involves(state: TabState, view: RowView, person: string): boolean {
   if (view.labels.shares.some((s) => s.person === person)) return true;
@@ -196,11 +200,23 @@ function involves(state: TabState, view: RowView, person: string): boolean {
   );
 }
 
-function matches(view: RowView, q: string): boolean {
+/** Everyone a row is about besides you: the people in its shares, and whose shares a payment pays back. */
+function peopleOn(state: TabState, view: RowView): string[] {
+  const ids = new Set(view.labels.shares.map((s) => s.person));
+  for (const s of state.ledger.settlements) {
+    if ("rowId" in s.share && ((s.kind === "link" && s.paymentRowId === view.row.id) || s.share.rowId === view.row.id)) ids.add(s.share.person);
+  }
+  ids.delete(ME);
+  return [...ids].map((id) => state.ledger.people.find((p) => p.id === id)?.name ?? "");
+}
+
+function matches(state: TabState, view: RowView, q: string): boolean {
   const needle = q.trim().toLowerCase();
   if (!needle) return true;
   const haystack = [
     view.row.name,
+    // "alex" finds Los Tacos when Alex has a share of it, not only rows with Alex in the name.
+    ...peopleOn(state, view),
     view.note ?? "",
     view.row.venmoNote ?? "",
     view.category?.name ?? "",
@@ -213,7 +229,7 @@ function matches(view: RowView, q: string): boolean {
   return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
 }
 
-/** Rows newest first, filtered. Rows the bank removed never show. */
+/** Rows newest first, filtered: every row, the half of a pair that's counted once included (a number's own list leaves it out: it adds nothing). Rows the bank removed never show. */
 export function filterRows(tab: TabView, filters: Filters): RowView[] {
   const { state } = tab;
   // What each row adds to Home's numbers, from the one definition the totals add up (`rowTotals`).
@@ -224,8 +240,6 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
     .filter((r) => !r.row.removed)
     .map((r) => rowView(tab, r))
     .filter((v) => {
-      // A number's rows are exactly what it counts, whichever view (a hidden pair half is a transfer, and adds nothing).
-      if (filters.view === "all" && v.hidden && !filters.counts) return false;
       if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
@@ -242,7 +256,7 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       if (filters.person && !involves(state, v, filters.person)) return false;
       if (filters.from && v.date < filters.from) return false;
       if (filters.to && v.date > filters.to) return false;
-      return matches(v, filters.q);
+      return matches(state, v, filters.q);
     })
     .sort((a, b) =>
       a.date === b.date
@@ -262,8 +276,7 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
   return groups;
 }
 
-/** To review's count, as the server works it out (an open tie counts until you pick); the cards themselves are /review. */
-export const toReviewCount = (tab: TabView) => tab.toReview.length;
+
 
 const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 /** Your start date in a sentence: "Dec 1" ("before Dec 1, a week before you connected"). */

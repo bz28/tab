@@ -21,7 +21,7 @@ import {
   personCard,
   purchaseDate,
   refundedCharges,
-  refundsOf,
+  indexLedger,
   sameRef,
   type Cents,
   type LocalDate,
@@ -565,10 +565,12 @@ export function refundChoices(state: TabState, rowId: RowId): RefundChoices | nu
   if (!row || row.removed || row.amount <= 0) return null;
   const refund = rowLine(state, row);
   const current = effectiveLabels(ledger, row).refundOf ?? null;
+  // Each charge's refunds from one pass over the rows (the ledger's index), never a scan per charge.
+  const at = indexLedger(ledger);
   const charges = ledger.rows
     .filter((r) => !r.removed && r.amount < 0 && effectiveLabels(ledger, r).type === "Spending")
     .filter((r) => {
-      const others = refundsOf(ledger, r.id).filter((x) => x.id !== row.id);
+      const others = at.refundsOf(r.id).filter((x) => x.id !== row.id);
       return -r.amount - others.reduce((total, x) => total + x.amount, 0) >= row.amount;
     })
     .map((r) => rowLine(state, r as SourceRow))

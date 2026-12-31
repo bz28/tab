@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
-import { inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as december from "@tab/fixtures";
 import { ME, type Row } from "@tab/ledger";
 
@@ -79,14 +79,23 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
       if (row) ids.accounts[a.id] = row.id;
     }
 
+    // An account made by sign-up already has Tab's starting categories and where the bank's words land: December
+    // uses a category you have by that name, adds only the ones you don't, and never maps over a mapping of yours.
+    const yours = await tx.select({ id: s.categories.id, name: s.categories.name }).from(s.categories).where(and(eq(s.categories.userId, userId), isNull(s.categories.mergedIntoId)));
     for (const [i, c] of december.categories.entries()) {
-      const [row] = await tx
-        .insert(s.categories)
-        .values({ userId, name: c.name, color: colors[i % colors.length] ?? "gray" })
-        .returning({ id: s.categories.id });
+      const had = yours.find((y) => y.name.toLowerCase() === c.name.toLowerCase());
+      const [row] = had
+        ? [had]
+        : await tx
+            .insert(s.categories)
+            .values({ userId, name: c.name, color: colors[i % colors.length] ?? "gray" })
+            .returning({ id: s.categories.id });
       if (!row) continue;
       ids.categories[c.id] = row.id;
-      await tx.insert(s.bankCategoryMappings).values({ userId, bankCategory: bankWords(c.id), categoryId: row.id });
+      await tx
+        .insert(s.bankCategoryMappings)
+        .values({ userId, bankCategory: bankWords(c.id), categoryId: row.id })
+        .onConflictDoNothing({ target: [s.bankCategoryMappings.userId, s.bankCategoryMappings.bankCategory] });
     }
 
     for (const p of december.people) {

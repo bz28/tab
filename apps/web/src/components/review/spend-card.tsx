@@ -5,18 +5,20 @@ import { evenShares, ME, type PersonId, type SplitSuggestion } from "@tab/ledger
 import { ChevronLeft, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { useKeys, useNow } from "@/lib/use-now";
+
 import { Avatar } from "@/components/avatar";
-import { CategoryPicker } from "@/components/activity/category-picker";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
 import { inputClass } from "@/components/sheet";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
-import { firstName, names, splitWords } from "@/lib/tab/review";
+import type { Change } from "@/lib/labels/changes";
+import { firstName, names } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { accountLabel, formatDay, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-import { Card, CardHead, enterSaves, Kbd, MainButton, plainKey, SideButton, type CardSave } from "./parts";
+import { Card, CardHead, enterSaves, Kbd, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 /** Faces shown before + Add on a phone: the suggested people first. */
 const FACES = 4;
@@ -26,30 +28,29 @@ const FACES = 4;
  * people Tab suggests are pre-ticked only when you split this merchant with
  * them twice before, and the card says so. Tapping a face splits evenly at
  * once; tapping an amount opens custom amounts, which must add up to the row.
- * Nothing is saved until you press a button.
+ * A button drafts the answer (it counts nowhere until you confirm); a card
+ * with a draft opens on it.
  */
 export function SpendCard({
   view,
   suggestion,
-  busy,
-  onSave,
-  onCategory,
-}: {
+  draft,
+  onAnswer,
+  onWorking,
+  category,
+}: CardProps & {
   view: RowView;
   suggestion: SplitSuggestion | undefined;
-  /** The last save is on its way: the main button says Saving…. */
-  busy: boolean;
-  onSave: CardSave;
-  onCategory: (categoryId: string | null) => void;
 }) {
   const tab = useTabView();
   const { row, labels } = view;
   const people = tab.state.ledger.people.filter((p) => p.id !== ME);
   const nameOf = (id: PersonId) => (id === ME ? "You" : (people.find((p) => p.id === id)?.name ?? "Someone"));
   const ticked = suggestion?.ticked ?? [];
-  // A row you already split (a carried-over label) starts as it is; otherwise from the suggestion.
+  // A draft opens as you drafted it; a row you already split (a carried-over label) as it is; otherwise from the suggestion.
+  const drafted = draftedPeople(draft?.draft.answer ?? null);
   const savedOthers = labels.shares.filter((s) => s.person !== ME).map((s) => s.person);
-  const [selected, setSelected] = useState<PersonId[]>(() => (savedOthers.length ? savedOthers : ticked.map((t) => t.person)));
+  const [selected, setSelected] = useState<PersonId[]>(() => drafted ?? (savedOthers.length ? savedOthers : ticked.map((t) => t.person)));
   const [touched, setTouched] = useState(false);
   const [extra, setExtra] = useState<PersonId[]>([]);
   const [custom, setCustom] = useState<Record<PersonId, string> | null>(null);
@@ -59,57 +60,64 @@ export function SpendCard({
   const faces = [...new Set([...order.slice(0, FACES), ...selected, ...extra])].filter((id) => people.some((p) => p.id === id));
   const splitWith = [ME, ...selected];
   const even = evenShares(row.amount, splitWith);
-  const evenOf = (id: PersonId) => (even.ok ? Math.abs(even.value.find((s) => s.person === id)?.amount ?? 0) : 0);
+  // Amounts you drafted by hand stand while the people are as you drafted them (and still add up to the row).
+  const a = draft?.draft.answer;
+  const draftedCustom =
+    !touched && a?.kind === "splitCustom" && a.shares.reduce((sum, x) => sum + x.amount, 0) === row.amount ? a.shares : null;
+  const evenOf = (id: PersonId) =>
+    draftedCustom ? Math.abs(draftedCustom.find((s) => s.person === id)?.amount ?? 0) : even.ok ? Math.abs(even.value.find((s) => s.person === id)?.amount ?? 0) : 0;
+
+  const justMeAnswer = (): Change => {
+    const already = labels.shares.length === 1 && labels.shares[0]?.person === ME;
+    // Nothing to change on the split: just mark it checked.
+    return already ? { kind: "review", rowId: row.id } : { kind: "justMe", rowId: row.id };
+  };
+  /** What the main button answers now: the split as the faces show it. */
+  const splitAnswer = (people: PersonId[]): Change =>
+    people.length === 0 ? justMeAnswer() : draftedCustom ? { kind: "splitCustom", rowId: row.id, shares: draftedCustom } : { kind: "splitEven", rowId: row.id, people: [ME, ...people] };
 
   const toggle = (id: PersonId) => {
     setTouched(true);
     setProblem("");
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
   };
+  // While you change the faces, what the card would answer now: going Back or jumping away keeps it as the draft.
+  useEffect(() => {
+    if (touched) onWorking(splitAnswer(selected));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change you make on the card counts
+  }, [touched, selected]);
 
-  const justMe = () => {
-    const already = labels.shares.length === 1 && labels.shares[0]?.person === ME;
-    // Nothing to change on the split: just mark it checked (one history entry either way).
-    onSave(already ? { kind: "review", rowId: row.id } : { kind: "justMe", rowId: row.id }, { kind: "other", words: `${row.name}: just you` });
-  };
-  const split = () => {
-    if (selected.length === 0) return justMe();
-    if (!even.ok) return;
-    onSave({ kind: "splitEven", rowId: row.id, people: splitWith }, { kind: "split", words: splitWords(row.name, even.value, nameOf) });
-  };
+  const justMe = () => onAnswer(justMeAnswer());
+  // Enter and the main button answer with every face you tapped so far, even one a moment ago (`useNow`).
+  const split = useNow(() => {
+    if (selected.length > 0 && !even.ok) return;
+    onAnswer(splitAnswer(selected));
+  });
   const notMine = () => {
     if (selected.length === 0) return setProblem("Tap who it was for first, then Not mine.");
-    const shares = evenShares(row.amount, selected);
-    if (!shares.ok) return;
-    onSave({ kind: "notMine", rowId: row.id, people: selected }, { kind: "split", words: splitWords(row.name, shares.value, nameOf) });
+    onAnswer({ kind: "notMine", rowId: row.id, people: selected });
   };
-  const transfer = () => onSave({ kind: "setType", rowId: row.id, type: "Transfer" }, { kind: "other", words: `${row.name}: a transfer between your accounts` });
+  const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const openCustom = () => setCustom(Object.fromEntries(splitWith.map((id) => [id, centsInput(evenOf(id))])));
 
   // 1–9 toggle the faces in order, ↵ saves, M just me, N not mine, T transfer (the queue handles → and Esc).
-  useEffect(() => {
-    if (custom) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (!plainKey(event)) return;
-      const key = event.key.toLowerCase();
-      const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-      const face = faces[digit];
-      if (face) toggle(face);
-      else if (event.key === "Enter" && enterSaves(event.target)) split();
-      else if (key === "m") justMe();
-      else if (key === "n") notMine();
-      else if (key === "t") transfer();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  useKeys((event) => {
+    if (custom || !plainKey(event)) return;
+    const key = event.key.toLowerCase();
+    const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+    const face = faces[digit];
+    if (face) toggle(face);
+    else if (event.key === "Enter" && enterSaves(event.target)) split();
+    else if (key === "m") justMe();
+    else if (key === "n") notMine();
+    else if (key === "t") transfer();
+    else return;
+    event.preventDefault();
   });
 
   if (custom) {
     return (
       <CustomAmounts
-        busy={busy}
         title={row.name}
         amount={row.amount}
         people={splitWith}
@@ -117,12 +125,7 @@ export function SpendCard({
         values={custom}
         onChange={setCustom}
         onBack={() => setCustom(null)}
-        onSave={(shares) =>
-          onSave(
-            { kind: "splitCustom", rowId: row.id, shares },
-            { kind: "split", words: splitWords(row.name, shares, nameOf) },
-          )
-        }
+        onSave={(shares) => onAnswer({ kind: "splitCustom", rowId: row.id, shares })}
       />
     );
   }
@@ -136,12 +139,13 @@ export function SpendCard({
         ? "Even split. Tap any amount to change it."
         : "Tap a face to split it evenly.";
 
-  const meta = [accountLabel(view.account), view.category?.name ?? "No category", formatDay(view.date)].join(" · ");
+  const meta = [accountLabel(view.account), formatDay(view.date)].join(" · ");
 
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount)}`}>
         <CardHead title={row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        {category}
         <div className="flex flex-col gap-3">
           <h3 className="text-title font-semibold">Who was this for?</h3>
           <ul aria-label="Who was this for" className="flex flex-wrap gap-x-1 gap-y-3 max-md:justify-between">
@@ -181,20 +185,15 @@ export function SpendCard({
           )}
         </div>
       </Card>
-      <MainButton busy={busy} onClick={split}>{selected.length === 0 ? "Just me · Next" : `Split ${selected.length + 1} ways · Next`}</MainButton>
+      <MainButton onClick={split}>{selected.length === 0 ? "Just me · Next" : `Split ${selected.length + 1} ways · Next`}</MainButton>
       <div className="flex flex-wrap justify-center gap-2">
-        {selected.length > 0 && (
-          <SideButton keyName="M" onClick={justMe}>
-            Just me
-          </SideButton>
-        )}
+        {/* Always these two, in this order, so nothing moves under your thumb (Just me is the main button with no one ticked, or M). */}
         <SideButton keyName="N" onClick={notMine}>
           Not mine
         </SideButton>
         <SideButton keyName="T" onClick={transfer}>
           Transfer
         </SideButton>
-        <CategoryButton value={labels.categoryId} onPick={onCategory} />
       </div>
     </div>
   );
@@ -220,27 +219,24 @@ function Face({
 }) {
   return (
     <div className="flex w-[3.75rem] flex-col items-center gap-1.5">
-      <button
-        type="button"
-        data-face
-        role={me ? undefined : "checkbox"}
-        aria-checked={me ? undefined : selected}
-        aria-label={me ? "You, always in it" : `${name}${keyName ? ` (${keyName})` : ""}`}
-        disabled={me}
-        onClick={onToggle}
-        className={cn(
-          "tap press rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-100",
-          selected && !me && "ring-2 ring-positive ring-offset-2 ring-offset-card",
-        )}
-      >
-        {me ? (
-          <span aria-hidden className="flex size-14 items-center justify-center rounded-full bg-primary text-body font-semibold text-primary-foreground">
-            You
-          </span>
-        ) : (
+      {me ? (
+        // You're always in it: a face, not a button (nothing to press).
+        <span role="img" aria-label="You, always in it" className="flex size-14 items-center justify-center rounded-full bg-primary-soft text-body font-semibold text-primary-soft-foreground">
+          You
+        </span>
+      ) : (
+        <button
+          type="button"
+          data-face
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={`${name}${keyName ? ` (${keyName})` : ""}`}
+          onClick={onToggle}
+          className={cn("tap press rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring", selected && "ring-2 ring-positive ring-offset-2 ring-offset-card")}
+        >
           <Avatar name={name} size="lg" muted={!selected} />
-        )}
-      </button>
+        </button>
+      )}
       {selected ? (
         <button
           type="button"
@@ -358,18 +354,8 @@ function AddPerson({ exclude, onPick }: { exclude: PersonId[]; onPick: (id: Pers
   );
 }
 
-/** Category: the same picker as a row's own screen; it saves on its own and the card stays, to finish who it was for. */
-function CategoryButton({ value, onPick }: { value: string | null; onPick: (id: string | null) => void }) {
-  return (
-    <div className="[&_button]:h-11 [&_button]:rounded-full">
-      <CategoryPicker value={value} onPick={onPick} label="Category" />
-    </div>
-  );
-}
-
 /** Amounts by hand: each person's share, adding up exactly to the row (rule 4) before it saves. */
 function CustomAmounts({
-  busy,
   title,
   amount,
   people,
@@ -379,7 +365,6 @@ function CustomAmounts({
   onBack,
   onSave,
 }: {
-  busy: boolean;
   title: string;
   amount: number;
   people: PersonId[];
@@ -396,13 +381,14 @@ function CustomAmounts({
   const sum = cents.reduce<number>((a, c) => a + (c ?? 0), 0);
   const gap = total - sum;
   const sign = amount < 0 ? -1 : 1;
-  const save = () => {
+  // Saves the amounts as typed so far, even a keystroke a moment ago (`useNow`).
+  const save = useNow(() => {
     setTried(true);
     if (bad || gap !== 0) return;
     onSave(people.map((person, i) => ({ person, amount: sign * (cents[i] ?? 0) })));
-  };
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
+  });
+  useKeys(
+    (event) => {
       if (event.key === "Escape" && !document.querySelector("[role=dialog]")) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -411,10 +397,9 @@ function CustomAmounts({
         event.preventDefault();
         save();
       }
-    };
-    document.addEventListener("keydown", onKey, { capture: true });
-    return () => document.removeEventListener("keydown", onKey, { capture: true });
-  });
+    },
+    { capture: true },
+  );
   return (
     <div className="flex flex-col gap-4">
       <button type="button" onClick={onBack} className="tap -ml-2 inline-flex h-10 w-fit items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground">
@@ -466,7 +451,22 @@ function CustomAmounts({
           </p>
         )}
       </Card>
-      <MainButton busy={busy} onClick={save}>Save · Next</MainButton>
+      <MainButton onClick={save}>Save · Next</MainButton>
     </div>
   );
+}
+
+/** The people a drafted answer splits with (besides you): none for Just me or a transfer; null when there's no draft to open on. */
+function draftedPeople(answer: Change | null): PersonId[] | null {
+  if (!answer) return null;
+  switch (answer.kind) {
+    case "splitEven":
+      return answer.people.filter((p) => p !== ME);
+    case "notMine":
+      return answer.people;
+    case "splitCustom":
+      return answer.shares.filter((s) => s.person !== ME && s.amount !== 0).map((s) => s.person);
+    default:
+      return [];
+  }
 }

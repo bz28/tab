@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
+import { confirmDrafts, draftsLanded, expect, expectFitsWidth, screenshot, test } from "./december";
 import { addRows } from "./seed-accounts";
 
 /** Opens a screen and waits for React to take over (clicks and screenshots before that are lost or race it). */
@@ -20,8 +20,23 @@ async function openRow(page: Page, id: string | undefined, name: string) {
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
+/** Answers every card still waiting with its plainest answer, until the summary; then confirms. */
+async function draftAndConfirmAll(page: Page) {
+  const summary = page.getByTestId("review-summary");
+  const slot = page.getByTestId("card-slot");
+  for (let i = 0; i < 40 && !(await summary.isVisible()); i++) {
+    const rowId = await slot.getAttribute("data-row-id");
+    const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
+    if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
+    else if (await page.getByTestId("purchases").isVisible()) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    else await page.getByTestId("main-action").click();
+    await expect.poll(async () => ((await summary.isVisible()) ? "summary" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
+  }
+  await page.getByTestId("confirm").click();
+}
+
 test("J3 clear To review, one card at a time: ties and pending picks are cards in the queue", async ({ page, december }, testInfo) => {
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await open(page, "/review");
   const progress = page.getByTestId("review-progress");
   const count = Number((await progress.innerText()).replace(/^.*of /s, ""));
@@ -29,67 +44,59 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "activity-review");
 
-  // The tie is yours to pick, in its own card.
+  // The tie is yours to pick, in its own card; its answer is a draft like any other.
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("radio", { name: /Alex/ }).click();
-  await tie.getByRole("button", { name: "Pair them" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("Paired with");
+  await tie.getByRole("button", { name: "Same money · Next" }).click();
+  await draftsLanded(page);
   // So is the pending charge a posted row replaced (E4).
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   const pick = page.getByTestId("pending-pick-card");
   await pick.getByRole("radio").first().click();
-  await pick.getByRole("button", { name: "Move its labels" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("your labels moved");
+  await pick.getByRole("button", { name: "That one · Next" }).click();
+  await draftsLanded(page);
 
-  // Every other card: its main button (just you, a link), or Income or a gift, until All caught up.
-  const done = page.getByTestId("all-caught-up");
-  const slot = page.getByTestId("card-slot");
-  for (let i = 0; i < 40 && !(await done.isVisible()); i++) {
-    const rowId = await slot.getAttribute("data-row-id");
-    // Money in from someone who owes nothing asks what it paid back for: Income or a gift (N on a laptop).
-    const whatFor = await page.getByTestId("purchases").isVisible();
-    if (isPhone(testInfo)) await (whatFor ? page.getByRole("button", { name: /^Income or a gift/ }) : page.getByTestId("main-action")).click();
-    else await page.keyboard.press(whatFor ? "n" : "Enter");
-    // The card, or the end once there is no card (a quick read: the card may go while it looks).
-    await expect.poll(async () => ((await done.isVisible()) ? "done" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone")), { timeout: 15_000 }).not.toBe(rowId);
-  }
-  await expect(done).toContainText("All caught up");
-  await expect(done).toContainText(/reviewed in \d+ minutes?\./);
-  // Saved: a reload keeps the summary until you leave it; then nothing waits, and the sidebar's count is gone.
+  // Every other card, then Confirm all of it.
   await open(page, "/review");
+  await draftAndConfirmAll(page);
+  const done = page.getByTestId("all-caught-up");
   await expect(done).toContainText("All caught up");
-  await page.getByRole("link", { name: "Back to Home" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await expect(page.getByTestId("review-bar")).toHaveCount(0);
+  await expect(done).toContainText(`${count} confirmed`);
+  // Saved: nothing waits, and the sidebar's count is gone.
   await open(page, "/review");
   await expect(done).toContainText("Nothing waits for you");
   await expect(page.getByTestId("nav-review-count")).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to Home" }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await expect(page.getByTestId("review-bar")).toHaveCount(0);
 });
 
-test("J6 pick between two possible transfer matches", async ({ page, december }, testInfo) => {
+test("J6 R11 pick between two possible transfer matches: the button is never greyed out, and Tab's words", async ({ page, december }, testInfo) => {
   await open(page, "/activity");
   // In the full list, a short card points to the pick, which waits in To review.
-  await page.getByRole("link", { name: /you to pick its match/ }).click();
+  await page.getByRole("link", { name: /you to pick what it matches/ }).click();
   await page.waitForURL((url) => url.pathname === "/review");
   const tie = page.getByTestId("tie-card");
   await expect(tie).toContainText("VENMO PAYMENT");
+  await expect(tie).toContainText("Which payment is this the same money as?");
+  await expect(tie).not.toContainText(/\brows?\b|labels/);
   await expect(tie.getByRole("radio")).toHaveCount(2);
-  await expect(tie.getByRole("button", { name: "Pair them" })).toBeDisabled();
+  await tie.getByRole("button", { name: "Same money · Next" }).click();
+  await expect(tie.getByRole("alert")).toHaveText("Pick one, or tap Neither.");
   await screenshot(page, testInfo, "transfer-tie", { fullPage: false });
 
   await tie.getByRole("radio", { name: /Jordan/ }).click();
-  await tie.getByRole("button", { name: "Pair them" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("Paired with Jordan");
+  await tie.getByRole("button", { name: "Same money · Next" }).click();
+  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("VENMO PAYMENT ↔ Jordan Lee, counted once")]);
 
-  // The bank row leaves the main list; it's under Transfers, paired, with the pick in its history.
+  // The bank row stays in All, tagged "counted once"; it's under Transfers too, paired, with the pick in its history.
   await open(page, "/activity");
-  await expect(row(page, december.rows["chase-venmo-32"])).toHaveCount(0);
+  await expect(row(page, december.rows["chase-venmo-32"])).toContainText("counted once");
   await page.getByRole("button", { name: "Transfers" }).click();
   await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
-  // Saved: a reload shows the same.
   await open(page, `/activity/${december.rows["chase-venmo-32"]}`);
   await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
@@ -99,28 +106,28 @@ test("J6 Neither: both rows count on their own, and the question doesn't come ba
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("button", { name: "Neither" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("counts on its own");
-  await expect(tie).toHaveCount(0);
+  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("VENMO PAYMENT counts on its own")]);
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
   // Only the pending pick still waits.
   await open(page, "/activity");
-  await expect(page.getByTestId("asks-banner")).toContainText("1 row needs you to pick its match");
+  await expect(page.getByTestId("asks-banner")).toContainText("1 payment needs you to pick what it matches");
 });
 
-test("E4 two pending charges could have become this row: you pick, and that one's split moves over", async ({ page, december }, testInfo) => {
+test("E4 R11 two pending charges could have become this row: you pick, it shows the split it brings, and that one's split moves over", async ({ page, december }, testInfo) => {
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   const pick = page.getByTestId("pending-pick-card");
-  await expect(pick).toContainText("Death & Co");
+  await expect(pick).toContainText("Death & Co charged $36.00. Which tab was it?");
   await expect(pick.getByRole("radio")).toHaveCount(2);
-  await expect(pick.getByRole("button", { name: "Move its labels" })).toBeDisabled();
-  await pick.scrollIntoViewIfNeeded();
-  await screenshot(page, testInfo, "pending-pick", { fullPage: false });
+  await pick.getByRole("button", { name: "That one · Next" }).click();
+  await expect(pick.getByRole("alert")).toHaveText("Pick one, or tap Neither.");
 
   await pick.getByRole("radio", { name: /34\.00/ }).click();
-  await pick.getByRole("button", { name: "Move its labels" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("your labels moved");
-  await expect(pick).toHaveCount(0);
+  await expect(pick.getByTestId("moved-shares")).toContainText("you $18.00, Sam $18.00");
+  await pick.scrollIntoViewIfNeeded();
+  await screenshot(page, testInfo, "pending-pick", { fullPage: false });
+  await pick.getByRole("button", { name: "That one · Next" }).click();
+  await confirmDrafts(page);
 
   // The $36 row now carries the $34 tab's even split with Sam, re-split to the cent, and its history says so.
   await open(page, `/activity/${december.rows["bar-tab-posted"]}`);
@@ -130,22 +137,68 @@ test("E4 two pending charges could have become this row: you pick, and that one'
   await expect(shares).toContainText("Sam");
   await expect(shares).toContainText("$18.00");
   await expect(history(page).first()).toContainText("Carried over");
-  // Saved, and reviewed with the labels it came with: a reload asks nothing more.
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
+
+// Pick and press the main button in one go, nothing in between (as fast as any keyboard): the card answers with that pick.
+for (const [what, rowKey, testId, radio, button, drafted] of [
+  ["a transfer match", "chase-venmo-32", "tie-card", /Jordan/, "Same money · Next", /VENMO PAYMENT ↔ Jordan Lee, counted once/],
+  ["a pending charge", "bar-tab-posted", "pending-pick-card", /34\.00/, "That one · Next", /Death & Co ← the split from the pending \$34\.00 charge/],
+] as const) {
+  test(`R11 the main button right after picking ${what}, in the same moment, answers with that pick: never a stale one`, async ({ page, december }) => {
+    await open(page, `/review?row=${december.rows[rowKey]}`);
+    const card = page.getByTestId(testId);
+    await expect(card.getByRole("radio")).toHaveCount(2);
+    await page.evaluate(
+      ({ testId, radio, button }) => {
+        const card = document.querySelector(`[data-testid=${testId}]`);
+        const buttons = [...(card?.querySelectorAll("button") ?? [])];
+        buttons.find((b) => b.getAttribute("role") === "radio" && new RegExp(radio).test(b.textContent ?? ""))?.click();
+        buttons.find((b) => b.textContent?.trim() === button)?.click();
+      },
+      { testId, radio: radio.source, button },
+    );
+    await draftsLanded(page);
+    await open(page, `/review?row=${december.rows[rowKey]}`);
+    await expect(page.getByTestId("draft-note")).toContainText(drafted);
+  });
+}
 
 test("E4 Neither: the posted row keeps its own labels, and the question doesn't come back", async ({ page, december }) => {
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await page.getByTestId("pending-pick-card").getByRole("button", { name: "Neither" }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("keeps its own labels");
+  await confirmDrafts(page);
   await open(page, `/review?row=${december.rows["bar-tab-posted"]}`);
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
-test("G9 paired transfers stay out of the main list and show under Transfers", async ({ page, december }) => {
+test("R12 Activity says what it shows, filters are visible chips, search finds people with shares; a Home number's list counts no filter and shows no match card", async ({ page, december }) => {
   await open(page, "/activity");
-  await expect(row(page, december.rows["chase-venmo-sushi"])).toHaveCount(0);
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ · Nov \d+ – Jan \d+$/);
+  // A paired half is listed, counted once.
+  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted once");
+  // "alex" finds Ticketmaster: Alex has a share of it.
+  await searchBox(page).fill("alex");
+  await expect(row(page, december.rows["tickets"])).toBeVisible();
+  await searchBox(page).fill("");
+  await open(page, `/activity?category=${december.categories["restaurants"]}`);
+  const chip = page.getByTestId("filter-chip");
+  await expect(chip).toHaveText("Restaurants");
+  await chip.click();
+  await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+  // Opened from one of Home's numbers (its month): the list says what it is, the month is its frame (not a filter you
+  // added, so Filters counts nothing), and the "pick what it matches" card, about other rows, stays on the whole list.
+  await open(page, "/activity?from=2026-12-01&to=2026-12-31&counts=yourSpend");
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  await expect(page.getByTestId("asks-banner")).toHaveCount(0);
+  await open(page, "/activity");
+  await expect(page.getByTestId("asks-banner")).toBeVisible();
+});
+
+test("G9 paired transfers: in All tagged counted once, and under Transfers", async ({ page, december }) => {
+  await open(page, "/activity");
+  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted once");
   await page.getByRole("button", { name: "Transfers" }).click();
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("transfer");
   await openRow(page, december.rows["chase-venmo-sushi"], "VENMO PAYMENT");
@@ -269,8 +322,8 @@ test("G10 G11 rows before Tab are grey with a note, and still editable", async (
 test("G14 To review opens with a one-time note on your start week; closed, it stays closed", async ({ page }, testInfo) => {
   await open(page, "/review");
   const note = page.getByTestId("review-intro");
-  await expect(note).toContainText("Everything from Dec 1 on is here to review (the week before you connected, and since), so you can try Tab right away.");
-  await expect(note).toContainText("Older history is shown as your bank labeled it.");
+  await expect(note).toContainText("Everything from Dec 1 on is here.");
+  await expect(note).toContainText("Older history stays as your bank labeled it.");
   await screenshot(page, testInfo, "review-intro", { fullPage: false });
   await note.getByRole("button", { name: "Got it, hide this note" }).click();
   await expect(note).toHaveCount(0);
@@ -299,7 +352,7 @@ test("G10 a tie on rows from before Tab isn't asked in To review, and is picked 
   await expect(card).toBeVisible();
   await expect(card.getByRole("radio")).toHaveCount(2);
   await card.getByRole("radio").first().click();
-  await card.getByRole("button", { name: "Pair them" }).click();
+  await card.getByRole("button", { name: "Same money" }).click();
   await expect(card).toHaveCount(0);
 });
 
@@ -314,7 +367,7 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole("button", { name: /Filters/ }).click();
   await page.getByRole("button", { name: "December" }).click();
-  await page.getByRole("button", { name: "Show 1 row" }).click();
+  await page.getByRole("button", { name: "Show 1 payment" }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(page).toHaveURL(/from=2026-12-01/);
   await expect(page).toHaveURL(/q=whole\+foods/);
@@ -446,6 +499,7 @@ test.describe("signed out mid-session", () => {
     await open(page, `/review?row=${december.rows["venmo-fee"]}`);
     await page.context().clearCookies();
     await page.getByTestId("main-action").click();
-    await expect(page.getByTestId("undo-bar")).toContainText("Sign in again to save that");
+    // The draft couldn't be saved: the card says why, and it's To do again.
+    await expect(page.getByTestId("review-notice")).toContainText("Sign in again to save that");
   });
 });

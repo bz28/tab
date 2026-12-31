@@ -2,7 +2,7 @@
 
 import { sameName } from "@tab/ledger";
 import { Check, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
@@ -39,7 +39,6 @@ export type Asked = { change: Change; words: string } | { problem: string };
  * ("Adds up to $47.00 ✓") unless you say to leave the rest on it. Saving is
  * one change (`paidBackFor`): the sender gets a share of each purchase and
  * the payment is linked to it, and someone new is added to People by name.
- * Refund turns the list into "Which purchase does it refund?".
  *
  * Shared by the money-in card (To review) and the Link sheet (Activity);
  * each puts its own buttons around it and calls `onAsked` with what it
@@ -51,9 +50,9 @@ export function PaidBackFor({
   purchases,
   balances,
   people,
-  refund,
   onAsked,
-  onRefund,
+  onEdit,
+  initial,
 }: {
   payment: Payment;
   /** Who sent it: the name the row gives (or the person Tab matched), editable; saving finds them by exact name, or adds them. */
@@ -63,15 +62,16 @@ export function PaidBackFor({
   balances: OpenBalance[];
   /** Everyone of yours: a name none of them has is someone new, added when you save. */
   people: { id: string; name: string }[];
-  /** Pick the charge it refunds instead. */
-  refund: boolean;
   onAsked: (asked: Asked) => void;
-  onRefund: (purchase: Purchase) => void;
+  /** You changed something here (a tick, a name, an amount, leaving the rest): never called for what it opened with. */
+  onEdit?: () => void;
+  /** Where to start: a drafted answer reopened in To review (who, what was picked and the amounts, leaving the rest). */
+  initial?: { name: string; picked: Picked[]; leaveRest: boolean };
 }) {
-  const [name, setName] = useState(from);
+  const [name, setName] = useState(initial?.name ?? from);
   const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<Picked[]>([]);
-  const [leaveRest, setLeaveRest] = useState(false);
+  const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
+  const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who From names now, so it never goes stale.
   const [refused, setRefused] = useState<string | null>(null);
   const who = name.trim();
@@ -81,7 +81,7 @@ export function PaidBackFor({
   const person = named.length === 1 ? (named[0]?.id ?? null) : null;
   const needle = q.trim().toLowerCase();
   const items: Item[] = [
-    ...(refund || !person
+    ...(!person
       ? []
       : balances
           .filter((b) => b.person === person)
@@ -124,8 +124,7 @@ export function PaidBackFor({
 
   let asked: Asked;
   const bad = live.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
-  if (refund) asked = { problem: "Tap the purchase it refunds" };
-  else if (!who) asked = { problem: "Say who it's from" };
+  if (!who) asked = { problem: "Say who it's from" };
   else if (named.length > 1) asked = { problem: `Two people are named ${who}: rename one on People first` };
   else if (live.length === 0) asked = { problem: `Tap what ${first} paid you back for` };
   else if (bad !== -1) asked = { problem: `Type an amount for ${byId.get(live[bad]?.id ?? "")?.name ?? "each purchase"}` };
@@ -143,44 +142,50 @@ export function PaidBackFor({
       words,
     };
   }
+  // Told in the same commit as the change that made it, so whoever saves (Enter, the main button) has it at once.
   const key = JSON.stringify(asked);
-  useEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
+  useLayoutEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
 
   const toggle = (item: Item) => {
     setRefused(null);
-    if (refund) return item.purchase && onRefund(item.purchase);
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) return setRefused(item.id);
+    onEdit?.();
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
   const note =
-    // Only while picking what it paid back for: in Refund, any purchase can be tapped.
-    refund || !refusedItem || fits(refusedItem)
+    !refusedItem || fits(refusedItem)
       ? ""
       : !who
         ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
         : named.length > 1
           ? `${refusedItem.name} has a refund: two people are named ${who}, so rename one on People first, or split it from its own screen.`
           : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
-  const type = (id: string, text: string) => setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
+  const type = (id: string, text: string) => {
+    onEdit?.();
+    setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
+  };
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-title font-semibold">{refund ? "Which purchase does it refund?" : `What did ${first} pay you back for?`}</h3>
-      {!refund && (
+      <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>
+      {(
         <label className="flex min-h-11 items-center gap-3 text-caption text-muted-foreground">
           From
           <input
             aria-label="Who it's from"
             value={name}
             maxLength={40}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              onEdit?.();
+              setName(e.target.value);
+            }}
             className="tap h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-foreground outline-none focus:border-primary focus:ring-[3px] focus:ring-ring"
           />
         </label>
       )}
-      {!refund && who && named.length === 0 && (
+      {who && named.length === 0 && (
         <p data-testid="new-person" className="-mt-2 text-caption text-muted-foreground">
           {who} is new to Tab: saving adds them to People.
         </p>
@@ -208,12 +213,12 @@ export function PaidBackFor({
               <li key={p.id} data-testid="purchase" className="flex min-h-14 items-center gap-3 py-2">
                 <button
                   type="button"
-                  role={refund ? undefined : "checkbox"}
-                  aria-checked={refund ? undefined : on}
+                  role="checkbox"
+                  aria-checked={on}
                   onClick={() => toggle(p)}
                   className="tap flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
-                  {!refund && (
+                  {(
                     <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on ? "border-positive bg-positive text-white" : "bg-card")}>
                       {on && <Check className="size-4" strokeWidth={3} />}
                     </span>
@@ -247,7 +252,7 @@ export function PaidBackFor({
           {note}
         </p>
       )}
-      {!refund && live.length > 0 && (
+      {live.length > 0 && (
         <div className="flex flex-col gap-2 border-t pt-3">
           <p data-testid="adds-up" className="flex items-baseline justify-between gap-3 text-caption">
             {bad !== -1 ? (
@@ -264,7 +269,10 @@ export function PaidBackFor({
           </p>
           {short > 0 && (
             <label className="tap flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => setLeaveRest(e.target.checked)} />
+              <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => {
+                  onEdit?.();
+                  setLeaveRest(e.target.checked);
+                }} />
               <span>
                 Leave the {formatCents(short)} on the payment (<Term name="xLeft" label={`${formatCents(short)} left`} />)
               </span>

@@ -5,8 +5,9 @@
  * read; nothing about them is stored. Your place in the queue (cards done and
  * skipped this run) lives in the browser only (`useReviewRun`).
  */
-import { looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type PersonId, type SplitSuggestion } from "@tab/ledger";
+import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
+import type { Draft, DraftView } from "@/lib/labels/drafts";
 import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/server/labels/read";
 
@@ -26,95 +27,75 @@ export function reviewOrder(tab: TabView): string[] {
   });
 }
 
-/** A card you finished this run: what it was, and the history entry its save wrote (Undo reads it). */
-export interface DoneCard {
+/** Where a card stands: nothing chosen yet, drafted (waits for Confirm), or drafted and changed underneath (look again). */
+export type CardState = "todo" | "drafted" | "look";
+
+export interface QueueCard {
   rowId: string;
-  entryId: string | null;
-  kind: "split" | "payback" | "other";
-  /** "Lilia split 3 ways · Alex and Sam owe $32.00 each": the undo bar's words. */
-  words: string;
-  /** When it was saved (ms, this browser's clock), for how long the run took. */
-  at: number;
-}
-
-/** Where you are in To review this run (this browser tab only). */
-export interface ReviewRun {
-  done: DoneCard[];
-  /** Skipped, in the order you skipped them: they come round again at the end. */
-  skipped: string[];
-  /** When this run started (ms), for "18 reviewed in 2 minutes". */
-  startedAt: number;
-}
-
-export const newRun = (now: number): ReviewRun => ({ done: [], skipped: [], startedAt: now });
-
-/**
- * The cards still to go, in order: To review oldest first, then what you
- * skipped, in the order you skipped it. Cards done this run never come back
- * (until their Undo). Coming back to the queue starts at the first of these.
- */
-export function cardsLeft(order: readonly string[], run: Pick<ReviewRun, "done" | "skipped">): string[] {
-  const done = new Set(run.done.map((d) => d.rowId));
-  const waiting = new Set(order.filter((id) => !done.has(id)));
-  const skipped = run.skipped.filter((id, i) => waiting.has(id) && run.skipped.indexOf(id) === i);
-  const skippedSet = new Set(skipped);
-  return [...order.filter((id) => waiting.has(id) && !skippedSet.has(id)), ...skipped];
+  state: CardState;
+  draft: DraftView | null;
 }
 
 /**
- * The run as the server sees it: a card counts as done only while its row is
- * out of To review. One whose change was undone anywhere (a row's history,
- * another tab) is back in the line, as Home's count says it is.
+ * The queue: every card left, To review oldest first. A draft keeps its card in the queue until it's confirmed,
+ * even once its row left To review elsewhere (then it asks you to look again). A dropped draft's card is gone.
+ * Confirmed cards leave; nothing else takes a card out.
  */
-export const withServer = (run: ReviewRun, order: readonly string[]): ReviewRun => {
-  const waiting = new Set(order);
-  return run.done.some((d) => waiting.has(d.rowId)) ? { ...run, done: run.done.filter((d) => !waiting.has(d.rowId)) } : run;
-};
-
-/** Skip a card: it goes to the back of the line (again, if it was skipped before). */
-export const skip = (run: ReviewRun, rowId: string): ReviewRun => ({ ...run, skipped: [...run.skipped.filter((id) => id !== rowId), rowId] });
-
-/** A card is done: it leaves the line. */
-export const finish = (run: ReviewRun, card: DoneCard): ReviewRun => ({
-  ...run,
-  done: [...run.done.filter((d) => d.rowId !== card.rowId), card],
-  skipped: run.skipped.filter((id) => id !== card.rowId),
-});
-
-/**
- * A card's change was undone: it can't be undone again (no entry), and it stays counted as it is. Whether it's
- * back in the line is the server's call, never the screen's: `withServer` drops it from done once its row is back
- * in To review; a row an earlier change still checks (its category saved) stays done, on any path (a held screen too).
- */
-export const undone = (run: ReviewRun, rowId: string, words: string, at: number): ReviewRun =>
-  finish(run, { rowId, entryId: null, kind: "other", words, at });
-
-/** "i of N": the card you're on, counting the ones done this run, and the whole run's size. */
-export function progress(run: ReviewRun, left: readonly string[], current: string | null): { at: number; of: number } {
-  const of = run.done.length + left.length;
-  const index = current ? left.indexOf(current) : -1;
-  return { at: Math.min(of, run.done.length + (index < 0 ? 0 : index) + 1), of };
+export function reviewQueue(tab: TabView): QueueCard[] {
+  const drafts = new Map(tab.drafts.filter((d) => d.status !== "dropped").map((d) => [d.rowId, d]));
+  const here = new Set(tab.rows.map((r) => r.row.id));
+  const ids = [...new Set([...tab.toReview, ...[...drafts.keys()].filter((id) => here.has(id))])];
+  return reviewOrder({ ...tab, toReview: ids }).map((rowId) => {
+    const draft = drafts.get(rowId) ?? null;
+    return { rowId, draft, state: !draft ? "todo" : draft.status === "look" ? "look" : "drafted" };
+  });
 }
 
-/** What a run did: cards, splits and paybacks, and whole minutes from its start to its last card (at least 1), for All caught up. */
-export const tally = (run: ReviewRun) => ({
-  minutes: Math.max(1, Math.round((Math.max(run.startedAt, ...run.done.map((d) => d.at)) - run.startedAt) / 60_000)),
-  reviewed: run.done.length,
-  splits: run.done.filter((d) => d.kind === "split").length,
-  paybacks: run.done.filter((d) => d.kind === "payback").length,
-});
+/** The one count, everywhere (the header, Home, the nav): cards left, and how many are to do, drafted and to look at again. */
+export function queueCounts(queue: readonly QueueCard[]): { left: number; toDo: number; drafted: number; look: number } {
+  return {
+    left: queue.length,
+    toDo: queue.filter((c) => c.state === "todo").length,
+    drafted: queue.filter((c) => c.state === "drafted").length,
+    look: queue.filter((c) => c.state === "look").length,
+  };
+}
+
+/** A card still waiting for you: To do, or changed underneath. */
+const waiting = (c: QueueCard) => c.state !== "drafted";
+
+/**
+ * The card after `current`: the next one still waiting for you, going round from the top once (so a card you
+ * skipped comes round again); none when every card is drafted (then the summary shows).
+ */
+export function nextCard(queue: readonly QueueCard[], current: string | null): string | null {
+  const i = current ? queue.findIndex((c) => c.rowId === current) : -1;
+  const after = [...queue.slice(i + 1), ...queue.slice(0, Math.max(0, i))];
+  return after.find(waiting)?.rowId ?? null;
+}
+
+/** Where coming back starts: the first card still waiting for you; none when every card is drafted. */
+export const firstCard = (queue: readonly QueueCard[]): string | null => queue.find(waiting)?.rowId ?? null;
+
+/** The card before `current` in the queue, drafted or not (Back). */
+export function previousCard(queue: readonly QueueCard[], current: string | null): string | null {
+  const i = current ? queue.findIndex((c) => c.rowId === current) : -1;
+  return i > 0 ? (queue[i - 1]?.rowId ?? null) : null;
+}
 
 /** The suggestions for every money-out row in To review, and any `also` (the card on screen once it's left To review), by the ledger's rule in one pass. */
 export function splitSuggestions(tab: TabView, also: readonly string[] = []): Record<string, SplitSuggestion> {
   return suggestSplits(tab.state.ledger, [...new Set([...tab.toReview, ...also])], NEW_YORK);
 }
 
-/** Home's review bar: how many wait, about how long they'll take, and how many look like splits (the same rule that pre-ticks a face). */
-export function reviewBar(tab: TabView): { count: number; minutes: number; splits: number } {
-  const count = tab.toReview.length;
+/** Home's review bar: the queue's own count, about how long what's waiting takes, and how many of those look like splits (the rule that pre-ticks a face). */
+export function reviewBar(tab: TabView): ReturnType<typeof queueCounts> & { minutes: number; splits: number } {
+  const queue = reviewQueue(tab);
+  const counts = queueCounts(queue);
+  const todo = queue.filter((c) => c.state === "todo").map((c) => c.rowId);
   const suggestions = splitSuggestions(tab);
-  const splits = tab.toReview.filter((id) => !tab.ties[id] && !tab.pendingPicks[id] && looksLikeSplit(suggestions[id])).length;
-  return { count, minutes: Math.max(1, Math.round((count * SECONDS_PER_CARD) / 60)), splits };
+  const splits = todo.filter((id) => !tab.ties[id] && !tab.pendingPicks[id] && looksLikeSplit(suggestions[id])).length;
+  return { ...counts, minutes: Math.max(1, Math.round(((counts.toDo + counts.look) * SECONDS_PER_CARD) / 60)), splits };
 }
 
 // ---------------------------------------------------------------- words
@@ -127,22 +108,89 @@ export function names(list: readonly string[]): string {
 
 export const firstName = (name: string) => name.split(" ")[0] ?? name;
 
+// ---------------------------------------------------------------- the summary
+
+const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+/** "Nov 25". */
+const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
+
+/** The summary's groups, in the order it lists them. */
+export const SUMMARY_GROUPS = ["Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
+export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
+
 /**
- * The undo bar's words for a split: "Lilia split 3 ways · Alex and Sam owe
- * $32.00 each", or each amount when they differ. `shares` are the split's
- * shares as saved (signed like the row); amounts are shown as positive cents.
+ * What one draft will do, in a line for the summary: "Ticketmaster → you $60.00 · Alex $70.00 · Sam $70.00",
+ * "Alex +$150.00 → Los Tacos No. 1 $40.00 · $110.00 left", "Mobile deposit → Income", with the category it sets.
  */
-export function splitWords(merchant: string, shares: readonly { person: PersonId; amount: Cents }[], nameOf: (p: PersonId) => string): string {
-  const others = shares.filter((s) => s.person !== ME && s.amount !== 0);
-  const mine = shares.some((s) => s.person === ME && s.amount !== 0);
-  if (others.length === 0) return `${merchant}: just you`;
-  const owe = (s: { person: PersonId; amount: Cents }) => `${firstName(nameOf(s.person))} owes ${formatCents(Math.abs(s.amount))}`;
-  const amounts = new Set(others.map((s) => Math.abs(s.amount)));
-  const who =
-    others.length === 1
-      ? owe(others[0] ?? { person: "", amount: 0 })
-      : amounts.size === 1
-        ? `${names(others.map((s) => firstName(nameOf(s.person))))} owe ${formatCents(Math.abs(others[0]?.amount ?? 0))} each`
-        : others.map(owe).join(", ");
-  return mine ? `${merchant} split ${others.length + 1} ways · ${who}` : `${merchant}: not yours · ${who}`;
+export function draftLine(tab: TabView, rowId: string, draft: Draft): { group: SummaryGroup; words: string } | null {
+  const view = tab.rows.find((r) => r.row.id === rowId);
+  if (!view) return null;
+  const { row } = view;
+  const state = tab.state;
+  const nameOf = (id: PersonId) => (id === ME ? "you" : firstName(state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
+  const rowName = (id: string) => tab.rows.find((r) => r.row.id === id)?.row.name ?? "a purchase";
+  /** Purchases a payback names: with each one's day when two share a name ("Los Tacos No. 1, Nov 25"). */
+  const purchaseNames = (ids: readonly string[]) => {
+    const seen = ids.map(rowName);
+    return ids.map((id, i) => {
+      const name = seen[i] ?? "a purchase";
+      const row = tab.rows.find((r) => r.row.id === id)?.row;
+      return seen.filter((n) => n === name).length > 1 && row ? `${name}, ${shortDay(rowDate(row))}` : name;
+    });
+  };
+  const category = draft.categoryId !== undefined ? (state.categories.find((c) => c.id === draft.categoryId)?.name ?? "No category") : null;
+  const withCategory = (words: string) => (category ? `${words} · ${category}` : words);
+  const shareWords = (shares: readonly { person: PersonId; amount: Cents }[]) =>
+    shares.filter((s) => s.amount !== 0).map((s) => `${nameOf(s.person)} ${formatCents(Math.abs(s.amount))}`).join(" · ");
+  const a = draft.answer;
+  if (!a) return category ? { group: "Categories", words: `${row.name} → ${category}` } : null;
+  switch (a.kind) {
+    case "splitEven":
+    case "notMine": {
+      const shares = evenShares(row.amount, a.people);
+      return { group: "Splits", words: withCategory(`${row.name} → ${shares.ok ? shareWords(shares.value) : names(a.people.map(nameOf))}`) };
+    }
+    case "splitCustom":
+      return { group: "Splits", words: withCategory(`${row.name} → ${shareWords(a.shares)}`) };
+    case "justMe":
+    case "review":
+      return { group: "Just you", words: withCategory(`${row.name} → just you`) };
+    case "setType":
+      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → ${a.type === "Transfer" ? "Transfer between my accounts" : a.type}`) };
+    case "notPayback":
+      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → Income`) };
+    case "refund":
+      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → Refund of ${rowName(a.of)}`) };
+    case "link": {
+      const linked = a.picks.reduce((sum, p) => sum + (p.amount ?? 0), 0);
+      const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p.share ? [p.share.rowId] : [])));
+      let n = 0;
+      const what = a.picks.map((p) => ("rowId" in p.share ? `${named[n++] ?? ""} ${formatCents(p.amount ?? 0)}` : `owed before Tab ${formatCents(p.amount ?? 0)}`)).join(", ");
+      const left = row.amount - linked;
+      return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
+    }
+    case "paidBackFor": {
+      const total = a.picks.reduce((sum, p) => sum + p.amount, 0);
+      const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p ? [p.rowId] : [])));
+      let n = 0;
+      const what = a.picks.map((p) => ("rowId" in p ? `${named[n++] ?? ""} ${formatCents(p.amount)}` : `owed before Tab ${formatCents(p.amount)}`)).join(", ");
+      const left = row.amount - total;
+      return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
+    }
+    case "pickTie":
+      return { group: "Matches", words: a.pick ? `${row.name} ↔ ${rowName(a.pick)}, counted once` : `${row.name} counts on its own` };
+    case "carryOver":
+      return { group: "Matches", words: `${row.name} ← the split from the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.fromRowId)?.row.amount ?? 0))} charge` };
+    default:
+      return { group: "Categories", words: withCategory(row.name) };
+  }
+}
+
+/** The drafted rows a draft needs confirmed with it: a payback linking a share that only a drafted split makes. */
+export function needs(tab: TabView, draft: Draft): string[] {
+  const a = draft.answer;
+  if (a?.kind !== "link") return [];
+  const drafted = new Set(tab.drafts.map((d) => d.rowId));
+  const live = (rowId: string, person: PersonId) => tab.rows.find((r) => r.row.id === rowId)?.labels.shares.some((s) => s.person === person && s.amount !== 0);
+  return [...new Set(a.picks.flatMap((p) => ("rowId" in p.share && drafted.has(p.share.rowId) && !live(p.share.rowId, p.share.person) ? [p.share.rowId] : [])))];
 }

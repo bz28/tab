@@ -4,18 +4,25 @@ import { fillShares, ME, NEW_YORK, sameRef, suggestPayback, type PersonId, type 
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { useKeys, useNow } from "@/lib/use-now";
+
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
-import { openBalances, purchaseWords, purchasesFor } from "@/lib/labels/sheets";
-import { formatCents } from "@/lib/money";
+import { RefundList } from "@/components/sheets/refund-sheet";
+import { yearIn } from "@/lib/dates";
+import { openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
+import type { Change } from "@/lib/labels/changes";
+import type { TabState } from "@/lib/labels/state";
+import { centsInput, formatCents } from "@/lib/money";
+import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
 import { firstName } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { accountLabel, formatDay, rowDate, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardSave } from "./parts";
+import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.person}` : `balance:${share.startingBalanceId}`);
 
@@ -25,33 +32,58 @@ const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.per
  * shares ticked oldest first as far as the payment goes, with what's left
  * over. Otherwise, or when you say it's something else: "What did Sean pay
  * you back for?", a plain list of your purchases (`PaidBackFor`). Not a
- * payback, Transfer and Refund are always one tap away. Nothing is saved
- * until you press a button.
+ * payback, Transfer and Refund are always one tap away. A button drafts the
+ * answer (it counts nowhere until you confirm); a card with a draft opens on it.
+ *
+ * Its three views (open shares, paid back for, refund) are one explicit state
+ * (`money-in-views.ts`): which shows, and where Back goes. Each view keeps its
+ * own answer in its own state and stays mounted, hidden when not shown, so
+ * moving between them loses nothing; Enter and the main button take only the
+ * answer of the view on screen.
+ *
+ * `state` is your state with the other cards' drafts planned on top
+ * (`draftedState`): Alex's payment sees the share a drafted split gives him,
+ * and not one another drafted payment already takes.
  */
-export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boolean; onSave: CardSave }) {
-  const tab = useTabView();
+export function PaybackCard({ view, state, draft, onAnswer, onWorking, category }: CardProps & { view: RowView; state: TabState }) {
   const { row } = view;
-  const ledger = tab.state.ledger;
-  const suggestion = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]);
+  const ledger = state.ledger;
+  // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
+  // never names them by that id, and their planned shares aren't offered (Confirm makes them with their real id).
+  const saved = useTabView().state.ledger.people;
+  const suggestion = knownSender(
+    useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]),
+    saved,
+  );
   const person = suggestion?.person ?? null;
   const shares = suggestion?.shares ?? [];
   const owes = person !== null && shares.length > 0;
-  const [mode, setMode] = useState<"shares" | "purchases" | "refund">(owes ? "shares" : "purchases");
-  const [ticks, setTicks] = useState<Record<string, boolean> | null>(null);
+  const a = draft?.draft.answer;
+  // Which view shows, and where Back goes (`money-in-views.ts`); each view's answer lives in its own state below.
+  const [views, setViews] = useState<MoneyInViews>(() => firstView(owes, a?.kind));
+  const shown = onScreen(views, owes);
+  // A drafted link opens with its shares ticked, and only those.
+  const [ticks, setTicks] = useState<Record<string, boolean> | null>(() =>
+    a?.kind === "link" ? Object.fromEntries([...shares.map((s) => [key(s.share), false] as const), ...a.picks.map((p) => [key(p.share), true] as const)]) : null,
+  );
   const [problem, setProblem] = useState("");
   const [asked, setAsked] = useState<Asked | null>(null);
+  // You've changed something on the card (a tick, a pick, an amount): only then does leaving it keep an answer.
+  const [touched, setTouched] = useState(false);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
   }, []);
-  const purchases = useMemo(() => purchasesFor(tab.state), [tab.state]);
-  const balances = useMemo(() => openBalances(tab.state), [tab.state]);
+  const purchases = useMemo(() => purchasesFor(state), [state]);
+  // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
+  const refundable = useMemo(() => refundChoices(state, row.id), [state, row.id]);
+  const balances = useMemo(() => openBalances(state), [state]);
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
-  const people = ledger.people.filter((p) => p.id !== ME);
+  // Matched by name against your real people only: someone only planned is "someone new", answered by name.
+  const people = namable(ledger.people, saved).filter((p) => p.id !== ME);
   const nameOf = (id: PersonId) => people.find((p) => p.id === id)?.name ?? "Someone";
-  const showShares = mode === "shares" && owes && person !== null;
   /** A share in a few words, and the day it dates from. */
   const describe = (share: ShareRef): { what: string; date: string | undefined } => {
     if ("startingBalanceId" in share)
@@ -61,57 +93,68 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
       };
     const r = ledger.rows.find((x) => x.id === share.rowId);
     return {
-      what: r ? purchaseWords(tab.state, r) : "A row",
+      what: r ? purchaseWords(state, r) : "A row",
       date: r ? rowDate(r) : undefined,
     };
   };
 
-  const save = () => {
-    if (showShares) {
-      if (fill.picks.length === 0) return setProblem("Tick a share it paid back, or choose Something else.");
-      const left = fill.leftOver > 0 ? ` · ${formatCents(fill.leftOver)} left` : "";
-      return onSave(
-        { kind: "link", paymentRowId: row.id, picks: fill.picks },
-        {
-          kind: "payback",
-          words: `Linked ${formatCents(linked)} from ${firstName(nameOf(person))} · ${fill.picks.length === 1 ? "1 share" : `${fill.picks.length} shares`} paid back${left}`,
-        },
-      );
-    }
-    if (!asked || "problem" in asked) return setProblem(asked && "problem" in asked ? asked.problem : "Tap what it paid you back for");
-    onSave(asked.change, { kind: "payback", words: asked.words });
+  const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks });
+  // Each view's own answer, worked out from that view's own state.
+  const answers: Record<MoneyInView, ViewAnswer> = {
+    shares: fill.picks.length > 0 ? { change: linkAnswer() } : { problem: "Tick a share it paid back, or choose Something else." },
+    paidFor: asked ?? { problem: "Tap what it paid you back for" },
+    // A refund is answered by tapping its charge: Enter has nothing to send.
+    refund: { problem: refundable?.charges.length ? "Tap the charge it refunds." : "There's no charge to pick here: tap Not a refund." },
   };
-  const notPayback = () => onSave({ kind: "notPayback", paymentRowId: row.id }, { kind: "other", words: `${row.name}: income or a gift, not a payback` });
-  const transfer = () =>
-    onSave({ kind: "setType", rowId: row.id, type: "Transfer" }, { kind: "other", words: `${row.name}: a transfer between your accounts` });
-  const refund = (of: { id: string; name: string }) =>
-    onSave({ kind: "refund", rowId: row.id, of: of.id }, { kind: "other", words: `${row.name}: a refund of ${of.name}` });
+  // Enter and the main button answer with everything you did so far, even a tick a moment ago (`useNow`).
+  const save = useNow(() => {
+    const answer = mainAnswer(views, owes, answers);
+    if ("problem" in answer) return setProblem(answer.problem);
+    onAnswer(answer.change);
+  });
+  const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
+  const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
+  const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {
     setProblem("");
+    setTouched(true);
     setTicks((t) => ({ ...(t ?? {}), [key(share)]: !isTicked(share) }));
   };
-  const switchTo = (next: typeof mode) => {
-    setMode(next);
+  // What leaving the card (Back, a jump, Close) keeps as its draft: by the same rule as Enter, the view on screen's own
+  // answer (none on Refund, or while that view has nothing to send), once you've changed something on the card.
+  const onScreenAnswer = mainAnswer(views, owes, answers);
+  const working = "change" in onScreenAnswer ? onScreenAnswer.change : null;
+  const workingKey = touched ? JSON.stringify(working) : "";
+  useEffect(() => {
+    if (touched) onWorking(working);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reported when what it would answer changes
+  }, [workingKey]);
+  const open = (to: MoneyInView) => {
+    setViews((v) => go(v, to, owes));
+    setProblem("");
+  };
+  const goBack = () => {
+    setViews((v) => back(v, owes));
     setProblem("");
   };
 
-  // 1–9 tick shares, ↵ saves, N not a payback, T transfer.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!plainKey(event)) return;
-      const k = event.key.toLowerCase();
-      const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-      const share = showShares ? shares[digit] : undefined;
-      if (share) toggle(share.share);
-      else if (event.key === "Enter" && enterSaves(event.target)) save();
-      else if (k === "n") notPayback();
-      else if (k === "t") transfer();
-      else return;
-      event.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+  // 1–9 tick shares (on the shares view), ↵ answers the view on screen, N not a payback, T transfer.
+  useKeys((event) => {
+    if (!plainKey(event)) return;
+    const k = event.key.toLowerCase();
+    const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+    const share = shown === "shares" ? shares[digit] : undefined;
+    if (share) toggle(share.share);
+    else if (event.key === "Enter" && enterSaves(event.target)) save();
+    else if (k === "n") notPayback();
+    else if (k === "t") transfer();
+    else return;
+    event.preventDefault();
   });
+
+  /** A view's wrapper: always mounted, so its answer survives; shown only when it's the one on screen. */
+  const viewBox = (v: MoneyInView) => ({ "data-view": v, className: shown === v ? "contents" : "hidden" });
+  const showShares = shown === "shares";
 
   const title = showShares ? `${row.name} paid you` : row.name;
   const meta = [accountLabel(view.account), formatDay(view.date)].join(" · ");
@@ -121,12 +164,14 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
         <CardHead title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        {category}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
           </p>
         )}
-        {showShares ? (
+        {owes && person !== null && (
+          <div {...viewBox("shares")}>
           <div className="flex flex-col gap-3">
             <h3 className="text-title font-semibold">Is this {firstName(nameOf(person))} paying you back?</h3>
             <ul aria-label={`${nameOf(person)}'s open shares`} className="flex flex-col divide-y">
@@ -179,7 +224,25 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
               <Money cents={fill.leftOver} />
             </p>
           </div>
-        ) : (
+          </div>
+        )}
+          <div {...viewBox("refund")}>
+            <div className="flex flex-col gap-3">
+              <h3 className="text-title font-semibold">Refund of which charge?</h3>
+              {refundable ? (
+                <RefundList
+                  choices={refundable}
+                  picked={a?.kind === "refund" ? a.of : null}
+                  year={yearIn(new Date())}
+                  onPick={refund}
+                  noneHint="If it isn't a refund, tap Not a refund."
+                />
+              ) : (
+                <p className="text-muted-foreground">This can&apos;t be a refund. Tap Not a refund.</p>
+              )}
+            </div>
+          </div>
+          <div {...viewBox("paidFor")}>
           <PaidBackFor
             payment={{
               id: row.id,
@@ -190,29 +253,37 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
             purchases={purchases}
             balances={balances}
             people={people}
-            refund={mode === "refund"}
             onAsked={onAsked}
-            onRefund={refund}
+            onEdit={() => setTouched(true)}
+            {...(a?.kind === "paidBackFor"
+              ? {
+                  initial: {
+                    name: "name" in a.from ? a.from.name : nameOf(a.from.person),
+                    picked: a.picks.map((p) => ({ id: "rowId" in p ? p.rowId : `balance:${p.startingBalanceId}`, text: centsInput(p.amount) })),
+                    leaveRest: !!a.leaveRest,
+                  },
+                }
+              : {})}
           />
-        )}
+          </div>
         {problem && (
           <p role="alert" className="text-caption font-medium text-attention">
             {problem}
           </p>
         )}
       </Card>
-      {mode !== "refund" && (
-        <MainButton busy={busy} onClick={save}>
+      {shown !== "refund" && (
+        <MainButton onClick={save}>
           {showShares ? `Yes, link ${formatCents(linked)} · Next` : "Save · Next"}
         </MainButton>
       )}
       <div className="flex flex-wrap justify-center gap-2">
-        {showShares && <SideButton onClick={() => switchTo("purchases")}>Something else</SideButton>}
-        {mode === "purchases" && owes && person !== null && (
-          <SideButton onClick={() => switchTo("shares")}>{firstName(nameOf(person))}&apos;s open shares</SideButton>
+        {shown === "shares" && <SideButton onClick={() => open("paidFor")}>Something else</SideButton>}
+        {shown === "paidFor" && owes && person !== null && (
+          <SideButton onClick={() => open("shares")}>{firstName(nameOf(person))}&apos;s open shares</SideButton>
         )}
-        {mode === "refund" ? (
-          <SideButton onClick={() => switchTo(owes ? "shares" : "purchases")}>Back</SideButton>
+        {shown === "refund" ? (
+          <SideButton onClick={goBack}>Not a refund</SideButton>
         ) : (
           <>
             <SideButton keyName="N" onClick={notPayback}>
@@ -221,7 +292,9 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
             <SideButton keyName="T" onClick={transfer}>
               Transfer
             </SideButton>
-            <SideButton onClick={() => switchTo("refund")}>Refund</SideButton>
+            <SideButton onClick={() => open("refund")}>
+              Refund
+            </SideButton>
           </>
         )}
       </div>

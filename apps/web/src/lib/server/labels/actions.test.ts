@@ -6,6 +6,9 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SignedInUser } from "@/lib/server/session";
 
 import { december, type December } from "./test-helpers";
+import { rowVersion } from "@/lib/labels/drafts";
+
+import { saveDraft } from "./drafts";
 import { runPairing } from "./write-path";
 
 /**
@@ -65,6 +68,10 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     // Pairing has run for both (as the sync would), so A has a tie to pick and running it again changes nothing.
     await runPairing(testDb.db, a.userId);
     await runPairing(testDb.db, b.userId);
+    // A has a To review draft (B tries to read, change, clear and confirm it).
+    const aState = await a.state();
+    const drafted = await saveDraft(testDb.db, a.userId, a.row("whole-foods"), { answer: { kind: "justMe", rowId: a.row("whole-foods") } }, { version: rowVersion(aState, a.row("whole-foods")), amount: -8640 });
+    if (!drafted.ok) throw new Error(drafted.error);
   });
   afterAll(async () => {
     calls.db = null;
@@ -115,6 +122,11 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     setStartingBalance: { person: a.person("alex"), amount: 100, date: "2026-11-30" },
     removeStartingBalance: { id: a.ids.startingBalances["alex-before-tab"] },
     preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
+    saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } }, seen: { version: "0000000000000000", amount: -8640 } },
+    clearDraft: a.row("whole-foods"),
+    previewConfirm: [a.row("whole-foods")],
+    readDrafts: undefined,
+    confirm: [a.row("whole-foods")],
     undo: "", // filled in with A's newest history entry
     history: a.row("tickets"),
     readTab: {},
@@ -155,6 +167,15 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
         // B reads only B's: none of A's ids show up.
         const json = JSON.stringify(result);
         for (const id of [...Object.values(a.ids.rows), ...Object.values(a.ids.people), ...Object.values(a.ids.categories)]) expect(json, name).not.toContain(id);
+      } else if (name === "readDrafts") {
+        // B reads only B's drafts: none.
+        expect(result, name).toEqual([]);
+      } else if (name === "clearDraft") {
+        // Clearing is "no draft of yours on that row": B has none there, so it's done, and A's draft is untouched (checked below).
+        expect(result, name).toEqual({ ok: true });
+      } else if (name === "confirm" || name === "previewConfirm") {
+        // B's Confirm only ever sees B's drafts: A's draft isn't one of them.
+        expect(result, name).toMatchObject({ confirmed: [], refused: [], entries: [] });
       } else if (name === "createPerson") {
         // Making someone new can't touch A: it lands in B's own data.
         expect(result, name).toMatchObject({ ok: true });
@@ -163,6 +184,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
       }
     }
     expect(await a.state(), "A's data").toEqual(aBefore);
+    expect((await a.view()).drafts, "A's drafts").toEqual([expect.objectContaining({ rowId: a.row("whole-foods"), draft: { answer: { kind: "justMe", rowId: a.row("whole-foods") } } })]);
     expect(await entry(testDb.db, a.userId), "A's history").toEqual(aEntries);
     // B's own data changed only by what B created for itself.
     const bAfter = await b.state();

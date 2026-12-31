@@ -179,12 +179,58 @@ export function withoutEmptyCashPayments(state: TabState): TabState {
   return state.cashPayments.every((c) => used.has(c.id)) ? state : { ...state, cashPayments: state.cashPayments.filter((c) => used.has(c.id)) };
 }
 
+/** The changes whose plans read ties (`review`, `pickTie`): a batch works ties out again before planning one, so it never reads them stale. */
+const READS_TIES: ReadonlySet<Change["kind"]> = new Set(["review", "pickTie"]);
+
+/** A unit planned: the state after all its changes (not yet stamped or checked), and its one entry's words. */
+type PlannedUnit = Omit<Planned, "next"> & { next: TabState };
+
+/**
+ * One unit's changes planned in turn, each on the state the one before left: what one history entry records.
+ * A single change is planned exactly as `plan` plans it. `tiesFresh` says whether `state.ties` is what the
+ * pairing rules find on `state`; a change that reads ties gets them worked out again when it isn't.
+ */
+function planUnit(state: TabState, unit: readonly Change[], ctx: PlanContext, tiesFresh: boolean): PlannedUnit | string {
+  let current = state;
+  let fresh = tiesFresh;
+  const plans: Planned[] = [];
+  for (const change of unit) {
+    if (!fresh && READS_TIES.has(change.kind)) current = withTies(current);
+    const planned = plan(current, change, ctx);
+    if (typeof planned === "string") return planned;
+    current = withoutEmptyCashPayments(planned.next);
+    fresh = false;
+    plans.push(planned);
+  }
+  const [first] = plans;
+  if (!first) return "There's nothing to save";
+  if (plans.length === 1) return { ...first, next: current };
+  const join = (words: string[]) => words.join(" · ");
+  return {
+    next: current,
+    what: join(plans.map((p) => p.what)),
+    before: join(plans.map((p) => p.before)),
+    after: join(plans.map((p) => p.after)),
+    entityId: first.entityId,
+    ...(first.rowId ? { rowId: first.rowId } : {}),
+    loose: plans.flatMap((p) => p.loose),
+  };
+}
+
 /** The one write path. Every change goes through here; one that changes nothing writes no history. */
 export function applyChange(state: TabState, change: Change, ctx: ApplyContext): Outcome {
-  const planned: Planned | string = plan(state, change, ctx);
+  return applyUnit(state, [change], ctx);
+}
+
+/**
+ * Several changes as one: planned in turn, checked once on the result, and one entry (a To review card's
+ * answer and its category). All of it is saved, or none of it: a refused change refuses the unit.
+ */
+export function applyUnit(state: TabState, unit: readonly Change[], ctx: ApplyContext): Outcome {
+  const planned = planUnit(state, unit, ctx, true);
   if (typeof planned === "string") return { ok: false, error: planned };
   // Ties are derived (never a patch): recomputed from scratch on the result, so no change can leave one stale.
-  const next = stamp(withTies(withoutEmptyCashPayments(planned.next)), ctx.at);
+  const next = stamp(withTies(planned.next), ctx.at);
   const patches = diff(state, next);
   if (patches.length === 0) return { ok: true, state, entry: null, loose: [] };
   const problem = refusal(state, next);
@@ -196,30 +242,31 @@ export function applyChange(state: TabState, change: Change, ctx: ApplyContext):
 /** The changes the bank sync makes in bulk (labels moving to a row's next version, pairs made and taken apart). None of their plans reads ties. */
 export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" }>;
 
-/** What a batch did: each change's own entry (or why it was refused), and the state after all of them. */
+/** What a batch did: each unit's own entry (or why it was refused), and the state after all of them. */
 export interface BatchOutcome {
   state: TabState;
-  /** One per change that changed something, in order, each with its own time. */
-  entries: (Entry & { at: Instant; kind: SyncChange["kind"] })[];
-  refused: { change: SyncChange; error: string }[];
+  /** One per unit that changed something, in order, each with its own time; `kind` is its first change's, `index` its place in the batch. */
+  entries: (Entry & { at: Instant; kind: Change["kind"]; index: number })[];
+  refused: { unit: readonly Change[]; index: number; error: string }[];
   loose: Loose[];
 }
 
 /**
- * Many changes through the one write path at once. Each is planned on the
+ * Many units through the one write path at once: the sync's changes (a unit
+ * each) and a To review Confirm (a unit per card). Each unit is planned on the
  * state the ones before it left and gets its own entry, its own patches and
  * its own time (a millisecond apart), exactly as applying them one after
- * another with `applyChange` would, so history and undo treat each on its
- * own. Only the checks over the whole state (ties, the rules, the money
- * math) run once, on the result: the batch may not add a problem, the same
- * rule one change meets. A pairing run of 150 pairs over 3,000 rows is then
- * one pass over the rows, not 150. If the result would add a problem, each
- * change is checked on its own, as `applyChange` does, so the bad one is
- * refused and the rest still go through.
+ * another with `applyUnit` would, so history and undo treat each on its own.
+ * Only the checks over the whole state (ties, the rules, the money math) run
+ * once, on the result: the batch may not add a problem, the same rule one
+ * change meets. A pairing run of 150 pairs over 3,000 rows is then one pass
+ * over the rows, not 150. If the result would add a problem, each unit is
+ * checked on its own, as `applyUnit` does, so the bad one is refused and the
+ * rest still go through.
  */
-export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyContext): BatchOutcome {
+export function applyUnits(state: TabState, units: readonly (readonly Change[])[], ctx: ApplyContext): BatchOutcome {
   const base = Date.parse(ctx.at);
-  // Every change and every settlement it makes gets its own millisecond, in order.
+  // Every unit and every settlement it makes gets its own millisecond, in order.
   let tick = 0;
   const nextAt = (s: TabState, next: TabState) => {
     const at = new Date(base + tick).toISOString();
@@ -228,47 +275,60 @@ export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyC
   };
   const together = (): BatchOutcome | null => {
     let current = state;
+    // The loaded state's ties are the rules' own; after a unit changes something they may not be.
+    let tiesFresh = true;
     const out: BatchOutcome = { state, entries: [], refused: [], loose: [] };
-    for (const change of changes) {
+    for (const [index, unit] of units.entries()) {
       const at = new Date(base + tick).toISOString();
-      const planned = plan(current, change, ctx);
+      const planned = planUnit(current, unit, ctx, tiesFresh);
       if (typeof planned === "string") {
-        out.refused.push({ change, error: planned });
+        out.refused.push({ unit, index, error: planned });
         continue;
       }
-      const next = stamp(withoutEmptyCashPayments(planned.next), at);
+      const next = stamp(planned.next, at);
       const patches = diff(current, next);
       if (patches.length === 0) continue;
       nextAt(current, next);
       const { what, before, after, entityId, rowId } = planned;
-      out.entries.push({ what, before, after, entityId, ...(rowId ? { rowId } : {}), patches, at, kind: change.kind });
+      out.entries.push({ what, before, after, entityId, ...(rowId ? { rowId } : {}), patches, at, kind: unit[0]?.kind ?? "review", index });
       out.loose.push(...planned.loose);
       current = next;
+      tiesFresh = false;
     }
     out.state = withTies(current);
     return out.entries.length > 0 && refusal(state, out.state) ? null : out;
   };
   const batch = together();
   if (batch) return batch;
-  // Something in the batch would break a rule: check each change on its own.
+  // Something in the batch would break a rule: check each unit on its own.
   tick = 0;
   let current = state;
   const out: BatchOutcome = { state, entries: [], refused: [], loose: [] };
-  for (const change of changes) {
+  for (const [index, unit] of units.entries()) {
     const at = new Date(base + tick).toISOString();
-    const outcome = applyChange(current, change, { ...ctx, at });
+    const outcome = applyUnit(current, unit, { ...ctx, at });
     if (!outcome.ok) {
-      out.refused.push({ change, error: outcome.error });
+      out.refused.push({ unit, index, error: outcome.error });
       continue;
     }
     if (!outcome.entry) continue;
     nextAt(current, outcome.state);
-    out.entries.push({ ...outcome.entry, at, kind: change.kind });
+    out.entries.push({ ...outcome.entry, at, kind: unit[0]?.kind ?? "review", index });
     out.loose.push(...outcome.loose);
     current = outcome.state;
   }
   out.state = current;
   return out;
+}
+
+/** The sync's changes in bulk, a unit each (`applyUnits`). */
+export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyContext): Omit<BatchOutcome, "refused"> & { refused: { change: SyncChange; error: string }[] } {
+  const outcome = applyUnits(
+    state,
+    changes.map((c) => [c]),
+    ctx,
+  );
+  return { ...outcome, refused: outcome.refused.flatMap(({ index, error }) => changes[index] ? [{ change: changes[index], error }] : []) };
 }
 
 /** Whether patches can still be undone: everything they touched is still as they left it. */

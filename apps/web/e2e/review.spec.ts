@@ -1,13 +1,15 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
+import { addRows } from "./seed-accounts";
+import { draftsLanded, expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
- * To review, one card at a time (M4–M8): Home's bar, a split with a
- * pre-ticked face, custom amounts, Undo, a payback linked, All caught up;
- * and the keys on a laptop. (Sync now: sync-now.spec.ts.)
+ * To review as drafts (M3–M6, R1–R10): answering a card drafts it and counts
+ * nothing; Next, Back, Skip and jumping move freely; the summary lists every
+ * draft with what it changes, and Confirm writes the ones you keep. Drafts
+ * live on the server, so another device carries on where you were.
  */
-test.describe.configure({ timeout: 120_000 });
+test.describe.configure({ timeout: 150_000 });
 
 async function open(page: Page, path: string) {
   await page.goto(path);
@@ -22,281 +24,469 @@ async function withSplitHistory(page: Page, email: string): Promise<DecemberIds>
 }
 
 const card = (page: Page) => page.getByTestId("review-card");
+const slot = (page: Page) => page.getByTestId("card-slot");
 const main = (page: Page) => page.getByTestId("main-action");
 const progress = (page: Page) => page.getByTestId("review-progress");
-const undoBar = (page: Page) => page.getByTestId("undo-bar");
+const summary = (page: Page) => page.getByTestId("review-summary");
+const lines = (page: Page) => page.getByTestId("summary-line");
+const total = async (page: Page) => Number((await progress(page).innerText()).replace(/^.*of /s, ""));
 
-/** Answers whatever card is up with its main button (a tie or a pending pick: Neither; money in for nothing owed: Income or a gift), until All caught up. */
-async function finishQueue(page: Page) {
-  const done = page.getByTestId("all-caught-up");
-  const slot = page.getByTestId("card-slot");
-  for (let i = 0; i < 40 && !(await done.isVisible()); i++) {
-    const rowId = await slot.getAttribute("data-row-id");
-    const tie = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
-    if (await tie.isVisible()) await tie.getByRole("button", { name: "Neither" }).click();
-    // Money in from someone who owes nothing asks what it paid back for: answer Income or a gift.
+/** Answers every card still waiting with its plainest answer (a tie or pending pick: Neither; money in for nothing owed: Income or a gift), until the summary. */
+async function draftTheRest(page: Page) {
+  for (let i = 0; i < 40 && !(await summary(page).isVisible()); i++) {
+    const rowId = await slot(page).getAttribute("data-row-id");
+    const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
+    if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
     else if (await page.getByTestId("purchases").isVisible()) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await main(page).click();
-    // The next card (or the end) once this one is saved.
-    // The card, or the end once there is no card (a quick read: the card may go while it looks).
-    await expect.poll(async () => ((await done.isVisible()) ? "done" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone")), { timeout: 15_000 }).not.toBe(rowId);
+    await expect.poll(async () => ((await summary(page).isVisible()) ? "summary" : await slot(page).getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
-  await expect(done).toBeVisible();
+  await expect(summary(page)).toBeVisible();
 }
 
-test("M4 M5 Start, split with a pre-tick, custom amounts, Undo, a payback linked, All caught up", async ({ page, workerEmail }, testInfo) => {
-  const ids = await withSplitHistory(page, workerEmail);
+/** Opens the queue: the column on a laptop, the counter's sheet on a phone. */
+async function queue(page: Page, phone: boolean) {
+  if (phone) {
+    await progress(page).click();
+    return page.getByRole("dialog", { name: "To review" });
+  }
+  return page.getByRole("complementary", { name: "Queue" });
+}
 
-  // Home's bar: how many, about how long, and how many look like splits (Los Tacos, by M1's rule).
+test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, carry on from another device, confirm the rest", async ({ page, browser, workerEmail, workerAccount }, testInfo) => {
+  const phone = isPhone(testInfo);
+  const ids = await withSplitHistory(page, workerEmail);
+  const spendBefore = await page.getByTestId("your-spend").innerText().catch(() => "");
+
+  // Home's bar: the queue's count, and Start.
   const bar = page.getByTestId("review-bar");
   const count = Number(await bar.getByTestId("to-review").innerText());
   expect(count).toBeGreaterThan(5);
   await expect(page.getByTestId("review-bar-details")).toHaveText(/^About \d+ minutes? · 1 looks like a split$/);
-  await screenshot(page, testInfo, "review-home");
   await bar.getByRole("link", { name: "Start" }).click();
   await page.waitForURL("**/review");
 
-  // The first card: Los Tacos, Alex pre-ticked because you split Los Tacos with him twice, and the card says so.
-  await expect(progress(page)).toContainText(`1 of ${count}`);
+  // Los Tacos, Alex pre-ticked (split with him twice). Tap Sam: an even 3-way split; Next drafts it and saves nothing.
+  await expect(progress(page)).toContainText(`Card 1 of ${count}`);
   await expect(card(page)).toContainText("Los Tacos No. 1");
-  await expect(card(page)).toContainText("Who was this for?");
-  const alex = page.getByRole("checkbox", { name: /^Alex Chen/ });
-  await expect(alex).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("split-why")).toHaveText("Alex is ticked: you split Los Tacos No. 1 with them 2 times. Tap to change.");
-  await expect(main(page)).toHaveText(/Split 2 ways · Next/);
-  await expectFitsWidth(page);
-  await expectOneMoneyFormat(page);
-  await screenshot(page, testInfo, "review-card-suggested");
-
-  // Tap Sam: an even 3-way split at once; nothing is saved yet.
-  await page.getByRole("checkbox", { name: /^Sam Park/ }).click();
-  await expect(main(page)).toHaveText(/Split 3 ways · Next/);
-  await expect(page.getByTestId("face-amount")).toHaveCount(3);
-  for (const amount of await page.getByTestId("face-amount").all()) await expect(amount).toContainText("$30.00");
-
-  // Tap an amount: custom amounts, which must add up to the row before Save goes through.
-  await page.getByTestId("face-amount").first().click();
-  await page.getByLabel("Your share").fill("40");
-  await expect(page.getByTestId("adds-up")).toContainText("$10.00 over");
-  await main(page).click();
-  await expect(page.getByRole("alert").filter({ hasText: "The shares" })).toHaveText("The shares have to add up to $90.00.");
-  await page.getByLabel("Alex Chen's share").fill("25");
-  await page.getByLabel("Sam Park's share").fill("25");
-  await expect(page.getByTestId("adds-up")).toContainText("$90.00 ✓");
-  await screenshot(page, testInfo, "review-custom-amounts");
-  await main(page).click();
-
-  // Saved: the next card, and a bar naming the change with Undo.
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 3 ways · Alex and Sam owe $25.00 each");
-  await expect(progress(page)).toContainText(`2 of ${count}`);
-  await screenshot(page, testInfo, "review-next-undo", { fullPage: false });
-  await undoBar(page).getByRole("button", { name: "Undo" }).click();
-  // Undone through history: Los Tacos is back, as it was (Alex still the suggestion).
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  await expect(progress(page)).toContainText(`1 of ${count}`);
   await expect(page.getByRole("checkbox", { name: /^Alex Chen/ })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("checkbox", { name: /^Sam Park/ }).click();
+  await expect(main(page)).toHaveText(/Split 3 ways · Next/);
+  await expectFitsWidth(page);
+  await expectOneMoneyFormat(page);
+  await screenshot(page, testInfo, "review-card", { fullPage: false });
   await main(page).click();
-  await expect(undoBar(page)).toContainText("Alex and Sam owe $30.00 each");
 
-  // Skip the Venmo to Jordan: it comes round again at the end.
+  // The next card at once, and the header says one is drafted.
   await expect(card(page)).toContainText("Jordan Lee");
-  await page.getByRole("button", { name: /^Skip/ }).click();
-
-  // Money in from Alex Chen: matched by exact name; his open shares ticked oldest first, as far as $150.00 goes.
-  await expect(card(page)).toContainText("Alex Chen paid you");
-  await expect(card(page)).toContainText("Is this Alex paying you back?");
-  const shares = page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox");
-  // Los Tacos Nov 25 $45.00, his starting balance $40.00, Los Tacos Dec 2 $30.00, then $35.00 of Dec 10's $40.00.
-  await expect(shares).toHaveText([/Nov 25 · oldest\s*\$45\.00/, /Nov 30\s*\$40\.00/, /Dec 2\s*\$30\.00/, /Dec 10 · \$5\.00 stays open\s*\$35\.00/]);
-  for (const share of await shares.all()) await expect(share).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("left-over")).toContainText("$0.00");
-  await expect(main(page)).toHaveText(/Yes, link \$150\.00 · Next/);
-  await screenshot(page, testInfo, "review-money-in");
-  // Untick the last: it fills the others, and $35.00 is left over.
-  await shares.last().click();
-  await expect(page.getByTestId("left-over")).toContainText("$35.00");
-  await expect(main(page)).toHaveText(/Yes, link \$115\.00 · Next/);
+  await expect(progress(page)).toContainText(`Card 2 of ${count}`);
+  await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
+  // The category is a fixed row on every card; picking one is part of the draft, nothing more.
+  await page.getByTestId("card-category").click();
+  await page.getByRole("option", { name: "Gifts" }).click();
+  await expect(page.getByTestId("card-category")).toContainText("Gifts");
+  await expect(card(page)).toContainText("Jordan Lee");
   await main(page).click();
-  await expect(undoBar(page)).toContainText("Linked $115.00 from Alex · 3 shares paid back · $35.00 left");
 
-  // Close keeps your place; Start resumes at the first card left.
-  await expect(card(page)).toContainText("Sam Park");
-  await page.getByRole("button", { name: /^Close/ }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await page.getByTestId("review-bar").getByRole("link", { name: "Start" }).click();
-  await expect(card(page)).toContainText("Sam Park");
-  await expect(progress(page)).toContainText(`3 of ${count}`);
+  // Money in from Alex: his drafted Los Tacos share ($30.00) is there to tick, from the draft above.
+  await expect(card(page)).toContainText("Alex Chen paid you");
+  await expect(page.getByRole("list", { name: "Alex Chen's open shares" })).toContainText("Dec 2");
+  await screenshot(page, testInfo, "review-money-in", { fullPage: false });
+  await main(page).click();
 
-  // A Zelle "from Alex Chen" is Alex's: the name reader finds him in the bank's words (N1).
-  await page.getByRole("button", { name: /^Skip/ }).click();
+  // Back: the card before, as you drafted it, saying so.
+  await page.getByRole("button", { name: /^Back/ }).click();
+  await expect(card(page)).toContainText("Alex Chen paid you");
+  await expect(page.getByTestId("draft-note")).toContainText("Drafted.");
+  await expect(page.getByTestId("draft-note")).toContainText("Not counted until you confirm.");
+
+  // Jump: the queue lists every card left, drafted ones with what they'll do.
+  const list = await queue(page, phone);
+  await expect(list.getByTestId("queue-card").filter({ hasText: "Los Tacos No. 1" }).first()).toHaveAttribute("data-state", "drafted");
+  await screenshot(page, testInfo, "review-queue", { fullPage: false });
+  await list.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
   await expect(card(page)).toContainText("Zelle from Alex Chen");
-  await expect(card(page)).toContainText("Is this Alex paying you back?");
 
-  await finishQueue(page);
-  await expect(page.getByTestId("all-caught-up")).toContainText(/^All caught up.*reviewed in \d+ minutes?\. 1 split saved, \d+ paybacks? linked\./s);
-  await screenshot(page, testInfo, "review-caught-up");
-  // Saved: Home has no bar now, and the split is on the row.
-  await page.getByRole("link", { name: "Back to Home" }).click();
-  await page.waitForURL((url) => url.pathname === "/");
-  await expect(page.getByTestId("review-bar")).toHaveCount(0);
+  // Nothing counted yet: Home's numbers are what's confirmed.
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
+  await open(page, "/");
+  if (spendBefore) await expect(page.getByTestId("your-spend")).toHaveText(spendBefore);
+  await expect(page.getByTestId("review-bar-details")).toContainText("3 drafted, not counted until you confirm");
+  await expect(page.getByTestId("to-review")).toHaveText(String(count));
+
+  // The summary: every draft and what it does; untick the Jordan category; Confirm the other two.
+  await open(page, "/review");
+  await page.getByTestId("open-summary").click();
+  await expect(summary(page)).toBeVisible();
+  await expect(lines(page)).toHaveCount(3);
+  await expect(summary(page)).toContainText("Los Tacos No. 1 → you $30.00 · Alex $30.00 · Sam $30.00");
+  await expect(page.getByTestId("what-changes")).toContainText("Your spend in December 2026");
+  await lines(page).filter({ hasText: "Jordan Lee" }).getByRole("checkbox").click();
+  await expect(page.getByTestId("confirm")).toHaveText("Confirm 2");
+  await screenshot(page, testInfo, "review-summary");
+  await page.getByTestId("confirm").click();
+  // The confirmed two leave the queue; Jordan stays drafted, on the summary.
+  await expect(lines(page)).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: "2 confirmed" })).toBeVisible();
+
+  // The split is saved, with history.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
   await expect(page.getByText("Sam Park").first()).toBeVisible();
+
+  // Another device (a new browser, signed in as the same account): the Jordan draft is there.
+  const other = await browser.newContext({ storageState: workerAccount, baseURL: testInfo.project.use.baseURL ?? "" });
+  try {
+    const second = await other.newPage();
+    await open(second, "/review");
+    await expect(second.getByTestId("card-slot")).toBeVisible();
+    await second.getByTestId("open-summary").click();
+    await expect(second.getByTestId("summary-line")).toHaveCount(1);
+    await expect(second.getByTestId("summary-line")).toContainText("Jordan Lee → just you · Gifts");
+    await second.getByRole("button", { name: /Keep reviewing/ }).click();
+    await draftTheRest(second);
+    await second.getByTestId("confirm").click();
+    await expect(second.getByTestId("all-caught-up")).toContainText("All caught up");
+    await expect(second.getByTestId("confirmed-lines")).toContainText("Jordan Lee → just you · Gifts");
+    await screenshot(second, testInfo, "review-caught-up");
+  } finally {
+    await other.close();
+  }
+  await open(page, "/");
+  await expect(page.getByTestId("review-bar")).toHaveCount(0);
 });
 
-test("M6 on a laptop: 1–9 pick people, ↵ saves, M just me, → skips, ⌘Z undoes, Esc closes; R on Home starts", async ({ page, workerEmail }, testInfo) => {
+test("M6 on a laptop: 1–9 pick people, ↵ next, ← back, → skip, Esc close; the queue's cards open; R on Home starts", async ({ page, workerEmail }, testInfo) => {
   test.skip(isPhone(testInfo), "keys are for the laptop");
   await withSplitHistory(page, workerEmail);
   await page.keyboard.press("r");
   await page.waitForURL("**/review");
-  // The queue sits on the left; the card in the middle.
-  const queue = page.getByRole("complementary", { name: "Queue" });
-  await expect(queue.getByRole("button", { name: /Los Tacos/ })).toHaveAttribute("aria-current", "step");
+  const column = page.getByRole("complementary", { name: "Queue" });
+  await expect(column.getByRole("button", { name: /Los Tacos/ }).first()).toHaveAttribute("aria-current", "step");
 
-  // 2 is the second face (Sam: Alex is first, pre-ticked); ↵ saves 3 ways.
-  await expect(card(page)).toContainText("Los Tacos No. 1");
   await page.keyboard.press("2");
   await expect(main(page)).toHaveText(/Split 3 ways · Next/);
   await page.keyboard.press("Enter");
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 3 ways");
-  await expect(queue.getByRole("link", { name: /Los Tacos/ })).toBeVisible();
-
-  // ⌘Z (Ctrl+Z) undoes it: Los Tacos is back.
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  await expect(undoBar(page)).toContainText("Undone.");
-
-  // M: just me. → skips the next.
-  await page.keyboard.press("m");
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1: just you");
   await expect(card(page)).toContainText("Jordan Lee");
-  // In a text field, keys are the field's: ⌘Z undoes the typing, not the last card (Los Tacos); ↵ on Back to card goes back.
+  await page.keyboard.press("ArrowLeft");
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  await expect(page.getByTestId("draft-note")).toBeVisible();
+  // In a text field, ↵ on Back to card goes back to the card.
+  await page.keyboard.press("ArrowRight");
+  await expect(card(page)).toContainText("Jordan Lee");
   await page.getByTestId("face-amount").first().click();
-  const yours = page.getByLabel("Your share");
-  await yours.fill("31");
-  await yours.press("ControlOrMeta+z");
-  await expect(undoBar(page)).not.toContainText("Undone.");
-  await expect(yours).toBeVisible();
   await page.getByRole("button", { name: "Back to card" }).focus();
   await page.keyboard.press("Enter");
-  await expect(card(page)).toContainText("Jordan Lee");
   await expect(card(page)).toContainText("Who was this for?");
-  await page.keyboard.press("ArrowRight");
+  // M: just me, drafted; the next card.
+  await page.keyboard.press("m");
   await expect(card(page)).toContainText("Alex Chen paid you");
-
-  // Click any card in the queue to jump to it.
-  await queue.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
+  await column.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
   await expect(card(page)).toContainText("Zelle from Alex Chen");
-  // N: Income or a gift, not a payback.
-  await page.keyboard.press("n");
-  await expect(undoBar(page)).toContainText("Zelle from Alex Chen: income or a gift, not a payback");
-
   await page.keyboard.press("Escape");
   await page.waitForURL((url) => url.pathname === "/");
 });
 
-test("M7 the next card shows only once the last save is read back; presses meanwhile do nothing", async ({ page, workerEmail }) => {
-  const ids = await withSplitHistory(page, workerEmail);
-  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
-  await expect(main(page)).toHaveText(/Yes, link \$125\.00 · Next/);
-  // Slow every server action, so the save is still out when the next press lands.
-  await page.route("**/*", async (route) => {
-    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 1500));
-    await route.continue();
-  });
+test("R8 one count everywhere: the header, Home's bar and the laptop nav say the same", async ({ page, workerEmail }, testInfo) => {
+  await withSplitHistory(page, workerEmail);
+  const home = Number(await page.getByTestId("to-review").innerText());
+  if (!isPhone(testInfo)) await expect(page.getByTestId("nav-review-count")).toHaveText(String(home));
+  await open(page, "/review");
+  expect(await total(page)).toBe(home);
+  // Drafting moves a card from to do to drafted; the count of cards left stays until you confirm.
   await main(page).click();
-  await expect(main(page)).toHaveText(/Saving…/);
-  await expect(card(page)).toContainText("Alex Chen paid you");
-  await expect(card(page)).toContainText("+$150.00");
-  await main(page).click();
-  await page.keyboard.press("Enter");
-  await expect(undoBar(page)).toContainText("Linked $125.00 from Alex · 3 shares paid back", { timeout: 15_000 });
-  await page.unrouteAll({ behavior: "wait" });
-  // The next card of Alex's reads the saved ledger: nothing of his is left to pay, so nothing is offered twice.
-  await open(page, `/review?row=${ids.rows["venmo-alex-160"]}`);
-  await expect(card(page)).toContainText("What did Alex pay you back for?");
-  await expect(main(page)).toHaveText(/Save · Next/);
+  await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
+  expect(await total(page)).toBe(home);
+  if (!isPhone(testInfo)) await expect(page.getByTestId("queue-counts")).toHaveText(`${home - 1} to do · 1 drafted`);
 });
 
-test("M3 saving a card's category counts it done and keeps it on screen; Skip then moves on without losing it", async ({ page, workerEmail }) => {
+test("R2 a draft changed underneath asks for another look, and Next keeps it", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, "/review");
+  await main(page).click();
+  // The draft lands on the server before you go elsewhere.
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
+  // Los Tacos gets a category on its own screen.
+  await open(page, `/activity/${ids.rows["tacos-new"]}`);
+  await page.getByRole("button", { name: /^Category:/ }).first().click();
+  await page.getByRole("option", { name: /Bars/ }).click();
+  await expect(page.getByTestId("history-entry").first()).toContainText("Category");
+  await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+  await expect(page.getByTestId("draft-note")).toContainText("Look again.");
+  await expect(page.getByTestId("draft-note")).toContainText("changed somewhere else");
+  await expect(slot(page)).toHaveAttribute("data-state", "look");
+  await main(page).click();
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
+  await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+  await expect(slot(page)).toHaveAttribute("data-state", "drafted");
+});
+
+test("R9 a confirmed card leaves the laptop's list with a short exit, and the count drops", async ({ page, workerEmail }, testInfo) => {
+  test.skip(isPhone(testInfo), "the list is the laptop's column");
   await withSplitHistory(page, workerEmail);
   await open(page, "/review");
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  const count = Number((await progress(page).innerText()).replace(/^.*of /s, ""));
-  await page.getByRole("button", { name: "Category: No category" }).click();
-  await page.getByRole("option", { name: /Bars/ }).click();
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1: Bars");
-  // Still the card, to say who it was for, with the same suggestion (Alex, and why); counted done.
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  await expect(page.getByRole("checkbox", { name: /^Alex Chen/ })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByTestId("split-why")).toContainText("Alex is ticked: you split Los Tacos No. 1 with them 2 times.");
-  await expect(progress(page)).toContainText(`1 of ${count}`);
-  // Split it, then undo the split: the category still checks the row, so the card stays counted done.
   await main(page).click();
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 2 ways");
-  await undoBar(page).getByRole("button", { name: "Undo" }).click();
-  await expect(undoBar(page)).toContainText("Undone.");
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  await expect(progress(page)).toContainText(`1 of ${count}`);
-  await page.getByRole("button", { name: /^Skip/ }).click();
-  await expect(card(page)).toContainText("Jordan Lee");
-  await expect(progress(page)).toContainText(`2 of ${count}`);
-  // Close and come back: it's done, not lost and not asked again; the run still counts it.
-  await open(page, "/review");
-  await expect(card(page)).toContainText("Jordan Lee");
-  await expect(progress(page)).toContainText(`2 of ${count}`);
+  const column = page.getByRole("complementary", { name: "Queue" });
+  const before = await column.getByTestId("queue-card").count();
+  await page.getByTestId("open-summary").click();
+  await page.getByTestId("confirm").click();
+  await expect(column.getByTestId("queue-card")).toHaveCount(before - 1);
+  await expect(column.locator("[data-leaving]")).toHaveCount(0);
 });
 
-test("M3 a card undone elsewhere leaves the run for good: once its row is reviewed another way, its old words don't come back", async ({ page, workerEmail }, testInfo) => {
-  test.skip(isPhone(testInfo), "the laptop's queue lists what's done");
+test("M7 the next card shows at once while the draft is on its way, worked out with that draft on top", async ({ page, workerEmail }) => {
   const ids = await withSplitHistory(page, workerEmail);
-  await open(page, "/review");
-  await main(page).click();
-  await expect(undoBar(page)).toContainText("Los Tacos No. 1 split 2 ways");
-  // Undo it from the row's own history, then label it there (which reviews it again).
-  await open(page, `/activity/${ids.rows["tacos-new"]}`);
-  await page.getByTestId("history-entry").first().getByRole("button", { name: /Undo/ }).click();
-  await expect(page.getByRole("link", { name: "Review it" })).toBeVisible();
-  await open(page, "/review");
-  await expect(card(page)).toContainText("Los Tacos No. 1");
-  await open(page, `/activity/${ids.rows["tacos-new"]}`);
-  await page.getByRole("button", { name: "Category: No category" }).click();
-  await page.getByRole("option", { name: /Bars/ }).click();
-  await expect(page.getByRole("link", { name: "Review it" })).toHaveCount(0);
-  // Back in the queue: Los Tacos is neither a card nor a ✓ with its old "split" words.
-  await open(page, "/review");
-  const queue = page.getByRole("complementary", { name: "Queue" });
-  await expect(queue.getByRole("link", { name: /Los Tacos/ })).toHaveCount(0);
-  await expect(card(page)).not.toContainText("Los Tacos No. 1");
-});
-
-test.describe("read-back failing", () => {
-  test.use({ expectedConsoleError: /Failed to fetch|net::ERR_FAILED|Server Components|digest/ });
-
-  test("M7 a save that can't be read back holds the queue: no card from a stale screen, and Reload", async ({ page, workerEmail }) => {
-  const ids = await withSplitHistory(page, workerEmail);
-  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
-  // The save goes through; every read after it fails.
-  let saves = 0;
+  await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+  // Slow every server action: the draft is still out when the next card shows.
   await page.route("**/*", async (route) => {
-    const headers = route.request().headers();
-    if (route.request().method() === "POST" && headers["next-action"] && saves++ > 0) return route.abort();
-    // The app's own refresh (a Plaid ping or another tab would trigger one) fails too, so the screen stays behind until Reload.
-    if (headers["rsc"] && saves > 0) return route.abort();
+    if (route.request().method() === "POST" && route.request().headers()["next-action"]) await new Promise((r) => setTimeout(r, 2000));
     await route.continue();
   });
   await main(page).click();
-  await expect(page.getByTestId("review-stale")).toContainText("the next card waits for a reload.");
-  await expect(card(page)).toHaveCount(0);
+  await expect(card(page)).toContainText("Jordan Lee", { timeout: 1_000 });
+  await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
   await page.unrouteAll({ behavior: "wait" });
-  // One notice says so, with Reload (the app's): the queue itself only says why no card shows.
-  await expect(page.getByRole("button", { name: "Reload" })).toHaveCount(1);
-  // The save just made can still be undone from the held screen.
-  await expect(undoBar(page).getByRole("button", { name: "Undo" })).toBeVisible();
-  await page.getByTestId("stale-notice").getByRole("button", { name: "Reload" }).click();
-  await expect(card(page)).toBeVisible();
-  await expect(card(page)).not.toContainText("+$150.00");
-  // The run still counts the card saved while the screen was behind.
-  await expect(progress(page)).toContainText(/^(To review: )?2 of /);
+  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
+  // Saved on the server: a reload still has it.
+  await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+  await expect(page.getByTestId("draft-note")).toContainText("Drafted.");
 });
+
+test("R11 Refund on a money-in card is the Refund sheet's own list of charges, and a pick is a draft that waits for Confirm", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
+  await page.getByRole("button", { name: "Something else" }).click();
+  await page.getByRole("button", { name: "Refund" }).click();
+  await expect(card(page)).toContainText("Refund of which charge?");
+  // Enter here has no answer to give but a charge: it says so, and drafts nothing (not a payback from the list before).
+  await page.keyboard.press("Enter");
+  await expect(card(page).getByRole("alert")).toHaveText("Tap the charge it refunds.");
+  await expect(page.getByTestId("open-summary")).toHaveCount(0);
+  const charges = page.getByRole("list", { name: "Charges" });
+  await charges.getByTestId("pick-row").filter({ hasText: "Ticketmaster" }).click();
+  // Drafted, not saved: the next card, and the summary says what it will do.
+  await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
+  await page.getByTestId("open-summary").click();
+  await expect(lines(page)).toHaveCount(1);
+  await expect(lines(page)).toContainText("Alex Chen → Refund of Ticketmaster");
 });
+
+/** One step on a money-in card, and what must hold after it. */
+type CardStep =
+  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" }
+  | { see: "shares" | "paidFor" | "refund"; whole?: "ticked" | "unticked"; lastShare?: "ticked" | "unticked" }
+  | { alert: string | RegExp }
+  | { drafted: RegExp | null };
+
+test("R11 the money-in card's views, every way through: answers survive, and Enter drafts only the view on screen's", async ({ page, workerEmail }) => {
+  test.setTimeout(240_000);
+  const ids = await withSplitHistory(page, workerEmail);
+  const heading = { shares: /^Is this Alex paying you back\?$/, paidFor: /^What did .* pay you back for\?$/, refund: /^Refund of which charge\?$/ };
+  const wholeFoods = () => page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox");
+  const lastShare = () => page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox").last();
+  const run = async (row: string, steps: CardStep[]) => {
+    await open(page, `/review?row=${row}`);
+    for (const step of steps) {
+      if ("do" in step) {
+        if (step.do === "untick last share") await lastShare().click();
+        else if (step.do === "tick Whole Foods") await wholeFoods().click();
+        else if (step.do === "leave the rest") await page.getByText(/Leave the \$[\d.,]+ on the payment/).click();
+        else if (step.do === "Something else") await page.getByRole("button", { name: "Something else" }).click();
+        else if (step.do === "open shares") await page.getByRole("button", { name: "Alex's open shares" }).click();
+        else if (step.do === "Refund") await page.getByRole("button", { name: "Refund", exact: true }).click();
+        else if (step.do === "Not a refund") await page.getByRole("button", { name: "Not a refund" }).click();
+        else if (step.do === "Close") {
+          await page.getByRole("button", { name: /^Close/ }).click();
+          await page.waitForURL((url) => url.pathname === "/");
+        }
+        else {
+          // The card's Enter, with nothing focused (in a field, the field keeps its keys).
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.keyboard.press("Enter");
+        }
+      } else if ("see" in step) {
+        // Only the view on screen is visible; the others are kept (mounted) but hidden.
+        for (const [v, h] of Object.entries(heading)) {
+          const visible = page.getByRole("heading", { name: h });
+          if (v === step.see) await expect(visible).toBeVisible();
+          else await expect(visible).toBeHidden();
+        }
+        if (step.whole) await expect(wholeFoods()).toHaveAttribute("aria-checked", step.whole === "ticked" ? "true" : "false");
+        if (step.lastShare) await expect(lastShare()).toHaveAttribute("aria-checked", step.lastShare === "ticked" ? "true" : "false");
+      } else if ("alert" in step) {
+        await expect(card(page).getByRole("alert")).toHaveText(step.alert);
+      } else {
+        await draftsLanded(page);
+        if (step.drafted === null) {
+          // Still on the card: nothing drafted anywhere. Left it: reopen it, and it has no draft.
+          if (new URL(page.url()).pathname === "/review") await expect(page.getByTestId("open-summary")).toHaveCount(0);
+          else {
+            await open(page, `/review?row=${row}`);
+            await expect(page.getByTestId("draft-note")).toHaveCount(0);
+          }
+        } else {
+          await open(page, `/review?row=${row}`);
+          await expect(page.getByTestId("draft-note")).toContainText(step.drafted);
+          await page.getByRole("button", { name: "Clear draft" }).click();
+          await draftsLanded(page);
+        }
+      }
+    }
+  };
+  const paths: { name: string; row: string; steps: CardStep[] }[] = [
+    {
+      name: "Alex owes: shares (one unticked) → paid back for (Whole Foods) → refund → back → shares → Enter drafts the shares",
+      row: ids.rows["venmo-alex-150"] ?? "",
+      steps: [
+        { see: "shares", lastShare: "ticked" },
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "Refund" },
+        { see: "refund" },
+        { do: "Enter" },
+        { alert: "Tap the charge it refunds." },
+        { drafted: null },
+        { do: "Not a refund" },
+        { see: "paidFor", whole: "ticked" },
+        { do: "open shares" },
+        { see: "shares", lastShare: "unticked" },
+        { do: "Enter" },
+        { drafted: /Alex Chen → (?!.*Whole Foods)/ },
+      ],
+    },
+    {
+      name: "Alex owes: paid back for (Whole Foods) → shares → refund → back → paid back for → Enter drafts what it paid back for",
+      row: ids.rows["zelle-alex-110"] ?? "",
+      steps: [
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "open shares" },
+        { see: "shares" },
+        { do: "Refund" },
+        { do: "Not a refund" },
+        { see: "shares" },
+        { do: "Something else" },
+        { see: "paidFor", whole: "ticked" },
+        // Whole Foods doesn't cover all $110.00: Enter gives this view's own answer, which says so, and drafts nothing.
+        { do: "Enter" },
+        { alert: /to go/ },
+        { drafted: null },
+        { do: "leave the rest" },
+        { do: "Enter" },
+        { drafted: /Whole Foods/ },
+      ],
+    },
+    {
+      name: "Alex owes: untick a share, then leave from what it paid back for: leaving keeps that view's answer, never the shares",
+      row: ids.rows["venmo-alex-150"] ?? "",
+      steps: [
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        // Whole Foods alone doesn't cover it: this view has nothing to send yet, so leaving keeps nothing.
+        { do: "Close" },
+        { drafted: null },
+        { do: "untick last share" },
+        { do: "Something else" },
+        { do: "tick Whole Foods" },
+        { do: "leave the rest" },
+        { do: "Close" },
+        { drafted: /Whole Foods/ },
+      ],
+    },
+    {
+      name: "nobody owes: paid back for (Whole Foods) → refund (no charge to pick) → back → Enter drafts what it paid back for",
+      row: ids.rows["deposit"] ?? "",
+      steps: [
+        { see: "paidFor", whole: "unticked" },
+        { do: "tick Whole Foods" },
+        { do: "Refund" },
+        { see: "refund" },
+        { do: "Enter" },
+        { alert: "There's no charge to pick here: tap Not a refund." },
+        { drafted: null },
+        { do: "Not a refund" },
+        { see: "paidFor", whole: "ticked" },
+        { do: "leave the rest" },
+        { do: "Enter" },
+        { drafted: /Mobile deposit → Whole Foods/ },
+      ],
+    },
+  ];
+  for (const path of paths) {
+    await test.step(path.name, () => run(path.row, path.steps));
+  }
+});
+
+test("R11 two payments from someone new: the second card answers them by name, and Confirm makes them once and saves both", async ({ page, workerEmail }) => {
+  const { stdout } = await runDecember(workerEmail, "--new-sender");
+  const ids = JSON.parse(stdout) as DecemberIds;
+  await addRows(page, [{ account: "Venmo", amount: 2000, name: "Sean Diaz", date: "2026-12-29" }]);
+  // First card: Sean's $47.00 paid for Island Grind (Sean is new: this draft plans him).
+  await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
+  await page.getByTestId("purchase").filter({ hasText: "Island Grind" }).getByRole("checkbox").click();
+  await main(page).click();
+  await draftsLanded(page);
+  // Second card: Sean's $20.00. His share from the first card exists only in that plan, so it isn't offered: the card asks what it paid for.
+  await open(page, "/review");
+  await page.getByTestId("open-summary").waitFor();
+  const queueList = await queue(page, isPhone(test.info()));
+  await queueList.getByTestId("queue-card").filter({ hasText: "Sean Diaz" }).filter({ hasText: "$20.00" }).getByRole("button").click();
+  await expect(card(page)).toContainText("What did Sean pay you back for?");
+  await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
+  await main(page).click();
+  await draftsLanded(page);
+  // Confirm just these two: both saved, none refused; one Sean in People.
+  await open(page, "/review");
+  await page.getByTestId("open-summary").click();
+  for (const line of await lines(page).all()) {
+    if (!/Sean Diaz/.test(await line.innerText())) await line.getByRole("checkbox").click();
+  }
+  await expect(page.getByTestId("confirm")).toHaveText("Confirm 2");
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("review-notice")).toContainText("2 confirmed");
+  await open(page, "/people");
+  await expect(page.getByTestId("person").filter({ hasText: "Sean Diaz" })).toHaveCount(1);
+});
+
+// A keyboard can tick and answer before the next frame (Space, then Enter): the answer is the one with that tick, never
+// the card as it was a render ago. Each case changes something and answers in one go, with nothing in between.
+for (const how of ["Enter", "the main button"] as const) {
+  const answer = how === "Enter" ? "blur-enter" : "main";
+  test(`R11 ${how} right after a tick, in the same moment, answers with that tick (money in): the card never reads a stale answer`, async ({ page, workerEmail }) => {
+    const ids = await withSplitHistory(page, workerEmail);
+    // The made-up Mobile deposit (+$500.00): what did it pay back for? Tick Whole Foods, leave the rest, answer.
+    await open(page, `/review?row=${ids.rows["deposit"]}`);
+    await page.getByText(/Leave the \$[\d.,]+ on the payment/).waitFor({ state: "detached" }).catch(() => undefined);
+    await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
+    await page.evaluate((answer) => {
+      [...document.querySelectorAll("label")]
+        .find((l) => /Leave the \$[\d.,]+ on the payment/.test(l.textContent ?? ""))
+        ?.querySelector("input")
+        ?.click();
+      if (answer === "main") return (document.querySelector("[data-testid=main-action]") as HTMLElement | null)?.click();
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, answer);
+    await draftsLanded(page);
+    await open(page, `/review?row=${ids.rows["deposit"]}`);
+    await expect(page.getByTestId("draft-note")).toContainText(/Mobile deposit → Whole Foods/);
+  });
+
+  test(`R11 ${how} right after a face, in the same moment, answers with that face (a split): the card never reads a stale answer`, async ({ page, workerEmail }) => {
+    await withSplitHistory(page, workerEmail);
+    // Los Tacos, Alex pre-ticked: tap Sam and answer at once.
+    await open(page, "/review");
+    await expect(card(page)).toContainText("Los Tacos No. 1");
+    const rowId = await slot(page).getAttribute("data-row-id");
+    await page.evaluate((answer) => {
+      (document.querySelector("[role=checkbox][aria-label^='Sam Park']") as HTMLElement | null)?.click();
+      if (answer === "main") return (document.querySelector("[data-testid=main-action]") as HTMLElement | null)?.click();
+      (document.activeElement as HTMLElement | null)?.blur();
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    }, answer);
+    await draftsLanded(page);
+    await open(page, `/review?row=${rowId}`);
+    await expect(page.getByTestId("draft-note")).toContainText(/Los Tacos No\. 1 → .*Sam/);
+  });
+}

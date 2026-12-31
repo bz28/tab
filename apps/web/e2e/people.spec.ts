@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
+import { confirmDrafts, expect, expectFitsWidth, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
  * Money in from someone who owes nothing ("What did Sean pay you back for?"),
@@ -49,7 +49,7 @@ test("N1 N2 N4 money in from someone new: what did Sean pay you back for? Island
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "money-in-what-for");
   await main(page).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("Sean paid you back $47.00 for Island Grind");
+  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("Sean Diaz → Island Grind $47.00")]);
 
   // Sean is on People, settled; Island Grind is split: your part $126.65.
   await open(page, "/people");
@@ -85,7 +85,7 @@ test("N3 several purchases: amounts change, Save waits until they add up, or you
   await page.getByLabel("Amount for Island Grind").fill("20");
   await page.getByText(/Leave the \$7\.00 on the payment/).click();
   await main(page).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("Sean paid you back $40.00 for 2 purchases · $7.00 left");
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/Sean Diaz → Whole Foods \$20\.00, Island Grind \$20\.00 · \$7\.00 left/)]);
 });
 
 test("N3 money in from someone who owes: their shares, named by purchase and person; Something else, Income or a gift, Refund", async ({ page, december }) => {
@@ -100,10 +100,10 @@ test("N3 money in from someone who owes: their shares, named by purchase and per
   // Alex's own open share shows on its purchase.
   await expect(purchase(page, "Los Tacos No. 1")).toContainText("Alex owes $40.00");
   await page.getByRole("button", { name: "Refund" }).click();
-  await expect(card(page)).toContainText("Which purchase does it refund?");
-  await page.getByRole("button", { name: "Back" }).click();
+  await expect(card(page)).toContainText("Refund of which charge?");
+  await page.getByRole("button", { name: "Not a refund" }).click();
   await page.getByRole("button", { name: /^Income or a gift/ }).click();
-  await expect(page.getByTestId("undo-bar")).toContainText("Zelle from Alex Chen: income or a gift, not a payback");
+  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("Zelle from Alex Chen → Income")]);
 });
 
 test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap", async ({ page, december }) => {

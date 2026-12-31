@@ -14,7 +14,7 @@ export const POLL_MS = { pulling: 3_000, idle: 10_000 } as const;
  * Keeps every screen current without a reload (L1). The layout renders with
  * a stamp of everything the screens show; this asks the server for the stamp
  * now and then (and when you come back to the tab), and when it differs,
- * refreshes the app's server data, which starts the screens' store afresh.
+ * refreshes the app's server data, which is read into the screens' one store (`replace`).
  * That covers rows a Plaid ping brought in after the page loaded, the daily
  * sync, a change made in another tab, and connecting or disconnecting. It
  * waits while one of your changes is on its way, and only asks while the
@@ -33,7 +33,7 @@ export function LiveData({ fresh }: { fresh: Freshness }) {
         const res = await fetch("/api/plaid/status", { cache: "no-store" }).catch(() => null);
         const now = res?.ok ? ((await res.json().catch(() => null)) as Freshness | null) : null;
         if (stopped) return;
-        if (now && now.stamp !== fresh.stamp && store.getSaving() === 0) router.refresh();
+        if (now && now.stamp !== fresh.stamp && store.getPending() === 0) router.refresh();
       }
       if (!stopped) timer = window.setTimeout(check, pulling ? POLL_MS.pulling : POLL_MS.idle);
     };
