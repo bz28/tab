@@ -16,8 +16,6 @@ import { useTabStore } from "@/lib/tab/store";
 import { addedRowHref } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
-/** Today in New York, read when the sheet opens: the day a new payment is dated unless you change it. */
-
 /**
  * "+ Add": a payment your bank won't show (cash, or another way), so you can
  * split it and link paybacks to it. Saved, it opens on its own screen, ready

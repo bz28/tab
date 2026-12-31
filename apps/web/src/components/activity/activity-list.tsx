@@ -3,7 +3,7 @@
 import { countedIn, NEW_YORK, totals, ME, type Counted } from "@tab/ledger";
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { MerchantTile } from "@/components/avatar";
@@ -12,7 +12,7 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { Sheet } from "@/components/sheet";
-import { formatDay, formatMonth } from "@/lib/dates";
+import { formatDay, formatMonth, shortMonth } from "@/lib/dates";
 import { isLaptop } from "@/lib/laptop";
 import type { TabView } from "@/lib/server/labels/read";
 import { useThisYear } from "@/lib/tab/today";
@@ -40,7 +40,7 @@ export function ActivityList({
   rows,
   drawn,
   selected,
-  beside,
+  besideId,
   hrefOf,
   onSelect,
   onReveal,
@@ -56,13 +56,13 @@ export function ActivityList({
   drawn: RowView[];
   selected: number;
   /** The row shown beside the list on a laptop. */
-  beside: number;
+  besideId: string | null;
   hrefOf: (rowId: string) => string;
   onSelect: (index: number) => void;
   /** Draw at least this many rows (a jump to a month further down). */
   onReveal: (count: number) => void;
-  /** What a month's header adds up: Home's number the list is about, your spend otherwise; none in a list where it's always $0. */
-  counted: Counted | null;
+  /** What a month's header adds up: Home's number the list is about, else your spend (said only when some month adds to it). */
+  counted: Counted;
   /** The person filter: each row says that person's share. */
   person: string | null;
   /** The note above the first row from before your start date. */
@@ -73,13 +73,23 @@ export function ActivityList({
   const months = useMemo(() => byMonth(rows), [rows]);
   // What each month's rows add up to: the ledger's totals for exactly those rows, so a month says what Home would.
   const monthTotals = useMemo(() => {
-    if (!counted) return new Map<string, number>();
-    return new Map(months.map((m) => [m.month, countedIn(totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(m.rows.map((v) => v.row.id)) }), counted)]));
+    const each = new Map(months.map((m) => [m.month, countedIn(totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(m.rows.map((v) => v.row.id)) }), counted)]));
+    // A list that never adds to the number (transfers, paybacks, income) says nothing, rather than $0.00 on every month.
+    return [...each.values()].some((cents) => cents !== 0) ? each : new Map<string, number>();
   }, [months, counted, tab]);
   const position = useMemo(() => new Map(rows.map((v, i) => [v.row.id, i])), [rows]);
   const [picking, setPicking] = useState(false);
   // The month picked, until the picker has closed and the list can scroll to it.
   const jump = useRef<string | null>(null);
+  // Once the picker has closed (and handed the page its scroll back), bring the month picked to the top.
+  useEffect(() => {
+    const month = jump.current;
+    if (picking || !month) return;
+    jump.current = null;
+    const header = document.getElementById(`month-${month}`);
+    header?.scrollIntoView({ block: "start" });
+    header?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }, [picking]);
 
   const drawnMonths = byMonth(drawn);
   // The note on rows from before your start date sits above the first day of them.
@@ -115,7 +125,7 @@ export function ActivityList({
                     {formatMonth(m.month)}
                     <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
                   </button>
-                  {counted && amount !== undefined && (
+                  {amount !== undefined && (
                     <span data-testid="month-total" className="text-caption text-muted-foreground">
                       <Term name={counted} label={countedLabels[counted]} />{" "}
                       <Money cents={amount} className="font-medium text-foreground" />
@@ -141,7 +151,7 @@ export function ActivityList({
                                 view={view}
                                 href={hrefOf(view.row.id)}
                                 selected={i === selected}
-                                beside={i === beside}
+                                beside={view.row.id === besideId}
                                 onSelect={() => onSelect(i)}
                                 person={person}
                               />
@@ -163,14 +173,8 @@ export function ActivityList({
         onOpenChange={setPicking}
         title="Jump to a month"
         onCloseAutoFocus={(event) => {
-          const month = jump.current;
-          const header = month && document.getElementById(`month-${month}`);
-          jump.current = null;
-          if (!header) return;
-          // Not back to the header that opened it: to the month picked, at the top.
-          event.preventDefault();
-          header.scrollIntoView({ block: "start" });
-          header.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+          // Not back to the header that opened it: to the month picked (below, once the picker is gone).
+          if (jump.current) event.preventDefault();
         }}
       >
         <MonthPicker
@@ -207,7 +211,7 @@ function MonthPicker({ months, onPick }: { months: { month: string; count: numbe
                     aria-label={`${formatMonth(m.month)}, ${m.count === 1 ? "1 payment" : `${m.count} payments`}`}
                     className="tap press flex h-14 w-full flex-col items-center justify-center rounded-xl bg-secondary text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                   >
-                    <span className="font-medium">{formatMonth(m.month).split(" ")[0]?.slice(0, 3)}</span>
+                    <span className="font-medium">{shortMonth(m.month)}</span>
                     <span className="text-[0.75rem] text-muted-foreground tabular-nums">{m.count}</span>
                   </button>
                 </li>
@@ -248,6 +252,8 @@ function ActivityRow({
   const accountName = view.account?.name ?? "Unknown account";
   const detail = [accountName, labels.type !== "Spending" ? labels.type : null].filter(Boolean).join(" · ");
   const badges = badgesOf(view);
+  // A laptop's columns already say transfer, payback and who it's split with: under the name, only what they don't.
+  const tableBadges = badges.filter((b) => b.kind !== "transfer" && b.kind !== "payback" && b.kind !== "split");
   const people = peopleOn(state, view).map((id) => shortName(state, id));
   const split = (labels.type === "Spending" || labels.type === "Refund") && labels.shares.some((s) => s.person !== ME) && labels.shares.some((s) => s.person === ME);
   const share = person ? labels.shares.find((s) => s.person === person) : undefined;
@@ -275,9 +281,9 @@ function ActivityRow({
               {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
             </span>
             {/* A laptop's badges, under the name, so a long one never hides who it was. */}
-            {badges.length > 0 && (
+            {tableBadges.length > 0 && (
               <span className="hidden flex-wrap gap-1 lg:flex">
-                {badges.map((badge) => (
+                {tableBadges.map((badge) => (
                   <RowBadge key={badge.kind} badge={badge} className="h-5 px-2 text-[0.75rem]" />
                 ))}
               </span>

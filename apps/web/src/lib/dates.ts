@@ -54,9 +54,11 @@ export function formatRange(from: string, to: string, thisYear: ThisYear): strin
 
 /** "December 2026" for a month (`YYYY-MM`, or any day in it). A month always names its year. */
 export function formatMonth(month: string): string {
-  const [y, m] = parts(month);
-  return `${longMonths[m - 1] ?? ""} ${y}`;
+  return `${monthName(month)} ${parts(month)[0]}`;
 }
+
+/** "December" for a month (`YYYY-MM`, or any day in it), its name alone. */
+export const monthName = (month: string) => longMonths[parts(month)[1] - 1] ?? "";
 
 /** "Dec" for a month (`YYYY-MM`, or any day in it). */
 export const shortMonth = (month: string) => months[parts(month)[1] - 1] ?? "";

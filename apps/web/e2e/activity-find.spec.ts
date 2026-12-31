@@ -114,8 +114,11 @@ test("S4 split rows say who they're split with, and a person filter shows their 
 test("S5 months: a sticky header with what the month adds up to, the same as Home's; tap it to jump to another month", async ({ page }, testInfo) => {
   await open(page, "/?p=month&from=2026-12-01");
   const homeSpend = (await page.getByTestId("your-spend").innerText()).replace(/\s+/g, "");
+  // A year of older payments, one a month, so November has months under it to scroll past.
+  await addRows(page, Array.from({ length: 12 }, (_, i) => ({ account: "Chase Sapphire", amount: -1250, name: "Blue Bottle", date: `2025-${String(i + 1).padStart(2, "0")}-15` })));
   await open(page, "/activity");
-  await expect(page.getByTestId("month-header")).toHaveText(["January 2027", "December 2026", "November 2026"]);
+  await expect(page.getByTestId("month-header").first()).toHaveText("January 2027");
+  await expect(page.getByTestId("month-header")).toHaveCount(15);
   const december = page.locator('[data-testid="month"][data-month="2026-12"]');
   await expect(december.getByTestId("month-total")).toContainText(homeSpend);
 
@@ -148,4 +151,32 @@ test("S6 on a laptop, a table: a click shows the whole row beside the list, Open
   await screenshot(page, testInfo, "S6-laptop-table", { fullPage: false });
   await panel.getByRole("link", { name: "Open" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Ticketmaster" })).toBeVisible();
+});
+
+test("S6 beside the list, an edit that takes the row out of the list still says Saved, with Undo that brings it back; its sheets go back to the list", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await open(page, "/activity?category=none");
+  const first = rows(page).first();
+  const id = (await first.getAttribute("data-row-id")) ?? undefined;
+  await first.getByRole("link").click();
+  const panel = page.getByTestId("row-panel");
+  // Split opened from the panel comes back to this list, not the row's own screen.
+  await expect(panel.getByRole("link", { name: "Split" })).toHaveAttribute("href", /back=%2Factivity%3Fcategory%3Dnone$/);
+  // A category takes it out of "No category": it stays beside the list, saying so, with Undo.
+  await panel.getByRole("button", { name: /^Category: No category/ }).click();
+  await page.getByRole("option", { name: "Bars" }).click();
+  await expect(row(page, id)).toHaveCount(0);
+  const notice = page.getByTestId("row-notice");
+  await expect(notice).toContainText("Saved");
+  await expect(panel.getByRole("button", { name: /^Category: Bars/ })).toBeVisible();
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, id)).toBeVisible();
+});
+
+test("S5 a list that never adds to your spend (transfers) shows no month totals, never $0.00 on every month", async ({ page }) => {
+  await open(page, "/activity?type=Transfer");
+  await expect(page.getByTestId("month-header").first()).toBeVisible();
+  await expect(page.getByTestId("month-total")).toHaveCount(0);
+  await open(page, "/activity");
+  await expect(page.getByTestId("month-total").first()).toBeVisible();
 });

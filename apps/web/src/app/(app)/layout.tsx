@@ -16,11 +16,13 @@ import { TodayProvider } from "@/lib/tab/today";
 export default async function AppLayout({ children, sheet }: Readonly<{ children: React.ReactNode; sheet: React.ReactNode }>) {
   const user = await requireUser();
   // What's changed and what's still syncing: read first, so a change landing mid-render shows as a new stamp (L1).
-  const fresh = await freshness(ownerDb(), user.id);
+  // One moment for both: the stamp names today, so the day turning refreshes today on every screen (LiveData).
+  const now = new Date();
+  const fresh = await freshness(ownerDb(), user.id, now);
   // Everything the screens show, read as you (your rows only); changes go through the write path's actions.
   const view = await readTab(ownerDb(), user.id);
   // Today in New York, read once here: every date on every screen says its year when it isn't this one.
-  const today = todayIn(new Date());
+  const today = todayIn(now);
   return (
     <TodayProvider today={today}>
     <TabProvider initial={view}>

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AddRowButton } from "@/components/activity/added-row-sheet";
 import { ActivityList } from "@/components/activity/activity-list";
 import { Chip, DatesSheet, FiltersSheet } from "@/components/activity/filters-sheet";
-import { RowDetail } from "@/components/activity/row-detail";
+import { RowBeside } from "@/components/activity/row-beside";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
@@ -104,9 +104,15 @@ export function ActivityScreen() {
   const shown = filters;
   const query = filtersToQuery(shown);
   const rows = useMemo(() => filterRows(tab, shown), [tab, shown]);
-  const [picked, setSelected] = useState(-1);
-  // The selection stays on the list as it shrinks (rows leave To review).
-  const selected = Math.min(picked, rows.length - 1);
+  // The row you picked (a click, J or K), by id, and where it was in the list. An edit that takes it out of the
+  // list (a filter it no longer matches) leaves it beside the list, saying Saved with Undo; J and K go on from
+  // where it was. A row you added follows its next version (`RowBeside`).
+  const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
+  const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
+  const select = (at: number) => {
+    const view = rows[at];
+    setPicked(view ? { id: view.row.id, at } : null);
+  };
   // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
   const [pages, setPages] = useState(1);
   const drawn = rows.slice(0, Math.max(pages * PAGE, selected + 1));
@@ -132,7 +138,7 @@ export function ActivityScreen() {
 
   /** Changes some filters, over the newest ones asked for and what's in the box. Writes the address at once. */
   const go = (patch: Partial<Filters>) => {
-    setSelected(-1);
+    setPicked(null);
     const box = searchBox.current;
     const next: Filters = { ...latest.current, q: box?.value ?? latest.current.q, ...patch };
     if (box && box.value !== next.q) box.value = next.q;
@@ -158,8 +164,9 @@ export function ActivityScreen() {
       const key = event.key.toLowerCase();
       if (key === "j" || key === "k") {
         event.preventDefault();
-        const next = Math.max(0, Math.min(list.length - 1, at + (key === "j" ? 1 : -1)));
-        setSelected(next);
+        // From the picked row; one that left the list leaves its place, so J is the row now there.
+        const from = at >= 0 || !picked ? at : key === "j" ? picked.at - 1 : picked.at;
+        select(Math.max(0, Math.min(list.length - 1, from + (key === "j" ? 1 : -1))));
         return;
       }
       // A row you've moved focus to (Tab) is the one the keys act on; otherwise the selected one.
@@ -197,8 +204,8 @@ export function ActivityScreen() {
   // What the rows on screen add up to (the ledger's totals for exactly these rows), so a number on Home matches its list.
   const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
 
-  // On a laptop the selected row (a click, J/K, or the first) sits beside the list, all of it.
-  const panelRow = rows[selected] ?? rows[0];
+  // On a laptop the picked row (a click, J/K), or the first, sits beside the list, all of it.
+  const besideId = picked?.id ?? rows[0]?.row.id ?? null;
   // What the list covers: its first and last day, with the years when they aren't this one.
   const days = rows.map((v) => v.date).sort();
   const first = days[0];
@@ -394,11 +401,11 @@ export function ActivityScreen() {
           rows={rows}
           drawn={drawn}
           selected={selected}
-          beside={panelRow && laptop ? Math.max(selected, 0) : -1}
+          besideId={laptop ? besideId : null}
           hrefOf={hrefOf}
-          onSelect={setSelected}
+          onSelect={select}
           onReveal={(count) => setPages((p) => Math.max(p, Math.ceil(count / PAGE)))}
-          counted={filters.view === "all" ? (heading?.counted ?? "yourSpend") : null}
+          counted={heading?.counted ?? "yourSpend"}
           person={filters.person}
           startNote={beforeNote}
           listRef={listRef}
@@ -446,12 +453,10 @@ export function ActivityScreen() {
         }}
       />
     </div>
-    {panelRow && laptop && (
-      // The selected row beside the list on a laptop: all of it, as its own screen shows it, editable here.
+    {besideId && laptop && (
+      // The picked row beside the list on a laptop: all of it, as its own screen shows it, editable here.
       // Only on a laptop: a phone never draws it (nor reads its history), even hidden.
-      <aside aria-label="Selected row" data-testid="row-panel" className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[18px] border bg-card p-5">
-        <RowDetail key={panelRow.row.id} rowId={panelRow.row.id} embedded={{ href: hrefOf(panelRow.row.id) }} />
-      </aside>
+      <RowBeside rowId={besideId} hrefOf={hrefOf} onMoved={(id) => setPicked((p) => ({ id, at: p?.at ?? 0 }))} />
     )}
     </div>
   );

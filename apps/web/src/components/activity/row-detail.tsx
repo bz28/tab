@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { AddedRowSection, RowGone } from "@/components/activity/added-row-section";
 import { CategoryPicker } from "@/components/activity/category-picker";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
-import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice } from "@/components/activity/row-sections";
+import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNoticeState } from "@/components/activity/row-sections";
 import { TieCard } from "@/components/activity/tie-card";
 import { HistoryList } from "@/components/history-list";
 import { Term } from "@/components/info-tip";
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import { pairBreaks } from "@/lib/labels/changes";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
@@ -47,10 +47,22 @@ function typeEffect(type: RowType, category: string | null, added: boolean): str
 }
 
 /**
- * One row: its type, category, note, shares, links and history, all editable here. Every edit says "Saved",
- * with Undo. `embedded`: beside Activity's list on a laptop, under a heading of its own with Open (its own screen).
+ * Beside Activity's list on a laptop: the row's own screen (`href`, Open), the panel's notice (it outlives the
+ * row it's about, so an edit that takes the row out of the list or to its next version still says Saved, with
+ * Undo), and where a row you added went (`onMoved`: the panel follows it, as the row's screen does).
  */
-export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: { href: string } }) {
+export interface Embedded {
+  href: string;
+  notice: RowNoticeState;
+  onMoved: (rowId: string, entryId: string, said: Said) => void;
+}
+
+/**
+ * One row: its type, category, note, shares, links and history, all editable here. Every edit says "Saved",
+ * with Undo. `embedded`: beside Activity's list on a laptop, under a heading of its own with Open (its own
+ * screen); the sheets it opens go back to the list.
+ */
+export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embedded }) {
   const thisYear = useThisYear();
   const tab = useTabView();
   const state = tab.state;
@@ -60,7 +72,8 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: { hre
   // Opened on a change just saved to a row you added (Add, or an edit's next version): say so, with Undo.
   const done = params.get("done");
   const said = params.get("said");
-  const { notice, change, undo } = useRowNotice(store, !embedded && done && isSaid(said) ? { text: SAID[said], undo: done } : null);
+  const own = useRowNotice(store, !embedded && done && isSaid(said) ? { text: SAID[said], undo: done } : null);
+  const { notice, change, undo } = embedded?.notice ?? own;
   // The list's filters, without the one-time notice.
   const listQuery = withoutNotice(params);
   useEffect(() => {
@@ -72,13 +85,13 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: { hre
   const view = rowById(tab, rowId);
 
   // Not here: a row you added that moved to another version (an edit, an Undo) opens there; one deleted says so, with Undo.
-  // Beside Activity's list, a row that just went leaves the panel empty until you pick another.
-  if (!view && embedded) return null;
-  if (!view) return <RowGone rowId={rowId} backHref={backHref} listQuery={listQuery} />;
+  if (!view) return <RowGone rowId={rowId} backHref={backHref} listQuery={listQuery} {...(embedded ? { onMoved: embedded.onMoved } : {})} />;
 
   const { labels, row } = view;
   const here = `/activity/${encodeURIComponent(row.id)}`;
-  const refundHref = `${here}/refund?back=${encodeURIComponent(here)}`;
+  // Where the sheets this opens go back to: this screen, or beside the list, the list.
+  const sheetBack = embedded ? backHref : here;
+  const refundHref = `${here}/refund?back=${encodeURIComponent(sheetBack)}`;
   const pairedWith = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
   const pickType = (type: RowType) => {
     setUnpairFor(null);
@@ -226,17 +239,18 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: { hre
 
       <AddedRowSection view={view} onChange={change} />
 
-      <SharesSection view={view} tab={tab} onChange={change} />
+      <SharesSection view={view} tab={tab} onChange={change} back={sheetBack} />
 
-      <LinksSection view={view} tab={tab} />
+      <LinksSection view={view} tab={tab} back={sheetBack} />
 
-      <PairSection view={view} tab={tab} query={params.toString()} onChange={change} />
+      <PairSection view={view} tab={tab} query={params.toString()} onChange={change} back={sheetBack} />
 
       <Section title="History">
         <HistoryList rowId={row.id} empty={row.added ? "Nothing changed since you added it." : "Nothing changed yet. It's as the bank sent it."} />
       </Section>
 
-      <RowNotice notice={notice} onUndo={(id) => void undo(id)} />
+      {/* Beside the list, the panel shows the notice: it stays when the row leaves the list or moves on. */}
+      {!embedded && <RowNotice notice={notice} onUndo={(id) => void undo(id)} />}
     </div>
   );
 }
