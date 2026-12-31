@@ -175,13 +175,15 @@ export function createServerStore(initial: TabView): TabStore {
     return run;
   };
   /** Reads the server's drafts again, through the queue (so after every write before it). */
-  const readDraftsAgain = async () => {
+  /** True when the read came back; when it couldn't (signed out, offline), the screen keeps the drafts the server last confirmed. */
+  const readDraftsAgain = async (): Promise<boolean> => {
     try {
       const fresh = await inOrder(() => actions.readDrafts());
       server = new Map(fresh.map((d) => [d.rowId, d]));
       showDrafts();
+      return true;
     } catch {
-      // Unreachable now (signed out, offline): the screen keeps the drafts the server last confirmed.
+      return false;
     }
   };
   /** One draft save or clear: on screen at once, then through the queue; the answer is the server's. */
@@ -260,7 +262,9 @@ export function createServerStore(initial: TabView): TabStore {
           // The reply was lost. What Confirm did can't be told from which drafts are gone (a draft it dropped, or
           // one the sync moved, is gone too), so the screen reads back what's true and says so, without guessing.
           const before = new Set(rowIds.filter((id) => server.has(id)));
-          await readDraftsAgain();
+          if (!(await readDraftsAgain())) {
+            return { failed: "Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." };
+          }
           if ([...before].every((id) => server.has(id))) {
             const why = await failed();
             return { failed: why.ok ? "" : why.error };
@@ -272,11 +276,13 @@ export function createServerStore(initial: TabView): TabStore {
             lastLoadFailed = true;
             notify();
           }
-          return { failed: "Tab didn't hear back from Confirm. What's still drafted is below; the rest was saved or dropped, and each payment's history says which." };
+          return { failed: "Tab didn't hear back from Confirm. The drafts here are the ones still waiting; each payment's history says what happened to the rest." };
         }
         // The reply is a reply in the queue: the drafts it confirmed are gone on the server, in the same transaction.
         for (const id of run.confirmed) server.delete(id);
         showDrafts();
+        // Nothing confirmed (the drafts were gone already, or all refused): read them again, so the screen is the server's.
+        if (run.confirmed.length === 0) void readDraftsAgain();
         if (run.entries.length > 0 || run.confirmed.length > 0) {
           savedSeq += 1;
           try {

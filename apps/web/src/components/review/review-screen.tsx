@@ -196,7 +196,7 @@ export function ReviewScreen() {
     );
   }
 
-  if (queue.length === 0) return <AllCaughtUp confirmed={confirmed} />;
+  if (queue.length === 0) return <AllCaughtUp confirmed={confirmed} note={notice && !notice.ok ? notice.words : null} />;
 
   const column = <QueueColumn queue={queue} current={showSummary ? null : current} counts={counts} onOpen={open} />;
 
@@ -217,6 +217,11 @@ export function ReviewScreen() {
               </button>
             )}
           </div>
+          {notice && (
+            <p role={notice.ok ? "status" : "alert"} data-testid="review-notice" className={cn("text-caption font-medium", notice.ok ? "text-positive" : "text-attention")}>
+              {notice.words}
+            </p>
+          )}
           <Summary
             queue={queue}
             onOpen={open}
@@ -234,11 +239,6 @@ export function ReviewScreen() {
               );
             }}
           />
-          {notice && (
-            <p role="status" className={cn("text-caption", notice.ok ? "text-positive" : "text-attention")}>
-              {notice.words}
-            </p>
-          )}
         </div>
       </div>
     );

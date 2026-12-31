@@ -195,7 +195,7 @@ export function Summary({
 }
 
 /** Nothing left: what was just confirmed, and where to go next. */
-export function AllCaughtUp({ confirmed }: { confirmed: { rowId: string; group: SummaryGroup; words: string }[] | null }) {
+export function AllCaughtUp({ confirmed, note = null }: { confirmed: { rowId: string; group: SummaryGroup; words: string }[] | null; note?: string | null }) {
   const tab = useTabView();
   const groups = SUMMARY_GROUPS.map((g) => ({ group: g, lines: (confirmed ?? []).filter((l) => l.group === g) })).filter((g) => g.lines.length > 0);
   const someoneOwes = tab.owedToYou.total > 0;
@@ -205,6 +205,11 @@ export function AllCaughtUp({ confirmed }: { confirmed: { rowId: string; group: 
         <Check className="size-8" strokeWidth={2.5} />
       </span>
       <h1 className="hero text-[2.5rem] leading-tight">All caught up</h1>
+      {note && (
+        <p role="alert" data-testid="review-notice" className="max-w-80 text-caption font-medium text-attention">
+          {note}
+        </p>
+      )}
       <p className="max-w-80 text-muted-foreground">
         {confirmed?.length
           ? `${confirmed.length} confirmed. Each one is in its payment's history, where you can undo it.`

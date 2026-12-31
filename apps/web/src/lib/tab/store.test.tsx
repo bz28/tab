@@ -230,7 +230,7 @@ test("M7 a Confirm whose reply was lost never guesses: it reads back what's true
   actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
   const store = createServerStore(withDraft());
   const run = await store.confirm(["r"]);
-  expect(run).toEqual({ failed: expect.stringContaining("Tab didn't hear back from Confirm") });
+  expect(run).toEqual({ failed: expect.stringContaining("Tab didn't hear back from Confirm. The drafts here") });
   expect(actions.readTab).toHaveBeenCalled();
   expect(store.getView().drafts).toEqual([]);
   // Nothing landed: every draft is still there, and it says why.
@@ -263,4 +263,20 @@ test("M7 confirmed drafts leave the screen as soon as Confirm answers, before an
   const store = createServerStore(withDraft());
   await store.confirm(["r"]);
   expect(store.getView().drafts).toEqual([]);
+});
+
+test("M7 a Confirm whose reply was lost, and whose read-back fails too, never says it wasn't saved", async () => {
+  actions.confirm.mockRejectedValue(new Error("network"));
+  actions.readDrafts.mockRejectedValue(new Error("network"));
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+  expect(await createServerStore(withDraft()).confirm(["r"])).toEqual({ failed: "Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." });
+  vi.unstubAllGlobals();
+});
+
+test("M7 a Confirm that confirms nothing reads the drafts again, so ones already gone leave the screen", async () => {
+  actions.confirm.mockResolvedValue({ confirmed: [], refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: [] });
+  actions.readDrafts.mockResolvedValue([]);
+  const store = createServerStore(withDraft());
+  await store.confirm(["r"]);
+  await vi.waitFor(() => expect(store.getView().drafts).toEqual([]));
 });
