@@ -45,7 +45,6 @@ const currencyCheck = (table: string, column: AnyPgColumn) => check(`${table}_cu
 
 export const rowType = pgEnum("row_type", ["spending", "income", "transfer", "payback", "refund"]);
 export const actor = pgEnum("actor", ["user", "rule", "sync"]);
-export const plaidItemStatus = pgEnum("plaid_item_status", ["ok", "login_required"]);
 export const pairedBy = pgEnum("paired_by", ["rule", "user"]);
 /** How far Plaid's first pull of a login's history has got: nothing yet, the last few weeks, or all of it. */
 export const historyStatus = pgEnum("history_status", ["pulling", "recent", "complete"]);
@@ -66,7 +65,6 @@ export const plaidItems = pgTable(
     /** None once disconnected. */
     accessTokenEncrypted: text("access_token_encrypted"),
     syncCursor: text("sync_cursor"),
-    status: plaidItemStatus("status").notNull().default("ok"),
     /** The day you connected: rows before your first connection's day are "before Tab". */
     connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
@@ -74,8 +72,17 @@ export const plaidItems = pgTable(
     syncRequestedAt: timestamp("sync_requested_at", { withTimezone: true }),
     /** Plaid's first pull of this login's history: "pulling" until its first rows are ready, "recent" with the last weeks in, "complete" once it all is. */
     historyStatus: historyStatus("history_status").notNull().default("pulling"),
-    /** The Plaid error code the last sync stopped on (e.g. INTERNAL_SERVER_ERROR); none once a sync works. Never a message or a token. */
+    /**
+     * What's wrong with this login, as the code the last sync stopped on: Plaid's error code (ITEM_LOGIN_REQUIRED,
+     * INTERNAL_SERVER_ERROR…) or Tab's own (TOKEN_UNREADABLE, UNKNOWN). None once a sync works. Never a message or a token.
+     * What it means for you (try again later, sign in again, or disconnect) is worked out from it in one place:
+     * apps/web/src/lib/plaid/login-state.ts.
+     */
     syncError: text("sync_error"),
+    /** When that sync failed (the latest try). Set exactly when sync_error is. */
+    syncErrorAt: timestamp("sync_error_at", { withTimezone: true }),
+    /** A sync of this login started then and hasn't ended (cleared when it does; one older than a few minutes died and is ignored). */
+    syncingSince: timestamp("syncing_since", { withTimezone: true }),
     /** Set when you disconnect: Plaid's access is revoked and the token is gone. */
     disconnectedAt: timestamp("disconnected_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -84,6 +91,7 @@ export const plaidItems = pgTable(
     unique("plaid_items_user_id_id").on(t.userId, t.id),
     unique("plaid_items_user_plaid_item").on(t.userId, t.plaidItemId),
     check("plaid_items_token_until_disconnected", sql`(${t.accessTokenEncrypted} is null) = (${t.disconnectedAt} is not null)`),
+    check("plaid_items_sync_error_has_time", sql`(${t.syncError} is null) = (${t.syncErrorAt} is null)`),
   ],
 );
 
