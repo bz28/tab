@@ -47,20 +47,24 @@ export function AddedRowSheet({
   open,
   onOpenChange,
   editing,
+  from,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing?: { rowId: string; value: AddedRow };
+  /** A new payment filled in from one you had (a deleted one you add again). */
+  from?: AddedRow;
 }) {
   const store = useTabStore();
   const router = useRouter();
   const [day] = useState(today);
-  const [out, setOut] = useState(editing ? editing.value.amount < 0 : true);
-  const [amount, setAmount] = useState(editing ? centsInput(editing.value.amount) : "");
-  const [date, setDate] = useState(editing?.value.date ?? day);
-  const [name, setName] = useState(editing?.value.name ?? "");
-  const [way, setWay] = useState<"cash" | "other">(editing && editing.value.how !== "Cash" ? "other" : "cash");
-  const [how, setHow] = useState(editing && editing.value.how !== "Cash" ? editing.value.how : "");
+  const start = editing?.value ?? from;
+  const [out, setOut] = useState(start ? start.amount < 0 : true);
+  const [amount, setAmount] = useState(start ? centsInput(start.amount) : "");
+  const [date, setDate] = useState(start?.date ?? day);
+  const [name, setName] = useState(start?.name ?? "");
+  const [way, setWay] = useState<"cash" | "other">(start && start.how !== "Cash" ? "other" : "cash");
+  const [how, setHow] = useState(start && start.how !== "Cash" ? start.how : "");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);

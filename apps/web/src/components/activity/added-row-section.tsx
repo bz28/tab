@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
 import { undoRefusal } from "@/lib/labels/apply";
-import { addedRowHref, addedRowNow, blockingEntries, canUndo, type RowView } from "@/lib/tab/views";
+import { addedRowHref, addedRowNow, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -86,17 +86,12 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const version = useTabVersion();
   const router = useRouter();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
-  // Every entry, for what changed since on other payments and people (only read once this row is gone).
-  const [all, setAll] = useState<HistoryEntry[] | null>(null);
+  const [again, setAgain] = useState(false);
   useEffect(() => {
     let live = true;
     store.history(rowId).then(
       (found) => live && setEntries(found),
       () => live && setEntries([]),
-    );
-    store.history().then(
-      (found) => live && setAll(found),
-      () => live && setAll([]),
     );
     return () => {
       live = false;
@@ -120,11 +115,9 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
     // The write path's own answer: null when Undo works, else why not (the same call History's button makes).
     const refused = undoRefusal(tab.state, now.gone.patches);
     const undoable = refused === null;
-    // What changed since, so Undo can't put it back as it was: each change, with its own Undo, from every entry.
-    const blockers = undoable || !all ? [] : blockingEntries(all, now.gone);
     return (
       <div className="flex flex-col gap-6">
-        {header(now.name)}
+        {header(now.last?.name ?? "Row")}
         <EmptyState
           title={now.gone.what === "Deleted" ? "Deleted" : "Gone"}
           action={
@@ -140,28 +133,15 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
             {/* Undo is promised only while it works; otherwise it names where the change since is, to undo it there. */}
             {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
+          {/* Something changed since (a payback relinked, someone on its split removed): the write path's own reason, and
+              a way on that always works, adding it again as you last had it. */}
           {!undoable && (
-            <div data-testid="undo-blocked" className="mt-3 flex flex-col gap-2">
-              {blockers.length > 0 ? (
-                <>
-                  <p>It can&apos;t come back as it was until you undo what changed since:</p>
-                  <ul className="flex flex-col gap-2 text-left">
-                    {blockers.map((e) => (
-                      <li key={e.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-3 py-2 text-caption text-foreground">
-                        <span className="min-w-0">
-                          <span className="font-medium">{e.what}:</span> {e.before} → {e.after}
-                        </span>
-                        {canUndo(tab.state, e) && (
-                          <Button variant="ghost" size="sm" className="shrink-0 text-link" onClick={() => void store.undo(e.id)} aria-label={`Undo ${e.what.toLowerCase()}`}>
-                            Undo
-                          </Button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p>{`It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`}</p>
+            <div data-testid="undo-blocked" className="mt-3 flex flex-col items-center gap-3">
+              <p>{`It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`}</p>
+              {now.last && (
+                <Button variant="outline" onClick={() => setAgain(true)}>
+                  Add it again
+                </Button>
               )}
             </div>
           )}
@@ -169,6 +149,7 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
         <Section title="History">
           <HistoryList rowId={rowId} limit={3} />
         </Section>
+        {again && now.last && <AddedRowSheet open onOpenChange={setAgain} from={now.last} />}
       </div>
     );
   }

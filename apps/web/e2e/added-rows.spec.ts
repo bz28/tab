@@ -165,3 +165,37 @@ test("Q17 money in you add, and where + Add is: Activity always, Home on a lapto
   await expect(page.getByRole("radiogroup", { name: "Type" }).getByRole("radio")).toHaveText(["Income", "Payback"]);
   await expectFitsWidth(page);
 });
+
+test("Q18 a Delete that can't be undone (someone on only its split removed since) says why, and Add it again fills in what you had", async ({ page }) => {
+  await open(page, "/people");
+  await page.getByRole("button", { name: "Add person" }).click();
+  await page.getByLabel("Name").fill("Riley Kim");
+  await page.getByRole("button", { name: "Add Riley Kim" }).click();
+  await saved(page, "Added Riley Kim");
+  const id = await addDinner(page);
+  await open(page, `/activity/${id}/split`);
+  await page.getByRole("radio", { name: "Even" }).click();
+  await page.getByRole("button", { name: "Add someone" }).click();
+  await page.getByRole("button", { name: "Riley Kim", exact: true }).click();
+  await page.getByRole("button", { name: /^Save( split)?$/ }).click();
+  await saved(page, "Split saved");
+  await open(page, `/activity/${id}`);
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("button", { name: "Delete it" }).click();
+  await expect(page.getByRole("main").getByText("Deleted", { exact: true })).toBeVisible();
+  await open(page, "/people");
+  await page.getByTestId("person").filter({ hasText: "Riley Kim" }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove Riley" }).click();
+  await page.waitForURL((url) => url.pathname === "/people");
+  await open(page, `/activity/${id}`);
+  await expect(page.getByTestId("undo-blocked")).toContainText("It can't come back as it was: that person isn't in Tab");
+  await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Add it again" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add a payment" });
+  await expect(sheet.getByLabel("Amount")).toHaveValue("60.00");
+  await expect(sheet.getByLabel("What it was")).toHaveValue("Dinner at Lupa");
+  await sheet.getByRole("button", { name: "Add it" }).click();
+  await page.waitForURL((url) => /\/activity\/[0-9a-f-]{36}$/.test(url.pathname) && !url.pathname.endsWith(id));
+  await expect(notice(page)).toContainText("Added");
+});

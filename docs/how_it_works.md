@@ -271,7 +271,7 @@ flowchart LR
 ```
 
 - **It counts nowhere in your spend or total paid** (option A): the money counted when it left your bank. Split it and friends' shares count toward what they owe you; your own share adds nothing; On me only changes what they owe. Money in you add can be linked to what someone owes, like any money in, or be Income.
-- **Only payments you added can be changed or deleted.** Change opens the same sheet; the change is the payment's next version, with its split, links and note carried over (an even split re-splits), and its history keeps every step. Delete asks once, then takes its split off with it; paybacks linked to it come loose on the money they came from, so you see what to relink. Undo brings back exactly what was there.
+- **Only payments you added can be changed or deleted.** Change opens the same sheet; the change is the payment's next version, with its split, links and note carried over (an even split re-splits), and its history keeps every step. Delete asks once, then takes its split off with it; paybacks linked to it come loose on the money they came from, so you see what to relink. Undo brings back exactly what was there; if something it relied on changed since (someone on its split removed), its screen says why and offers **Add it again**, filled in as you had it.
 - **It's for money your bank won't show.** A card or Venmo payment comes in on its own; adding it too would count it twice.
 - It's only ever Spending, Income or a Payback: never a transfer or a refund, and never paired as the same money as a bank row ([decision](decisions/2026-12-31_rows_you_add.md)).
 
