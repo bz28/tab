@@ -298,6 +298,13 @@ test("N10 What's owed follows the person From names: another name shows their ow
   await carbone.getByRole("checkbox").click();
   await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Alex owes nothing on it" })).toBeVisible();
   await expect(carbone.getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+  // The note follows From: Sam owes on it, so it goes.
+  await page.getByLabel("Who it's from").fill("Sam Park");
+  await expect(page.getByRole("alert").filter({ hasText: "Alex owes nothing" })).toHaveCount(0);
+  // Someone new owes nothing on it, and it says so by name.
+  await page.getByLabel("Who it's from").fill("Riley Stone");
+  await carbone.getByRole("checkbox").click();
+  await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Riley owes nothing on it" })).toBeVisible();
   // With From empty, it names no one.
   await page.getByLabel("Who it's from").fill("");
   await carbone.getByRole("checkbox").click();

@@ -72,7 +72,8 @@ export function PaidBackFor({
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Picked[]>([]);
   const [leaveRest, setLeaveRest] = useState(false);
-  const [note, setNote] = useState("");
+  // The refunded purchase you tried to pick: why it can't be is worked out from who From names now, so it never goes stale.
+  const [refused, setRefused] = useState<string | null>(null);
   const who = name.trim();
   const first = firstName(who || "them");
   // Who From names, by exact name (as saving finds them): what they owe is read for them, never for anyone else.
@@ -146,19 +147,21 @@ export function PaidBackFor({
   useEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
 
   const toggle = (item: Item) => {
-    setNote("");
+    setRefused(null);
     if (refund) return item.purchase && onRefund(item.purchase);
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
-    if (!fits(item)) {
-      // With no one person named (From empty, or two people with that name), Tab can't say who owes what on it.
-      return setNote(
-        person
-          ? `${item.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`
-          : `${item.name} has a refund: say who it's from first, or split it from its own screen.`,
-      );
-    }
+    if (!fits(item)) return setRefused(item.id);
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
+  const refusedItem = refused === null ? undefined : byId.get(refused);
+  const note =
+    !refusedItem || fits(refusedItem)
+      ? ""
+      : !who
+        ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
+        : named.length > 1
+          ? `${refusedItem.name} has a refund: two people are named ${who}, so rename one on People first, or split it from its own screen.`
+          : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
   const type = (id: string, text: string) => setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
 
   return (
