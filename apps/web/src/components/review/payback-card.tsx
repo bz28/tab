@@ -103,6 +103,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     if (ticks && showShares && fill.picks.length > 0) onWorking(linkAnswer());
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only ticks you change count
   }, [ticks]);
+  // The list Refund was opened from: Not a refund goes back to exactly it (a card opened on a refund draft: where it would start).
+  const [cameFrom, setCameFrom] = useState<"shares" | "purchases">(owes ? "shares" : "purchases");
   const switchTo = (next: typeof mode) => {
     setMode(next);
     setProblem("");
@@ -140,7 +142,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             &ldquo;{row.venmoNote}&rdquo;
           </p>
         )}
-        {showShares ? (
+        {showShares && (
           <div className="flex flex-col gap-3">
             <h3 className="text-title font-semibold">Is this {firstName(nameOf(person))} paying you back?</h3>
             <ul aria-label={`${nameOf(person)}'s open shares`} className="flex flex-col divide-y">
@@ -193,8 +195,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               <Money cents={fill.leftOver} />
             </p>
           </div>
-        ) : (
-          <>
+        )}
           {mode === "refund" && (
             <div className="flex flex-col gap-3">
               <h3 className="text-title font-semibold">Refund of which charge?</h3>
@@ -211,8 +212,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               )}
             </div>
           )}
-          {/* Kept (hidden) while Refund shows, so going back finds what you picked and typed as you left it. */}
-          <div className={mode === "refund" ? "hidden" : "contents"}>
+          {/* Always kept, hidden unless it's the list on screen: going to the shares or Refund and back finds what you picked and typed as you left it. */}
+          <div className={showShares || mode === "refund" ? "hidden" : "contents"}>
           <PaidBackFor
             payment={{
               id: row.id,
@@ -235,8 +236,6 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               : {})}
           />
           </div>
-          </>
-        )}
         {problem && (
           <p role="alert" className="text-caption font-medium text-attention">
             {problem}
@@ -254,7 +253,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <SideButton onClick={() => switchTo("shares")}>{firstName(nameOf(person))}&apos;s open shares</SideButton>
         )}
         {mode === "refund" ? (
-          <SideButton onClick={() => switchTo(owes ? "shares" : "purchases")}>Not a refund</SideButton>
+          <SideButton onClick={() => switchTo(cameFrom)}>Not a refund</SideButton>
         ) : (
           <>
             <SideButton keyName="N" onClick={notPayback}>
@@ -263,7 +262,14 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             <SideButton keyName="T" onClick={transfer}>
               Transfer
             </SideButton>
-            <SideButton onClick={() => switchTo("refund")}>Refund</SideButton>
+            <SideButton
+              onClick={() => {
+                setCameFrom(showShares ? "shares" : "purchases");
+                switchTo("refund");
+              }}
+            >
+              Refund
+            </SideButton>
           </>
         )}
       </div>

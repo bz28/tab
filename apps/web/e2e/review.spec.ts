@@ -285,3 +285,19 @@ test("R11 Refund and back keeps what you picked; with no charge to pick, Refund 
   await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("open-summary")).toHaveCount(0);
 });
+
+test("R11 when the sender owes you, Refund and back returns to the list you came from, as you left it", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
+  await page.getByRole("button", { name: "Something else" }).click();
+  const purchase = page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first();
+  await purchase.getByRole("checkbox").click();
+  await page.getByRole("button", { name: "Refund" }).click();
+  await page.getByRole("button", { name: "Not a refund" }).click();
+  await expect(page.getByRole("heading", { name: "What did Alex pay you back for?" })).toBeVisible();
+  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+  // And over to his open shares and back: still there.
+  await page.getByRole("button", { name: "Alex's open shares" }).click();
+  await page.getByRole("button", { name: "Something else" }).click();
+  await expect(purchase.getByRole("checkbox")).toHaveAttribute("aria-checked", "true");
+});
