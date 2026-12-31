@@ -146,6 +146,15 @@ flowchart LR
 
 Activity stays the place to browse and fix anything: a row's own screen, Split, Link. It lists every payment, the half of a paired transfer included ("counted once", out of every total). Transfers that pair up on their own skip To review.
 
+### Finding a payment in Activity
+
+Activity lists every payment a month at a time, newest first. Each month has a header that stays at the top as you scroll, with what you spent that month ("December 2026 · your spend $545.15", the same as Home's December); tap it to jump to any other month. The header over the list says what it shows: "“uber” · Last month · 4 payments · Nov 3 – Nov 28".
+
+- **Dates** (the chip beside the views, or Filters): Any time, This week, Last week, This month, Last month, This year, or any two days. They're Home's own periods: Home's This week and Activity's are the same Sunday to Saturday.
+- **Every date says its year when it isn't this one**: "Tue, Jan 14, 2025", on every screen.
+- **Split rows say who**: "with Alex, Sam". Filter by Alex and each row says "Alex's share $70.00".
+- **On a laptop** the list is a table (Date, Name, Account, Category, People, Amount); click a row and all of it opens beside the list, to change right there. **Open** opens its own screen ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md)).
+
 ### Split, and remove someone
 
 You split a $200 Ticketmaster charge four ways: you, Alex, Sam and Jordan. Each share is $50.

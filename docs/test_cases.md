@@ -21,6 +21,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
+| S. Finding things in Activity | feat/activity-find |
 
 **A. Money math**
 
@@ -305,3 +306,14 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | Q16 | Delete it; Undo; delete again; a bank row | Asked once ("Delete Dinner at Lupa? You can undo it."), then Deleted under its name, with its history and Undo; Undo brings it back; gone from Activity; a bank row has no Change or Delete |
 | Q17 | + Add on Home (laptop), not on a phone; money in, Other, no words, then "Apple Cash" | Home's + Add only on a laptop; money in has no category and asks "How you got it"; Other without words says "Say how you got it"; saved, "Added by you · Apple Cash", Income or Payback to pick |
 | Q18 | Answer the Delete's flag ("It's handled"), then look at Undo; undo the sync's carry to a bank row's next version once the old one is superseded | Undo is offered only while it works (the button asks the write path's own `undoEntry`, also for an Add or a change split or linked since): "This changed again since: undo the newer change first"; "That version of this payment is gone, so there's nothing to put it back on"; the Deleted screen promises Undo only while it's there; otherwise it says "Something it was linked to, or someone on its split, changed since, so it can't come back as it was" (never an instruction it can't lead to) and offers Add it again, with its amount, day, name and how you paid filled in |
+
+**S. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| S1 | A payment from another year (Jan 14, 2025), split with Alex, on every screen it shows on: Activity (list, header, laptop table), its row, Split, Alex's page, Home's oldest, a payback card; a sync time and a change in history from last year | Every date says "2025" ("Tue, Jan 14, 2025"); this year's say none; a range names both years when they differ ("Nov 20, 2026 – Jan 2, 2027"); one formatter, with this year read once on the server |
+| S2 | Activity's date chip and Filters on Thu, Dec 31, 2026; Home's period control | Any time · This week (Sun Dec 27 – Sat Jan 2) · Last week · This month · Last month · This year, the same periods as Home's, which gains Week (its arrows move a week); the chip and the header name the preset ("This month"), else the days; × takes the dates off |
+| S3 | The header over Activity | Names what's listed, then how many and when: "All payments · 897 payments · Jan 1, 2025 – Jan 2, 2027", "“whole foods” · 2 payments · Nov 20 – Dec 8", "“whole foods” · Transfers · 0 payments"; the totals line under it doesn't repeat the count |
+| S4 | A split row; a person filter | "with Alex, Sam" on a phone, a People column on a laptop (first names, whole names when two share one); with Alex's filter, "Alex's share $70.00" |
+| S5 | Months on Activity | A sticky header per month with the month's your spend (a Home number's own amount when opened from one), the same as Home's for that month; tapping it lists every month by year with its count, and picking one scrolls the list there, drawing it down first |
+| S6 | A laptop, then a phone | A table: Date · Name · Account · Category · People · Amount, sticky column names, badges under the name; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |
