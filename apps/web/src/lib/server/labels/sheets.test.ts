@@ -115,7 +115,14 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const outside = { ...both, toReview: both.toReview.filter((id) => id !== d.row("deposit")) };
     expect(draftedShareHref(outside, d.row("deposit"), { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
     // In To review as its own payback card: that card, where linking to the share is an answer too.
-    expect(draftedShareHref(both, d.row("deposit"), { rowId: dl, person: sam })).toBe(`/review?row=${d.row("deposit")}`);
+    const deposit = d.row("deposit");
+    expect(draftedShareHref(both, deposit, { rowId: dl, person: sam })).toBe(`/review?row=${deposit}`);
+    // In To review, but its card asks which payment it's the same money as, or which pending row it was: those cards
+    // can't answer a payback, so the card that makes the share.
+    const asks = (field: "tie" | "pendingPick", map: "ties" | "pendingPicks") =>
+      ({ ...both, rows: both.rows.map((r) => (r.row.id === deposit ? { ...r, [field]: ["other"] } : r)), [map]: { ...both[map], [deposit]: ["other"] } }) as typeof both;
+    expect(draftedShareHref(asks("tie", "ties"), deposit, { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
+    expect(draftedShareHref(asks("pendingPick", "pendingPicks"), deposit, { rowId: dl, person: sam })).toBe(`/review?row=${pay}`);
   });
 
   test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {
