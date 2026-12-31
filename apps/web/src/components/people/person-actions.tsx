@@ -2,7 +2,8 @@
 
 import { Check, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, useContext, useState } from "react";
+import Link from "next/link";
+import { createContext, useContext, useMemo, useState } from "react";
 
 import { Money } from "@/components/money";
 import { Sheet } from "@/components/sheet";
@@ -10,11 +11,13 @@ import { AmountInput, Segments } from "@/components/sheets/parts";
 import { SaveNotice, useSave } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
-import type { MoneyIn, OpenShare } from "@/lib/labels/sheets";
+import { onlyDrafted, openShares, type MoneyIn, type OpenShare } from "@/lib/labels/sheets";
 import type { CashPayment } from "@/lib/labels/state";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
+import { draftCardFor, plannedState } from "@/lib/tab/review";
+import { useTabView } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
 
 /** What a person's page knows that its buttons need. */
@@ -214,6 +217,29 @@ export function GoesBy({ first }: { first: string }) {
   );
 }
 
+/**
+ * A share only drafted in To review can't be paid here yet: says so, and opens the card whose draft makes it.
+ * `alert` when it answers a tap; a plain line when it's explaining the list.
+ */
+function DraftedNote({ first, share, alert = false }: { first: string; share: OpenShare | undefined; alert?: boolean }) {
+  const tab = useTabView();
+  if (!share) return null;
+  const rowId = "rowId" in share.share ? share.share.rowId : null;
+  return (
+    <p role={alert ? "alert" : undefined} className={cn("text-caption", alert ? "font-medium text-attention" : "text-muted-foreground")}>
+      {first}&apos;s share of {share.what} is drafted in To review, not saved yet, so nothing can pay it here.{" "}
+      {rowId && (
+        <Link
+          href={`/review?row=${encodeURIComponent(draftCardFor(tab, rowId))}`}
+          className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+        >
+          Open in To review
+        </Link>
+      )}
+    </p>
+  );
+}
+
 /** "Edit" on a payment in the person's history: opens it in Paid me back. */
 export function EditPayment({ payment }: { payment: NonNullable<Editing> }) {
   const actions = useContext(ActionsContext);
@@ -242,9 +268,21 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
   const [picked, setPicked] = useState<OpenShare["share"][]>(editing?.shares ?? []);
   const [problem, setProblem] = useState("");
   const keyOf = (s: OpenShare["share"]) => JSON.stringify(s);
+  // Their open shares with To review's drafts on top: a split drafted there shows, marked, but nothing pays it until
+  // it's saved (a payment here would link to a share that doesn't exist yet).
+  const tab = useTabView();
+  // Only shares that aren't saved at all are drafted (`onlyDrafted`); a saved one shows as saved, payable as saved.
+  const drafted = useMemo(
+    () => (openShares(plannedState(tab)).find((p) => p.person === facts.person)?.shares ?? []).filter((s) => onlyDrafted(tab.state, s.share)),
+    [tab, facts.person],
+  );
+  const theirs = [...facts.open, ...drafted].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
+  // The drafted share you tapped in Cash or Other: why it can't be ticked (cleared by any other tap, or another way).
+  const [blocked, setBlocked] = useState<OpenShare | null>(null);
   // An edit can also cover the shares it already covers.
   const coverable = [
     ...facts.open,
+    ...drafted.filter((d) => !facts.open.some((o) => keyOf(o.share) === keyOf(d.share))),
     ...(editing?.shares ?? [])
       .filter((s) => !facts.open.some((o) => keyOf(o.share) === keyOf(s)))
       .map((share) => ({
@@ -289,6 +327,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
           onChange={(w) => {
             setWay(w);
             setProblem("");
+            setBlocked(null);
           }}
           options={[
             { value: "link", label: "Link a transaction" },
@@ -296,6 +335,38 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             { value: "other", label: "Other" },
           ]}
         />
+      )}
+      {way === "link" && theirs.length > 0 && (
+        <section aria-labelledby="their-open-shares" className="flex flex-col gap-1">
+          <h3 id="their-open-shares" className="text-caption font-semibold text-muted-foreground">
+            {first}&apos;s open shares
+          </h3>
+          <ul data-testid="their-open-shares" className="flex flex-col divide-y">
+            {theirs.map((s) => {
+              const isDrafted = drafted.some((d) => keyOf(d.share) === keyOf(s.share));
+              return (
+                <li key={keyOf(s.share)} data-testid="their-open-share" className="flex min-h-11 items-center gap-3 py-1.5">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate">{s.what}</span>
+                    <span className="text-caption text-muted-foreground">
+                      {s.date ? formatDay(s.date, thisYear, { weekday: true }) : ""}
+                      {isDrafted && (
+                        <>
+                          {" · "}
+                          <span className="font-medium text-attention">Drafted in To review</span>
+                        </>
+                      )}
+                    </span>
+                  </span>
+                  <Money cents={s.open} className="tabular-nums text-muted-foreground" />
+                </li>
+              );
+            })}
+          </ul>
+          {drafted.map((d) => (
+            <DraftedNote key={keyOf(d.share)} first={first} share={d} />
+          ))}
+        </section>
       )}
       {way === "link" ? (
         facts.owesYou <= 0 ? (
@@ -402,13 +473,17 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
               <ul className="flex max-h-[14rem] flex-col divide-y overflow-y-auto">
                 {coverable.map((s) => {
                   const on = picked.some((p) => keyOf(p) === keyOf(s.share));
+                  const isDrafted = drafted.some((d) => keyOf(d.share) === keyOf(s.share));
                   return (
                     <li key={keyOf(s.share)}>
                       <button
                         type="button"
                         role="checkbox"
                         aria-checked={on}
-                        onClick={() => setPicked((now) => (on ? now.filter((p) => keyOf(p) !== keyOf(s.share)) : [...now, s.share]))}
+                        onClick={() => {
+                          setBlocked(isDrafted && !on ? s : null);
+                          if (!isDrafted || on) setPicked((now) => (on ? now.filter((p) => keyOf(p) !== keyOf(s.share)) : [...now, s.share]));
+                        }}
                         className="tap flex min-h-12 w-full items-center gap-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                       >
                         <span
@@ -423,6 +498,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="truncate">{s.what}</span>
                           {s.date && <span className="text-caption text-muted-foreground">{formatDay(s.date, thisYear, { weekday: true })}</span>}
+                          {isDrafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
                         </span>
                         {s.open > 0 && <Money cents={s.open} className="tabular-nums text-muted-foreground" />}
                       </button>
@@ -430,6 +506,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                   );
                 })}
               </ul>
+              {blocked && <DraftedNote first={first} share={blocked} alert />}
             </fieldset>
           )}
           {problem && (

@@ -7,12 +7,13 @@
  */
 import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type Ledger, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
-import type { Draft, DraftView } from "@/lib/labels/drafts";
+import { draftedState, type Draft, type DraftView } from "@/lib/labels/drafts";
+import type { TabState } from "@/lib/labels/state";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/server/labels/read";
 
-import { rowDate } from "./views";
+import { rowDate, type RowView } from "./views";
 
 /** Seconds a card takes, for "about N minutes". */
 export const SECONDS_PER_CARD = 7;
@@ -50,6 +51,56 @@ export function reviewQueue(tab: TabView): QueueCard[] {
     const draft = drafts.get(rowId) ?? null;
     return { rowId, draft, state: !draft ? "todo" : draft.status === "look" ? "look" : "drafted" };
   });
+}
+
+/** Whether a row has a card in To review: Link on its screen opens that card, so its drafts compose in one place. */
+export const inReview = (tab: TabView, rowId: string): boolean => reviewQueue(tab).some((c) => c.rowId === rowId);
+
+/** Which card To review shows for a row: a match to pick, a pending pick, money in (who paid you back), or money out. */
+export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "row">): "tie" | "pendingPick" | "payback" | "spend" {
+  if (view.tie) return "tie";
+  if (view.pendingPick) return "pendingPick";
+  return view.row.amount > 0 ? "payback" : "spend";
+}
+
+/**
+ * Where Link goes for money in: its card in To review while that card is its payback card (drafts compose there),
+ * else the Link sheet (a row whose card asks which payment it's the same money as can't link there).
+ */
+export function linkHref(tab: TabView, rowId: string, back: string): string {
+  const view = tab.rows.find((r) => r.row.id === rowId);
+  return view && inReview(tab, rowId) && cardKind(view) === "payback"
+    ? `/review?row=${encodeURIComponent(rowId)}`
+    : `/activity/${encodeURIComponent(rowId)}/link?back=${encodeURIComponent(back)}`;
+}
+
+/**
+ * The To review card whose draft makes a share on `rowId` (the split drafted on that purchase, or a drafted payback
+ * that gives someone a share of it): where "Open in To review" goes to confirm it.
+ */
+export function draftCardFor(tab: TabView, rowId: string): string {
+  const drafts = tab.drafts.filter((d) => d.status !== "dropped");
+  if (drafts.some((d) => d.rowId === rowId)) return rowId;
+  const payback = drafts.find((d) => d.draft.answer?.kind === "paidBackFor" && d.draft.answer.picks.some((p) => "rowId" in p && p.rowId === rowId));
+  return payback?.rowId ?? rowId;
+}
+
+/** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */
+const placeholderIds = () => {
+  let n = 0;
+  return () => `planned-${n++}`;
+};
+
+/**
+ * Your state with To review's drafts planned on top (`draftedState`, the write path's own plan): the shares a drafted
+ * split makes, what a drafted payback takes. `except`: a card's own draft is left out (it's what the card is
+ * answering). Display only; Confirm checks everything on the server.
+ */
+export function plannedState(tab: TabView, except?: string): TabState {
+  const drafts = tab.drafts.filter((d) => d.status !== "dropped");
+  if (drafts.length === 0) return tab.state;
+  // Someone new a draft adds gets a placeholder id here (the same on every pass): only the server makes real ones.
+  return draftedState(tab.state, drafts, { who: "user", newId: placeholderIds() }, except);
 }
 
 /** The one count, everywhere (the header, Home, the nav): cards left, and how many are to do, drafted and to look at again. */

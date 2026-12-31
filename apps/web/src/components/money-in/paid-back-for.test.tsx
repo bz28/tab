@@ -11,7 +11,7 @@ import { PaidBackFor } from "./paid-back-for";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const purchase = (id: string, name: string): Purchase => ({ id, name, date: "2026-12-08", account: "Chase Sapphire", amount: 8640, yours: 8640, owedBy: {}, refunded: false });
+const purchase = (id: string, name: string): Purchase => ({ id, name, date: "2026-12-08", account: "Chase Sapphire", amount: 8640, yours: 8640, owedBy: {}, refunded: false, drafted: [] });
 
 test("R11 the paid-back-for list says you edited it only when you do: never for what it opened with, even mounted twice (Strict Mode)", async () => {
   const onEdit = vi.fn();
@@ -31,6 +31,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
           people={[{ id: "alex", name: "Alex Chen" }]}
           onAsked={onAsked}
           onEdit={onEdit}
+          inQueue
           initial={{ picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
         />
         </TodayProvider>
@@ -45,4 +46,53 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
   await act(async () => (tacos?.querySelector('[role="checkbox"]') as HTMLElement).click());
   expect(onEdit).toHaveBeenCalledTimes(1);
   await act(async () => root.unmount());
+});
+
+test("S15 filtering for a purchase that's in Sam's open shares says it's above, never that there's none", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const dinner = { ...purchase("dl", "Dinner at Lupa"), owedBy: { sam: 4500 } };
+  await act(async () =>
+    root.render(
+      <PaidBackFor
+        payment={{ id: "p", name: "Sam Park", left: 3000 }}
+        sender={{ person: "sam" }}
+        purchases={[dinner, purchase("wf", "Whole Foods")]}
+        balances={[]}
+        people={[{ id: "sam", name: "Sam Park" }]}
+        onAsked={vi.fn()}
+        inQueue
+      />,
+    ),
+  );
+  expect(el.querySelector('[data-testid="open-shares"]')?.textContent).toContain("Dinner at Lupa");
+  const search = el.querySelector<HTMLInputElement>('input[aria-label="Find a purchase"]');
+  if (!search) throw new Error("no search");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, "dinner");
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(el.textContent).toContain("Only in Sam's open shares, above.");
+  expect(el.textContent).not.toContain("No purchase named");
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("S16 outside To review a drafted share ticked before you said who sent it drops out once it's theirs: nothing links to it", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const onAsked = vi.fn();
+  const dinner = { ...purchase("dl", "Dinner at Lupa"), owedBy: { sam: 4500 }, drafted: ["sam"] };
+  const props = { payment: { id: "p", name: "Sam Park", left: 3000 }, purchases: [dinner], balances: [], people: [{ id: "sam", name: "Sam Park" }], onAsked, inQueue: false };
+  await act(async () => root.render(<PaidBackFor {...props} sender={null} />));
+  await act(async () => (el.querySelector('[data-testid="purchase"] [role="checkbox"]') as HTMLElement).click());
+  await act(async () => root.render(<PaidBackFor {...props} sender={{ person: "sam" }} />));
+  expect(el.querySelector('[data-testid="purchase"] [role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
+  const last = onAsked.mock.calls.at(-1)?.[0] as { change?: unknown; problem?: string };
+  expect(last.change).toBeUndefined();
+  expect(last.problem).toBeTruthy();
+  await act(async () => root.unmount());
+  el.remove();
 });

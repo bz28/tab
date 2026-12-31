@@ -18,6 +18,7 @@ import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
+import { linkHref } from "@/lib/tab/review";
 import { cn } from "@/lib/utils";
 
 /** A section of the row screen: a small caption title, an optional action on the right. */
@@ -227,11 +228,12 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   const offer = linkOffer(view);
   const linkable = offer.linkable;
   const here = `/activity/${encodeURIComponent(row.id)}`;
-  const linkHref = `${here}/link?back=${encodeURIComponent(back ?? here)}`;
+  // Money in still in To review opens its card: drafts compose in one place (`linkHref`).
+  const linkTo = linkHref(tab, row.id, back ?? here);
   if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
-      <Link href={linkHref}>Link</Link>
+      <Link href={linkTo}>Link</Link>
     </Button>
   ) : undefined;
   return (
@@ -284,7 +286,7 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
                 {offer.left === "removed" ? (
                   <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
                 ) : offer.left === "link" ? (
-                  <Link href={linkHref} className="hit text-caption text-link">
+                  <Link href={linkTo} className="hit text-caption text-link">
                     Link it to what someone owes
                   </Link>
                 ) : (

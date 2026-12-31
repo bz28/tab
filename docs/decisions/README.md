@@ -48,6 +48,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Rows you add](2026-12-31_rows_you_add.md) | + Add for cash and other money your bank won't show: rows of their own provider ("manual"), versioned on every change, deleted and undone through the write path; option A: never in your spend, their shares count in owed to you |
 | [One people picker](2026-12-31_people_picker.md) | "Who was this for?" is one picker on the card and the Split sheet: the four you split with most, See all N, and a Find someone… search (any part of a name, case and accents aside) with Add "Name" as a new person last |
 | [Who sent a payment](2026-12-31_sender_names.md) | Money in asks "Who is this?" (search your people, or add the name as someone new); saving the payback remembers the name they go by (`person_names`, one person per name, through the write path), so the next payment from it is theirs by itself |
+| [Drafted shares in payback lists](2026-12-31_drafted_shares.md) | The sender's open shares first in every payback list, drafted ones marked; in To review linking to one is a draft (Confirm saves the split first), elsewhere it says so and offers Open in To review; Link on money in To review opens its card |
 
 ## Adding a decision
 

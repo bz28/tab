@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
-import type { OpenBalance, Purchase, RowSheet } from "@/lib/labels/sheets";
+import { purchasesWithDrafts, type OpenBalance, type RowSheet } from "@/lib/labels/sheets";
+import { draftCardFor, inReview, plannedState } from "@/lib/tab/review";
+import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
 
@@ -32,7 +34,6 @@ export function LinkSheet({
   sentAs,
   isName,
   match,
-  purchases,
   balances,
   people,
 }: {
@@ -42,7 +43,6 @@ export function LinkSheet({
   isName: boolean;
   /** Who Tab knows them to be, and how (`senderMatch`). */
   match: { person: string; how: SenderHow } | null;
-  purchases: Purchase[];
   balances: OpenBalance[];
   people: { id: string; name: string }[];
 }) {
@@ -59,7 +59,7 @@ export function LinkSheet({
   const how = match && sender && "person" in sender && sender.person === match.person ? match.how : null;
 
   // A save brings a new sheet from the server: start again from it (the flow below starts fresh with its key).
-  const sheetKey = JSON.stringify([sheet, purchases]);
+  const sheetKey = JSON.stringify(sheet);
   const [seen, setSeen] = useState(sheetKey);
   if (seen !== sheetKey) {
     setSeen(sheetKey);
@@ -180,11 +180,10 @@ export function LinkSheet({
       ) : (
         <div className="flex flex-col gap-4">
         <WhoIsThis sentAs={sentAs} isName={isName} people={people} sender={sender} how={how} onChange={setSender} />
-        <PaidBackFor
+        <PlannedPaidBackFor
           key={sheetKey}
           payment={{ id: paymentRowId, name: sheet.row.name, left }}
           sender={sender}
-          purchases={purchases}
           balances={balances}
           people={people}
           onAsked={onAsked}
@@ -232,5 +231,27 @@ export function LinkSheet({
         </SaveBar>
       )}
     </fieldset>
+  );
+}
+
+/**
+ * "What did Sam pay you back for?" on the Link sheet, over every purchase with To review's drafts on top: a share
+ * only drafted there shows, marked, and picking it says it isn't confirmed yet, with "Open in To review" (this
+ * payment's card while it has one, else the card whose draft makes the share), never a link to a share that doesn't
+ * exist. A saved share a draft would change shows as saved, and links as saved.
+ */
+function PlannedPaidBackFor(props: Omit<React.ComponentProps<typeof PaidBackFor>, "purchases" | "inQueue" | "reviewHref">) {
+  const tab = useTabView();
+  const paymentId = props.payment.id;
+  // What's owed is what's saved; a share only drafted shows too, marked, never linkable here.
+  const purchases = useMemo(() => purchasesWithDrafts(tab.state, plannedState(tab, paymentId)), [tab, paymentId]);
+  const here = inReview(tab, paymentId);
+  return (
+    <PaidBackFor
+      {...props}
+      purchases={purchases}
+      inQueue={false}
+      reviewHref={(purchaseId) => `/review?row=${encodeURIComponent(here ? paymentId : draftCardFor(tab, purchaseId))}`}
+    />
   );
 }

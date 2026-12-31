@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/server/labels/read";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { draftLine, draftPeople, firstCard, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -177,5 +177,18 @@ describe("R7 the summary says what each draft will do", () => {
     const dropped = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "dropped", why: "gone" }]);
     expect(needs(dropped, link)).toEqual([]);
     expect(needs(tab, link)).toEqual([]);
+  });
+});
+
+describe("S17 Link on money in opens its To review card only when that card is its payback card", () => {
+  test("S17 in To review as a payback: its card; out of To review: the Link sheet; asking which payment is the same money: the Link sheet", () => {
+    const pay = row("pay", "2026-12-10", 3000, "Sam Park");
+    const tab = tabOf([pay], ["pay"]);
+    expect(linkHref(tab, "pay", "/activity/pay")).toBe("/review?row=pay");
+    expect(linkHref(tabOf([pay], []), "pay", "/activity/pay")).toBe("/activity/pay/link?back=%2Factivity%2Fpay");
+    const tied = { ...tab, rows: tab.rows.map((r) => ({ ...r, tie: ["other"] })), ties: { pay: ["other"] } } as TabView;
+    expect(linkHref(tied, "pay", "/activity/pay")).toBe("/activity/pay/link?back=%2Factivity%2Fpay");
+    const pending = { ...tab, rows: tab.rows.map((r) => ({ ...r, pendingPick: ["a", "b"] })), pendingPicks: { pay: ["a", "b"] } } as TabView;
+    expect(linkHref(pending, "pay", "/activity/pay")).toBe("/activity/pay/link?back=%2Factivity%2Fpay");
   });
 });

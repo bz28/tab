@@ -2,7 +2,7 @@ import "server-only";
 
 import { findRow, ME, senderMatch } from "@tab/ledger";
 
-import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, purchasesFor, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -34,7 +34,7 @@ export async function linkScreen(rowId: string) {
   const sheet = rowSheet(s, rowId);
   const row = findRow(s.ledger, rowId);
   if (!sheet || !row) return null;
-  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), purchases: purchasesFor(s), balances: openBalances(s), people: others(s) };
+  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), balances: openBalances(s), people: others(s) };
 }
 
 export async function shareScreen(rowId: string, personId: string) {

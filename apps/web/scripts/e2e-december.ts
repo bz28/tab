@@ -15,6 +15,8 @@
  * `--new-sender` adds Island Grind −$173.65 (Dec 26) and a Venmo +$47.00 from Sean Diaz, someone
  * Tab doesn't know yet, with its note in the name as Plaid sends it (Dec 28): the money-in card's "What did
  * Sean pay you back for?" (N2).
+ * `--reviewed <fixture row id>` marks that row reviewed through the write path: out of To review, so Link on its
+ * screen opens the Link sheet (a row still in To review opens its card).
  * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  */
@@ -116,6 +118,12 @@ try {
         const made = await change(db, user.id, "user", { kind: "createPerson", name });
         if (!made.ok) throw new Error(`e2e-december: ${made.error}`);
       }
+    }
+    const reviewed = process.argv.indexOf("--reviewed");
+    if (reviewed !== -1) {
+      const rowId = ids.rows[process.argv[reviewed + 1] ?? ""] ?? "";
+      const done = await change(db, user.id, "user", { kind: "review", rowId });
+      if (!done.ok) throw new Error(`e2e-december: ${done.error}`);
     }
     if (process.argv.includes("--no-rows")) {
       // Everything that hangs off rows, then the rows: the accounts stay, as right after connecting.

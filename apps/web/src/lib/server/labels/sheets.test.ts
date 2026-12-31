@@ -2,11 +2,12 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { moneyInFor, openShares, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, purchasesFor, purchasesWithDrafts, peopleList, personSheet, refundChoices, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
 
+import { draftedState } from "@/lib/labels/drafts";
 import { homeView } from "@/lib/tab/home";
 import { filterRows, NO_CATEGORY, noFilters } from "@/lib/tab/views";
 
@@ -55,6 +56,38 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(sheet).toEqual(suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order);
     expect(sheet[0]).toBe(most);
     expect(sheet).not.toEqual(listed);
+  });
+
+  test("S15 a share only drafted in To review is marked drafted, for that person only, and never in what's saved", async () => {
+    await fresh();
+    const saved = await d.state();
+    const rowId = d.row("whole-foods");
+    let n = 0;
+    const planned = draftedState(saved, [{ rowId, draft: { answer: { kind: "splitEven", rowId, people: [ME, d.person("sam")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    const line = purchasesFor(planned, saved).find((p) => p.id === rowId);
+    expect(line?.owedBy[d.person("sam")]).toBe(4320);
+    expect(line?.drafted).toEqual([d.person("sam")]);
+    // What's saved has no drafts: nothing is marked, there or on any other purchase.
+    expect(purchasesFor(saved).every((p) => p.drafted.length === 0)).toBe(true);
+    expect(purchasesFor(planned, saved).filter((p) => p.id !== rowId).every((p) => p.drafted.length === 0)).toBe(true);
+  });
+
+  test("S16 a saved share a draft would change is still saved: never called drafted, and outside To review it shows (and links) as saved", async () => {
+    await fresh();
+    const rowId = d.row("whole-foods");
+    await d.ok({ kind: "splitCustom", rowId, shares: [{ person: ME, amount: -6640 }, { person: d.person("sam"), amount: -2000 }] });
+    const saved = await d.state();
+    let n = 0;
+    const planned = draftedState(saved, [{ rowId, draft: { answer: { kind: "splitEven", rowId, people: [ME, d.person("sam")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    expect(purchasesFor(planned, saved).find((p) => p.id === rowId)?.drafted).toEqual([]);
+    const outside = purchasesWithDrafts(saved, planned).find((p) => p.id === rowId);
+    expect(outside?.owedBy[d.person("sam")]).toBe(2000);
+    expect(outside?.drafted).toEqual([]);
+    // A share only drafted shows outside too, marked, with what the draft would make.
+    const jordan = draftedState(saved, [{ rowId: d.row("nov-whole-foods"), draft: { answer: { kind: "splitEven", rowId: d.row("nov-whole-foods"), people: [ME, d.person("jordan")] } } }], { who: "user", newId: () => `planned-${n++}` });
+    const added = purchasesWithDrafts(saved, jordan).find((p) => p.id === d.row("nov-whole-foods"));
+    expect(added?.drafted).toEqual([d.person("jordan")]);
+    expect(added?.owedBy[d.person("jordan")]).toBe(4320);
   });
 
   test("C17 what closed a balance is the last settlement made, whatever day each one shows", async () => {

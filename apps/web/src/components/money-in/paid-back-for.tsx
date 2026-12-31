@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Search } from "lucide-react";
+import Link from "next/link";
 import { useLayoutEffect, useState } from "react";
 
 import { MerchantTile } from "@/components/avatar";
@@ -55,6 +56,8 @@ export function PaidBackFor({
   onAsked,
   onEdit,
   initial,
+  inQueue,
+  reviewHref,
 }: {
   payment: Payment;
   /** Who sent it, as "Who is this?" says (`WhoIsThis`): one of your people, someone new by name, or not said yet. */
@@ -69,6 +72,13 @@ export function PaidBackFor({
   onEdit?: () => void;
   /** Where to start: a drafted answer reopened in To review (what was picked and the amounts, leaving the rest). */
   initial?: { picked: Picked[]; leaveRest: boolean };
+  /**
+   * On a To review card, whose answer is a draft: a share that's only drafted can be picked, and Save saves the
+   * split before the payback. Elsewhere (the Link sheet) a drafted share can't be linked: it says so, with `reviewHref`.
+   */
+  inQueue: boolean;
+  /** Where "Open in To review" goes for a drafted share of this purchase. */
+  reviewHref?: (purchaseId: string) => string;
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
@@ -95,16 +105,20 @@ export function PaidBackFor({
         sub: [p.account, p.refunded ? "has a refund" : ""].filter(Boolean).join(" · "),
         amount: p.amount,
         owed: person ? (p.owedBy[person] ?? 0) : 0,
+        drafted: !!person && p.drafted.includes(person),
         yours: p.yours,
         purchase: p,
         ...(p.logoUrl ? { logoUrl: p.logoUrl } : {}),
       }),
     ),
   ];
-  const shown = items.filter((i) => !needle || i.name.toLowerCase().includes(needle));
+  // What the sender owes goes first, oldest first ("Sam's open shares"); then every purchase, newest first, with the filter.
+  const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1)) : [];
+  const shown = items.filter((i) => !open.includes(i) && (!needle || i.name.toLowerCase().includes(needle)));
   const byId = new Map(items.map((i) => [i.id, i]));
   // A pick that no longer fits who sent it drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
-  const fits = (i: Item | undefined) => !!i && !(i.purchase?.refunded && i.owed === 0);
+  // Outside To review a share that's only drafted never fits: a pick made before you said who sent it drops out too.
+  const fits = (i: Item | undefined) => !!i && !(i.purchase?.refunded && i.owed === 0) && !(i.drafted && !inQueue);
   const live = picked.filter((p) => fits(byId.get(p.id)));
 
   // Each pick's amount: what you typed, or what's left of the payment after the picks before it, up to what it can take.
@@ -148,14 +162,17 @@ export function PaidBackFor({
 
   const toggle = (item: Item) => {
     setRefused(null);
+    // A share only drafted in To review doesn't exist yet outside it: say so, and where to finish it.
+    if (item.drafted && !inQueue) return setRefused(item.id);
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) return setRefused(item.id);
     onEdit?.();
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
+  const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
-    !refusedItem || fits(refusedItem)
+    !refusedItem || draftedNote || fits(refusedItem)
       ? ""
       : !who
         ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
@@ -165,65 +182,102 @@ export function PaidBackFor({
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
   };
 
+  /** One line: tick it to say the payment went to it, with its amount. */
+  const line = (p: Item) => {
+    const at = live.findIndex((x) => x.id === p.id);
+    const on = at !== -1;
+    const amount = on ? (amounts[at] ?? null) : null;
+    return (
+      <li key={p.id} data-testid="purchase" className="flex min-h-14 items-center gap-3 py-2">
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={on}
+          onClick={() => toggle(p)}
+          className="tap flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        >
+          <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on ? "border-positive bg-positive text-white" : "bg-card")}>
+            {on && <Check className="size-4" strokeWidth={3} />}
+          </span>
+          <MerchantTile name={p.name} logoUrl={p.logoUrl} size="sm" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate font-medium">{p.name}</span>
+            <span className="truncate text-caption text-muted-foreground">
+              {formatDay(p.date, thisYear, { weekday: true })}
+              {p.sub ? ` · ${p.sub}` : ""}
+              {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
+            </span>
+            {p.drafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
+          </span>
+          {!on && <Money cents={p.owed > 0 ? p.owed : p.amount} className="text-muted-foreground tabular-nums" />}
+        </button>
+        {on && (
+          <AmountInput
+            label={`Amount for ${p.name}`}
+            value={live[at]?.text ?? (amount === null ? "" : centsInput(amount))}
+            invalid={amount === null || amount <= 0}
+            onChange={(t) => type(p.id, t)}
+          />
+        )}
+      </li>
+    );
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <h3 className="text-title font-semibold">What did {who ? first : "this payment"} pay you back for?</h3>
-      <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
-        <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <input
-          type="search"
-          aria-label="Find a purchase"
-          placeholder="Find a purchase"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
-        />
-      </label>
-      {shown.length === 0 ? (
-        <p className="py-6 text-center text-muted-foreground">{items.length === 0 ? "No purchases yet." : `No purchase named “${q.trim()}”.`}</p>
-      ) : (
-        <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex max-h-[22rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
-          {shown.map((p) => {
-            const at = live.findIndex((x) => x.id === p.id);
-            const on = at !== -1;
-            const amount = on ? (amounts[at] ?? null) : null;
-            return (
-              <li key={p.id} data-testid="purchase" className="flex min-h-14 items-center gap-3 py-2">
-                <button
-                  type="button"
-                  role="checkbox"
-                  aria-checked={on}
-                  onClick={() => toggle(p)}
-                  className="tap flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                >
-                  {(
-                    <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on ? "border-positive bg-positive text-white" : "bg-card")}>
-                      {on && <Check className="size-4" strokeWidth={3} />}
-                    </span>
-                  )}
-                  <MerchantTile name={p.name} logoUrl={p.logoUrl} size="sm" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate font-medium">{p.name}</span>
-                    <span className="truncate text-caption text-muted-foreground">
-                      {formatDay(p.date, thisYear, { weekday: true })}
-                      {p.sub ? ` · ${p.sub}` : ""}
-                      {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
-                    </span>
-                  </span>
-                  {!on && <Money cents={p.amount} className="text-muted-foreground tabular-nums" />}
-                </button>
-                {on && (
-                  <AmountInput
-                    label={`Amount for ${p.name}`}
-                    value={live[at]?.text ?? (amount === null ? "" : centsInput(amount))}
-                    invalid={amount === null || amount <= 0}
-                    onChange={(t) => type(p.id, t)}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ul>
+      {open.length > 0 && (
+        <section aria-labelledby="open-shares" className="flex flex-col gap-1">
+          <h4 id="open-shares" className="text-caption font-semibold text-muted-foreground">
+            {first}&apos;s open shares
+          </h4>
+          <ul aria-label={`${first}'s open shares`} data-testid="open-shares" className="-mx-1 flex flex-col divide-y px-1">
+            {open.map(line)}
+          </ul>
+        </section>
+      )}
+      <section aria-labelledby="all-purchases" className="flex flex-col gap-2">
+        {open.length > 0 && (
+          <h4 id="all-purchases" className="text-caption font-semibold text-muted-foreground">
+            All purchases
+          </h4>
+        )}
+        <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
+          <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            aria-label="Find a purchase"
+            placeholder="Find a purchase"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+        {shown.length === 0 ? (
+          <p className="py-6 text-center text-muted-foreground">
+            {items.length === 0
+              ? "No purchases yet."
+              : !needle
+                ? "No other purchases."
+                : open.some((i) => i.name.toLowerCase().includes(needle))
+                  ? `Only in ${first}'s open shares, above.`
+                  : `No purchase named “${q.trim()}”.`}
+          </p>
+        ) : (
+          <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex max-h-[22rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
+            {shown.map(line)}
+          </ul>
+        )}
+      </section>
+      {draftedNote && (
+        <p role="alert" className="text-caption font-medium text-attention">
+          {first}&apos;s share of {draftedNote.name} is drafted in To review, not saved yet, so it can&apos;t be linked here.{" "}
+          {reviewHref && (
+            <Link href={reviewHref(draftedNote.id)} className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring">
+              Open in To review
+            </Link>
+          )}
+        </p>
       )}
       {note && (
         <p role="alert" className="text-caption font-medium text-attention">
@@ -269,6 +323,8 @@ interface Item {
   date: string;
   sub: string;
   amount: number;
+  /** Their share of it is still only drafted in To review. */
+  drafted?: boolean;
   /** What the sender still owes on it (0 for anyone else, or someone new). */
   owed: number;
   yours: number;
