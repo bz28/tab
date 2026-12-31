@@ -25,11 +25,13 @@ import {
 } from "@/lib/tab/period";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
-import { categoriesHref, filtersToQuery, formatDay, NO_CATEGORY, startWords } from "@/lib/tab/views";
+import { categoriesHref, filtersToQuery, NO_CATEGORY } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
 
-const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter", year: "year", custom: "range" };
+const unitOf: Record<PeriodKind, string> = { week: "week", month: "month", quarter: "quarter", year: "year", custom: "range" };
 
 /**
  * Home: what a period really cost you, where it went, and what's waiting.
@@ -38,6 +40,7 @@ const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter",
  * from the ledger's one per-row definition), To review, "$X left", or People.
  */
 export function HomeScreen({ period, today }: { period: Period; today: string }) {
+  const thisYear = useThisYear();
   const tab = useTabView();
   const home = homeView(tab, period, today);
   const label = periodLabel(period);
@@ -69,8 +72,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         {home.beforeTab !== "none" && (
           <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
             {home.beforeTab === "all"
-              ? `Before ${startWords(tab.state.startDate)}, when Tab starts for you (a week before you connected): as the bank labeled it. You can still open and change any row.`
-              : `Some of this is from before ${startWords(tab.state.startDate)}, when Tab starts for you, as is: as the bank labeled it.`}
+              ? `Before ${formatDay(tab.state.startDate, thisYear)}, when Tab starts for you (a week before you connected): as the bank labeled it. You can still open and change any row.`
+              : `Some of this is from before ${formatDay(tab.state.startDate, thisYear)}, when Tab starts for you, as is: as the bank labeled it.`}
           </p>
         )}
 
@@ -233,7 +236,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               </ul>
               {home.oldest && (
                 <p data-testid="owed-oldest" className="text-caption text-muted-foreground">
-                  Oldest: {home.oldest.what}, {formatDay(home.oldest.date)} ·{" "}
+                  Oldest: {home.oldest.what}, {formatDay(home.oldest.date, thisYear, { weekday: true })} ·{" "}
                   {home.oldest.daysAgo <= 0 ? "today" : home.oldest.daysAgo === 1 ? "1 day ago" : `${home.oldest.daysAgo} days ago`}
                 </p>
               )}

@@ -6,28 +6,12 @@ import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/server/labels/read";
-import { activeCategories, filterRows, NO_CATEGORY, rowDate, type Filters } from "@/lib/tab/views";
+import { datePresets } from "@/lib/tab/period";
+import { useToday } from "@/lib/tab/today";
+import { activeCategories, filterRows, NO_CATEGORY, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
-
-const monthName = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
-
-/** A month as a date range: "December", 2026-12-01 to 2026-12-31. */
-function monthRange(year: number, month: number): { label: string; from: string; to: string } {
-  const first = new Date(Date.UTC(year, month - 1, 1));
-  const last = new Date(Date.UTC(year, month, 0));
-  const day = (d: Date) => d.toISOString().slice(0, 10);
-  return { label: monthName.format(first), from: day(first), to: day(last) };
-}
-
-/** Quick ranges: all time, then the month of the newest row and the month before it. */
-export function datePresets(newest: string | undefined): { label: string; from: string | null; to: string | null }[] {
-  const all = { label: "All time", from: null, to: null };
-  if (!newest) return [all];
-  const [year, month] = newest.split("-").map(Number) as [number, number];
-  return [all, monthRange(year, month), month === 1 ? monthRange(year - 1, 12) : monthRange(year, month - 1)];
-}
 
 /** Account, dates, type, category and person: edited here, applied on "Show". */
 export function FiltersSheet({
@@ -58,39 +42,11 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
   const count = filterRows(tab, draft).length;
   const categories = activeCategories(state);
   const tops = categories.filter((c) => !c.parentId);
-  const presets = datePresets(state.ledger.rows.filter((r) => !r.removed).map(rowDate).sort().at(-1));
 
   return (
     <>
       <div className="flex flex-col gap-4">
-        <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Dates</legend>
-          <div className="flex flex-wrap gap-2">
-            {presets.map((p) => (
-              <Chip key={p.label} on={draft.from === p.from && draft.to === p.to} onClick={() => set({ from: p.from, to: p.to })}>
-                {p.label}
-              </Chip>
-            ))}
-          </div>
-          <div className="mt-1 grid grid-cols-2 gap-2">
-            <Field label="From">
-              <input
-                type="date"
-                className={inputClass}
-                value={draft.from ?? ""}
-                onChange={(e) => set({ from: e.target.value || null })}
-              />
-            </Field>
-            <Field label="To">
-              <input
-                type="date"
-                className={inputClass}
-                value={draft.to ?? ""}
-                onChange={(e) => set({ to: e.target.value || null })}
-              />
-            </Field>
-          </div>
-        </fieldset>
+        <DatesField from={draft.from} to={draft.to} onChange={(from, to) => set({ from, to })} />
 
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Type</legend>
@@ -161,6 +117,80 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
           Clear
         </Button>
         <Button onClick={() => onApply(draft)}>{count === 1 ? "Show 1 payment" : `Show ${count} payments`}</Button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * When: Any time, This week, Last week, This month, Last month, This year (the same periods as Home's), or
+ * any days in the From and To boxes. Used by Filters and by Activity's date chip.
+ */
+export function DatesField({
+  from,
+  to,
+  onChange,
+  titled = false,
+}: {
+  from: string | null;
+  to: string | null;
+  onChange: (from: string | null, to: string | null) => void;
+  /** Under a title that already says "Dates" (the date chip's sheet): its own heading is for screen readers only. */
+  titled?: boolean;
+}) {
+  const today = useToday();
+  const presets = [{ label: "Any time", from: null, to: null }, ...datePresets(today).map((p) => ({ label: p.label, from: p.period.from, to: p.period.to }))];
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className={titled ? "sr-only" : "mb-1.5 text-caption font-medium text-muted-foreground"}>Dates</legend>
+      <div className="flex flex-wrap gap-2">
+        {presets.map((p) => (
+          <Chip key={p.label} on={from === p.from && to === p.to} onClick={() => onChange(p.from, p.to)}>
+            {p.label}
+          </Chip>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <Field label="From">
+          <input type="date" className={inputClass} value={from ?? ""} onChange={(e) => onChange(e.target.value || null, to)} />
+        </Field>
+        <Field label="To">
+          <input type="date" className={inputClass} value={to ?? ""} onChange={(e) => onChange(from, e.target.value || null)} />
+        </Field>
+      </div>
+    </fieldset>
+  );
+}
+
+/** Activity's date chip, opened: just the dates, applied on "Show". */
+export function DatesSheet({
+  open,
+  onOpenChange,
+  filters,
+  tab,
+  onApply,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  filters: Filters;
+  tab: TabView;
+  onApply: (dates: { from: string | null; to: string | null }) => void;
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange} title="Dates">
+      {open && <DatesForm filters={filters} tab={tab} onApply={onApply} />}
+    </Sheet>
+  );
+}
+
+function DatesForm({ filters, tab, onApply }: { filters: Filters; tab: TabView; onApply: (dates: { from: string | null; to: string | null }) => void }) {
+  const [dates, setDates] = useState({ from: filters.from, to: filters.to });
+  const count = filterRows(tab, { ...filters, ...dates }).length;
+  return (
+    <>
+      <DatesField titled from={dates.from} to={dates.to} onChange={(from, to) => setDates({ from, to })} />
+      <div className="flex justify-end">
+        <Button onClick={() => onApply(dates)}>{count === 1 ? "Show 1 payment" : `Show ${count} payments`}</Button>
       </div>
     </>
   );

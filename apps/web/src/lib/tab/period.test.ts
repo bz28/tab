@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, periodAround, periodFrom, periodHref, periodLabel, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
 
 const TODAY = "2026-12-29";
 const from = (query: string) => periodFrom(new URLSearchParams(query), TODAY);
@@ -10,7 +10,7 @@ describe("Home's period", () => {
     const december = { kind: "month", from: "2026-12-01", to: "2026-12-31" };
     expect(from("")).toEqual(december);
     expect(from("p=month&from=2026-02-30")).toEqual(december);
-    expect(from("p=week&from=2026-11-03")).toEqual({ kind: "month", from: "2026-11-01", to: "2026-11-30" });
+    expect(from("p=fortnight&from=2026-11-03")).toEqual({ kind: "month", from: "2026-11-01", to: "2026-11-30" });
     expect(from("p=custom&from=2026-12-01")).toEqual(december);
   });
 
@@ -64,5 +64,45 @@ describe("Home's period", () => {
     expect(beforeTab(from("p=month&from=2026-11-01"), "2026-12-01")).toBe("all");
     expect(beforeTab(from("p=quarter&from=2026-10-01"), "2026-12-01")).toBe("some");
     expect(beforeTab(from(""), "2026-12-01")).toBe("none");
+  });
+});
+
+describe("S2 date presets and Home's Week", () => {
+  test("S2 This week on Thu, Dec 31, 2026 is Sunday Dec 27 to Saturday Jan 2; the rest are the periods around today", () => {
+    expect(datePresets("2026-12-31").map((p) => [p.label, p.period.from, p.period.to])).toEqual([
+      ["This week", "2026-12-27", "2027-01-02"],
+      ["Last week", "2026-12-20", "2026-12-26"],
+      ["This month", "2026-12-01", "2026-12-31"],
+      ["Last month", "2026-11-01", "2026-11-30"],
+      ["This year", "2026-01-01", "2026-12-31"],
+    ]);
+    // Across a new year, and a leap February.
+    expect(datePresets("2027-01-02").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2026-12-01", to: "2026-12-31" });
+    expect(datePresets("2028-03-15").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2028-02-01", to: "2028-02-29" });
+    // A Sunday starts its own week; a Saturday ends it.
+    expect(periodAround("week", "2026-12-27")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
+    expect(periodAround("week", "2027-01-02")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
+  });
+
+  test("S2 a week in the address, its arrows, its name, and the days it is", () => {
+    const week = from("p=week&from=2026-12-30");
+    expect(week).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
+    expect(shiftPeriod(week, 1)).toEqual({ kind: "week", from: "2027-01-03", to: "2027-01-09" });
+    expect(shiftPeriod(week, -1)).toEqual({ kind: "week", from: "2026-12-20", to: "2026-12-26" });
+    expect(periodLabel(week)).toBe("Dec 27, 2026 – Jan 2, 2027");
+    expect(periodLabel(shiftPeriod(week, -1))).toBe("Dec 20 – Dec 26, 2026");
+    expect(switchPeriod(from(""), "week")).toEqual({ kind: "week", from: "2026-11-29", to: "2026-12-05" });
+    expect(periodHref(week, TODAY)).toBe("/?p=week&from=2026-12-27");
+    expect(periodOf("2026-12-20", "2026-12-26")).toEqual({ kind: "week", from: "2026-12-20", to: "2026-12-26" });
+  });
+
+  test("S2 a range in words: its preset's name, else its days", () => {
+    expect(rangeWords("2026-12-27", "2027-01-02", "2026-12-31")).toBe("This week");
+    expect(rangeWords("2026-11-01", "2026-11-30", "2026-12-31")).toBe("Last month");
+    expect(rangeWords("2026-11-03", "2026-11-28", "2026-12-31")).toBe("Nov 3 – Nov 28");
+    expect(rangeWords("2025-11-03", "2025-11-28", "2026-12-31")).toBe("Nov 3 – Nov 28, 2025");
+    expect(rangeWords("2025-11-03", null, "2026-12-31")).toBe("From Nov 3, 2025");
+    expect(rangeWords(null, "2026-11-28", "2026-12-31")).toBe("Up to Nov 28");
+    expect(rangeWords(null, null, "2026-12-31")).toBe("Any time");
   });
 });
