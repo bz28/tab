@@ -84,8 +84,10 @@ export interface TabStore {
   clearDraft(rowId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** What confirming these drafts would do, planned and checked on the server; nothing is written. */
   previewConfirm(rowIds: string[]): Promise<ConfirmRun>;
-  /** Confirm: the drafts through the one write path in one batch; then everything is read again. */
+  /** Save: the drafts through the one write path in one batch; then everything is read again. */
   confirm(rowIds: string[]): Promise<ConfirmRun | { failed: string }>;
+  /** Save's Undo: the entries that Save wrote, undone together, and those answers back as drafts; then everything is read again. */
+  undoSave(entries: string[], drafts: { rowId: string; draft: Draft }[]): Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 export function createServerStore(initial: TabView): TabStore {
@@ -263,6 +265,29 @@ export function createServerStore(initial: TabView): TabStore {
     },
     clearDraft: (rowId) => write({ rowId, draft: null }, () => actions.clearDraft(rowId)),
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
+    async undoSave(entries, drafts) {
+      saving += 1;
+      notify();
+      try {
+        let result: Awaited<ReturnType<typeof actions.undoSave>>;
+        try {
+          // Through the queue: it writes drafts, so it goes after every draft write before it.
+          result = await inOrder(() => actions.undoSave({ entries, drafts }));
+        } catch {
+          // The reply was lost: what the server holds is the answer, read back the same way.
+          await readDraftsAgain();
+          await loadBack(false);
+          return { ok: false, error: "Tab didn't hear back from Undo. Each payment's history says what's saved." };
+        }
+        if (!result.ok) return result;
+        await readDraftsAgain();
+        await loadBack(true);
+        return { ok: true };
+      } finally {
+        saving -= 1;
+        notify();
+      }
+    },
     async confirm(rowIds) {
       saving += 1;
       notify();

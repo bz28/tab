@@ -9,7 +9,7 @@ import type { Change } from "@/lib/labels/changes";
 import { draftUnit, parseDraft, rowVersion, type Draft } from "@/lib/labels/drafts";
 import { carryLabels } from "@/lib/server/plaid/carry";
 
-import { clearDraft, confirmDrafts, saveDraft } from "./drafts";
+import { clearDraft, confirmDrafts, saveDraft, undoSave } from "./drafts";
 import { history } from "./write-path";
 import { december, type December } from "./test-helpers";
 
@@ -232,11 +232,11 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
       return made.id;
     });
     const moved = (await d.view()).drafts.find((x) => x.rowId === next);
-    expect(moved).toMatchObject({ status: "look", why: "Whole Foods changed from $86.40 to $91.00 after you drafted. Check it, then press Next." });
+    expect(moved).toMatchObject({ status: "look", why: "Whole Foods changed from $86.40 to $91.00 after you answered. Check it, then press Next." });
 
     // The bank drops a row: its draft is dropped (and goes at the next Confirm).
     await withUser(testDb.db, d.userId, (tx) => tx.update(s.transactions).set({ removed: true }).where(eq(s.transactions.id, d.row("venmo-to-jordan"))));
-    expect((await d.view()).drafts.find((x) => x.rowId === d.row("venmo-to-jordan"))).toMatchObject({ status: "dropped", why: "The bank dropped Jordan Lee, so your draft was dropped." });
+    expect((await d.view()).drafts.find((x) => x.rowId === d.row("venmo-to-jordan"))).toMatchObject({ status: "dropped", why: "The bank dropped Jordan Lee, so your answer was dropped." });
     await confirmDrafts(testDb.db, d.userId, [], "confirm");
     const left = await withUser(testDb.db, d.userId, (tx) => tx.select().from(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, d.userId), eq(s.reviewDrafts.transactionId, d.row("venmo-to-jordan")))));
     expect(left).toEqual([]);
@@ -289,5 +289,67 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     await okSave(d, tied, { answer: { kind: "pickTie", rowId: tied, pick: candidates[0] } });
     await d.ok({ kind: "pickTie", rowId: tied, pick: null });
     expect((await d.view()).drafts).toEqual([expect.objectContaining({ rowId: tied, status: "dropped" })]);
+  });
+
+  test("S6 Save's Undo: the batch undone together (one undo entry per card) and every answer back, not saved yet, exactly as before Save", async () => {
+    const d = await fresh();
+    const drafts: [string, Draft][] = [
+      [d.row("venmo-alex-150"), alexPaysTacos(d)],
+      [d.row("dinner-tacos"), tacosWithAlex(d)],
+      [d.row("venmo-to-jordan"), { answer: null, categoryId: d.category("gifts") }],
+    ];
+    for (const [rowId, draft] of drafts) await okSave(d, rowId, draft);
+    const before = await d.view();
+    const run = await confirmDrafts(testDb.db, d.userId, drafts.map(([id]) => id), "confirm");
+    expect(run.confirmed).toHaveLength(3);
+    const entries = (await history(testDb.db, d.userId)).length;
+
+    const undone = await undoSave(testDb.db, d.userId, run.entries.map((e) => e.id), drafts.map(([rowId, draft]) => ({ rowId, draft })));
+    expect(undone).toMatchObject({ ok: true });
+    if (!undone.ok) return;
+    // One undo entry per card, newest first (the payback before the split it links), each naming the entry it put back.
+    expect(undone.entries.map((e) => e.undoes)).toEqual([...run.entries].reverse().map((e) => e.id));
+    expect((await history(testDb.db, d.userId)).length).toBe(entries + 3);
+    expect(new Set(undone.restored)).toEqual(new Set(drafts.map(([id]) => id)));
+    // Everything that counts is as it was before Save, and the answers are back, ready to save again.
+    const after = await d.view();
+    expect(after.state.ledger.labels).toEqual(before.state.ledger.labels);
+    expect(after.state.ledger.settlements).toEqual(before.state.ledger.settlements);
+    expect(after.totals).toEqual(before.totals);
+    expect(after.owedToYou).toEqual(before.owedToYou);
+    expect(new Set(after.toReview)).toEqual(new Set(before.toReview));
+    expect(new Map(after.drafts.map((x) => [x.rowId, x]))).toEqual(new Map(before.drafts.map((x) => [x.rowId, x])));
+    // And Save again saves them again.
+    expect((await confirmDrafts(testDb.db, d.userId, drafts.map(([id]) => id), "confirm")).confirmed).toHaveLength(3);
+  });
+
+  test("S6 Save's Undo is all or nothing, only ever puts back answers for the rows it undid, and never twice", async () => {
+    const d = await fresh();
+    const tacos = d.row("dinner-tacos");
+    const jordan = d.row("venmo-to-jordan");
+    await okSave(d, tacos, tacosWithAlex(d));
+    await okSave(d, jordan, { answer: null, categoryId: d.category("gifts") });
+    const run = await confirmDrafts(testDb.db, d.userId, [tacos, jordan], "confirm");
+    const ids = run.entries.map((e) => e.id);
+    // Something changed one of them since: nothing is undone, and nothing comes back.
+    await d.ok({ kind: "setCategory", rowId: jordan, categoryId: d.category("restaurants") });
+    const state = await d.state();
+    const refused = await undoSave(testDb.db, d.userId, ids, [{ rowId: tacos, draft: tacosWithAlex(d) }]);
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("changed again") });
+    expect(await d.state()).toEqual(state);
+    expect(await draftsOf(d)()).toEqual([]);
+
+    // Undoing only the split: an answer for a row it didn't undo isn't put back, and one that isn't an answer isn't either.
+    const tacosEntry = run.entries.find((e) => e.entityId === tacos)?.id ?? "";
+    const only = await undoSave(testDb.db, d.userId, [tacosEntry], [
+      { rowId: tacos, draft: { answer: { kind: "createCategory", name: "x", parentId: null, color: "blue" } } },
+      { rowId: jordan, draft: { answer: { kind: "justMe", rowId: jordan } } },
+    ]);
+    expect(only).toMatchObject({ ok: true, restored: [] });
+    expect(await draftsOf(d)()).toEqual([]);
+    // The same entries again: nothing to undo twice.
+    expect(await undoSave(testDb.db, d.userId, [tacosEntry], [])).toMatchObject({ ok: false });
+    expect(await undoSave(testDb.db, d.userId, [], [])).toEqual({ ok: false, error: "There's nothing to undo" });
+    expect(await undoSave(testDb.db, d.userId, ["not-an-id"], [])).toEqual({ ok: false, error: "There's nothing to undo" });
   });
 });

@@ -12,6 +12,7 @@ import {
   draftUnit,
   parseDraft,
   retarget,
+  rowVersion,
   whatChanges,
   type DraftView,
   type StoredDraft,
@@ -24,7 +25,7 @@ import { pendingToPick } from "@/lib/server/plaid/questions";
 
 import { loadState } from "./load";
 import { needsReview } from "./read";
-import { commitUnits, lockUser, type HistoryEntry } from "./write-path";
+import { commitUnits, lockUser, undoAllIn, type HistoryEntry } from "./write-path";
 
 /**
  * To review's drafts on the server: saved per user and row, read only by To
@@ -147,6 +148,40 @@ export async function confirmDrafts(db: Db, userId: string, rowIds: unknown, mod
     const gone = [...confirmed, ...views.filter((d) => d.status === "dropped").map((d) => d.rowId)];
     if (gone.length) await tx.delete(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), inArray(s.reviewDrafts.transactionId, gone)));
     return { confirmed, refused: [...notReady, ...refused], changes: whatChanges(state, run.state, confirmed), entries: run.entries.map(({ index: _, ...e }) => e) };
+  });
+}
+
+/** What Save's Undo did: the history entries it wrote (one per card it undid), and the cards back to not saved yet. */
+export type UndoSaveResult = { ok: true; entries: HistoryEntry[]; restored: RowId[] } | { ok: false; error: string };
+
+/**
+ * Save's Undo: the entries one Save wrote, undone together in one transaction (`undoAllIn`: each a new entry, all
+ * or nothing), and the answers back as drafts, so the cards are exactly as they were before you pressed Save: not
+ * saved yet, on any device. A draft goes back only for a row those entries were about, checked for shape like any
+ * draft, and drafted on the row as the undo leaves it. A row that has a newer draft keeps it.
+ */
+export async function undoSave(db: Db, userId: string, entryIds: unknown, drafts: unknown): Promise<UndoSaveResult> {
+  const given = Array.isArray(drafts) && drafts.length <= 5000 ? (drafts as unknown[]) : [];
+  return withUser(db, userId, async (tx) => {
+    await lockUser(tx, userId);
+    const undone = await undoAllIn(tx, userId, "user", entryIds);
+    if (!undone.ok) return undone;
+    const rows = new Set(undone.entries.flatMap((e) => [e.entityId, ...e.rows]));
+    const back = given.flatMap((d) => {
+      const rowId = typeof d === "object" && d !== null ? (d as { rowId?: unknown }).rowId : undefined;
+      if (typeof rowId !== "string" || !rows.has(rowId)) return [];
+      const draft = parseDraft(rowId, (d as { draft?: unknown }).draft);
+      const row = undone.state.ledger.rows.find((r) => r.id === rowId);
+      return draft && row ? [{ userId, transactionId: rowId, rowVersion: rowVersion(undone.state, rowId), draftedAmountCents: row.amount, draft, updatedAt: new Date() }] : [];
+    });
+    const restored = back.length
+      ? await tx
+          .insert(s.reviewDrafts)
+          .values(back)
+          .onConflictDoNothing({ target: [s.reviewDrafts.userId, s.reviewDrafts.transactionId] })
+          .returning({ rowId: s.reviewDrafts.transactionId })
+      : [];
+    return { ok: true, entries: undone.entries, restored: restored.map((r) => r.rowId) };
   });
 }
 
