@@ -17,7 +17,7 @@ export interface RowView extends SavedRow {
   category: Category | undefined;
   /** The bank's own category words, shown as its guess. */
   bankGuess: string | null;
-  /** Before your start date and never touched: shown grey, "as the bank labeled it". */
+  /** Before your start date and never reviewed by you (every edit of yours reviews it; pairing doesn't): shown grey, "as the bank labeled it", and never asked about. */
   asBankLabeled: boolean;
   /** A bank row that's the same money as `pairedWith`: kept, but out of your totals and the main list. */
   hidden: boolean;
@@ -93,7 +93,7 @@ export const views: { value: View; label: string }[] = [
   { value: "left", label: "Not linked" },
 ];
 
-/** The category filter for payments with no category (Home's "need a category" nudge). */
+/** The category filter for payments with no category that you'd sort (Home's "need a category" nudge): rows as the bank labeled them never ask. */
 export const NO_CATEGORY = "none";
 
 export interface Filters {
@@ -203,7 +203,7 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
       if (filters.category === NO_CATEGORY) {
-        if (v.category || !addsToYourSpend(tab, v)) return false;
+        if (v.category || v.asBankLabeled || !addsToYourSpend(tab, v)) return false;
       } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
         return false;
       }
@@ -262,11 +262,12 @@ export function isUndone(entries: HistoryEntry[], entryId: string): boolean {
 
 /**
  * What a row's links section offers for money in: the Link sheet when it can
- * still pay shares back; for the part not linked yet ("$X left"), the same,
- * or why not (the bank removed it, or it can't take links now).
+ * still pay shares back (`canPayBack`, and not paired); for the part not
+ * linked yet ("$X left"), the same, or why not (the bank removed it, or it
+ * can't take links now).
  */
-export function linkOffer(view: Pick<RowView, "row" | "labels" | "pairedWith">): { linkable: boolean; left: "link" | "removed" | "waiting" } {
-  const { row, labels } = view;
-  const linkable = row.amount > 0 && !row.removed && (labels.type === "Payback" || labels.type === "Income") && !view.pairedWith;
+export function linkOffer(view: Pick<RowView, "row" | "canPayBack" | "pairedWith">): { linkable: boolean; left: "link" | "removed" | "waiting" } {
+  const { row } = view;
+  const linkable = view.canPayBack && !view.pairedWith;
   return { linkable, left: row.removed ? "removed" : linkable ? "link" : "waiting" };
 }

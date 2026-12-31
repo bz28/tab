@@ -41,7 +41,7 @@ export interface HomeView {
   owing: Owing[];
   /** The oldest share still open, and how many days ago it was. */
   oldest: { what: string; date: LocalDate; daysAgo: number } | null;
-  /** Payments in the period that count as your spend but have no category: how many, and the "No category" amount (none for a period reaching before your start date). */
+  /** Payments in the period that count as your spend, have no category, and aren't as the bank labeled them: how many, and what they add to your spend. */
   needCategory: { payments: number; cents: Cents };
 }
 
@@ -97,10 +97,17 @@ export function homeView(tab: TabView, period: Period, today: LocalDate): HomeVi
         venmoHandle: tab.venmoHandles[p.person] ?? null,
       })),
     oldest: oldest ? { what: oldest.what, date: oldest.date, daysAgo: daysBetween(oldest.date, today) } : null,
-    // Only for a period wholly in Tab: rows from before your start date are as the bank labeled them, never asked about.
-    needCategory:
-      before === "none"
-        ? { payments: filterRows(tab, periodFilters(period, { category: NO_CATEGORY })).length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 }
-        : { payments: 0, cents: 0 },
+    needCategory: needCategory(tab, period),
   };
+}
+
+/**
+ * Home's "N payments ($X) need a category": exactly the period's No category
+ * list (which leaves out rows as the bank labeled them), and the ledger's your
+ * spend over those rows, so the nudge adds up to the list it opens.
+ */
+function needCategory(tab: TabView, period: Period): HomeView["needCategory"] {
+  const rows = filterRows(tab, periodFilters(period, { category: NO_CATEGORY }));
+  const t = totals(tab.state.ledger, { from: period.from, to: period.to, tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) });
+  return { payments: rows.length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 };
 }

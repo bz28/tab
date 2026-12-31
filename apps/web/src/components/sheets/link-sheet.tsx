@@ -143,7 +143,7 @@ export function LinkSheet({ sheet, owing, focus, year }: { sheet: RowSheet; owin
       </fieldset>
     );
   }
-  if (sheet.row.type === "Transfer") {
+  if (sheet.row.type === "Transfer" && !sheet.canPayBack) {
     // A transfer (often one side of the same money seen twice) can't pay anyone back: the write path refuses its links.
     return (
       <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">

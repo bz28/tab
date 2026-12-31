@@ -71,10 +71,12 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const firstConnect = items.map((i) => i.connectedAt.toISOString()).sort()[0];
   const startDate = firstConnect ? startDateFor(firstConnect) : "";
 
+  const kindOf = new Map(accounts.map((a) => [a.id, accountKind(a)]));
   // A row that needs attention (its amount isn't whole cents) has no amount Tab can count: it's out of every total.
   const counted = txns.flatMap((t) => (t.amountCents === null ? [] : [{ ...t, amountCents: t.amountCents }]));
   const rows: SourceRow[] = counted.map((t) => {
     const detail = bankDetailOf(t.bankCategory, t.bankDetail);
+    const kind = kindOf.get(t.accountId);
     const row: Omit<SourceRow, "bankCategoryId" | "beforeTab"> = {
       id: t.id,
       accountId: t.accountId,
@@ -88,6 +90,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       ...(t.removed ? { removed: true } : {}),
       bankCategory: t.bankCategory,
       ...(detail ? { bankDetail: detail } : {}),
+      ...(kind ? { accountKind: kind } : {}),
       ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
       ...(logoUrl(t.logoUrl) ? { logoUrl: logoUrl(t.logoUrl)! } : {}),
     };

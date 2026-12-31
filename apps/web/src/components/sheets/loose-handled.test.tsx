@@ -34,6 +34,7 @@ const refund: RowSheet = {
   yourShare: 4000,
   owedOnRow: 0,
   left: 4000,
+  canPayBack: false,
   restIsIncome: false,
   linkedTo: [],
   loose: [
