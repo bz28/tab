@@ -234,11 +234,11 @@ export function draftPeople(ledger: Ledger, draft: Draft): PersonId[] {
 /** The cards with an answer not saved yet (drafted, or drafted and changed underneath): what the app-wide bar, Home and the sidebar count. */
 export const notSaved = (queue: readonly QueueCard[]): QueueCard[] => queue.filter((c) => c.draft !== null);
 
-/** The drafted rows a draft needs confirmed with it: a payback linking a share that only a drafted split makes. */
+/** The drafted rows a draft needs confirmed with it: a payback linking a share that only a drafted split makes. A dropped draft makes nothing, so nothing needs it. */
 export function needs(tab: TabView, draft: Draft): string[] {
   const a = draft.answer;
   if (a?.kind !== "link") return [];
-  const drafted = new Set(tab.drafts.map((d) => d.rowId));
+  const drafted = new Set(tab.drafts.filter((d) => d.status !== "dropped").map((d) => d.rowId));
   const live = (rowId: string, person: PersonId) => tab.rows.find((r) => r.row.id === rowId)?.labels.shares.some((s) => s.person === person && s.amount !== 0);
   return [...new Set(a.picks.flatMap((p) => ("rowId" in p.share && drafted.has(p.share.rowId) && !live(p.share.rowId, p.share.person) ? [p.share.rowId] : [])))];
 }

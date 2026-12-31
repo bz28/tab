@@ -173,6 +173,9 @@ describe("R7 the summary says what each draft will do", () => {
     const withDraft = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "ready", why: null }]);
     const link = { answer: { kind: "link" as const, paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } };
     expect(needs(withDraft, link)).toEqual(["tacos"]);
+    // A dropped split makes nothing: nothing waits for it (the row screen offers no "save them together").
+    const dropped = tabOf(rows, ["tacos", "alex"], undefined, [{ rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "dropped", why: "gone" }]);
+    expect(needs(dropped, link)).toEqual([]);
     expect(needs(tab, link)).toEqual([]);
   });
 });
