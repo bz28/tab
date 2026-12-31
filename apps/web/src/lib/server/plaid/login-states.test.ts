@@ -230,6 +230,20 @@ describe.skipIf(!serverUrl)("login states", () => {
     expect(await owed()).toEqual([]);
   });
 
+  test("L10 a revoke owed that can't be saved changes nothing: the login keeps its token, and Disconnect can be pressed again", async () => {
+    const token = (await stored()).accessTokenEncrypted;
+    bank.down = "INTERNAL_SERVER_ERROR";
+    vi.spyOn(db, "transaction").mockRejectedValueOnce(new Error("database blip"));
+    await expect(disconnect(deps, userId, itemId, "keep")).rejects.toThrow("database blip");
+    expect(await stored()).toMatchObject({ accessTokenEncrypted: token, disconnectedAt: null });
+    expect(await owed()).toEqual([]);
+    expect(logs.join("\n")).not.toContain("item.revoke_owed");
+    // Pressed again: this time it goes through, and the revoke is owed.
+    expect(await disconnect(deps, userId, itemId, "keep")).toBe(true);
+    expect(await owed()).toEqual([expect.objectContaining({ accessTokenEncrypted: token })]);
+    expect(await state()).toEqual({ kind: "disconnected" });
+  });
+
   test("L10 a token Tab can't read owes nothing: no retry could ever revoke it", async () => {
     await unreadable();
     expect(await disconnect(deps, userId, itemId, "keep")).toBe(true);

@@ -75,7 +75,7 @@ export async function connect(deps: SyncDeps, userId: string, publicToken: strin
     // The new access Plaid just gave is given up; if Plaid can't take that now, it's owed (the token kept encrypted, never in the clear).
     const stored = encryptToken(accessToken, deps.tokenKey);
     const revoke = await revokeAtPlaid(deps, null, stored);
-    if (revoke.outcome === "owed") await oweRevoke(deps, null, stored, revoke.code);
+    if (revoke.outcome === "owed") await oweRevoke(deps, stored, revoke.code);
     log("item.duplicate_refused", { kind: result.duplicate });
     return result;
   }
@@ -129,11 +129,19 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
   if (!item) return false;
   if (item.token) {
     const revoke = await revokeAtPlaid(deps, itemId, item.token);
-    await withUser(deps.db, userId, (tx) =>
-      tx.update(s.plaidItems).set({ accessTokenEncrypted: null, disconnectedAt: new Date(), syncError: null, syncErrorAt: null, syncingSince: null }).where(eq(s.plaidItems.id, itemId)),
-    );
-    // Only once the login is disconnected, so an owed revoke never lands on a login still in use.
-    if (revoke.outcome === "owed") await oweRevoke(deps, itemId, item.token, revoke.code);
+    const disconnected = { accessTokenEncrypted: null, disconnectedAt: new Date(), syncError: null, syncErrorAt: null, syncingSince: null };
+    if (revoke.outcome === "owed") {
+      // The token moves from the login to the revokes owed in one transaction: it's in exactly one place, never lost, and a
+      // revoke is owed only for a login that's disconnected. As the owner (the app role can't touch revokes owed), scoped to
+      // your own login. If it fails, nothing changed: the login keeps its token, and Disconnect can be pressed again.
+      await deps.db.transaction(async (tx) => {
+        await tx.insert(s.plaidRevokesOwed).values({ itemId, accessTokenEncrypted: item.token!, lastError: revoke.code });
+        await tx.update(s.plaidItems).set(disconnected).where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId)));
+      });
+      log("item.revoke_owed", { item: itemId, code: revoke.code });
+    } else {
+      await withUser(deps.db, userId, (tx) => tx.update(s.plaidItems).set(disconnected).where(eq(s.plaidItems.id, itemId)));
+    }
   }
   if (history === "delete") {
     await withUser(deps.db, userId, async (tx) => {
@@ -173,13 +181,10 @@ async function revokeAtPlaid(deps: SyncDeps, itemId: string | null, stored: stri
 /** The log's name for a second connection Tab refused (F2): it never became a login, so it has no id. */
 const REFUSED = "refused_connection";
 
-/** A revoke Plaid couldn't take just now: the encrypted token waits in plaid_revokes_owed (owner only) for retryRevokes. */
-async function oweRevoke(deps: SyncDeps, itemId: string | null, stored: string, code: string): Promise<void> {
-  await deps.db
-    .insert(s.plaidRevokesOwed)
-    .values({ itemId, accessTokenEncrypted: stored, lastError: code })
-    .catch(() => log("item.revoke_lost", { item: itemId ?? REFUSED, code }));
-  log("item.revoke_owed", { item: itemId ?? REFUSED, code });
+/** A revoke Plaid couldn't take just now, for a second connection Tab refused: the encrypted token waits in plaid_revokes_owed (owner only) for retryRevokes. */
+async function oweRevoke(deps: SyncDeps, stored: string, code: string): Promise<void> {
+  await deps.db.insert(s.plaidRevokesOwed).values({ itemId: null, accessTokenEncrypted: stored, lastError: code });
+  log("item.revoke_owed", { item: REFUSED, code });
 }
 
 /**

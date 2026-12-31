@@ -301,3 +301,18 @@ test.describe("a login's state stays until a sync works", () => {
     await expect(page.getByRole("region", { name: "No longer syncing" })).toContainText("Venmo");
   });
 });
+
+test.describe("a login Plaid can't reopen", () => {
+  // The link-token route's 409 is the point of this test.
+  test.use({ expectedConsoleError: /status of 409/ });
+
+  test("L9 Reconnect on a login whose saved access Tab can't read says why, and the row says so at once", async ({ page }) => {
+    await setLogin(page, "Venmo", { plaid: "unreadable" });
+    const venmo = rows(page).filter({ hasText: "Venmo" });
+    await venmo.getByRole("button", { name: "Reconnect Venmo" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Tab can't reopen this login. Disconnect it, then connect the bank again." })).toBeVisible();
+    // Sooner than the screen's own 10-second check: the row and the notice agree right away.
+    await expect(venmo.getByTestId("sync-status")).toContainText("Can't sync any more", { timeout: 5_000 });
+    await expect(venmo.getByRole("button", { name: "Reconnect Venmo" })).toHaveCount(0);
+  });
+});

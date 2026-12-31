@@ -78,8 +78,11 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
       setNotice(`${account.name} is syncing again. Nothing was lost.`);
       router.refresh();
     },
-    // A login Plaid can't reopen is kept on it by the server; the screen's own polling (LiveData) shows its new state.
-    onError: setNotice,
+    onError: (message, changed) => {
+      setNotice(message);
+      // A login Plaid can't reopen is now kept as "Can't sync any more": show it at once, not at the next poll.
+      if (changed) router.refresh();
+    },
   });
 
   // Logins being checked right now (Sync now, or one login's Retry).
@@ -232,7 +235,8 @@ function AccountRow({
     <Button
       variant={quiet ? "ghost" : "outline"}
       size="sm"
-      className={cn(quiet && "text-muted-foreground hover:text-destructive md:-mr-2")}
+      // The quiet one lines its label up with the text above it on a phone (under it), and with the row's edge on a laptop (beside it).
+      className={cn(quiet && "-ml-3 text-muted-foreground hover:text-destructive md:-mr-2 md:ml-0")}
       onClick={onDisconnect}
       aria-label={`${disconnectLabel} ${name}`}
     >

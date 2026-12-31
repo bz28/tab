@@ -36,7 +36,8 @@ export function usePlaidWindow({
   accounts: AccountView[];
   onConnected: () => void;
   onReconnected: (account: AccountView) => void;
-  onError: (message: string) => void;
+  /** `changed`: the server learned something about the login (Plaid can't reopen it), so the screen should read it again. */
+  onError: (message: string, changed?: boolean) => void;
 }) {
   const [session, setSession] = useState<{ token: string; account: AccountView | undefined; receivedRedirectUri?: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -78,7 +79,7 @@ export function usePlaidWindow({
       // 409: Plaid can't reopen this login (Tab can't read its saved access); the server says why, in words.
       const body = res?.ok || res?.status === 409 ? ((await res.json().catch(() => null)) as { linkToken?: string; error?: string } | null) : null;
       setBusy(false);
-      if (!body?.linkToken) return onError(body?.error ?? TRY_AGAIN);
+      if (!body?.linkToken) return onError(body?.error ?? TRY_AGAIN, res?.status === 409);
       const saved: SavedWindow = account ? { token: body.linkToken, accountId: account.id } : { token: body.linkToken };
       storage()?.setItem(SAVED_KEY, JSON.stringify(saved));
       setSession({ token: body.linkToken, account });
