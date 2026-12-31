@@ -9,6 +9,12 @@ import {
   paidInCash,
   personCard,
   purchaseDate,
+  addsTo,
+  COUNTED,
+  countedIn,
+  rowTotals,
+  spendGroupOf,
+  UNCATEGORIZED,
   splitCustom,
   spendGroups,
   splitEven,
@@ -139,6 +145,55 @@ describe("Home's numbers (J7)", () => {
     // fees + gifts + uncategorized − the refunded travel
     expect(other).toBe(175 + 500 + 800 - 2000);
     expect(groups.reduce((a, g) => a + g.yourSpend, other)).toBe(Object.values(byCategory).reduce((a, b) => a + b, 0));
-    expect(spendGroups({}, {}, 5)).toEqual({ groups: [], other: 0 });
+    expect(spendGroups({}, {}, 5)).toEqual({ groups: [], other: 0, rest: [] });
+  });
+});
+
+describe("P. Home's numbers open exactly their rows", () => {
+  test("P30 each row adds what the totals count: a split, on me, a refund, a pending charge and a transfer", () => {
+    let l = ledgerOf([
+      row({ id: "tickets", amount: -18000, postedDate: "2026-12-04", bankCategoryId: "fun" }),
+      row({ id: "tacos", amount: -6000, postedDate: "2026-12-06", bankCategoryId: "restaurants" }),
+      row({ id: "refund", amount: 2000, postedDate: "2026-12-08", bankCategoryId: "fun" }),
+      row({ id: "bar", amount: -4000, postedDate: "2026-12-10", pending: true }),
+      row({ id: "move", amount: -50000, postedDate: "2026-12-12" }),
+    ]);
+    l = must(splitEven(l, "tickets", [ME, "alex", "sam"])).ledger;
+    l = must(splitEven(l, "tacos", ["alex"])).ledger;
+    l = must(onMe(l, { rowId: "tacos", person: "alex" }, 1500));
+    l = {
+      ...l,
+      labels: { ...l.labels, refund: { type: "Refund", categoryId: "fun", mode: "even", shares: [{ person: ME, amount: 2000 }] } },
+    };
+    l = { ...l, labels: { ...l.labels, move: { type: "Transfer", categoryId: null, mode: "even", shares: [{ person: ME, amount: -50000 }] } } };
+    const r = (id: string) => rowTotals(l, l.rows.find((x) => x.id === id)!);
+    expect(r("tickets")).toMatchObject({ yourSpend: 6000, paidForOthers: 12000, totalPaid: 18000, categoryId: "fun" });
+    // Alex's $60 tacos, $15 of it put on you: $15 your spend, $45 paid for others.
+    expect(r("tacos")).toMatchObject({ yourSpend: 1500, paidForOthers: 4500, totalPaid: 6000 });
+    expect(r("refund")).toMatchObject({ yourSpend: -2000, totalPaid: -2000 });
+    expect(addsTo(r("bar"), "pending")).toBe(4000);
+    expect(addsTo(r("tickets"), "pending")).toBe(0);
+    expect(COUNTED.map((c) => addsTo(r("move"), c))).toEqual([0, 0, 0, 0]);
+    // The period's totals are these rows added up, number by number.
+    const t = totals(l, { from: "2026-12-01", to: "2026-12-31", tz: NEW_YORK });
+    const ids = ["tickets", "tacos", "refund", "bar", "move"];
+    const of = (c: (typeof COUNTED)[number]) => ids.reduce((s, id) => s + addsTo(r(id), c), 0);
+    for (const c of COUNTED) expect(of(c), c).toBe(countedIn(t, c));
+    expect([t.yourSpend, t.paidForOthers, t.totalPaid, t.pending.yourSpend]).toEqual([9500, 16500, 26000, 4000]);
+  });
+
+  test("P31 a category's group on Home: its parent, itself, or no category", () => {
+    expect(spendGroupOf("tacos", { tacos: "restaurants" })).toBe("restaurants");
+    expect(spendGroupOf("bars", { tacos: "restaurants" })).toBe("bars");
+    expect(spendGroupOf(null, {})).toBe(UNCATEGORIZED);
+    // The bar's groups are the same groups: Other is every group not on top.
+    const { groups, other, rest } = spendGroups({ tacos: 3000, bars: 1000, uncategorized: 500 }, { tacos: "restaurants" }, 1);
+    expect(groups.map((g) => g.categoryId)).toEqual(["restaurants"]);
+    expect(other).toBe(1500);
+    // Other is exactly the groups not on top, which its line opens.
+    expect(rest).toEqual([
+      { categoryId: "bars", yourSpend: 1000 },
+      { categoryId: UNCATEGORIZED, yourSpend: 500 },
+    ]);
   });
 });

@@ -44,6 +44,58 @@ function inRange(row: Row, range: Range): boolean {
   return (range.from === undefined || day >= range.from) && (range.to === undefined || day <= range.to);
 }
 
+/**
+ * What one row adds to each total, with `Totals`' signs: the one definition
+ * `totals` adds up and Activity lists by (`addsTo`), so a number on Home and
+ * the rows it opens can't drift apart. A row the bank removed adds nothing.
+ */
+export interface RowTotals {
+  yourSpend: Cents;
+  paidForOthers: Cents;
+  totalPaid: Cents;
+  income: Cents;
+  /** The category its your spend counts in (null: none). */
+  categoryId: CategoryId | null;
+  pending: boolean;
+}
+
+const NOTHING: Omit<RowTotals, "categoryId" | "pending"> = { yourSpend: 0, paidForOthers: 0, totalPaid: 0, income: 0 };
+
+export function rowTotals(ledger: Ledger, row: Row, at: LedgerIndex = indexLedger(ledger)): RowTotals {
+  const labels = effectiveLabels(ledger, row);
+  const t: RowTotals = { ...NOTHING, categoryId: labels.categoryId, pending: row.pending };
+  if (row.removed) return t;
+  if (labels.type === "Income") t.income += row.amount;
+  if (labels.type === "Payback" && labels.restIsIncome) t.income += leftOnPayment(ledger, row.id, at);
+  if (labels.type !== "Spending" && labels.type !== "Refund") return t;
+  t.totalPaid -= row.amount;
+  for (const share of labels.shares) {
+    if (share.person === ME) t.yourSpend -= share.amount;
+    else t.paidForOthers -= share.amount;
+  }
+  // "On me" moves a share from paid for others into your spend; total paid stays.
+  const onMe = sum(
+    ledger.settlements.filter((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === row.id).map((s) => s.amount),
+  );
+  t.paidForOthers -= onMe;
+  t.yourSpend += onMe;
+  return t;
+}
+
+/** One of Home's numbers, by name: what Activity's `counts` filter lists the rows of. */
+export type Counted = "yourSpend" | "totalPaid" | "paidForOthers" | "pending";
+export const COUNTED: readonly Counted[] = ["yourSpend", "totalPaid", "paidForOthers", "pending"];
+
+/** What a row adds to one of Home's numbers (`pending` is the pending part of your spend, as Home shows it). 0: it isn't counted there. */
+export function addsTo(t: RowTotals, counted: Counted): Cents {
+  return counted === "pending" ? (t.pending ? t.yourSpend : 0) : t[counted];
+}
+
+/** One of Home's numbers out of a range's totals: the sum of `addsTo` over its rows. */
+export function countedIn(t: Totals, counted: Counted): Cents {
+  return counted === "pending" ? t.pending.yourSpend : t[counted];
+}
+
 export function totals(ledger: Ledger, range: Range): Totals {
   const t: Totals = {
     yourSpend: 0,
@@ -53,34 +105,21 @@ export function totals(ledger: Ledger, range: Range): Totals {
     yourSpendByCategory: {},
     pending: { yourSpend: 0, totalPaid: 0 },
   };
-  const addSpend = (category: CategoryId | null, amount: Cents, pending: boolean) => {
-    const key = category ?? UNCATEGORIZED;
-    t.yourSpend += amount;
-    t.yourSpendByCategory[key] = (t.yourSpendByCategory[key] ?? 0) + amount;
-    if (pending) t.pending.yourSpend += amount;
-  };
   const at = indexLedger(ledger);
   for (const row of ledger.rows) {
     if (row.removed || !inRange(row, range)) continue;
-    const labels = effectiveLabels(ledger, row);
-    if (labels.type === "Income") t.income += row.amount;
-    if (labels.type === "Payback" && labels.restIsIncome) t.income += leftOnPayment(ledger, row.id, at);
-    if (labels.type !== "Spending" && labels.type !== "Refund") continue;
-    t.totalPaid -= row.amount;
-    if (row.pending) t.pending.totalPaid -= row.amount;
-    for (const share of labels.shares) {
-      if (share.person === ME) addSpend(labels.categoryId, -share.amount, row.pending);
-      else t.paidForOthers -= share.amount;
+    const r = rowTotals(ledger, row, at);
+    t.yourSpend += r.yourSpend;
+    t.paidForOthers += r.paidForOthers;
+    t.totalPaid += r.totalPaid;
+    t.income += r.income;
+    if (r.yourSpend !== 0) {
+      const key = r.categoryId ?? UNCATEGORIZED;
+      t.yourSpendByCategory[key] = (t.yourSpendByCategory[key] ?? 0) + r.yourSpend;
     }
-    // "On me" moves a share from paid for others into your spend; total paid stays.
-    const onMe = sum(
-      ledger.settlements
-        .filter((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === row.id)
-        .map((s) => s.amount),
-    );
-    if (onMe !== 0) {
-      t.paidForOthers -= onMe;
-      addSpend(labels.categoryId, onMe, row.pending);
+    if (r.pending) {
+      t.pending.yourSpend += r.yourSpend;
+      t.pending.totalPaid += r.totalPaid;
     }
   }
   return t;
@@ -129,27 +168,33 @@ export interface SpendGroup {
   yourSpend: Cents;
 }
 
+/** The group a category's your spend rolls into on Home: its parent, itself, or UNCATEGORIZED for none. */
+export function spendGroupOf(categoryId: CategoryId | null, parentOf: Record<CategoryId, CategoryId>): CategoryId {
+  return categoryId === null ? UNCATEGORIZED : (parentOf[categoryId] ?? categoryId);
+}
+
 /**
  * Your spend by category for the bar: each subcategory rolled into its
  * parent (`parentOf`), the biggest `top` groups by your spend, and the rest
  * added up as `other`. Groups at $0 or less (a refund bigger than the
  * month's spend) go to `other`, so the bar only shows money spent. The
- * groups and `other` always add up to the range's your spend.
+ * groups and `other` always add up to the range's your spend; `rest` is the
+ * groups in Other, which Home's Other line opens.
  */
 export function spendGroups(
   byCategory: Record<CategoryId, Cents>,
   parentOf: Record<CategoryId, CategoryId>,
   top: number,
-): { groups: SpendGroup[]; other: Cents } {
+): { groups: SpendGroup[]; other: Cents; rest: SpendGroup[] } {
   const rolled = new Map<CategoryId, Cents>();
   for (const [id, amount] of Object.entries(byCategory)) {
-    const group = parentOf[id] ?? id;
+    const group = spendGroupOf(id === UNCATEGORIZED ? null : id, parentOf);
     rolled.set(group, (rolled.get(group) ?? 0) + amount);
   }
   const sorted = [...rolled]
     .map(([categoryId, yourSpend]) => ({ categoryId, yourSpend }))
     .sort((a, b) => b.yourSpend - a.yourSpend || (a.categoryId < b.categoryId ? -1 : 1));
   const groups = sorted.filter((g) => g.yourSpend > 0).slice(0, top);
-  const other = sum(sorted.filter((g) => !groups.includes(g)).map((g) => g.yourSpend));
-  return { groups, other };
+  const rest = sorted.filter((g) => !groups.includes(g));
+  return { groups, other: sum(rest.map((g) => g.yourSpend)), rest };
 }
