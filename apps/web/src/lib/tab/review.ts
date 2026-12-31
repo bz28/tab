@@ -239,10 +239,12 @@ const SPENDING_ANSWERS: ReadonlySet<Change["kind"]> = new Set(["justMe", "review
 
 /**
  * Whether a card's category matters, the one rule for its "No category · pick one" and the summary's "Still no
- * category": money out that's Spending as answered (or, before an answer, as it is now).
+ * category": a money-out card (never a match or a pending pick, which have no category row) whose row is Spending
+ * as answered (or, before an answer, as it is now).
  */
-export function asksForCategory(view: Pick<TabView["rows"][number], "row" | "labels">, answer: Change | null | undefined): boolean {
-  if (view.row.amount >= 0) return false;
+export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick">, answer: Change | null | undefined): boolean {
+  // Only a money-out card has a category row: a match or a pending pick to settle asks no category, whatever it's answered.
+  if (cardKind(view) !== "spend") return false;
   return answer ? SPENDING_ANSWERS.has(answer.kind) : view.labels.type === "Spending";
 }
 

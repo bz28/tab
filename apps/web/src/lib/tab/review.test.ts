@@ -173,6 +173,12 @@ describe("R7 the summary says what each draft will do", () => {
     expect(asksForCategory(tacos, { kind: "setType", rowId: "tacos", type: "Transfer" })).toBe(false);
     expect(asksForCategory({ ...tacos, labels: { ...tacos.labels, type: "Transfer" } }, null)).toBe(false);
     expect(asksForCategory(deposit, null)).toBe(false);
+    // A pending pick's Neither (or a match) has no category row on its card, so the summary never asks for one either.
+    const pending = { ...tacos, labels: { ...tacos.labels, categoryId: null }, pendingPick: ["a", "b"] };
+    expect(asksForCategory(pending, { kind: "review", rowId: "tacos" })).toBe(false);
+    expect(asksForCategory({ ...tacos, tie: ["other"] }, null)).toBe(false);
+    const picked = { ...tab, rows: tab.rows.map((v) => (v.row.id === "tacos" ? pending : v)) } as TabView;
+    expect(draftLine(picked, "tacos", { answer: { kind: "review", rowId: "tacos" } }, "2026")?.group).not.toBe("Still no category");
     // The summary agrees: a Transfer answer is never "Still no category".
     const none = { ...tab, rows: tab.rows.map((v) => ({ ...v, labels: { ...v.labels, categoryId: null } })) } as TabView;
     expect(draftLine(none, "tacos", { answer: { kind: "setType", rowId: "tacos", type: "Transfer" } }, "2026")?.group).toBe("Income, transfers and refunds");
