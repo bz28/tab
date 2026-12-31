@@ -34,20 +34,19 @@ export function RowDraft({
   const { rowId } = draft;
   const what = draftLine(tab, rowId, draft.draft, yearIn(new Date()))?.what ?? null;
   const look = draft.status === "look";
-  // A payback on a share only another answer's split makes saves with that answer (the summary's rule, `needs`).
-  const withIt = needs(tab, draft.draft).flatMap((id) => tab.drafts.filter((d) => d.rowId === id && d.status !== "dropped"));
-  const names = withIt.map((d) => rowById(tab, d.rowId)?.row.name ?? "a purchase");
+  // A payback on a share only another answer's split makes can't stand alone: it's saved with that answer, from the
+  // summary, which checks the two together (the same rule, `needs`). Here, Save is only ever this one answer: one unit,
+  // all or nothing.
+  const together = needs(tab, draft.draft).map((id) => rowById(tab, id)?.row.name ?? "a purchase");
 
   const save = async () => {
     setBusy(true);
-    const saving = [...withIt, draft];
-    const run = await store.confirm(saving.map((d) => d.rowId));
+    const run = await store.confirm([rowId]);
     setBusy(false);
     if ("failed" in run) return fail(run.failed);
-    if (!run.confirmed.includes(rowId)) return fail(run.refused.find((r) => r.rowId === rowId)?.error ?? run.refused[0]?.error ?? "That couldn't be saved. Try again");
+    if (!run.confirmed.includes(rowId)) return fail(run.refused.find((r) => r.rowId === rowId)?.error ?? "That couldn't be saved. Try again");
     const entries = run.entries.map((e) => e.id);
-    const saved = saving.filter((d) => run.confirmed.includes(d.rowId)).map((d) => ({ rowId: d.rowId, draft: d.draft }));
-    say(saved.length === 1 ? "Saved" : `${saved.length} saved`, () => store.undoSave(entries, saved));
+    say("Saved", () => store.undoSave(entries, [{ rowId, draft: draft.draft }]));
   };
   const discard = async () => {
     const result = await store.clearDraft(rowId);
@@ -66,7 +65,7 @@ export function RowDraft({
         ) : (
           <>
             <span className="font-medium">You answered: {what ?? "a category"}.</span> Not saved yet, so it doesn&apos;t count until you save it.
-            {names.length > 0 && <> It pays a share your answer on {names.join(" and ")} makes, so Save saves {names.length === 1 ? "both" : "them all"}.</>}
+            {together.length > 0 && <> It pays a share your answer on {together.join(" and ")} makes, so they save together, from To review.</>}
           </>
         )}
       </p>
@@ -75,9 +74,13 @@ export function RowDraft({
           <Button asChild>
             <Link href={`/review?row=${encodeURIComponent(rowId)}`}>Look at it</Link>
           </Button>
+        ) : together.length > 0 ? (
+          <Button asChild data-testid="row-draft-together">
+            <Link href="/review?summary=1">Save them together</Link>
+          </Button>
         ) : (
           <Button data-testid="row-draft-save" aria-busy={busy || undefined} onClick={() => void save()}>
-            {busy ? "Saving…" : withIt.length ? `Save ${withIt.length + 1}` : "Save"}
+            {busy ? "Saving…" : "Save"}
           </Button>
         )}
         {!look && (

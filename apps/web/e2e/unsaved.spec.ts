@@ -82,12 +82,15 @@ test("S2 Discard on the row's screen takes the answer and its tag away, and Undo
   await open(page, `/activity/${jordan}`);
   await page.getByTestId("row-draft-discard").click();
   await expect(page.getByTestId("row-draft")).toHaveCount(0);
+  await expect(page.getByTestId("row-notice")).toContainText("Discarded");
   await expect(page.getByText("until you say who it was for")).toBeVisible();
   await expect(page.getByTestId("unsaved-bar")).toHaveCount(0);
   await page.getByTestId("row-notice").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("row-draft")).toContainText("split 2 with Sam");
   await page.getByTestId("row-draft-discard").click();
   await expect(page.getByTestId("row-draft")).toHaveCount(0);
+  // On the server once it says so: then a reload has it too.
+  await expect(page.getByTestId("row-notice")).toContainText("Discarded");
   await open(page, "/activity");
   await expect(page.getByTestId("row-unsaved")).toHaveCount(0);
 });
@@ -142,7 +145,7 @@ test("S2 a payment changed since you answered: its screen sends you to look agai
   await expect(page.getByTestId("draft-note")).toContainText("Look again.");
 });
 
-test("S2 Save on a payback whose share only another answer's split makes saves both, never a refusal", async ({ page, december }) => {
+test("S2 a payback whose share only another answer's split makes is saved with it, from the summary: never alone from its screen", async ({ page, december }) => {
   const venmo = december.rows["venmo-sam-jan2"] ?? "";
   // Jordan Lee −$30.00 split with Sam, then Sam's $70.00 ticks his new share of it: both answers, neither saved.
   await splitJordanWithSam(page, december.rows["venmo-to-jordan"] ?? "");
@@ -153,9 +156,13 @@ test("S2 Save on a payback whose share only another answer's split makes saves b
   await page.getByTestId("main-action").click();
   await draftsLanded(page);
   await open(page, `/activity/${venmo}`);
-  await expect(page.getByTestId("row-draft")).toContainText("It pays a share your answer on Jordan Lee makes");
-  await expect(page.getByTestId("row-draft-save")).toHaveText("Save 2");
-  await page.getByTestId("row-draft-save").click();
+  await expect(page.getByTestId("row-draft")).toContainText("It pays a share your answer on Jordan Lee makes, so they save together");
+  // No Save that could write one without the other: the summary saves them together.
+  await expect(page.getByTestId("row-draft-save")).toHaveCount(0);
+  await page.getByTestId("row-draft-together").click();
+  await page.waitForURL(/\/review\?summary=1/);
+  await expect(page.getByTestId("summary-line")).toHaveCount(2);
+  await expect(page.getByTestId("confirm")).toHaveText("Save 2");
+  await page.getByTestId("confirm").click();
   await expect(page.getByTestId("row-notice")).toContainText("2 saved");
-  await expect(page.getByTestId("unsaved-bar")).toHaveCount(0);
 });

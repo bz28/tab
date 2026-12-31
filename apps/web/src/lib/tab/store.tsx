@@ -9,7 +9,7 @@
  * (To review's next card waits for that read, so it's never worked out
  * from a ledger the last save already changed).
  */
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Change, ChangeKind } from "@/lib/labels/changes";
 import { rowVersion, sameDraft, type Draft, type DraftView, type Seen } from "@/lib/labels/drafts";
@@ -343,6 +343,15 @@ export function TabProvider({ initial, children }: { initial: TabView; children:
     store.replace(initial);
   }, [store, initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
+  // A change or an answer still on its way to the server would be lost by closing the tab or reloading, on any screen
+  // (answers are saved and discarded on a payment's own screen too): the browser asks first.
+  useEffect(() => {
+    const onLeave = (event: BeforeUnloadEvent) => {
+      if (store.getPending() > 0) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [store]);
   return (
     <StoreContext.Provider value={store}>
       <StaleNotice stale={stale} />
