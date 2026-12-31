@@ -52,7 +52,7 @@ export function ledgerErrorWords(error: LedgerError): string {
         ? `That's ${money(error.over)} more than the shares you ticked have open: tick more, or lower the amount`
         : `That's ${money(error.over)} more than they owe: add what they owed before Tab first`;
     case "purchase-refunded":
-      return "That purchase has a refund, so split it from its own screen first";
+      return `That's ${money(error.over)} more than they owe on that purchase: it has a refund, so a bigger share is set on its own screen`;
     case "not-a-purchase":
       return "Pick a purchase: money out that's spending";
     case "more-than-yours":

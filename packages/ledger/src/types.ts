@@ -195,8 +195,8 @@ export type LedgerError =
   | { code: "starting-balance-not-on-me" }
   /** A payment another way covers more than the shares it can go to have open. */
   | { code: "paid-over"; over: Cents; picked: boolean }
-  /** A purchase with a refund: its shares follow the refund, so it's split from its own screen, not by a payback. */
-  | { code: "purchase-refunded"; rowId: RowId }
+  /** A payback for more than they owe on a purchase with a refund (`over`): a bigger share there is set on its own screen. */
+  | { code: "purchase-refunded"; rowId: RowId; over: Cents }
   /** Only a purchase (money out, Spending) can be what a payback paid for. */
   | { code: "not-a-purchase"; rowId: RowId }
   /** A new share bigger than your own part of the purchase: you can only hand over what's yours. */

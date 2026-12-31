@@ -69,7 +69,7 @@ export function paidBackFor(
     const grow = Math.max(0, pick.amount - owed);
     // Growing a share on a refunded purchase can't land exactly (the refund shrinks it in proportion): that's split
     // on its own screen. Paying what they already owe on it is just a link.
-    if (grow > 0 && refunded.has(row.id)) return fail({ code: "purchase-refunded", rowId: pick.rowId });
+    if (grow > 0 && refunded.has(row.id)) return fail({ code: "purchase-refunded", rowId: pick.rowId, over: grow });
     const yours = -(labels.shares.find((s) => s.person === ME)?.amount ?? 0);
     if (grow > yours) return fail({ code: "more-than-yours", rowId: pick.rowId, over: grow - yours });
     links.push({ share: { rowId: row.id, person }, amount: pick.amount });

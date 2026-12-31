@@ -150,7 +150,12 @@ export function PaidBackFor({
     if (refund) return item.purchase && onRefund(item.purchase);
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) {
-      return setNote(`${item.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`);
+      // With no one person named (From empty, or two people with that name), Tab can't say who owes what on it.
+      return setNote(
+        person
+          ? `${item.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`
+          : `${item.name} has a refund: say who it's from first, or split it from its own screen.`,
+      );
     }
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
