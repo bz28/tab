@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { Draft } from "@/lib/labels/drafts";
 import { useThisYear } from "@/lib/tab/today";
-import { cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue } from "@/lib/tab/review";
+import { asksForCategory, cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
@@ -276,7 +276,7 @@ export function ReviewScreen() {
       working.current = { rowId: view.row.id, answer: a };
     },
     category: view.tie || view.pendingPick ? null : (
-      <CategoryRow value={categoryValue} touched={categoryTouched} onPick={(id) => setCategory({ rowId: view.row.id, id })} />
+      <CategoryRow value={categoryValue} touched={categoryTouched} suggested={tab.likely[view.row.id] ?? []} spending={asksForCategory(view, draft?.draft.answer)} onPick={(id) => setCategory({ rowId: view.row.id, id })} />
     ),
   };
   const key = `${view.row.id}:${fresh}`;

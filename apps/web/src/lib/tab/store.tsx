@@ -128,6 +128,7 @@ export function overShell(view: TabView, shell: TabView): TabView {
     venmoHandles: shell.venmoHandles,
     owedToYou: shell.owedToYou,
     suggestions: { ...view.suggestions, ...shell.suggestions },
+    likely: { ...view.likely, ...shell.likely },
     drafts: shell.drafts,
   };
 }
@@ -394,6 +395,7 @@ export function createServerStore(initial: TabView): TabStore {
         state: mergeSlices(view.state, next.state, (id) => place[id] ?? 0),
         rows: [...view.rows.filter((r) => !next.rows.some((n) => n.row.id === r.row.id)), ...next.rows],
         place,
+        likely: { ...view.likely, ...next.likely },
         activity: { ...page, ids: [...page.ids, ...ids], after: next.page.after },
       };
       notify();

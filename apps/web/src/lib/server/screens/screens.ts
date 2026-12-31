@@ -3,6 +3,7 @@ import "server-only";
 import { effectiveLabels, indexLedger, NEW_YORK, openOn, ME, suggestSplits, type LocalDate, type RowId } from "@tab/ledger";
 
 import { draftRows } from "@/lib/labels/drafts";
+import { likelyCategories } from "@/lib/labels/likely";
 import { chargeLines, purchasesFor } from "@/lib/labels/lists";
 import { sliceOf, sliceRows } from "@/lib/labels/slice";
 import type { TabState } from "@/lib/labels/state";
@@ -67,7 +68,8 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pi
     venmoHandles: tab.venmoHandles,
     owedToYou: tab.owedToYou,
     // Over your whole history (who you split with before, here and anywhere), for every card that can be on screen.
-    suggestions: suggestSplits(tab.state.ledger, [...new Set([...queue, ...also])], NEW_YORK),
+    suggestions: suggestSplits(tab.state.ledger, [...new Set([...queue, ...also])], NEW_YORK, tab.toReview),
+    likely: likelyCategories(tab.state, rows),
     drafts: tab.drafts,
     home: screen.home ?? null,
     activity: screen.activity ?? null,
@@ -102,7 +104,7 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
  * Activity's next page for its filters: the rows after `after`, and the slice their numbers read. Only those rows;
  * To review's queue and the rest come with the screen, not with each page.
  */
-export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place"> & { page: TabView["activity"] } {
+export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place" | "likely"> & { page: TabView["activity"] } {
   const page = activityPage(tab, query, ACTIVITY_PAGE, after);
   const rows = sliceRows(tab.state, page.ids, tab.pendingPicks);
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
@@ -111,6 +113,8 @@ export function activityMore(tab: TabRead, query: string, after: Place): Pick<Ta
     state: sliceOf(tab.state, rows),
     rows: tab.rows.filter((r) => rows.has(r.row.id)),
     place: Object.fromEntries([...rows].flatMap((id) => (place.has(id) ? [[id, place.get(id) ?? 0]] : []))),
+    // Every row a view holds carries its likely categories, whichever read brought it.
+    likely: likelyCategories(tab.state, rows),
   };
 }
 

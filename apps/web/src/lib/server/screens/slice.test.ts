@@ -3,6 +3,7 @@ import { effectiveLabels, indexLedger, leftOnPayment, ME, NEW_YORK, openOn, open
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { likelyCategories } from "@/lib/labels/likely";
 import { rowVersion, type Draft, type DraftView } from "@/lib/labels/drafts";
 import { chargeLines, onlyDrafted, plannedCharges, plannedPurchases, purchasesFor, purchasesWithDrafts } from "@/lib/labels/lists";
 import { rowSheet, openShares } from "@/lib/labels/sheets";
@@ -13,7 +14,7 @@ import { periodAround } from "@/lib/tab/period";
 import { draftedRows, plannedState, reviewQueue } from "@/lib/tab/review";
 import type { ScreenKey, TabView } from "@/lib/tab/screen";
 
-import { screenOf } from "./screens";
+import { activityMore, screenOf } from "./screens";
 
 /**
  * V1–V3: each screen gets a slice of your state (the rows it shows, one step from them, and their refunds), never
@@ -90,6 +91,8 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
       // Every row the screen is about is there, with its sheet as the whole state gives it.
       const about = key.screen === "row" ? [key.rowId] : key.screen === "activity" ? (view.activity?.ids ?? []) : [];
       for (const id of [...about, ...reviewQueue(view).map((c) => c.rowId)]) expect(rowSheet(view.state, id), id).toEqual(rowSheet(tab.state, id));
+      // W2: the picker's likely categories for each of them, worked out over the whole history, never the slice.
+      for (const id of [...about, ...reviewQueue(view).map((c) => c.rowId)]) expect(view.likely[id], id).toEqual(likelyCategories(tab.state, [id])[id]);
       // What every screen counts, as the whole read has it.
       expect(reviewQueue(view)).toEqual(reviewQueue(whole(tab)));
       // Your people, categories, accounts and starting balances are always whole; the provider's own words never come.
@@ -98,6 +101,16 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
       expect(view.state.categories).toEqual(tab.state.categories);
       expect(JSON.stringify(view)).not.toContain("namedAccount");
     }
+  });
+
+  test("W2 every page of Activity carries the likely categories of its rows, over the whole history", () => {
+    // A page of 2, so the December has pages after it.
+    const first = screenOf(tab, { screen: "activity", query: "", rows: 2, beside: null }, TODAY).activity;
+    expect(first?.after).toBeTruthy();
+    if (!first?.after) return;
+    const more = activityMore(tab, "", first.after);
+    expect(more.page?.ids.length).toBeGreaterThan(0);
+    for (const id of more.page?.ids ?? []) expect(more.likely[id], id).toEqual(likelyCategories(tab.state, [id])[id]);
   });
 
   test("V2 a row's screen holds that row and what its numbers read, not the rest of your history", () => {

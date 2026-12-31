@@ -297,7 +297,8 @@ export function Face({
         </span>
       )}
       {detail ?? (
-        <span className={cn("max-w-[3.75rem] truncate text-caption", selected ? "font-semibold" : "text-muted-foreground")}>
+        // Never cut: a name too wide for the face wraps (two lines at most), and the laptop's key goes under it if it must.
+        <span className={cn("line-clamp-2 max-w-[3.75rem] text-center text-caption leading-tight [overflow-wrap:anywhere]", selected ? "font-semibold" : "text-muted-foreground")}>
           {first}
           {keyName && !selected && (
             <>

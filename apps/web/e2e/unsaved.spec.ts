@@ -48,7 +48,7 @@ test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and t
   await open(page, "/activity");
   await expect(page.getByTestId("unsaved-count")).toHaveText("1 answer");
   const row = page.locator(`[data-testid="activity-row"][data-row-id="${jordan}"]`);
-  await expect(row.getByTestId("row-unsaved")).toHaveText("Not saved yet: split 2 with Sam (you $15.00 · Sam $15.00)");
+  await expect(row.getByTestId("row-unsaved")).toHaveText("Not saved yet: split 2 with Sam (you $15.00 · Sam $15.00) · No category");
   await expectFitsWidth(page);
   if (isPhone(testInfo)) {
     // Above the tabs, never behind them.
@@ -60,7 +60,7 @@ test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and t
 
   // The row's own screen: what you answered, Save and Discard, instead of "until you say who it was for".
   await open(page, `/activity/${jordan}`);
-  await expect(page.getByTestId("row-draft")).toContainText("You answered: split 2 with Sam (you $15.00 · Sam $15.00).");
+  await expect(page.getByTestId("row-draft")).toContainText("You answered: split 2 with Sam (you $15.00 · Sam $15.00) · No category.");
   await expect(page.getByText("until you say who it was for")).toHaveCount(0);
   await screenshot(page, testInfo, "unsaved-row", { fullPage: false });
 
@@ -72,7 +72,7 @@ test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and t
   // Save on the bar opens the summary, with the line naming the payment's amount and day.
   await page.getByTestId("unsaved-save").click();
   await page.waitForURL(/\/review\?summary=1/);
-  await expect(page.getByTestId("summary-line")).toHaveText(/^Jordan Lee −\$30\.00 · Dec \d+ → split 2 with Sam \(you \$15\.00 · Sam \$15\.00\)$/);
+  await expect(page.getByTestId("summary-line")).toHaveText(/^Jordan Lee −\$30\.00 · Dec \d+ → split 2 with Sam \(you \$15\.00 · Sam \$15\.00\) · No category$/);
   await expect(page.getByTestId("confirm")).toHaveText("Save 1");
 });
 

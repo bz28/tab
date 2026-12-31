@@ -117,7 +117,7 @@ Home's bar says how many wait, about how long they'll take, and how many look li
 
 Who Tab suggests is worked out from what you already decided, the same way every time, and never saved until you press the button:
 
-- A face is **pre-ticked** only when you split this same merchant with that person on 2 or more other rows, and the card says so ("you split Lilia with them 3 times"). The other faces are ordered by how often, then how recently, you split with them.
+- A face is **pre-ticked** only when you split this same merchant with that person on 2 or more other rows, and on more than half of your rows there you've answered, and the card says so ("you split Lilia with them 3 of 4 times"). A place you mostly go alone isn't a split: three dinners at Sweetgreen with Jordan among ten salads alone don't tick him. A row still waiting in To review and still just you isn't counted against a split (you haven't answered it yet); one already split counts like any split. The other faces are ordered by how often, then how recently, you split with them ([decision](decisions/2026-12-31_review_cards_faster.md)).
 - For money in, the sender is a name you told Tab they go by ("Sam P" is Sam Park), else the one person whose name is exactly the row's (Venmo names who paid). No match (a new name, two people named Alex Chen), and the card asks **Who is this?**. It never guesses ([decision](decisions/2026-12-31_sender_names.md)).
 
 After each save a bar names the change ("Lilia split 3 ways · Alex and Sam owe $32.00 each") with **Undo** for 5 seconds (⌘Z too), which undoes that history entry. Close and Skip keep your place: coming back starts at the first card left, and skipped cards come round again at the end. Picking a category on a card saves it (that checks the row, so the card counts as done) and keeps the card on screen to say who it was for. At the end, **All caught up** says how many you reviewed, splits saved and paybacks linked.
@@ -430,7 +430,7 @@ flowchart TD
 
 On a transaction, every edit (type, category, note, Paid in cash, On me, Unpair) says **Saved** with **Undo** for 5 seconds. Picking **Refund** as the type asks which charge it refunds, from a plain list of purchases from before it, newest first; the refund then says what it's money back from, and the charge says "Refunded $40.00 · Carbone refund", with each share as "$50.00 − $20.00 refund = owes $30.00".
 
-You can link from a transaction or from a person. Categories have their own screen under Accounts, opened too from "Edit categories" on Home's By category and at the bottom of the category picker. You can also pick or create a category right on any transaction.
+You can link from a transaction or from a person. Categories have their own screen under Accounts, opened too from "Edit categories" on Home's By category and at the bottom of the category picker. You can also pick or create a category right on any transaction: the picker shows the likely ones first (the bank's guess, then this merchant's last two), then every category A–Z; typing filters, ↑ ↓ move, and Enter picks the highlighted match. **Create “x”** is its own line, which Enter picks only when nothing matches, so "gift" with Gifts listed picks Gifts ([decision](decisions/2026-12-31_review_cards_faster.md)).
 
 ### Smaller flows
 

@@ -227,7 +227,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       {hasCategory && (
         <Section title="Category">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <CategoryPicker value={labels.categoryId} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
+            <CategoryPicker value={labels.categoryId} suggested={tab.likely[row.id] ?? []} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
             {/* A row you added has no bank behind it to guess. */}
             {!row.added && (
               <span className="text-caption text-muted-foreground">

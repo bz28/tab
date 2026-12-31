@@ -10,7 +10,10 @@ import { ME, type Cents, type Ledger, type LocalDate, type PersonId, type Row, t
  * (a suggestion becomes a split only when you press the button).
  */
 
-/** You split a merchant with someone on at least this many other rows before Tab pre-ticks them there. */
+/**
+ * You split a merchant with someone on at least this many other rows, and on more than half of your other rows
+ * there, before Tab pre-ticks them there.
+ */
 export const PRETICK_TIMES = 2;
 
 /** A merchant's name as the bank writes it, compared without case or extra spaces ("LILIA " is Lilia). */
@@ -20,8 +23,11 @@ const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase
 export const nameKey = normalize;
 
 export interface SplitSuggestion {
-  /** Pre-ticked: you split this same merchant with them on PRETICK_TIMES or more other rows, and how many. */
-  ticked: { person: PersonId; times: number }[];
+  /**
+   * Pre-ticked: you split this same merchant with them on PRETICK_TIMES or more other rows (`times`), and that's more
+   * than half of your other rows there you've answered (`of`): a place you mostly go alone isn't a split.
+   */
+  ticked: { person: PersonId; times: number; of: number }[];
   /** Everyone but you: the ticked first, then by how many rows you split with them, then the latest of those, then as listed. */
   order: PersonId[];
 }
@@ -34,27 +40,38 @@ interface Split {
   people: PersonId[];
 }
 
-/** Money out you split with someone (spending with a friend's share that isn't $0), not dropped by the bank. */
-function splits(ledger: Ledger, tz: TimeZone): Split[] {
+/** Money out you spent (Spending), not dropped by the bank, with who you split it with (none: just you). */
+function spending(ledger: Ledger, tz: TimeZone): Split[] {
   return ledger.rows.flatMap((row) => {
     if (row.removed || row.amount >= 0) return [];
     const labels = effectiveLabels(ledger, row);
     if (labels.type !== "Spending") return [];
     const people = labels.shares.filter((s) => s.person !== ME && s.amount !== 0).map((s) => s.person);
-    return people.length ? [{ rowId: row.id, merchant: normalize(row.name), date: purchaseDate(row, tz), people }] : [];
+    return [{ rowId: row.id, merchant: normalize(row.name), date: purchaseDate(row, tz), people }];
   });
 }
 
 /**
  * The suggestions for each money-out row asked about, from one pass over
- * your splits: per person, how many rows you split with them, at which
- * merchant, and their two latest days, so each row's suggestion takes its
- * own split out without reading the ledger again (linear in the ledger, as
- * `indexLedger` is). A row never counts toward its own suggestion.
+ * your spending: per person, how many rows you split with them, at which
+ * merchant, and their two latest days, and how many rows you answered at each
+ * merchant, so each row's suggestion takes its own split out without reading
+ * the ledger again (linear in the ledger, as `indexLedger` is). A row never
+ * counts toward its own suggestion. A row still in `toReview` (every screen
+ * passes the same To review) counts only once split: until you answer one,
+ * it's no sign you went alone, so the card and the Split sheet agree.
  */
-export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone): Record<RowId, SplitSuggestion> {
+export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone, toReview: readonly RowId[]): Record<RowId, SplitSuggestion> {
   const at = indexLedger(ledger);
-  const all = splits(ledger, tz);
+  const asked = new Set(toReview);
+  const spent = spending(ledger, tz);
+  const all = spent.filter((s) => s.people.length > 0);
+  // Your rows at each merchant you've answered: every split, and every just-you row that isn't still asked about
+  // (a row waiting in To review is "just me" only until you say, so it's no evidence you went alone).
+  const answered = (s: Split) => s.people.length > 0 || !asked.has(s.rowId);
+  const visits = new Map<string, number>();
+  for (const s of spent) if (answered(s)) visits.set(s.merchant, (visits.get(s.merchant) ?? 0) + 1);
+  const spentById = new Map(spent.map((s) => [s.rowId, s]));
   const friends = ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
   const listed = new Map(friends.map((p, i) => [p, i]));
   const times = new Map<PersonId, number>();
@@ -88,7 +105,10 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
     const ranks = new Map(friends.map((p) => [p, rank(p)]));
     const r = (p: PersonId) => ranks.get(p) ?? { times: 0, here: 0, last: "" };
     const order = (p: PersonId) => listed.get(p) ?? 0;
-    const ticked = friends.flatMap((p) => (r(p).here >= PRETICK_TIMES ? [{ person: p, times: r(p).here }] : []));
+    // Your other rows here: the evidence a split with someone is weighed against, never this row itself.
+    const itself = spentById.get(rowId);
+    const of = (visits.get(merchant) ?? 0) - (itself && itself.merchant === merchant && answered(itself) ? 1 : 0);
+    const ticked = friends.flatMap((p) => (r(p).here >= PRETICK_TIMES && r(p).here * 2 > of ? [{ person: p, times: r(p).here, of }] : []));
     ticked.sort((a, b) => b.times - a.times || order(a.person) - order(b.person));
     const isTicked = new Set(ticked.map((t) => t.person));
     const rest = friends

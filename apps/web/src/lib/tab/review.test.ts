@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/tab/screen";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { asksForCategory, draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -33,12 +33,12 @@ function tabOf(rows: Row[], toReview: string[], labeled: (l: Ledger) => Ledger =
   });
   return {
     state: { ledger, categories: [] } as unknown as TabView["state"],
-    rows: rows.map((r) => ({ row: r, labels: { type: r.amount < 0 ? "Spending" : "Income", categoryId: null, mode: "even", shares: [{ person: ME, amount: r.amount }] } }) as unknown as TabView["rows"][number]),
+    rows: rows.map((r) => ({ row: r, labels: { type: r.amount < 0 ? "Spending" : "Income", categoryId: r.amount < 0 ? "restaurants" : null, mode: "even", shares: [{ person: ME, amount: r.amount }] } }) as unknown as TabView["rows"][number]),
     toReview,
     ties: {},
     pendingPicks: {},
     drafts,
-    suggestions: suggestSplits(ledger, [...toReview, ...drafts.map((d) => d.rowId)], NEW_YORK),
+    suggestions: suggestSplits(ledger, [...toReview, ...drafts.map((d) => d.rowId)], NEW_YORK, toReview),
   } as unknown as TabView;
 }
 
@@ -50,6 +50,15 @@ describe("M3 the queue: oldest first, drafts stay until confirmed, Next goes to 
   test("M3 oldest first by purchase day, then posted day, name and id", () => {
     const tab = tabOf([row("c", "2026-12-20"), row("a", "2026-12-02", -1000, "Zed"), row("b", "2026-12-02", -500, "Alpha")], ["c", "a", "b"]);
     expect(reviewOrder(tab)).toEqual(["b", "a", "c"]);
+  });
+
+  test("W5 a match to pick comes right before the payments it's about, not after them", () => {
+    // Two $32 Venmos (Dec 19, Dec 20) and the Chase row (Dec 21) that's the same money as one of them.
+    const rows = [row("before", "2026-12-18"), row("jordan", "2026-12-19", -3200, "Jordan Lee"), row("alex", "2026-12-20", -3200, "Alex Chen"), row("chase", "2026-12-21", -3200, "VENMO PAYMENT"), row("after", "2026-12-22")];
+    const tab = { ...tabOf(rows, ["after", "chase", "alex", "jordan", "before"]), ties: { chase: ["jordan", "alex"] } } as TabView;
+    expect(reviewOrder(tab)).toEqual(["before", "chase", "jordan", "alex", "after"]);
+    // Without the tie it's in its own day's place.
+    expect(reviewOrder({ ...tab, ties: {} } as TabView)).toEqual(["before", "jordan", "alex", "chase", "after"]);
   });
 
   test("R8 each card's state, and the one count: a drafted card stays in the queue; one changed underneath asks again; a dropped one is gone", () => {
@@ -137,6 +146,42 @@ describe("R7 the summary says what each draft will do", () => {
     // None of it yours: for them; a custom split names who has a share.
     expect(draftLine(tab, "tacos", { answer: { kind: "notMine", rowId: "tacos", people: ["alex", "sam"] } }, "2026")?.what).toBe("for Alex and Sam (Alex $40.00 · Sam $40.00)");
     expect(draftLine(tab, "tacos", { answer: { kind: "splitCustom", rowId: "tacos", shares: [{ person: ME, amount: -5000 }, { person: "sam", amount: -3000 }] } }, "2026")?.what).toBe("split 2 with Sam (you $50.00 · Sam $30.00)");
+  });
+
+  test("W3 spending answered with no category goes under Still no category, saying so; a category picked or kept takes it out", () => {
+    const none = { ...tab, rows: tab.rows.map((v) => ({ ...v, labels: { ...v.labels, categoryId: null } })) } as TabView;
+    expect(draftLine(none, "tacos", { answer: { kind: "justMe", rowId: "tacos" } }, "2026")).toEqual({
+      group: "Still no category",
+      what: "just you · No category",
+      words: "Los Tacos No. 1 −$80.00 · Dec 10 → just you · No category",
+    });
+    expect(draftLine(none, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] }, categoryId: null }, "2026")?.group).toBe("Still no category");
+    expect(draftLine(none, "tacos", { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] }, categoryId: null }, "2026")?.what).toBe("split 2 with Alex (you $40.00 · Alex $40.00) · No category");
+    // Picked one on the card: it's a split like any other.
+    const withCategory = { ...none, state: { ...none.state, categories: [{ id: "food", name: "Food & drink", parentId: null, color: "amber", archived: false }] } } as TabView;
+    expect(draftLine(withCategory, "tacos", { answer: { kind: "justMe", rowId: "tacos" }, categoryId: "food" }, "2026")?.group).toBe("Just you");
+    // Money in never asks for one.
+    expect(draftLine(none, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } }, "2026")?.group).toBe("Income, transfers and refunds");
+  });
+
+  test("W3 one rule for whether a card's category matters, on the card and in the summary: spending as answered", () => {
+    const tacos = tab.rows.find((v) => v.row.id === "tacos");
+    const deposit = tab.rows.find((v) => v.row.id === "deposit");
+    if (!tacos || !deposit) throw new Error("rows");
+    expect(asksForCategory(tacos, null)).toBe(true);
+    expect(asksForCategory(tacos, { kind: "justMe", rowId: "tacos" })).toBe(true);
+    expect(asksForCategory(tacos, { kind: "setType", rowId: "tacos", type: "Transfer" })).toBe(false);
+    expect(asksForCategory({ ...tacos, labels: { ...tacos.labels, type: "Transfer" } }, null)).toBe(false);
+    expect(asksForCategory(deposit, null)).toBe(false);
+    // A pending pick's Neither (or a match) has no category row on its card, so the summary never asks for one either.
+    const pending = { ...tacos, labels: { ...tacos.labels, categoryId: null }, pendingPick: ["a", "b"] };
+    expect(asksForCategory(pending, { kind: "review", rowId: "tacos" })).toBe(false);
+    expect(asksForCategory({ ...tacos, tie: ["other"] }, null)).toBe(false);
+    const picked = { ...tab, rows: tab.rows.map((v) => (v.row.id === "tacos" ? pending : v)) } as TabView;
+    expect(draftLine(picked, "tacos", { answer: { kind: "review", rowId: "tacos" } }, "2026")?.group).not.toBe("Still no category");
+    // The summary agrees: a Transfer answer is never "Still no category".
+    const none = { ...tab, rows: tab.rows.map((v) => ({ ...v, labels: { ...v.labels, categoryId: null } })) } as TabView;
+    expect(draftLine(none, "tacos", { answer: { kind: "setType", rowId: "tacos", type: "Transfer" } }, "2026")?.group).toBe("Income, transfers and refunds");
   });
 
   test("U5 two answers on payments of one name read apart: each says its amount and day, with the year when it isn't this year", () => {

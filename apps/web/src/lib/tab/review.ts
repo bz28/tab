@@ -7,6 +7,7 @@
  */
 import { evenShares, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
 
+import type { Change } from "@/lib/labels/changes";
 import { draftedState, draftRows, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
 import { neighbourIndex } from "@/lib/labels/slice";
 import { onlyDrafted } from "@/lib/labels/lists";
@@ -20,14 +21,29 @@ import { rowDate, type RowView } from "./views";
 /** Seconds a card takes, for "about N minutes". */
 export const SECONDS_PER_CARD = 7;
 
-/** The rows To review holds, oldest first (by purchase day, then posted day, name and id), so the queue reads like the month. */
+/**
+ * The rows To review holds, oldest first (by purchase day, then posted day, name and id), so the queue reads like the
+ * month. A match to pick ("which payment is this the same money as?") comes right before the first payment it's
+ * about: it's dated by the earliest of itself and its matches, and goes first on that day, so you answer it before
+ * you answer those payments one by one.
+ */
 export function reviewOrder(tab: TabView): string[] {
   const at = new Map(tab.rows.map((r) => [r.row.id, r.row]));
+  const day = (id: string): string => {
+    const row = at.get(id);
+    const own = row ? rowDate(row) : "";
+    const about = (tab.ties[id] ?? []).flatMap((m) => {
+      const r = at.get(m);
+      return r ? [rowDate(r)] : [];
+    });
+    return [own, ...about].reduce((a, b) => (b < a ? b : a));
+  };
+  const asks = (id: string) => (tab.ties[id] ? 0 : 1);
   return [...tab.toReview].sort((a, b) => {
     const x = at.get(a);
     const y = at.get(b);
     if (!x || !y) return a.localeCompare(b);
-    return rowDate(x).localeCompare(rowDate(y)) || x.postedDate.localeCompare(y.postedDate) || x.name.localeCompare(y.name) || a.localeCompare(b);
+    return day(a).localeCompare(day(b)) || asks(a) - asks(b) || rowDate(x).localeCompare(rowDate(y)) || x.postedDate.localeCompare(y.postedDate) || x.name.localeCompare(y.name) || a.localeCompare(b);
   });
 }
 
@@ -185,7 +201,7 @@ export const firstName = (name: string) => name.split(" ")[0] ?? name;
 // ---------------------------------------------------------------- the summary
 
 /** The summary's groups, in the order it lists them. */
-export const SUMMARY_GROUPS = ["Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
+export const SUMMARY_GROUPS = ["Still no category", "Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
 export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
 
 /** What one draft says, in words: its group, what it does ("split 2 with Jordan (you $24.00 · Jordan $24.00)"), and the whole line, which says which payment. */
@@ -208,9 +224,33 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: s
   if (!view) return null;
   const said = draftWhat(tab, view.row, draft, thisYear);
   if (!said) return null;
-  const head = `${view.row.name} ${formatCents(view.row.amount, view.row.currency, { signed: true })} · ${formatDay(rowDate(view.row), thisYear)}`;
-  return { ...said, words: `${head} → ${said.what}` };
+  // Spending you answered that would still have no category: first, under its own heading, so one pass leaves none behind.
+  const category = draft.categoryId !== undefined ? draft.categoryId : view.labels.categoryId;
+  if (draft.answer && asksForCategory(view, draft.answer) && !category) {
+    // A category you picked on the card is already in the words ("· No category"); the row's own isn't.
+    const what = draft.categoryId === undefined ? `${said.what} · No category` : said.what;
+    return { group: "Still no category", what, words: `${head(view, thisYear)} → ${what}` };
+  }
+  return { ...said, words: `${head(view, thisYear)} → ${said.what}` };
 }
+
+/** The answers that leave money out as Spending, which counts in a category (a transfer or a match doesn't). */
+const SPENDING_ANSWERS: ReadonlySet<Change["kind"]> = new Set(["justMe", "review", "splitEven", "splitCustom", "notMine"]);
+
+/**
+ * Whether a card's category matters, the one rule for its "No category · pick one" and the summary's "Still no
+ * category": a money-out card (never a match or a pending pick, which have no category row) whose row is Spending
+ * as answered (or, before an answer, as it is now).
+ */
+export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick">, answer: Change | null | undefined): boolean {
+  // Only a money-out card has a category row: a match or a pending pick to settle asks no category, whatever it's answered.
+  if (cardKind(view) !== "spend") return false;
+  return answer ? SPENDING_ANSWERS.has(answer.kind) : view.labels.type === "Spending";
+}
+
+/** A summary line's payment: its name, amount and day. */
+const head = (view: TabView["rows"][number], thisYear: string) =>
+  `${view.row.name} ${formatCents(view.row.amount, view.row.currency, { signed: true })} · ${formatDay(rowDate(view.row), thisYear)}`;
 
 function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Draft, thisYear: string): Omit<DraftLine, "words"> | null {
   const state = tab.state;
