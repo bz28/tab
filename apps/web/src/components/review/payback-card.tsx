@@ -2,7 +2,7 @@
 
 import { fillShares, ME, NEW_YORK, sameRef, suggestPayback, type PersonId, type ShareRef } from "@tab/ledger";
 import { Check } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
@@ -14,8 +14,9 @@ import { openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
-import { back, firstView, go, mainAnswer, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
+import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
 import { firstName } from "@/lib/tab/review";
+import { useTabView } from "@/lib/tab/store";
 import { accountLabel, formatDay, rowDate, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
@@ -45,7 +46,13 @@ const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.per
 export function PaybackCard({ view, state, draft, onAnswer, onWorking, category }: CardProps & { view: RowView; state: TabState }) {
   const { row } = view;
   const ledger = state.ledger;
-  const suggestion = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]);
+  // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
+  // never names them by that id, and their planned shares aren't offered (Confirm makes them with their real id).
+  const saved = useTabView().state.ledger.people;
+  const suggestion = knownSender(
+    useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]),
+    saved,
+  );
   const person = suggestion?.person ?? null;
   const shares = suggestion?.shares ?? [];
   const owes = person !== null && shares.length > 0;
@@ -61,13 +68,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const [asked, setAsked] = useState<Asked | null>(null);
   // You've changed something on the card (a tick, a pick, an amount): only then does leaving it keep an answer.
   const [touched, setTouched] = useState(false);
-  const heard = useRef(false);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
-    // The list's first report is what it opened with; any later one is you changing it.
-    if (heard.current) setTouched(true);
-    heard.current = true;
   }, []);
   const purchases = useMemo(() => purchasesFor(state), [state]);
   // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
@@ -76,7 +79,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
-  const people = ledger.people.filter((p) => p.id !== ME);
+  // Matched by name against your real people only: someone only planned is "someone new", answered by name.
+  const people = namable(ledger.people, saved).filter((p) => p.id !== ME);
   const nameOf = (id: PersonId) => people.find((p) => p.id === id)?.name ?? "Someone";
   /** A share in a few words, and the day it dates from. */
   const describe = (share: ShareRef): { what: string; date: string | undefined } => {
@@ -251,6 +255,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             balances={balances}
             people={people}
             onAsked={onAsked}
+            onEdit={() => setTouched(true)}
             {...(a?.kind === "paidBackFor"
               ? {
                   initial: {

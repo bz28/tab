@@ -51,6 +51,7 @@ export function PaidBackFor({
   balances,
   people,
   onAsked,
+  onEdit,
   initial,
 }: {
   payment: Payment;
@@ -62,6 +63,8 @@ export function PaidBackFor({
   /** Everyone of yours: a name none of them has is someone new, added when you save. */
   people: { id: string; name: string }[];
   onAsked: (asked: Asked) => void;
+  /** You changed something here (a tick, a name, an amount, leaving the rest): never called for what it opened with. */
+  onEdit?: () => void;
   /** Where to start: a drafted answer reopened in To review (who, what was picked and the amounts, leaving the rest). */
   initial?: { name: string; picked: Picked[]; leaveRest: boolean };
 }) {
@@ -146,6 +149,7 @@ export function PaidBackFor({
     setRefused(null);
     // A refunded purchase's shares follow its refund: a payback can pay what they already owe on it, nothing more.
     if (!fits(item)) return setRefused(item.id);
+    onEdit?.();
     setPicked((now) => (live.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now.filter((p) => p.id !== item.id), { id: item.id, text: null }]));
   };
   const refusedItem = refused === null ? undefined : byId.get(refused);
@@ -157,7 +161,10 @@ export function PaidBackFor({
         : named.length > 1
           ? `${refusedItem.name} has a refund: two people are named ${who}, so rename one on People first, or split it from its own screen.`
           : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
-  const type = (id: string, text: string) => setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
+  const type = (id: string, text: string) => {
+    onEdit?.();
+    setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -169,7 +176,10 @@ export function PaidBackFor({
             aria-label="Who it's from"
             value={name}
             maxLength={40}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              onEdit?.();
+              setName(e.target.value);
+            }}
             className="tap h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-foreground outline-none focus:border-primary focus:ring-[3px] focus:ring-ring"
           />
         </label>
@@ -258,7 +268,10 @@ export function PaidBackFor({
           </p>
           {short > 0 && (
             <label className="tap flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => setLeaveRest(e.target.checked)} />
+              <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => {
+                  onEdit?.();
+                  setLeaveRest(e.target.checked);
+                }} />
               <span>
                 Leave the {formatCents(short)} on the payment (<Term name="xLeft" label={`${formatCents(short)} left`} />)
               </span>

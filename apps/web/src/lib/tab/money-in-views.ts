@@ -48,3 +48,18 @@ export const onScreen = (views: MoneyInViews, owes: boolean): MoneyInView => (vi
 
 /** What Enter (and the main button) answers: the view on screen's own answer, never another view's. */
 export const mainAnswer = (views: MoneyInViews, owes: boolean, answers: Record<MoneyInView, ViewAnswer>): ViewAnswer => answers[onScreen(views, owes)];
+
+/**
+ * Who a money-in card can name in its answer: only people the server knows. Another card's draft can plan someone
+ * new, with an id only this screen has; an answer naming that id couldn't be confirmed, so they're matched by name
+ * instead (Confirm makes them first, then finds them by that name).
+ */
+export function namable<P extends { id: string }>(planned: readonly P[], saved: readonly { id: string }[]): P[] {
+  const known = new Set(saved.map((p) => p.id));
+  return planned.filter((p) => known.has(p.id));
+}
+
+/** A payback suggestion only for a sender the server knows: shares of someone only planned aren't offered. */
+export function knownSender<S extends { person: string | null }>(suggestion: S | null, saved: readonly { id: string }[]): S | null {
+  return suggestion && suggestion.person !== null && !saved.some((p) => p.id === suggestion.person) ? null : suggestion;
+}

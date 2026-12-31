@@ -265,6 +265,22 @@ describe.skipIf(!serverUrl)("R to review's drafts", () => {
     expect(preview.changes.months).toEqual([{ month: "2026-12", before: before.totals.yourSpend, after: before.totals.yourSpend - 4000 }]);
   });
 
+  test("R11 two payments from someone new, both drafted by name: Confirm makes them once and confirms both", async () => {
+    const d = await fresh();
+    const first = await d.arrive({ amount: 2000, name: "Casey Fox", bankCategory: null, date: "2026-12-20", account: "venmo" });
+    const second = await d.arrive({ amount: 1500, name: "Casey Fox", bankCategory: null, date: "2026-12-21", account: "venmo" });
+    const paidFor = (paymentRowId: string, rowId: string, amount: number): Draft => ({
+      answer: { kind: "paidBackFor", paymentRowId, from: { name: "Casey Fox" }, picks: [{ rowId, amount }] },
+    });
+    await okSave(d, first, paidFor(first, d.row("whole-foods"), 2000));
+    // The second card answers by name too (the person exists only in the first card's plan).
+    await okSave(d, second, paidFor(second, d.row("dinner-tacos"), 1500));
+    const run = await confirmDrafts(testDb.db, d.userId, [first, second], "confirm");
+    expect(run.refused).toEqual([]);
+    expect(new Set(run.confirmed)).toEqual(new Set([first, second]));
+    expect((await d.state()).ledger.people.filter((p) => p.name === "Casey Fox")).toHaveLength(1);
+  });
+
   test("R2 a tie drafted, then answered elsewhere: the draft is dropped, never applied twice", async () => {
     const d = await fresh();
     const view = await d.view();

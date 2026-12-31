@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { addRows } from "./seed-accounts";
 import { draftsLanded, expect, expectFitsWidth, expectOneMoneyFormat, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
@@ -415,4 +416,35 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
   for (const path of paths) {
     await test.step(path.name, () => run(path.row, path.steps));
   }
+});
+
+test("R11 two payments from someone new: the second card answers them by name, and Confirm makes them once and saves both", async ({ page, workerEmail }) => {
+  const { stdout } = await runDecember(workerEmail, "--new-sender");
+  const ids = JSON.parse(stdout) as DecemberIds;
+  await addRows(page, [{ account: "Venmo", amount: 2000, name: "Sean Diaz", date: "2026-12-29" }]);
+  // First card: Sean's $47.00 paid for Island Grind (Sean is new: this draft plans him).
+  await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
+  await page.getByTestId("purchase").filter({ hasText: "Island Grind" }).getByRole("checkbox").click();
+  await main(page).click();
+  await draftsLanded(page);
+  // Second card: Sean's $20.00. His share from the first card exists only in that plan, so it isn't offered: the card asks what it paid for.
+  await open(page, "/review");
+  await page.getByTestId("open-summary").waitFor();
+  const queueList = await queue(page, isPhone(test.info()));
+  await queueList.getByTestId("queue-card").filter({ hasText: "Sean Diaz" }).filter({ hasText: "$20.00" }).getByRole("button").click();
+  await expect(card(page)).toContainText("What did Sean pay you back for?");
+  await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
+  await main(page).click();
+  await draftsLanded(page);
+  // Confirm just these two: both saved, none refused; one Sean in People.
+  await open(page, "/review");
+  await page.getByTestId("open-summary").click();
+  for (const line of await lines(page).all()) {
+    if (!/Sean Diaz/.test(await line.innerText())) await line.getByRole("checkbox").click();
+  }
+  await expect(page.getByTestId("confirm")).toHaveText("Confirm 2");
+  await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("review-notice")).toContainText("2 confirmed");
+  await open(page, "/people");
+  await expect(page.getByTestId("person").filter({ hasText: "Sean Diaz" })).toHaveCount(1);
 });

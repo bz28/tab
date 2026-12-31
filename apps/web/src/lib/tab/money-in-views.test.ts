@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { back, firstView, go, mainAnswer, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "./money-in-views";
+import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "./money-in-views";
 
 /**
  * R11 the money-in card's views, every way through: where each step lands, and that
@@ -55,5 +55,18 @@ describe("R11 the money-in card's views", () => {
     const views = firstView(true, undefined);
     expect(onScreen(views, false)).toBe("paidFor");
     expect(mainAnswer(views, false, answers)).toBe(answers.paidFor);
+  });
+});
+
+describe("R11 a money-in card names only people the server knows", () => {
+  const saved = [{ id: "alex", name: "Alex Chen" }];
+  const planned = [...saved, { id: "planned-0", name: "Casey Fox" }];
+  test("R11 someone only another card's draft adds isn't namable by id: the card answers them by name", () => {
+    expect(namable(planned, saved).map((p) => p.id)).toEqual(["alex"]);
+  });
+  test("R11 a payback suggestion for someone only planned isn't offered; one for someone real is", () => {
+    expect(knownSender({ person: "planned-0", shares: [] }, saved)).toBeNull();
+    expect(knownSender({ person: "alex", shares: [] }, saved)).toEqual({ person: "alex", shares: [] });
+    expect(knownSender({ person: null, shares: [] }, saved)).toEqual({ person: null, shares: [] });
   });
 });

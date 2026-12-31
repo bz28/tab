@@ -22,6 +22,12 @@ import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
 import { AllCaughtUp, Summary } from "./summary";
 
+/** Placeholder ids for people a draft would add, in order, the same each time: never sent (cards answer them by name). */
+const placeholderIds = () => {
+  let n = 0;
+  return () => `planned-${n++}`;
+};
+
 /** Where you are: a card, or the summary. */
 type Place = { card: string } | "summary";
 
@@ -84,7 +90,8 @@ export function ReviewScreen() {
         ? draftedState(
             tab.state,
             tab.drafts.filter((d) => d.status !== "dropped"),
-            { who: "user", newId: () => crypto.randomUUID() },
+            // Someone new a draft adds gets a placeholder id here (the same on every pass): only the server makes real ones.
+            { who: "user", newId: placeholderIds() },
             view.row.id,
           )
         : tab.state,
