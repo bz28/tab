@@ -71,6 +71,13 @@
       "when": 1798699164391,
       "tag": "0009_review_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798716754384,
+      "tag": "0010_rows_you_add",
+      "breakpoints": true
     }
   ]
 }

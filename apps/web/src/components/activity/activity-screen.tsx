@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AddRowButton } from "@/components/activity/added-row-sheet";
 import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
 import { RowItem } from "@/components/activity/row-item";
 import { RowPanel } from "@/components/activity/row-panel";
@@ -221,12 +222,16 @@ export function ActivityScreen() {
           </span>
         }
         action={
-          // A change is on its way to the server: don't close the tab yet.
-          saving ? (
-            <span data-testid="saving" className="text-caption text-muted-foreground">
-              Saving…
-            </span>
-          ) : undefined
+          <div className="flex items-center gap-3">
+            {/* A change is on its way to the server: don't close the tab yet. */}
+            {saving && (
+              <span data-testid="saving" className="text-caption text-muted-foreground">
+                Saving…
+              </span>
+            )}
+            {/* A payment your bank won't show (cash, or another way), to split and link paybacks to. */}
+            <AddRowButton />
+          </div>
         }
       />
 

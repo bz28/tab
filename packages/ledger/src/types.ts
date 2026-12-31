@@ -47,7 +47,8 @@ export interface Account {
  */
 export interface Row {
   id: RowId;
-  accountId: AccountId;
+  /** The account it's on. None on a row you added yourself (`added`): it's on no account. */
+  accountId: AccountId | null;
   /** Integer cents; money out is negative. */
   amount: Cents;
   currency: "USD";
@@ -91,6 +92,11 @@ export interface Row {
    * "Zelle from Alex Chen"), read when Tab loads the row. The money-in sender match reads it.
    */
   party?: string;
+  /**
+   * A row you added yourself, for money your bank won't show (cash, or another way: `how`, in your words).
+   * It's there to split and link: it adds nothing to your spend or total paid (`countsInSpend`).
+   */
+  added?: { how: string };
 }
 
 /** The part of a row that's one person's. Same sign as the row. */

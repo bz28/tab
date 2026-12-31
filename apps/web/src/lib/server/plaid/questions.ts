@@ -23,7 +23,7 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
     .from(s.transactions)
     .where(
       and(
-        inArray(s.transactions.accountId, [...new Set(pool.map((r) => r.accountId))]),
+        inArray(s.transactions.accountId, [...new Set(pool.flatMap((r) => (r.accountId ? [r.accountId] : [])))]),
         eq(s.transactions.pending, false),
         eq(s.transactions.removed, false),
         isNull(s.transactions.supersededById),

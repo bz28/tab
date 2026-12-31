@@ -238,7 +238,7 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
     .from(s.transferPairs)
     .where(and(eq(s.transferPairs.userId, userId), eq(s.transferPairs.pairedBy, "rule")));
   const at = indexLedger(loaded.ledger);
-  const kinds = new Map(loaded.accounts.map((a) => [a.id, a.kind]));
+  const kinds = new Map<string | null, string>(loaded.accounts.map((a) => [a.id, a.kind]));
   const stale = byRule.flatMap(({ hidden: h, counted: c }): SyncChange[] => {
     const hidden = at.row(h);
     const counted = at.row(c);
@@ -265,7 +265,7 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
 
 /** Undo a history entry exactly, as a new entry of its own. */
 export async function undo(db: Db, userId: string, who: Who, entryId: unknown): Promise<ChangeResult> {
-  if (typeof entryId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entryId)) return { ok: false, error: "There's nothing to undo" };
+  if (typeof entryId !== "string" || !UUID.test(entryId)) return { ok: false, error: "There's nothing to undo" };
   return withUser(db, userId, async (tx) => {
     await lockUser(tx, userId);
     const [event] = await tx.select().from(s.labelEvents).where(and(eq(s.labelEvents.userId, userId), eq(s.labelEvents.id, entryId)));
@@ -280,13 +280,25 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
   });
 }
 
-/** Every history entry, oldest first (or only those about one row). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Every history entry, oldest first (or only those about one row, any version of it: a row you added and then
+ * edited keeps what happened to it before the edit, and so does a bank row's new version).
+ */
 export async function history(db: Db, userId: string, rowId?: string): Promise<HistoryEntry[]> {
-  const events = await withUser(db, userId, (tx) =>
-    tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id)),
-  );
+  const [events, versions] = await withUser(db, userId, async (tx) => {
+    const all = await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id));
+    if (!rowId || !UUID.test(rowId)) return [all, rowId ? [rowId] : []] as const;
+    const same = await tx.execute<{ id: string }>(sql`select v.id::text as id from transactions t
+      join transactions v on v.user_id = t.user_id and v.provider = t.provider and v.provider_transaction_id = t.provider_transaction_id
+      where t.user_id = ${userId} and t.id = ${rowId}::uuid`);
+    return [all, [rowId, ...same.map((r) => r.id)]] as const;
+  });
   const entries = events.map(toEntry);
-  return rowId ? entries.filter((e) => e.rows.includes(rowId)) : entries;
+  if (!rowId) return entries;
+  const ids = new Set(versions);
+  return entries.filter((e) => e.rows.some((id) => ids.has(id)));
 }
 
 /** The row a change is about, for its preview. */

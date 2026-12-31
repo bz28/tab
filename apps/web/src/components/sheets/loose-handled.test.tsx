@@ -27,7 +27,7 @@ const { SplitSheet } = await import("./split-sheet");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const refund: RowSheet = {
-  row: { id: "p", name: "Alex Chen", amount: 4000, date: "2026-12-17", account: "Venmo", pending: false, type: "Refund" },
+  row: { id: "p", name: "Alex Chen", amount: 4000, date: "2026-12-17", account: "Venmo", pending: false, type: "Refund", types: ["Income", "Payback", "Refund", "Transfer"] },
   mode: "even",
   refundOf: "c",
   shares: [{ person: "me", name: "You", amount: 4000, owed: 0, open: 0, settled: [] }],

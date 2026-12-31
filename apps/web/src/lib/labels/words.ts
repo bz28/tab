@@ -88,6 +88,10 @@ export function problemWords(problem: Problem): string {
       return `Refunds would be ${money(problem.over)} more than the charge`;
     case "link-from-non-payback":
       return "Only a payback's money can pay shares back: unlink it first";
+    case "added-row-type":
+      return "A payment you added is Spending, Income or a Payback: never a transfer or a refund";
+    case "refund-of-added-row":
+      return "A payment you added can't be refunded: change or delete it instead";
   }
 }
 

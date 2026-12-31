@@ -1,3 +1,4 @@
+import { ADDED_ROW_TYPES } from "./added";
 import { allRefs, effectiveLabels, indexLedger, owedOn } from "./ledger";
 import { leftOnPayment } from "./links";
 import { isCents, sum } from "./money";
@@ -14,14 +15,18 @@ export type Problem =
   | { code: "link-from-gone-payment"; paymentRowId: RowId }
   | { code: "refund-of-gone-charge"; rowId: RowId }
   | { code: "refund-over"; rowId: RowId; over: number }
-  | { code: "link-from-non-payback"; paymentRowId: RowId };
+  | { code: "link-from-non-payback"; paymentRowId: RowId }
+  /** A row you added is Spending, Income or a Payback (`ADDED_ROW_TYPES`), and never refunded. */
+  | { code: "added-row-type"; rowId: RowId }
+  | { code: "refund-of-added-row"; rowId: RowId };
 
 /**
  * Every rule the math promises, checked on a whole ledger: amounts are whole
  * cents, shares add up exactly to their row with its sign, links never
  * exceed their payment and come from a Payback that's still there, refunds
  * belong to a live charge and never exceed it, and no share is settled past
- * what it owes. Empty means sound. It runs on every change, twice (before
+ * what it owes, and a row you added is only ever Spending, Income or a
+ * Payback, never refunded (`ADDED_ROW_TYPES`). Empty means sound. It runs on every change, twice (before
  * and after), so it reads one index of the ledger (`indexLedger`) and grows
  * with the ledger's size, never its square.
  */
@@ -37,6 +42,7 @@ export function check(ledger: Ledger): Problem[] {
       if (!people.has(s.person)) problems.push({ code: "unknown-person", person: s.person });
       if (s.amount * row.amount < 0) problems.push({ code: "wrong-sign", rowId: row.id, person: s.person });
     }
+    if (row.added && !ADDED_ROW_TYPES.includes(labels.type)) problems.push({ code: "added-row-type", rowId: row.id });
     const gap = row.amount - sum(labels.shares.map((s) => s.amount));
     if (gap !== 0) problems.push({ code: "shares-dont-add-up", rowId: row.id, gap });
     // Only money in can be linked, and never past its amount.
@@ -50,7 +56,7 @@ export function check(ledger: Ledger): Problem[] {
     const charge = at.row(labels.refundOf);
     if (!charge || charge.removed || effectiveLabels(ledger, charge).type !== "Spending") {
       problems.push({ code: "refund-of-gone-charge", rowId: row.id });
-    }
+    } else if (charge.added) problems.push({ code: "refund-of-added-row", rowId: row.id });
   }
   for (const row of ledger.rows) {
     const over = sum(at.refundsOf(row.id).map((r) => r.amount)) - Math.max(0, -row.amount);

@@ -31,7 +31,7 @@ export function RowPanel({ view, href, splitHref }: { view: RowView; href: strin
         <div className="flex min-w-0 flex-col">
           <span className="truncate text-title font-semibold">{row.name}</span>
           <span className="truncate text-caption text-muted-foreground">
-            {accountLabel(view.account)} · {formatDay(view.date)}
+            {accountLabel(view)} · {formatDay(view.date)}
           </span>
         </div>
       </div>

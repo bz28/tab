@@ -4,7 +4,7 @@ import { schema as s, type UserTx } from "@tab/db";
 import { ME, type Labels, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import type { CashPayment, Category, Loose, Patch, SettlementValue, Slot, TabPerson, Who } from "@/lib/labels/state";
+import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -208,6 +208,49 @@ async function writeStartingBalance({ tx, userId }: Ctx, b: StartingBalance) {
   await tx.insert(s.startingBalances).values({ id: b.id, userId, ...values }).onConflictDoUpdate({ target: s.startingBalances.id, set: values });
 }
 
+/**
+ * A row you added (`addedRow`): rows are never edited, so a new value is a new version and a gone one is marked
+ * removed. A version that's stored already (Undo, or undoing an Undo, puts it back) is made current again, exactly
+ * as stored; any other is inserted as the next version of its row (same provider id, `version` + 1), with what you
+ * entered as its raw JSON. One version of a row is current at a time: the write path takes the old one off in the
+ * same change.
+ */
+async function writeAddedRow({ tx, userId }: Ctx, rowId: string, value: AddedRow | undefined) {
+  const own = and(eq(s.transactions.userId, userId), eq(s.transactions.id, rowId), eq(s.transactions.provider, ADDED_PROVIDER));
+  if (value === undefined) {
+    const gone = await tx.update(s.transactions).set({ removed: true }).where(own).returning({ id: s.transactions.id });
+    if (gone.length !== 1) throw new Error("persist: a row you added isn't stored");
+    return;
+  }
+  const [back] = await tx
+    .update(s.transactions)
+    .set({ removed: false })
+    .where(own)
+    .returning({ key: s.transactions.providerTransactionId, amount: s.transactions.amountCents, date: s.transactions.authorizedDate, name: s.transactions.merchant, how: sql<string>`${s.transactions.raw}->>'how'` });
+  if (back) {
+    if (back.key !== value.key || back.amount !== value.amount || back.date !== value.date || back.name !== value.name || back.how !== value.how) {
+      throw new Error("persist: a stored version of a row you added differs from what's put back");
+    }
+    return;
+  }
+  const raw = { name: value.name, amount_cents: value.amount, date: value.date, how: value.how };
+  await tx.insert(s.transactions).values({
+    id: rowId,
+    userId,
+    accountId: null,
+    provider: ADDED_PROVIDER,
+    providerTransactionId: value.key,
+    version: sql`(select coalesce(max(t.version), 0) + 1 from transactions t where t.user_id = ${userId} and t.provider = ${ADDED_PROVIDER} and t.provider_transaction_id = ${value.key})`,
+    amountCents: value.amount,
+    currency: "USD",
+    authorizedDate: value.date,
+    postedDate: value.date,
+    pending: false,
+    merchant: value.name,
+    raw,
+  });
+}
+
 /** Slots that hold a whole thing (category, person, starting balance, payment another way): written before what points at them, removed after. */
 const isThing = (p: Patch) => p.slot.k === "category" || p.slot.k === "person" || p.slot.k === "startingBalance" || p.slot.k === "cashPayment";
 const removesThing = (p: Patch) => isThing(p) && p.after === undefined;
@@ -216,6 +259,8 @@ async function writeOne(ctx: Ctx, p: Patch) {
   const { tx, userId } = ctx;
   const slot = p.slot;
   switch (slot.k) {
+    case "addedRow":
+      return writeAddedRow(ctx, slot.rowId, p.after as AddedRow | undefined);
     case "labels":
       return writeLabels(ctx, [{ rowId: slot.rowId, value: p.after as Labels | undefined }]);
     case "reviewed":
@@ -273,9 +318,12 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
     : [];
   const ctx: Ctx = { tx, userId, who, owners: pairOwners(prior, steps, who) };
   const settlements = patches.filter((p) => p.slot.k === "settlement");
+  const addedRows = patches.filter((p) => p.slot.k === "addedRow");
   const things = patches.filter(isThing);
-  const rest = patches.filter((p) => p.slot.k !== "settlement" && !things.includes(p));
+  const rest = patches.filter((p) => p.slot.k !== "settlement" && p.slot.k !== "addedRow" && !things.includes(p));
   for (const p of settlements) if (p.before !== undefined) await takeOffSettlement(ctx, p.slot as SettlementSlot);
+  // Rows you added before anything on them (their labels, shares and links point at them).
+  for (const p of addedRows) await writeOne(ctx, p);
   for (const p of things) if (!removesThing(p)) await writeOne(ctx, p);
   await writeLabels(
     ctx,

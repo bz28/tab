@@ -6,6 +6,7 @@ import { MerchantTile } from "@/components/avatar";
 import { CategoryDot } from "@/components/category-dot";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
+import { accountWords } from "@/lib/labels/state";
 import { badgesOf, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +18,8 @@ import { cn } from "@/lib/utils";
 export function RowItem({ view, href, selected }: { view: RowView; href: string; selected: boolean }) {
   const { row, labels, category } = view;
   const counted = labels.type === "Spending" || labels.type === "Refund" || labels.type === "Income";
-  const detail = [view.account?.name ?? "Unknown account", labels.type !== "Spending" ? labels.type : null].filter(Boolean);
+  // "Added by you · Cash" for a row you added: it's on no account.
+  const detail = [accountWords(view.account, row) || "Unknown account", labels.type !== "Spending" ? labels.type : null].filter(Boolean);
   return (
     <li data-testid="activity-row" data-row-id={row.id} data-selected={selected || undefined} className={cn("flex items-center bg-background", selected && "bg-accent")}>
       <Link

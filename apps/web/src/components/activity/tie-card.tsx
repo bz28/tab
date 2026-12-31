@@ -75,7 +75,7 @@ function TieAsk({
           Which payment is this the same money as?
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(bank.account)} {out ? "sent" : "got"} <Money cents={Math.abs(row.amount)} className="font-medium text-foreground" /> on{" "}
+          {accountLabel(bank)} {out ? "sent" : "got"} <Money cents={Math.abs(row.amount)} className="font-medium text-foreground" /> on{" "}
           {formatDay(bank.date)} (<span className="font-medium text-foreground">{row.name}</span>). {candidates.length} payments could be the same money,
           so Tab won&apos;t guess. Pick the one it paid for and it counts once (as a <Term name="transfer" label="transfer" /> where it only moved
           between your accounts), or tap Neither.
@@ -106,7 +106,7 @@ function TieAsk({
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium">{candidate.name}</span>
                 <span className="text-caption text-muted-foreground">
-                  {accountLabel(view.account)} · {formatDay(view.date)}
+                  {accountLabel(view)} · {formatDay(view.date)}
                 </span>
               </span>
               <Money cents={candidate.amount} signed className="font-medium" />

@@ -124,8 +124,8 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
 export async function addRows(db: Db, userId: string, ids: DecemberIds, rows: readonly Row[]): Promise<void> {
   await withUser(db, userId, async (tx) => {
     for (const r of rows) {
-      const accountId = ids.accounts[r.accountId];
-      if (!accountId) throw new Error(`addRows: no account ${r.accountId}`);
+      const accountId = r.accountId === null ? undefined : ids.accounts[r.accountId];
+      if (!accountId) throw new Error(`addRows: no account ${r.accountId ?? "(a row you added: add it through the write path)"}`);
       const [row] = await tx
         .insert(s.transactions)
         .values({
