@@ -223,6 +223,25 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
   await screenshot(page, testInfo, "accounts-dark");
 });
 
+test("J8 each row's Disconnect never overlaps Reconnect beside it, and alone it lines up with the text above", async ({ page }, testInfo) => {
+  const venmo = rows(page).filter({ hasText: "Venmo" });
+  const reconnect = await venmo.getByRole("button", { name: "Reconnect Venmo" }).boundingBox();
+  const beside = await venmo.getByRole("button", { name: "Disconnect Venmo" }).boundingBox();
+  if (!reconnect || !beside) throw new Error("Venmo has no Reconnect or Disconnect");
+  if (testInfo.project.name === "phone") expect(beside.x).toBeGreaterThanOrEqual(reconnect.x + reconnect.width);
+  const checking = rows(page).filter({ hasText: "Chase Checking" });
+  const alone = checking.getByRole("button", { name: "Disconnect Chase Checking ··0193" });
+  const status = await checking.getByTestId("sync-status").boundingBox();
+  const label = await alone.evaluate((b) => {
+    const range = document.createRange();
+    range.selectNodeContents(b);
+    return range.getBoundingClientRect().x;
+  });
+  if (!status) throw new Error("no status");
+  // On a phone it sits under the text: its label starts where the text does.
+  if (testInfo.project.name === "phone") expect(Math.abs(label - status.x)).toBeLessThanOrEqual(2);
+});
+
 test("J8 every account's icon lines up with the top of its name, even on the taller Reconnect row", async ({ page }) => {
   // Measure only once every row is on screen (visible, not just in the page).
   await expect(rows(page)).toHaveCount(3);

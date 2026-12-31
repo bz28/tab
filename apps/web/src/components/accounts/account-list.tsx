@@ -235,8 +235,7 @@ function AccountRow({
     <Button
       variant={quiet ? "ghost" : "outline"}
       size="sm"
-      // The quiet one lines its label up with the text above it on a phone (under it), and with the row's edge on a laptop (beside it).
-      className={cn(quiet && "-ml-3 text-muted-foreground hover:text-destructive md:-mr-2 md:ml-0")}
+      className={cn(quiet && "text-muted-foreground hover:text-destructive md:-mr-2")}
       onClick={onDisconnect}
       aria-label={`${disconnectLabel} ${name}`}
     >
@@ -288,7 +287,8 @@ function AccountRow({
             </Button>
           )}
           {lost && disconnectButton(false)}
-          {!lost && <span className="md:hidden">{disconnectButton(true)}</span>}
+          {/* Alone in the row, its label lines up with the text above (pulled left by its padding); after Retry or Reconnect it keeps the gap. */}
+          {!lost && <span className="first:-ml-3 md:hidden">{disconnectButton(true)}</span>}
         </span>
       </div>
       {!lost && <span className="hidden md:block">{disconnectButton(true)}</span>}

@@ -1,6 +1,6 @@
 import { type Db, encryptToken, schema as s, withUser } from "@tab/db";
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
-import { eq, isNull } from "drizzle-orm";
+import { eq, isNull, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TOKEN_UNREADABLE } from "@/lib/plaid/login-state";
@@ -233,8 +233,13 @@ describe.skipIf(!serverUrl)("login states", () => {
   test("L10 a revoke owed that can't be saved changes nothing: the login keeps its token, and Disconnect can be pressed again", async () => {
     const token = (await stored()).accessTokenEncrypted;
     bank.down = "INTERNAL_SERVER_ERROR";
-    vi.spyOn(db, "transaction").mockRejectedValueOnce(new Error("database blip"));
-    await expect(disconnect(deps, userId, itemId, "keep")).rejects.toThrow("database blip");
+    // The revoke owed can't be saved (at the database, after the login's own update would have gone through).
+    await db.execute(sql`alter table plaid_revokes_owed add constraint owed_fails check (false) not valid`);
+    try {
+      await expect(disconnect(deps, userId, itemId, "keep")).rejects.toThrow();
+    } finally {
+      await db.execute(sql`alter table plaid_revokes_owed drop constraint owed_fails`);
+    }
     expect(await stored()).toMatchObject({ accessTokenEncrypted: token, disconnectedAt: null });
     expect(await owed()).toEqual([]);
     expect(logs.join("\n")).not.toContain("item.revoke_owed");
