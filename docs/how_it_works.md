@@ -261,7 +261,7 @@ Tab pairs two rows only when exactly one candidate fits:
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
 
-On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. Changing a paired row's type says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo). A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it (the bank's row beside a Venmo is hidden; between two of your accounts, the side the money left).
+On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. A type the pair can't keep (any type but Transfer on the hidden row, or on either side of money between your accounts) says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo); the counted side of the same payment seen twice (the Venmo beside the bank row that funded it) takes any type and stays paired. A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it. Both going the same way, the transfer you started from is the copy and is hidden, so the other counts as what it is; opposite ways, both are transfers (the bank's row beside a Venmo is hidden, else the side the money left). Tab never hides a row that counts behind one that doesn't.
 
 ```mermaid
 flowchart LR

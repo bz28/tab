@@ -606,6 +606,8 @@ export function pairChoices(state: TabState, rowId: RowId): PairChoices | null {
   const pair = pairOf(state, row.id);
   const other = pair ? findRow(ledger, pair.other) : undefined;
   if (pair) return { row: rowLine(state, row), pairedWith: other ? rowLine(state, other as SourceRow) : null, choices: [] };
+  // Paired by hand from a transfer, the copy of the same money (`pairSides` hides it): from anything else, nothing to pick.
+  if (effectiveLabels(ledger, row).type !== "Transfer") return { row: rowLine(state, row), pairedWith: null, choices: [] };
   const day = purchaseDate(row, NEW_YORK);
   const choices = ledger.rows
     .filter((r) => r.id !== row.id && !r.removed && !r.pending && !paired.has(r.id) && Math.abs(r.amount) === Math.abs(row.amount))

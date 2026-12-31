@@ -27,6 +27,10 @@ export function PairSheet({ screen, year }: { screen: PairChoices; year: string 
           Paired with <span className="font-medium">{pairedWith.name}</span> ({formatCents(Math.abs(pairedWith.amount))}): they count once, as a
           transfer between your accounts.
         </p>
+      ) : row.type !== "Transfer" ? (
+        <p className="rounded-xl border bg-card p-4 text-muted-foreground">
+          This counts as {row.type}. Same money as… is for a transfer: make it a Transfer on its own screen first.
+        </p>
       ) : choices.length === 0 ? (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">
           No other payment of {formatCents(Math.abs(row.amount))} within {PAIR_BY_HAND_DAYS} days that isn&apos;t paired already.

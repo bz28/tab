@@ -80,16 +80,18 @@ describe.skipIf(!serverUrl)("editing a row", () => {
     expect(refundChoices(await d.state(), d.row("carbone-refund"))?.current).toBe(d.row("carbone"));
   });
 
-  test("P7 Same money as: rows of the same amount within 10 days, not paired; picking one pairs them, hiding the side the rules would", async () => {
+  test("P7 Same money as: rows of the same amount within 10 days, not paired; picking one pairs them, hiding the side money left", async () => {
     await fresh();
     // The December's card payment, unpaired: each side lists the other.
     await d.ok({ kind: "unpair", hiddenRowId: d.row("card-payment-out") });
+    // Unpairing put it back to Spending (the bank's words); Same money as… starts from a transfer.
+    expect(pairChoices(await d.state(), d.row("card-payment-out"))?.choices).toEqual([]);
+    await d.ok({ kind: "setType", rowId: d.row("card-payment-out"), type: "Transfer" });
     const choices = pairChoices(await d.state(), d.row("card-payment-out"));
     expect(choices?.pairedWith).toBeNull();
     const other = choices?.choices.find((c) => c.row.id === d.row("card-payment-in"));
     expect(other).toEqual(expect.objectContaining({ hidden: d.row("card-payment-out"), counted: d.row("card-payment-in") }));
     for (const c of choices?.choices ?? []) expect(Math.abs(c.row.amount)).toBe(150000);
-    await d.ok({ kind: "setType", rowId: d.row("card-payment-out"), type: "Transfer" });
     const entry = await d.ok({ kind: "pairTransfer", hiddenRowId: other?.hidden ?? "", countedRowId: other?.counted ?? "" });
     expect(entry.what).toBe("Same money");
     expect((await d.state()).pairs[d.row("card-payment-out")]).toBe(d.row("card-payment-in"));
@@ -111,6 +113,19 @@ describe.skipIf(!serverUrl)("editing a row", () => {
     expect(after.totalPaid).toBe(before.totalPaid);
     expect(after.yourSpend).toBe(before.yourSpend);
     expect(before.totalPaid).toBeGreaterThanOrEqual(20000);
+  });
+
+  test("P7 pairing by hand starts from a transfer: from a purchase there's nothing to pick, and the write path refuses to hide it behind a transfer", async () => {
+    await fresh();
+    const transfer = await d.arrive({ amount: -20000, name: "Online transfer", bankCategory: null, date: "2026-12-05", account: "checking" });
+    const hotel = await d.arrive({ amount: -20000, name: "Hotel Fake", bankCategory: null, date: "2026-12-08" });
+    await d.ok({ kind: "setType", rowId: transfer, type: "Transfer" });
+    const before = (await d.december()).totals;
+    expect(pairChoices(await d.state(), hotel)?.choices).toEqual([]);
+    expect(await d.refused({ kind: "pairTransfer", hiddenRowId: hotel, countedRowId: transfer })).toBe(
+      "Online transfer doesn't count anywhere, so hiding Hotel Fake behind it would count the money nowhere: pair them from Online transfer",
+    );
+    expect((await d.december()).totals).toEqual(before);
   });
 
   test("P8 the counted side of the same payment seen twice (a Venmo and the bank row that funded it) changes type without unpairing", async () => {
