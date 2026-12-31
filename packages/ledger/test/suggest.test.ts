@@ -33,7 +33,7 @@ describe("M1 who to suggest on a money-out card", () => {
       ["c", ["alex"]],
     ]);
     const s = suggestSplits(l, ["new"], NEW_YORK).new;
-    expect(s?.ticked).toEqual([{ person: "alex", times: 3 }]);
+    expect(s?.ticked).toEqual([{ person: "alex", times: 3, of: 3 }]);
     // Sam once at Lilia: ranked, not ticked.
     expect(s?.order).toEqual(["alex", "sam", "jordan"]);
     expect(looksLikeSplit(s)).toBe(true);
@@ -62,7 +62,50 @@ describe("M1 who to suggest on a money-out card", () => {
       ["b", ["jordan"]],
       ["c", ["jordan"]],
     ]);
-    expect(suggestSplits(l, ["new"], NEW_YORK).new?.ticked).toEqual([{ person: "jordan", times: 2 }]);
+    expect(suggestSplits(l, ["new"], NEW_YORK).new?.ticked).toEqual([{ person: "jordan", times: 2, of: 2 }]);
+  });
+
+  test("W4 a place you mostly go alone isn't a split: 3 splits with Jordan among 8 Sweetgreen visits don't pre-tick him", () => {
+    const sweetgreen = (id: string, day: string, amount = -1745) => row({ id, amount, name: "Sweetgreen", postedDate: day });
+    const solo = Array.from({ length: 5 }, (_, i) => sweetgreen(`solo${i}`, `2026-11-0${i + 1}`));
+    const big = [sweetgreen("d1", "2026-11-10", -9000), sweetgreen("d2", "2026-11-17", -9000), sweetgreen("d3", "2026-11-24", -9000)];
+    const l = splitAll(ledgerOf([...solo, ...big, sweetgreen("new", "2026-12-28")]), [
+      ["d1", ["jordan"]],
+      ["d2", ["jordan"]],
+      ["d3", ["jordan"]],
+    ]);
+    const s = suggestSplits(l, ["new"], NEW_YORK).new;
+    expect(s?.ticked).toEqual([]);
+    expect(looksLikeSplit(s)).toBe(false);
+    // Still first among the faces: you split with Jordan most.
+    expect(s?.order[0]).toBe("jordan");
+    // Most of your Sweetgreen rows with him (3 of 5): ticked, and it says of how many.
+    const mostly = splitAll(ledgerOf([...solo.slice(0, 2), ...big, sweetgreen("new", "2026-12-28")]), [
+      ["d1", ["jordan"]],
+      ["d2", ["jordan"]],
+      ["d3", ["jordan"]],
+    ]);
+    expect(suggestSplits(mostly, ["new"], NEW_YORK).new?.ticked).toEqual([{ person: "jordan", times: 3, of: 5 }]);
+    // Half isn't most: 3 of 6 doesn't tick.
+    const half = splitAll(ledgerOf([...solo.slice(0, 3), ...big, sweetgreen("new", "2026-12-28")]), [
+      ["d1", ["jordan"]],
+      ["d2", ["jordan"]],
+      ["d3", ["jordan"]],
+    ]);
+    expect(suggestSplits(half, ["new"], NEW_YORK).new?.ticked).toEqual([]);
+  });
+
+  test("W4 rows still in To review aren't evidence you went alone: only answered rows weigh against a split", () => {
+    const sweetgreen = (id: string, day: string) => row({ id, amount: -1745, name: "Sweetgreen", postedDate: day });
+    const waiting = Array.from({ length: 5 }, (_, i) => sweetgreen(`wait${i}`, `2026-12-0${i + 1}`));
+    const l = splitAll(ledgerOf([sweetgreen("d1", "2026-11-10"), sweetgreen("d2", "2026-11-17"), ...waiting, sweetgreen("new", "2026-12-28")]), [
+      ["d1", ["jordan"]],
+      ["d2", ["jordan"]],
+    ]);
+    const asked = ["new", ...waiting.map((w) => w.id)];
+    expect(suggestSplits(l, asked, NEW_YORK).new?.ticked).toEqual([{ person: "jordan", times: 2, of: 2 }]);
+    // Answered as just you (out of To review), the same five weigh against him.
+    expect(suggestSplits(l, ["new"], NEW_YORK).new?.ticked).toEqual([]);
   });
 
   test("M1 the rest are ranked by how often, then how recently you split with them", () => {
@@ -112,13 +155,15 @@ describe("M1 who to suggest on a money-out card", () => {
           const a = suggestSplits(ledger, ["new"], NEW_YORK).new;
           const b = suggestSplits({ ...ledger, rows: [...ledger.rows] }, ["new"], NEW_YORK).new;
           expect(a).toEqual(b);
-          // Everyone shows once; the ticked lead; each tick has 2+ Lilia splits behind it.
+          // Everyone shows once; the ticked lead; each tick has 2+ Lilia splits behind it, more than half of the Lilia rows.
           expect([...(a?.order ?? [])].sort()).toEqual([...people].sort());
           expect(a?.order.slice(0, a.ticked.length)).toEqual(a?.ticked.map((t) => t.person));
           for (const t of a?.ticked ?? []) {
             const times = rows.filter(([name, , p]) => name === "Lilia" && p.includes(t.person)).length;
             expect(t.times).toBe(times);
             expect(times).toBeGreaterThanOrEqual(2);
+            expect(t.of).toBe(rows.filter(([name]) => name === "Lilia").length);
+            expect(times * 2).toBeGreaterThan(t.of);
           }
         },
       ),

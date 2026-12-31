@@ -141,7 +141,7 @@ export function SpendCard({
     !touched && ticked.length > 0 && selected.length === ticked.length
       ? `${names(ticked.map((t) => firstName(nameOf(t.person))))} ${ticked.length === 1 ? "is" : "are"} ticked: you split ${row.name} with ${
           ticked.length === 1 ? "them" : "each of them"
-        } ${ticked.length === 1 ? `${ticked[0]?.times ?? 0} times` : `at least ${Math.min(...ticked.map((t) => t.times))} times`}. Tap to change.`
+        } ${ticked.length === 1 ? `${ticked[0]?.times ?? 0} of ${ticked[0]?.of ?? 0} times` : `at least ${Math.min(...ticked.map((t) => t.times))} of ${ticked[0]?.of ?? 0} times`}. Tap to change.`
       : selected.length > 0
         ? "Even split. Tap any amount to change it."
         : "Tap a face to split it evenly.";
