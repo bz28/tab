@@ -294,13 +294,33 @@ export const people = pgTable(
     id: id(),
     userId: userId(),
     name: text("name").notNull(),
-    aliases: text("aliases").array().notNull().default(sql`'{}'::text[]`),
     venmoHandle: text("venmo_handle"),
     phone: text("phone"),
     email: text("email"),
     createdAt: createdAt(),
   },
   (t) => [unique("people_user_id_id").on(t.userId, t.id)],
+);
+
+/**
+ * A name someone goes by as a payment's sender, other than their own ("Sam P" on Venmo is Sam Park), remembered
+ * when you said who sent a payment from it. One person per name: `name_key` is the name as Tab compares it (case and
+ * extra spaces aside), unique per user. Written only by the write path (a slot, with history).
+ */
+export const personNames = pgTable(
+  "person_names",
+  {
+    id: id(),
+    userId: userId(),
+    personId: uuid("person_id").notNull(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("person_names_user_id_name_key").on(t.userId, t.nameKey),
+    foreignKey({ columns: [t.userId, t.personId], foreignColumns: [people.userId, people.id] }),
+  ],
 );
 
 /** What a person owed you (positive) or you owed them (negative) before Tab. */
