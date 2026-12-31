@@ -271,3 +271,21 @@ test("S6 K at the top of the list moves nothing, and later changes to the list n
   await expect(row(page, id)).toBeVisible();
   await expect(row(page, id).getByRole("link")).not.toBeFocused();
 });
+
+test("S6 J or K on a list an edit just emptied moves nothing: the row beside it and its Undo stay", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await addRows(page, [{ account: "Venmo", amount: 1234, name: "Riley Quinn", date: "2026-12-29" }]);
+  await open(page, "/activity?view=left&q=riley");
+  await expect(rows(page)).toHaveCount(1);
+  await rows(page).first().getByRole("link").click();
+  const panel = page.getByTestId("row-panel");
+  await panel.getByRole("radio", { name: "Income" }).click();
+  await expect(rows(page)).toHaveCount(0);
+  const notice = page.getByTestId("row-notice");
+  await expect(notice).toContainText("Saved");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("j");
+  await page.keyboard.press("k");
+  await expect(panel.getByRole("heading", { level: 2, name: "Riley Quinn" })).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
+});

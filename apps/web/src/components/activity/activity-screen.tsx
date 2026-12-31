@@ -169,7 +169,9 @@ export function ActivityScreen() {
         // From the picked row; one that left the list leaves its place, so J is the row now there.
         const from = at >= 0 || !picked ? at : key === "j" ? picked.at - 1 : picked.at;
         const next = Math.max(0, Math.min(list.length - 1, from + (key === "j" ? 1 : -1)));
-        focusPicked.current = list[next]?.row.id ?? null;
+        // Nowhere to move (the list is empty): the row beside it, and its Undo, stay.
+        if (!list[next]) return;
+        focusPicked.current = list[next].row.id;
         select(next);
         return;
       }
