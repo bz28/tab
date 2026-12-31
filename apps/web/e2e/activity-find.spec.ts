@@ -258,7 +258,7 @@ test("S6 Change on the payment you added shown first beside the list, with nothi
 test("S6 K at the top of the list moves nothing, and later changes to the list never pull focus out of the panel", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity?view=left");
-  await page.keyboard.press("k");
+  await page.keyboard.press("j");
   await page.keyboard.press("k");
   const first = rows(page).first();
   const id = (await first.getAttribute("data-row-id")) ?? undefined;
@@ -288,4 +288,26 @@ test("S6 J or K on a list an edit just emptied moves nothing: the row beside it 
   await page.keyboard.press("k");
   await expect(panel.getByRole("heading", { level: 2, name: "Riley Quinn" })).toBeVisible();
   await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
+});
+
+test("S6 K with nothing above a row an edit just took out of the list, or J with nothing below, moves nothing", async ({ page }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  await open(page, "/activity?view=left");
+  await expect.poll(() => rows(page).count()).toBeGreaterThan(2);
+  const panel = page.getByTestId("row-panel");
+  const notice = page.getByTestId("row-notice");
+  for (const [which, key] of [["first", "k"], ["last", "j"]] as const) {
+    const picked = which === "first" ? rows(page).first() : rows(page).last();
+    const id = (await picked.getAttribute("data-row-id")) ?? undefined;
+    await picked.getByRole("link").click();
+    await panel.getByRole("radio", { name: "Income" }).click();
+    await expect(row(page, id)).toHaveCount(0);
+    await page.locator("body").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press(key);
+    // Still the row you edited: its Open goes to its own screen.
+    await expect(panel.getByRole("link", { name: "Open" })).toHaveAttribute("href", new RegExp(`/activity/${id}\\?`));
+    await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await expect(row(page, id)).toBeVisible();
+  }
 });
