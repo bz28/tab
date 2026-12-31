@@ -108,7 +108,7 @@ Every new row lands in To review. It is already labeled "just me" with the bank'
 
 Home's bar says how many wait, about how long they'll take, and how many look like splits; Start (R on a laptop) opens them **one card at a time**, oldest first ([decision](decisions/2026-12-30_review_cards.md)). Each card asks the real question:
 
-- **Money out: "Who was this for?"** You, then faces. Tap a face and it splits evenly at once; tap an amount to set amounts by hand (they must add up to the charge: "Adds up to $96.00 ✓"). The main button says what it saves: **Just me · Next** or **Split 3 ways · Next**. Also: Not mine, Transfer, Category.
+- **Money out: "Who was this for?"** You, then the faces of the four people you split with most (and anyone ticked), with **See all N** for everyone, and under them **Find someone…**: type any part of a name (case and accents aside) and tap to tick, or **Add "Name" as a new person** when no one has it (on a laptop, / goes there and ↵ ticks the top match). The Split sheet has the same picker ([decision](decisions/2026-12-31_people_picker.md)). Tap a face and it splits evenly at once; tap an amount to set amounts by hand (they must add up to the charge: "Adds up to $96.00 ✓"). The main button says what it saves: **Just me · Next** or **Split 3 ways · Next**. Also: Not mine, Transfer, Category.
 - **Money in: "Is Alex paying you back?"** Alex's open shares are ticked, oldest first, as far as the payment goes, with what's left over. **Yes, link $78.00 · Next**, or Pick other shares, Not a payback, Someone else.
 - **A tie or a pending pick** shows its own card ("Which one is the same money?") in the same line.
 

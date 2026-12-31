@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronRight, Plus, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { evenShares, ME, restOnMe, spreadEvenly, type Share } from "@tab/ledger";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
+import { Face, PeoplePicker, type AddResult } from "@/components/people/people-picker";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import { gapWords } from "@/lib/labels/words";
@@ -28,6 +29,7 @@ type Draft =
   | { kind: "remove"; person: string }
   | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string>; pinned?: boolean };
 
+/** Someone you could split with: everyone but you, as People lists them. */
 export interface PersonOption {
   id: string;
   name: string;
@@ -107,8 +109,6 @@ function changeOf(sheet: RowSheet, draft: Draft, names: Record<string, string>):
  */
 export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonOption[] }) {
   const [draft, setDraft] = useState<Draft>(() => savedDraft(sheet));
-  const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState("");
   const { busy, notice, save, undo } = useSave();
   // An amount still to type only shows as a problem once you've tried to save (never before you've typed anything).
   const [tried, setTried] = useState(false);
@@ -174,7 +174,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   };
   const add = (person: string) => {
     const base = editing();
-    setAdding(false);
     if (base.members.includes(person)) return;
     const mode = base.mode === "justMe" ? "even" : base.mode;
     setDraft({ ...base, mode, members: [...base.members, person], amounts: { ...base.amounts, [person]: base.amounts[person] ?? "" } });
@@ -184,13 +183,13 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     // Typing your own amount stops you taking the rest: then what's left over shows as still to assign.
     setDraft({ ...base, amounts: { ...base.amounts, [person]: text }, pinned: base.pinned || person === ME });
   };
-  const createPerson = async () => {
-    const result = await save({ kind: "createPerson", name: newName }, `Added ${newName.trim()}`);
-    const slot = result?.ok ? result.entry?.patches[0]?.slot : undefined;
-    if (slot?.k === "person") {
-      setNewName("");
-      add(slot.id);
-    }
+  // Someone new is saved at once (with Undo); putting them in the split is part of this sheet's draft, like any tick.
+  const addNew = async (name: string): Promise<AddResult> => {
+    const result = await save({ kind: "createPerson", name }, `Added ${name}`);
+    if (!result) return { ok: false, error: "That didn't save. Try again." };
+    if (!result.ok) return { ok: false, error: result.error };
+    const slot = result.entry?.patches[0]?.slot;
+    return slot?.k === "person" ? { ok: true, id: slot.id } : { ok: false, error: "Added, but it couldn't be read back. Reload to see them." };
   };
 
   // Nothing is called wrong before you tap Save. Amounts that don't add up yet show their gap as quiet help while you
@@ -253,7 +252,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     );
   }
 
-  const notIn = people.filter((p) => !members.includes(p.id));
   const coming = preview?.ok && preview.sheet ? preview.sheet.loose.filter((l) => !sheet.loose.some((s) => s.words === l.words)) : [];
 
   return (
@@ -261,13 +259,13 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     <fieldset disabled={busy || waiting} aria-busy={busy || waiting} className="flex min-w-0 flex-col gap-6">
       {flags}
 
-      <Faces
-        everyone={[{ id: ME, name: "You" }, ...people]}
-        members={members}
-        onToggle={(person) => {
-          if (person === ME) return setMode(members.includes(ME) ? "notMine" : mode === "notMine" ? "even" : mode);
-          return members.includes(person) ? remove(person) : add(person);
-        }}
+      <PeoplePicker
+        heading={<h2 className="hero text-[1.875rem] leading-tight">Who was this for?</h2>}
+        people={people}
+        selected={members.filter((p) => p !== ME)}
+        onToggle={(person) => (members.includes(person) ? remove(person) : add(person))}
+        onAddNew={addNew}
+        lead={<Face name="You" me selected={members.includes(ME)} onToggle={() => setMode(members.includes(ME) ? "notMine" : mode === "notMine" ? "even" : mode)} />}
       />
 
       <Segments
@@ -320,44 +318,6 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
               </li>
             );
           })}
-          {mode !== "justMe" && (
-            <li className="flex flex-col gap-2 py-2">
-              {!adding ? (
-                <Button variant="ghost" className="-ml-3 w-fit text-link" onClick={() => setAdding(true)}>
-                  <Plus aria-hidden />
-                  Add someone
-                </Button>
-              ) : (
-                <div className="flex flex-col gap-2 py-1">
-                  <div className="flex flex-wrap gap-2">
-                    {notIn.map((p) => (
-                      <Button key={p.id} variant="outline" size="sm" onClick={() => add(p.id)}>
-                        {p.name}
-                      </Button>
-                    ))}
-                  </div>
-                  <form
-                    className="flex gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void createPerson();
-                    }}
-                  >
-                    <input
-                      aria-label="New person's name"
-                      placeholder="Someone new"
-                      value={newName}
-                      onChange={(e) => setNewName(e.target.value)}
-                      className="tap h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-ring"
-                    />
-                    <Button type="submit" variant="secondary" disabled={!newName.trim() || busy}>
-                      Add
-                    </Button>
-                  </form>
-                </div>
-              )}
-            </li>
-          )}
         </ul>
         {draft.kind === "remove" && (
           <p className="px-1 text-caption text-muted-foreground">
@@ -453,51 +413,5 @@ export function OddCent({ row, shares, names }: { row: number; shares: ShareLine
     <p data-testid="odd-cent" className="rounded-xl border border-dashed bg-card px-3 py-2.5 text-caption text-pretty text-muted-foreground">
       {sentence.charAt(0).toUpperCase() + sentence.slice(1)}
     </p>
-  );
-}
-
-/**
- * "Who was this for?": everyone as a face. Tap one to put them in (an even
- * split by default) or take them out. Not in: greyed.
- * The lines below have the details (custom amounts, what each still owes).
- */
-function Faces({
-  everyone,
-  members,
-  onToggle,
-}: {
-  everyone: PersonOption[];
-  members: string[];
-  onToggle: (person: string) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <h2 className="hero text-[1.875rem] leading-tight">Who was this for?</h2>
-      <ul className="grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-5">
-        {everyone.map((p) => {
-          const on = members.includes(p.id);
-          return (
-            <li key={p.id}>
-              <button
-                type="button"
-                aria-pressed={on}
-                aria-label={`${p.name}: ${on ? "in it" : "not in it"}`}
-                onClick={() => onToggle(p.id)}
-                className="press flex w-full flex-col items-center gap-1 rounded-xl py-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-              >
-                <Avatar
-                  name={p.name}
-                  me={p.id === ME}
-                  muted={!on}
-                  size="lg"
-                  className={cn(on && "ring-2 ring-positive ring-offset-[3px] ring-offset-background")}
-                />
-                <span className={cn("max-w-full truncate text-caption", on ? "font-semibold" : "text-muted-foreground")}>{p.name.split(" ")[0]}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
   );
 }

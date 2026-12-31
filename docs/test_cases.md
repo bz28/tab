@@ -282,3 +282,14 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | P37 | Phone and laptop: tap each of Home's numbers and Other | Activity's line names it with the same amount; Paid for others leaves out a row that's only yours; Clear filters shows the whole list |
 | P38 | Other on Home's by-category list | A link with a chevron, like every line |
 | P39 | Jordan owes you and has no Venmo username | "Add Venmo username" in Remind's place opens his page with the field open; a bad one is refused in the sheet; saved, Home shows Remind with a Venmo request to him; clearing it says so, with Undo |
+
+**S. Finding anyone to split with** ([decision](decisions/2026-12-31_people_picker.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| S1 | Find "alex", "CHLOE", "artin", "sam" among Alex Chen, Sam Park, Chloé Martin, Rosa Samuels; "Riley"; "alex chen" | Case and accents aside, anywhere in the name; a word starting with it first (Sam Park, then Rosa Samuels), otherwise in the faces' order; "Riley" finds no one and is offered as someone new; "alex chen" isn't (the write path's own rule: you already have him) |
+| S2 | Nine friends, To review's Los Tacos: type "chloe" under the faces | Four faces show (the people you split with most, as before); Chloé Martin (7th) is found, tapped is ticked, her face joins the row, and stays when you untick her |
+| S3 | See all 9, tick Casey, Show fewer | Everyone as faces, scrollable; Casey ticked; Show fewer keeps every ticked face |
+| S4 | Type "Dana Fox" (no one has it); then "dana fox" | The last option is "Add “Dana Fox” as a new person": added (a new person, saved), ticked as part of the draft; the second time she's found and not offered again; Next drafts all of it, Back opens it as drafted |
+| S5 | On a laptop: /, "morgan", ↵; "Riley Ko", ↵; out of the search, 2; ↵ | / goes to the search; ↵ ticks the top match and never answers the card; ↵ on a name no one has adds them; 2 ticks the second face shown; ↵ answers the card |
+| S6 | The Split sheet: find Priya, tick, Save split | The same picker; the tick is the sheet's draft, saved only by Save split |

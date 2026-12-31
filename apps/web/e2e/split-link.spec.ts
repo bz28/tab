@@ -28,9 +28,11 @@ const bar = (page: Page) => page.getByRole("button", { name: /^Save( split)?$/ }
  */
 const saved = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text }).waitFor();
 
+/** Puts someone in ("Who was this for?"): ticks their face, by their whole name, unless they're in already. */
 async function addSomeone(page: Page, name: string) {
-  await page.getByRole("button", { name: "Add someone" }).click();
-  await page.getByRole("button", { name, exact: true }).click();
+  const face = page.getByRole("checkbox", { name, exact: true });
+  if ((await face.getAttribute("aria-checked")) !== "true") await face.click();
+  await expect(face).toHaveAttribute("aria-checked", "true");
 }
 
 /** Each person's line, as "Name $x.xx". */
@@ -145,7 +147,7 @@ test("B1 B4 add a 4th person to an even split, then remove him: shares to the ce
 test("B6 nothing is called wrong before you try to save, and Save says what's missing", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Jordan Lee: not in it" }).click();
+  await page.getByRole("checkbox", { name: "Jordan Lee", exact: true }).click();
   await expect(line(page, "Jordan Lee")).toBeVisible();
   await expect(page.getByTestId("split-problem")).toHaveCount(0);
   await expect(bar(page)).toBeEnabled();
@@ -193,7 +195,7 @@ test("B6 a Save tapped before the preview is back holds the sheet still, then sa
   await expect(page.getByText("Checking…")).toBeVisible();
   // Nothing can change under the tapped Save.
   // Checked at once, while the preview is still out (a retrying check would pass later, once the save itself is busy).
-  expect(await page.getByRole("button", { name: "Alex Chen: not in it" }).isDisabled()).toBe(true);
+  expect(await page.getByRole("checkbox", { name: "Alex Chen", exact: true }).isDisabled()).toBe(true);
   await saved(page, "Split saved");
   await expect(line(page, "Alex Chen")).toHaveCount(0);
 });
