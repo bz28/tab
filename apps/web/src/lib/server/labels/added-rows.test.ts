@@ -4,7 +4,7 @@ import { effectiveLabels, findRow, ME } from "@tab/ledger";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { applyChange, canUndo, changedSince, undoProblem } from "@/lib/labels/apply";
+import { applyChange, canUndo, changedSince, undoProblem, undoRefusal } from "@/lib/labels/apply";
 import { typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -220,6 +220,16 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(undoProblem(await d.state(), gone.patches)).toBe("This changed again since: undo the newer change first");
     // The Deleted screen names where: Alex's Venmo, whose flag was answered.
     expect(changedSince(await d.state(), gone.patches)).toEqual([venmo]);
+    // Nothing on a payment moved, yet it can't come back (Riley, on only its split, removed since): the Deleted screen gives the write path's reason.
+    const riley = (await d.ok({ kind: "createPerson", name: "Riley Kim" })).entityId;
+    const solo = await addDinner();
+    await d.ok({ kind: "splitEven", rowId: solo, people: [ME, riley] });
+    const soloGone = await d.ok({ kind: "deleteRow", rowId: solo });
+    await d.ok({ kind: "deletePerson", id: riley });
+    const refused = undoRefusal(await d.state(), soloGone.patches);
+    expect(changedSince(await d.state(), soloGone.patches)).toEqual([]);
+    expect(refused).not.toBeNull();
+    expect(refused).toBe((await d.undo(soloGone.id)).ok ? null : ((await d.undo(soloGone.id)) as { error: string }).error);
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();
     const tacos = d.row("dinner-tacos");

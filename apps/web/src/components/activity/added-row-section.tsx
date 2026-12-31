@@ -14,8 +14,8 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
-import { changedSince } from "@/lib/labels/apply";
-import { addedRowHref, addedRowNow, canUndo, rowById, type RowView } from "@/lib/tab/views";
+import { changedSince, undoRefusal } from "@/lib/labels/apply";
+import { addedRowHref, addedRowNow, rowById, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -111,7 +111,9 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const header = (title: string) => <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
-    const undoable = canUndo(tab.state, now.gone);
+    // The write path's own answer: null when Undo works, else why not (the same call History's button makes).
+    const refused = undoRefusal(tab.state, now.gone.patches);
+    const undoable = refused === null;
     // What changed since, so Undo can't put it back as it was: the payments to open and undo that on (never a list that leaves them out).
     const blockers = undoable ? [] : changedSince(tab.state, now.gone.patches).flatMap((id) => rowById(tab, id) ?? []);
     return (
@@ -148,7 +150,8 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
                   ))}
                 </>
               ) : (
-                "It can't come back as it was: something on it changed since."
+                // Nothing on a payment moved (someone on its split was removed since): the write path's own reason.
+                `It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`
               )}
             </p>
           )}
