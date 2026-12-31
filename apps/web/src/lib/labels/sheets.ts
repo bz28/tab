@@ -146,7 +146,8 @@ export function shareWhat(state: TabState, share: ShareRef): string {
     return b ? "Starting balance" : "A starting balance";
   }
   const row = findRow(state.ledger, share.rowId);
-  return row ? purchaseWords(state, row) : "A row";
+  // Not here any more: a payment you added that was deleted.
+  return row ? purchaseWords(state, row) : "a payment that's gone";
 }
 
 /**
@@ -166,6 +167,9 @@ function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine,
   }
   const who = "rowId" in item.share ? personName(state, item.share.person) : "Someone";
   const what = shareWhat(state, item.share);
+  if (item.kind === "link" && "rowId" in item.share && !findRow(state.ledger, item.share.rowId)) {
+    return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the payment it paid for was deleted` };
+  }
   if (item.kind === "link") {
     return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the share it paid (${what}) changed` };
   }

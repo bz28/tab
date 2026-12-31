@@ -20,7 +20,8 @@ import {
 } from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
-import { accountWords, deepEqual, readSlot, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
+import { canUndo as canUndoPatches } from "@/lib/labels/apply";
+import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow, TabView } from "@/lib/server/labels/read";
@@ -297,9 +298,8 @@ export const personName = (state: TabState, id: string) =>
 
 // ---------------------------------------------------------------- history
 
-/** Whether an entry can still be undone: everything it touched is still as it left it. */
-export const canUndo = (state: TabState, entry: HistoryEntry) =>
-  entry.patches.length > 0 && entry.patches.every((p) => deepEqual(readSlot(state, p.slot), p.after));
+/** Whether an entry can still be undone: the write path's own rule (`undoProblem`), so the button shows only when Undo works. */
+export const canUndo = (state: TabState, entry: HistoryEntry) => canUndoPatches(state, entry.patches);
 
 /** What a row's screen says when it opens on a change just saved (`addedRowHref`): Add's and Edit's own words, with Undo. */
 export const SAID = { added: "Added", edited: "Saved", undone: "Undone" } as const;

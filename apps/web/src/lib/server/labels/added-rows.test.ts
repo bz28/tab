@@ -4,6 +4,7 @@ import { effectiveLabels, findRow, ME } from "@tab/ledger";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
 import { typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -188,6 +189,8 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const payment = view.rows.find((r) => r.row.id === venmo);
     expect(payment?.left).toBe(2000);
     expect(payment?.loose).toEqual([{ kind: "link", share: { rowId: id, person: d.person("alex") }, amount: 2000 }]);
+    // Its words say what happened to the purchase, never "A row … changed".
+    expect(rowSheet(view.state, venmo)?.loose.map((l) => l.words)).toEqual(["Alex Chen's $20.00 payback is no longer linked: the payment it paid for was deleted"]);
     expect(view.owedToYou.total).toBe(owedBefore - 2000);
     // Stored still: marked removed, never deleted, and nothing in the database points at it but history.
     expect((await versions(id)).map((v) => v.removed)).toEqual([true]);
@@ -200,6 +203,28 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(back.rows.find((r) => r.row.id === id)?.labels.shares).toHaveLength(3);
     expect(back.rows.find((r) => r.row.id === venmo)).toMatchObject({ left: 0, loose: [] });
     expect(back.owedToYou.total).toBe(owedBefore);
+  });
+
+  test("Q18 Undo is offered only while it works: not after the Delete's flag was answered, nor onto a bank row's version that's gone", async () => {
+    d = await december(testDb.db);
+    const id = await addDinner();
+    await d.ok({ kind: "splitEven", rowId: id, people: [ME, d.person("alex")] });
+    const venmo = await d.arrive({ amount: 2000, name: "Alex Chen", bankCategory: null, date: "2026-12-13", account: "venmo" });
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: id, person: d.person("alex") } }] });
+    const gone = await d.ok({ kind: "deleteRow", rowId: id });
+    expect(canUndo(await d.state(), gone.patches)).toBe(true);
+    await d.ok({ kind: "dismissLoose", rowId: venmo, item: { kind: "link", share: { rowId: id, person: d.person("alex") }, amount: 2000 } });
+    expect(undoProblem(await d.state(), gone.patches)).toBe("This changed again since: undo the newer change first");
+    // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
+    const state = await d.state();
+    const tacos = d.row("dinner-tacos");
+    await d.ok({ kind: "splitEven", rowId: tacos, people: [ME, d.person("sam")] });
+    const next = await d.arrive({ amount: -8000, name: "Los Tacos No. 1", bankCategory: "FOOD_AND_DRINK", date: "2026-12-10" });
+    const carried = applyChange(await d.state(), { kind: "carryOver", fromRowId: tacos, toRowId: next }, { who: "sync", at: "2026-12-31T12:00:00.000Z", newId: () => "x" });
+    if (!carried.ok || !carried.entry) throw new Error("not carried");
+    const superseded = { ...carried.state, ledger: { ...carried.state.ledger, rows: carried.state.ledger.rows.filter((r) => r.id !== tacos) } };
+    expect(undoProblem(superseded, carried.entry.patches)).toBe("That version of this payment is gone, so there's nothing to put it back on");
+    expect(state.ledger.rows.some((r) => r.id === tacos)).toBe(true);
   });
 
   test("Q9 the bank's rows are never edited or deleted: the write path refuses, and so does the database", async () => {

@@ -110,6 +110,7 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const header = (title: string) => <PageHeader title={title} back={{ href: backHref, label: "Activity" }} />;
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
+    const undoable = canUndo(tab.state, now.gone);
     return (
       <div className="flex flex-col gap-6">
         {header(now.name)}
@@ -118,15 +119,17 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {/* What took it away, undone in one tap: the newest change, while it still can be. */}
-              {canUndo(tab.state, now.gone) && <Button onClick={() => void store.undo(now.gone.id)}>Undo</Button>}
+              {undoable && <Button onClick={() => void store.undo(now.gone.id)}>Undo</Button>}
               {back}
             </div>
           }
         >
           <p>
-            {now.gone.what === "Deleted"
-              ? "This payment you added is gone, with its split and links. Undo brings all of it back."
-              : "You undid adding this payment. Undo brings it back."}
+            {now.gone.what === "Deleted" ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
+            {/* Undo is promised only while it works: something done since (a relink) is undone first, in History below. */}
+            {undoable
+              ? now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back."
+              : " Something changed since, so undo the newer change in History first."}
           </p>
         </EmptyState>
         <Section title="History">

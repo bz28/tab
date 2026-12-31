@@ -8,7 +8,7 @@
 import { check, effectiveLabels, indexLedger, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
-import { deepEqual, diff, keepApart, readSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
+import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
@@ -86,9 +86,10 @@ export function invalid(state: TabState): Invalid[] {
     if (!payment) problems.push({ key: `cash-payment-gone:${s.cashPaymentId}`, words: "Paid in cash points at a payment that's gone" });
     else if (person !== payment.person) problems.push({ key: `cash-payment-other-person:${s.cashPaymentId}`, words: "A payment another way can only cover its own person's shares" });
   }
-  // Everything you decided sits on a row that's here. Only a row you added can leave the state (Delete takes what's on
-  // it off with it; an Undo of its Add or of a change to it puts back only that change), so a split, link, note or
-  // mark made on it since would be left on nothing: refused, and you undo the newer change first.
+  // Everything you decided sits on a row that's here. A row leaves the state when the bank sends its next version
+  // (the sync carries what's on it across first) or when a payment you added is changed, deleted or its Add undone
+  // (the change takes what's on it along). An Undo puts back only its own slots (`undoProblem` keeps it off a version
+  // that's gone for good), so a split, link, note or mark made since would be left on nothing: refused, newer first.
   const here = new Set(state.ledger.rows.map((r) => r.id));
   const onGone = (rowId: RowId) => problems.push({ key: `on-gone-row:${rowId}`, words: "Something was done to that payment since (a split, a link, a note): undo that first" });
   for (const rowId of [...Object.keys(state.ledger.labels), ...Object.keys(state.reviewed), ...Object.keys(state.notes), ...Object.keys(state.loose)]) {
@@ -348,10 +349,21 @@ export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyC
   return { ...outcome, refused: outcome.refused.flatMap(({ index, error }) => changes[index] ? [{ change: changes[index], error }] : []) };
 }
 
-/** Whether patches can still be undone: everything they touched is still as they left it. */
-export function canUndo(state: TabState, patches: Patch[]): boolean {
-  return patches.length > 0 && patches.every((p) => deepEqual(readSlot(state, p.slot), p.after));
+/** Why patches can't be undone now, or null when they can: the one rule the history's Undo button and `undoEntry` share. */
+export function undoProblem(state: TabState, patches: Patch[]): string | null {
+  if (patches.length === 0) return "There's nothing to undo";
+  // Everything they touched is still as they left it.
+  if (!patches.every((p) => deepEqual(readSlot(state, p.slot), p.after))) return "This changed again since: undo the newer change first";
+  // What they put back lands on a row that's here, or one they bring back themselves (a payment you added). A version
+  // that's gone for good (a bank row the bank sent a newer version of) has nothing to put it back on.
+  const here = new Set(state.ledger.rows.map((r) => r.id));
+  for (const p of patches) if (p.slot.k === "addedRow" && p.before !== undefined) here.add(p.slot.rowId);
+  const onGone = patches.some((p) => p.before !== undefined && rowsOfSlot(p.slot).some((id) => !here.has(id)));
+  return onGone ? "That version of this payment is gone, so there's nothing to put it back on" : null;
 }
+
+/** Whether patches can still be undone (`undoProblem`). */
+export const canUndo = (state: TabState, patches: Patch[]): boolean => undoProblem(state, patches) === null;
 
 /**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
@@ -360,8 +372,8 @@ export function canUndo(state: TabState, patches: Patch[]): boolean {
  * doesn't pair them again (D7).
  */
 export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches">, madeByTab = false): Outcome {
-  if (entry.patches.length === 0) return { ok: false, error: "There's nothing to undo" };
-  if (!canUndo(state, entry.patches)) return { ok: false, error: "This changed again since: undo the newer change first" };
+  const cannot = undoProblem(state, entry.patches);
+  if (cannot) return { ok: false, error: cannot };
   let next = state;
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
   if (madeByTab) {
