@@ -451,3 +451,40 @@ test("V7 the layout's read (To review's queue, what every screen counts) is laid
   expect(store.getView().rows.map((r) => r.row.id)).toEqual(["a", "q"]);
   expect(store.getView().key).toEqual(screen.key);
 });
+
+test("V7 a screen brought back by Back is the one on screen again, at once, and read again (Home never blank, never another period's numbers)", async () => {
+  actions.readDrafts.mockResolvedValue([]);
+  const december = { screen: "home" as const, period: { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" } };
+  const homeDec = screenView(december, [{ id: "a", at: 0 }], { home: { recent: [] } as never });
+  const row = screenView({ screen: "row", rowId: "a" }, [{ id: "a", at: 0 }]);
+  actions.readScreen.mockResolvedValue(homeDec);
+  const store = createServerStore(view);
+  store.show(homeDec);
+  store.show(row);
+  // Back: the router puts the same Home read back. Until its effect runs, the page's own read is what shows.
+  expect(store.hasShown(homeDec)).toBe(false);
+  store.show(homeDec);
+  expect(store.getView().key).toEqual(december);
+  expect(store.getView().home).not.toBeNull();
+  expect(store.hasShown(homeDec)).toBe(true);
+  await Promise.resolve();
+  expect(actions.readScreen).toHaveBeenCalledWith(december);
+  // Shown again while it's on screen (React's effect twice): nothing read.
+  actions.readScreen.mockClear();
+  store.show(homeDec);
+  expect(actions.readScreen).not.toHaveBeenCalled();
+});
+
+test("V6 a new server render of Activity (a sheet saved, a sync) keeps the rows drawn and the row beside the list: read at that size, never cut to the first page", async () => {
+  actions.readDrafts.mockResolvedValue([]);
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i}`);
+  const page = (n: number) => ({ query: "", ids: ids(n), count: 400, span: null, listed: {}, months: [], after: null });
+  const drawn = screenView({ ...activity(""), rows: 300, beside: "r250" }, ids(300).map((id, at) => ({ id, at })), { activity: page(300) as never });
+  const rendered = screenView(activity(""), ids(150).map((id, at) => ({ id, at })), { activity: page(150) as never });
+  const store = createServerStore(view);
+  store.show(drawn);
+  actions.readScreen.mockResolvedValue(drawn);
+  store.show(rendered);
+  expect(store.getView().activity?.ids).toHaveLength(300);
+  await vi.waitFor(() => expect(actions.readScreen).toHaveBeenCalledWith({ ...activity(""), rows: 300, beside: "r250" }));
+});

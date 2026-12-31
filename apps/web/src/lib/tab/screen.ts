@@ -98,6 +98,13 @@ export function keyText(key: ScreenKey): string {
   return JSON.stringify(sorted(key));
 }
 
+/**
+ * Whether a key is still the screen a page read (`page`): the same screen, and for all but Activity the same thing on
+ * it. Activity's list changes its filters, rows drawn and the row beside it in the browser, so any Activity key is
+ * Activity's page.
+ */
+export const onPage = (key: ScreenKey, page: ScreenKey) => (page.screen === "activity" ? key.screen === "activity" : sameScreen(key, page));
+
 /** Whether two keys are the same screen showing the same thing. */
 export const sameScreen = (a: ScreenKey, b: ScreenKey) => keyText(a) === keyText(b);
 

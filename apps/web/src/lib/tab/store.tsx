@@ -18,7 +18,7 @@ import type { ConfirmRun } from "@/lib/server/labels/drafts";
 import type { ChangeResult, HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { failed } from "./failed";
-import { sameScreen, type HistoryAsk, type MoneyInLists, type ScreenKey, type ShownEntry, type ShownHistory, type TabView } from "./screen";
+import { onPage, sameScreen, type HistoryAsk, type MoneyInLists, type ScreenKey, type ShownEntry, type ShownHistory, type TabView } from "./screen";
 
 export type { ChangeResult, ConfirmRun, HistoryEntry, ShownEntry, ShownHistory };
 
@@ -64,7 +64,7 @@ export interface TabStore {
    * drafts still on their way laid over, and its key is what the store reads again after a change.
    */
   show(view: TabView): void;
-  /** Whether this read was shown (`show`): from then on the store's view is newer or the same. */
+  /** Whether this read was shown (`show`) and its screen is still the store's: then the store's view is newer or the same. */
   hasShown(view: TabView): boolean;
   /** The screen on screen now shows something else (Activity's filters changed): read it, and show it once it's here. */
   setScreen(key: ScreenKey): Promise<void>;
@@ -306,15 +306,30 @@ export function createServerStore(initial: TabView): TabStore {
       reflectsAll();
     },
     show(read) {
-      if (shown.has(read)) return;
+      // Shown already and still on screen: nothing to do (React running the effect twice, a re-render).
+      if (shown.has(read) && onPage(key, read.key)) return;
+      // A screen brought back by Back or Forward comes from the router's cache, as it was read then: it's the screen
+      // on screen again at once, and read again, since a change may have landed since.
+      const cached = shown.has(read);
       shown.add(read);
-      key = read.key;
+      // A new server render of the same list (a sheet saved, a sync) keeps the rows you've drawn and the row beside it.
+      const sameList = read.key.screen === "activity" && key.screen === "activity" && read.key.query === key.query;
+      const next: ScreenKey = sameList && key.screen === "activity" && read.key.screen === "activity" ? { ...read.key, rows: Math.max(read.key.rows, key.rows), beside: key.beside } : read.key;
+      key = next;
+      if (sameList && !holds({ ...read, key: read.key }, next)) {
+        // Shorter than what's drawn, or without the row beside it: the list stays as it is until it's read at its size.
+        view = { ...view, key: next };
+        first = false;
+        void loadBack(false);
+        return;
+      }
       // The first page of a load came with the drafts the layout read: nothing to read again yet.
-      view = first ? { ...read, drafts: shownDrafts() } : take(read);
+      view = { ...(first ? { ...read, drafts: shownDrafts() } : take(read)), key: next };
       first = false;
       reflectsAll();
+      if (cached) void loadBack(false);
     },
-    hasShown: (read) => shown.has(read),
+    hasShown: (read) => shown.has(read) && onPage(key, read.key),
     async setScreen(next) {
       if (sameScreen(next, key)) return;
       key = next;
