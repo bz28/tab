@@ -298,7 +298,7 @@ export const personName = (state: TabState, id: string) =>
 
 // ---------------------------------------------------------------- history
 
-/** Whether an entry can still be undone: the write path's own rule (`undoProblem`), so the button shows only when Undo works. */
+/** Whether an entry can still be undone: whether the write path's `undoEntry` would do it, so the button shows only when Undo works. */
 export const canUndo = (state: TabState, entry: HistoryEntry) => canUndoPatches(state, entry.patches);
 
 /** What a row's screen says when it opens on a change just saved (`addedRowHref`): Add's and Edit's own words, with Undo. */

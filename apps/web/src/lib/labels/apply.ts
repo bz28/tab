@@ -349,7 +349,7 @@ export function applyChanges(state: TabState, changes: SyncChange[], ctx: ApplyC
   return { ...outcome, refused: outcome.refused.flatMap(({ index, error }) => changes[index] ? [{ change: changes[index], error }] : []) };
 }
 
-/** Why patches can't be undone now, or null when they can: the one rule the history's Undo button and `undoEntry` share. */
+/** Why patches can't be put back as they are: changed since, or onto a version that's gone. `undoEntry`'s first check. */
 export function undoProblem(state: TabState, patches: Patch[]): string | null {
   if (patches.length === 0) return "There's nothing to undo";
   // Everything they touched is still as they left it.
@@ -362,8 +362,18 @@ export function undoProblem(state: TabState, patches: Patch[]): string | null {
   return onGone ? "That version of this payment is gone, so there's nothing to put it back on" : null;
 }
 
-/** Whether patches can still be undone (`undoProblem`). */
-export const canUndo = (state: TabState, patches: Patch[]): boolean => undoProblem(state, patches) === null;
+/**
+ * Whether an entry can be undone now: exactly whether `undoEntry` would do it (its own checks, then every rule on the
+ * result), so History's Undo button shows only when Undo works. Pure, on the state the screen already holds.
+ */
+export const canUndo = (state: TabState, patches: Patch[]): boolean => undoEntry(state, { what: "", before: "", after: "", entityId: "", patches }).ok;
+
+/** The rows (still here) where something changed since `patches` were made: what has to be undone first. */
+export function changedSince(state: TabState, patches: Patch[]): RowId[] {
+  const here = new Set(state.ledger.rows.map((r) => r.id));
+  const rows = patches.filter((p) => !deepEqual(readSlot(state, p.slot), p.after)).flatMap((p) => rowsOfSlot(p.slot));
+  return [...new Set(rows)].filter((id) => here.has(id));
+}
 
 /**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked

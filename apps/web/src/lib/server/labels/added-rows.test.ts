@@ -4,7 +4,7 @@ import { effectiveLabels, findRow, ME } from "@tab/ledger";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
+import { applyChange, canUndo, changedSince, undoProblem } from "@/lib/labels/apply";
 import { typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -142,6 +142,8 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     await d.ok({ kind: "splitEven", rowId: added.entityId, people: [ME, d.person("alex"), d.person("sam")] });
     const link = await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: added.entityId, person: d.person("alex") } }] });
     const before = await d.state();
+    // History offers no Undo it would refuse: the button asks the write path's own undo.
+    expect(canUndo(before, added.patches)).toBe(false);
     expect(await d.undo(added.id)).toEqual({ ok: false, error: words });
     expect(await d.state()).toEqual(before);
     // Undo the newer changes first, then the Add goes.
@@ -155,6 +157,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     await d.ok({ kind: "splitEven", rowId: id, people: [ME, d.person("alex"), d.person("sam")] });
     const edit = await d.ok({ kind: "editRow", rowId: id, ...dinner, amount: -6600 });
     await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: edit.entityId, person: d.person("alex") } }] });
+    expect(canUndo(await d.state(), edit.patches)).toBe(false);
     expect(await d.undo(edit.id)).toEqual({ ok: false, error: words });
     expect((await viewOf(edit.entityId))?.labels.shares).toHaveLength(3);
   });
@@ -215,6 +218,8 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(canUndo(await d.state(), gone.patches)).toBe(true);
     await d.ok({ kind: "dismissLoose", rowId: venmo, item: { kind: "link", share: { rowId: id, person: d.person("alex") }, amount: 2000 } });
     expect(undoProblem(await d.state(), gone.patches)).toBe("This changed again since: undo the newer change first");
+    // The Deleted screen names where: Alex's Venmo, whose flag was answered.
+    expect(changedSince(await d.state(), gone.patches)).toEqual([venmo]);
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();
     const tacos = d.row("dinner-tacos");

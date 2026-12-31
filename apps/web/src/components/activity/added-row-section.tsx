@@ -14,7 +14,8 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
-import { addedRowHref, addedRowNow, canUndo, type RowView } from "@/lib/tab/views";
+import { changedSince } from "@/lib/labels/apply";
+import { addedRowHref, addedRowNow, canUndo, rowById, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -111,6 +112,8 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   if (entries === null || moved) return header("Row");
   if (now && "gone" in now) {
     const undoable = canUndo(tab.state, now.gone);
+    // What changed since, so Undo can't put it back as it was: the payments to open and undo that on (never a list that leaves them out).
+    const blockers = undoable ? [] : changedSince(tab.state, now.gone.patches).flatMap((id) => rowById(tab, id) ?? []);
     return (
       <div className="flex flex-col gap-6">
         {header(now.name)}
@@ -126,11 +129,29 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
         >
           <p>
             {now.gone.what === "Deleted" ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
-            {/* Undo is promised only while it works: something done since (a relink) is undone first, in History below. */}
-            {undoable
-              ? now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back."
-              : " Something changed since, so undo the newer change in History first."}
+            {/* Undo is promised only while it works; otherwise it names where the change since is, to undo it there. */}
+            {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
+          {!undoable && (
+            <p data-testid="undo-blocked" className="mt-2">
+              {blockers.length > 0 ? (
+                <>
+                  It can&apos;t come back as it was: {blockers.length === 1 ? "this payment" : "these payments"} changed since.
+                  Undo that there first:{" "}
+                  {blockers.map((v, i) => (
+                    <span key={v.row.id}>
+                      {i > 0 && ", "}
+                      <Link href={`/activity/${encodeURIComponent(v.row.id)}`} className="hit font-medium text-link">
+                        {v.row.name}
+                      </Link>
+                    </span>
+                  ))}
+                </>
+              ) : (
+                "It can't come back as it was: something on it changed since."
+              )}
+            </p>
+          )}
         </EmptyState>
         <Section title="History">
           <HistoryList rowId={rowId} limit={3} />
