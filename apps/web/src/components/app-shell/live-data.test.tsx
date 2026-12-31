@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
@@ -14,7 +14,7 @@ import type { Freshness } from "@/lib/server/plaid/status";
 let finishSave: (v: unknown) => void = () => {};
 vi.mock("@/lib/server/labels/actions", () => ({
   ...Object.fromEntries(
-    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "clearDraft", "previewConfirm", "confirm", "pickPending"].map((n) => [n, vi.fn()]),
+    ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "readTab", "undo", "history", "clearDraft", "previewConfirm", "confirm", "pickPending", "readDrafts"].map((n) => [n, vi.fn()]),
   ),
   saveDraft: vi.fn(() => new Promise((resolve) => (finishSave = resolve))),
 }));
@@ -37,9 +37,12 @@ const fresh = { stamp: "a", pulling: [] } as unknown as Freshness;
 
 test("M7 a background refresh waits while a draft save is on its way", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ stamp: "b", pulling: [] }) })));
-  let store: ReturnType<typeof useTabStore> | null = null;
+  const got: { store: ReturnType<typeof useTabStore> | null } = { store: null };
   function Grab() {
-    store = useTabStore();
+    const store = useTabStore();
+    useEffect(() => {
+      got.store = store;
+    });
     return null;
   }
   const root = createRoot(document.createElement("div"));
@@ -51,7 +54,7 @@ test("M7 a background refresh waits while a draft save is on its way", async () 
       </TabProvider>,
     ),
   );
-  const saved = (store as unknown as ReturnType<typeof useTabStore>).saveDraft("r", { answer: { kind: "justMe", rowId: "r" } });
+  const saved = (got.store as ReturnType<typeof useTabStore>).saveDraft("r", { answer: { kind: "justMe", rowId: "r" } });
   await act(async () => {
     window.dispatchEvent(new Event("focus"));
     await new Promise((r) => setTimeout(r, 20));

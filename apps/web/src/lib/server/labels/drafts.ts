@@ -47,6 +47,11 @@ export async function loadDrafts(tx: UserTx, userId: string): Promise<StoredDraf
 export const draftViews = (state: TabState, pendingPicks: Record<RowId, RowId[]>, stored: StoredDraft[]): DraftView[] =>
   stored.map((d) => ({ rowId: d.rowId, draft: d.draft, ...draftStatus(state, pendingPicks, d) }));
 
+/** Your drafts, with whether each still stands, as the server holds them now: what the screen shows after a draft write it couldn't hear back from, or a read that may predate one. */
+export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
+  return withUser(db, userId, async (tx) => draftViews(await loadState(tx, userId), await picksOf(tx), await loadDrafts(tx, userId)));
+}
+
 const picksOf = async (tx: UserTx) => Object.fromEntries((await pendingToPick(tx)).map((q) => [q.postedRowId, q.pendingRowIds]));
 
 export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };

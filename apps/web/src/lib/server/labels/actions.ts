@@ -17,7 +17,7 @@ import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
 import type { Draft } from "@/lib/labels/drafts";
 
-import { clearDraft as clearDraftOf, confirmDrafts, saveDraft as saveDraftOf, type Seen } from "./drafts";
+import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, type Seen } from "./drafts";
 import { readTab as read } from "./read";
 import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
@@ -88,6 +88,7 @@ export const saveDraft = authedAction((user, input: { rowId: string; draft: Draf
   return saveDraftOf(ownerDb(), user.id, rowId, draft, seen);
 });
 export const clearDraft = authedAction((user, rowId: string) => clearDraftOf(ownerDb(), user.id, rowId));
+export const readDrafts = authedAction((user) => readDraftsOf(ownerDb(), user.id));
 export const previewConfirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "preview"));
 export const confirm = authedAction((user, rowIds: string[]) => confirmDrafts(ownerDb(), user.id, rowIds, "confirm"));
 

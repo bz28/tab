@@ -125,6 +125,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } }, seen: { version: "0000000000000000", amount: -8640 } },
     clearDraft: a.row("whole-foods"),
     previewConfirm: [a.row("whole-foods")],
+    readDrafts: undefined,
     confirm: [a.row("whole-foods")],
     undo: "", // filled in with A's newest history entry
     history: a.row("tickets"),
@@ -166,6 +167,9 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
         // B reads only B's: none of A's ids show up.
         const json = JSON.stringify(result);
         for (const id of [...Object.values(a.ids.rows), ...Object.values(a.ids.people), ...Object.values(a.ids.categories)]) expect(json, name).not.toContain(id);
+      } else if (name === "readDrafts") {
+        // B reads only B's drafts: none.
+        expect(result, name).toEqual([]);
       } else if (name === "clearDraft") {
         // Clearing is "no draft of yours on that row": B has none there, so it's done, and A's draft is untouched (checked below).
         expect(result, name).toEqual({ ok: true });

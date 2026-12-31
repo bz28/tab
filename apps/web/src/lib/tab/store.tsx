@@ -87,24 +87,40 @@ export interface TabStore {
 
 export function createServerStore(initial: TabView): TabStore {
   /**
-   * Drafts on screen are the server's, with your saves and clears still on their way laid over them (the
-   * newest per row). When one comes back, it leaves the overlay: a saved draft is the server's now, a refused
-   * one never was, so the screen shows exactly what the server holds. One that never came back (the network)
-   * is read again from the server, not guessed.
+   * Drafts, in one model. Every server call that touches them (a save, a clear, a read of them, Confirm) goes
+   * through one queue, one at a time, in order (`inOrder`), so each sees every write before it. The screen shows
+   * the server's drafts (`server`) with the writes still in the queue applied in order (`queued`; the first is
+   * the one on its way): when a write comes back it leaves the queue, and a saved draft is the server's copy now,
+   * a refused one never was. A full read of everything (a change read back, a new server render) is trusted for
+   * drafts only when none of our draft writes started since the last time the server's drafts were taken;
+   * otherwise, and when a write's reply was lost, the drafts are read again through the queue, after the writes.
    */
   let server = new Map(initial.drafts.map((d) => [d.rowId, d]));
-  const pending = new Map<string, { seq: number; draft: Draft | null }>();
-  let seqs = 0;
-  // Draft saves and clears on their way (several can be for one row).
-  let inflight = 0;
-  const overlay = (drafts: Map<string, DraftView>): DraftView[] => [
-    ...[...drafts.values()].filter((d) => !pending.has(d.rowId)),
-    ...[...pending.entries()].flatMap(([rowId, p]): DraftView[] => (p.draft ? [{ rowId, draft: p.draft, status: "ready", why: null }] : [])),
-  ];
-  /** A view read from the server, with what's still on its way on top. */
-  const withPending = (read: TabView): TabView => {
-    server = new Map(read.drafts.map((d) => [d.rowId, d]));
-    return pending.size ? { ...read, drafts: overlay(server) } : read;
+  type DraftWrite = { rowId: string; draft: Draft | null };
+  const queued: DraftWrite[] = [];
+  // How many draft writes have been queued, ever; and how many had been when the server's drafts were last taken.
+  let writes = 0;
+  let writesAtTaken = 0;
+  const shownDrafts = (): DraftView[] => {
+    const shown = new Map(server);
+    for (const w of queued) {
+      shown.delete(w.rowId);
+      if (w.draft) shown.set(w.rowId, { rowId: w.rowId, draft: w.draft, status: "ready", why: null });
+    }
+    return [...shown.values()];
+  };
+  const showDrafts = () => {
+    view = { ...view, drafts: shownDrafts() };
+    notify();
+  };
+  /** A full read from the server, made when `writesAtStart` draft writes had been queued: its drafts are taken only if none came since. */
+  const take = (read: TabView, writesAtStart: number): TabView => {
+    const fresh = writesAtStart === writes && queued.length === 0;
+    if (fresh) {
+      server = new Map(read.drafts.map((d) => [d.rowId, d]));
+      writesAtTaken = writes;
+    } else void readDraftsAgain();
+    return { ...read, drafts: shownDrafts() };
   };
   let view = initial;
   let version = 0;
@@ -118,7 +134,9 @@ export function createServerStore(initial: TabView): TabStore {
   };
   const load = async () => {
     const reflects = savedSeq;
-    view = withPending(await actions.readTab());
+    // A write on its way when the read starts may land after it: then the read can't be trusted for drafts.
+    const at = queued.length === 0 ? writes : -1;
+    view = take(await actions.readTab(), at);
     loadedSeq = Math.max(loadedSeq, reflects);
     lastLoadFailed = false;
     version += 1;
@@ -165,55 +183,55 @@ export function createServerStore(initial: TabView): TabStore {
     draftQueue = run.catch(() => undefined);
     return run;
   };
-  /** One draft save or clear: on screen at once, then the server's answer (or, when none came back, a fresh read). */
-  const draftOp = async <R extends { ok: true } | { ok: false; error: string }>(
-    rowId: string,
-    draft: Draft | null,
-    send: () => Promise<R>,
-    took: (result: R) => void,
-  ): Promise<{ ok: true } | { ok: false; error: string }> => {
-    const seq = ++seqs;
-    inflight += 1;
-    pending.set(rowId, { seq, draft });
-    view = { ...view, drafts: overlay(server) };
-    notify();
-    let result: R;
+  /** Reads the server's drafts again, through the queue (so after every write before it). */
+  const readDraftsAgain = async () => {
+    const at = writes;
+    try {
+      const fresh = await inOrder(() => actions.readDrafts());
+      server = new Map(fresh.map((d) => [d.rowId, d]));
+      writesAtTaken = Math.max(writesAtTaken, at);
+      showDrafts();
+    } catch {
+      // Unreachable now (signed out, offline): the screen keeps the drafts the server last confirmed.
+    }
+  };
+  /** One draft save or clear: on screen at once, then through the queue; the answer is the server's. */
+  const write = async <R extends { ok: true; draft?: DraftView } | { ok: false; error: string }>(w: DraftWrite, send: () => Promise<R>): Promise<{ ok: true } | { ok: false; error: string }> => {
+    writes += 1;
+    queued.push(w);
+    showDrafts();
+    let result: R | null = null;
     try {
       result = await inOrder(send);
     } catch {
-      inflight -= 1;
-      // What the server did is unknown: read it back, and the answer is what it holds. If that fails too (signed
-      // out, offline), the screen keeps the drafts the server last confirmed and says why; nothing counted either
-      // way, so there's nothing to reload for.
-      if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
-      try {
-        await load();
-        const held = server.get(rowId);
-        const landed = draft === null ? !held : !!held && sameDraft(held.draft, draft);
-        if (landed) return { ok: true };
-      } catch {
-        view = { ...view, drafts: overlay(server) };
-        notify();
-      }
-      const why = await failed();
-      return { ok: false, error: why.ok ? "" : why.error };
+      result = null;
     }
-    inflight -= 1;
-    took(result);
-    const outcome: { ok: true } | { ok: false; error: string } = result.ok ? { ok: true } : { ok: false, error: result.error };
-    if (pending.get(rowId)?.seq === seq) pending.delete(rowId);
-    view = { ...view, drafts: overlay(server) };
-    notify();
-    return outcome;
+    queued.splice(queued.indexOf(w), 1);
+    if (result?.ok) {
+      // The server keeps drafts in the order they were last saved: this one goes last.
+      server.delete(w.rowId);
+      if (result.draft) server.set(w.rowId, result.draft);
+      showDrafts();
+      return { ok: true };
+    }
+    showDrafts();
+    if (result) return { ok: false, error: result.error };
+    // The reply was lost: what the server holds is the answer.
+    await readDraftsAgain();
+    const held = server.get(w.rowId);
+    if (w.draft ? !!held && sameDraft(held.draft, w.draft) : !held) return { ok: true };
+    const why = await failed();
+    return { ok: false, error: why.ok ? "" : why.error };
   };
   return {
     getView: () => view,
     getVersion: () => version,
     getStale: () => savedSeq > loadedSeq && lastLoadFailed,
     getSaving: () => saving,
-    getPending: () => saving + inflight,
+    getPending: () => saving + queued.length,
     replace(read) {
-      view = withPending(read);
+      // A server render: when it was read isn't known, so its drafts are trusted only if no write came since the last ones taken.
+      view = take(read, writesAtTaken);
       loadedSeq = savedSeq;
       lastLoadFailed = false;
       version += 1;
@@ -232,26 +250,14 @@ export function createServerStore(initial: TabView): TabStore {
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (rowId) => actions.history(rowId),
-    async saveDraft(rowId, draft) {
+    saveDraft(rowId, draft) {
       const row = view.rows.find((r) => r.row.id === rowId)?.row;
-      if (!row) return { ok: false, error: "That row isn't here" };
+      if (!row) return Promise.resolve({ ok: false, error: "That row isn't here" });
       // The row as this screen shows it: a change made somewhere else since asks you to look again.
       const seen = { version: rowVersion(view.state, rowId), amount: row.amount };
-      const result = await draftOp(rowId, draft, () => actions.saveDraft({ rowId, draft, seen }), (r) => {
-        // The server keeps drafts in the order they were last saved: this one goes last.
-        if (r.ok) {
-          server.delete(rowId);
-          server.set(rowId, r.draft);
-        }
-      });
-      return result.ok ? { ok: true } : result;
+      return write({ rowId, draft }, () => actions.saveDraft({ rowId, draft, seen }));
     },
-    async clearDraft(rowId) {
-      const result = await draftOp(rowId, null, () => actions.clearDraft(rowId), (r) => {
-        if (r.ok) server.delete(rowId);
-      });
-      return result.ok ? { ok: true } : result;
-    },
+    clearDraft: (rowId) => write({ rowId, draft: null }, () => actions.clearDraft(rowId)),
     previewConfirm: (rowIds) => inOrder(() => actions.previewConfirm(rowIds)),
     async confirm(rowIds) {
       saving += 1;
