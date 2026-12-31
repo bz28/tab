@@ -195,7 +195,7 @@ function FaceAmount({ name, me, amount, onAmount }: { name: string; me?: boolean
       aria-label={`${me ? "Your" : `${firstName(name)}'s`} share ${formatCents(amount)}: set amounts`}
       className="hit flex flex-col items-center text-caption tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
     >
-      <span className="hidden max-w-[3.75rem] truncate font-medium text-foreground md:block">{me ? "You" : firstName(name)}</span>
+      <span className="max-w-[3.75rem] truncate font-medium text-foreground">{me ? "You" : firstName(name)}</span>
       <Money cents={amount} />
     </button>
   );

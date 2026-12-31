@@ -350,3 +350,25 @@ flowchart LR
 | A match to pick (Night / Paper) | ![](design/before-drafts/tie-night-phone.png) | ![](design/drafts/tie-phone.png) |
 | Activity (phone) | ![](design/before-drafts/activity-phone.png) | ![](design/drafts/activity-phone.png) |
 | Activity (laptop) | ![](design/before-drafts/activity-laptop.png) | ![](design/drafts/activity-laptop.png) |
+
+## Finding anyone to split with (the people picker)
+
+"Who was this for?" is one picker on To review's card and the Split sheet: the four people you split with most (and anyone ticked), **See all N** for everyone, and **Find someone…** under the faces. Type any part of a name, case and accents aside, and tap to tick; when no one has the name, **Add "Name" as a new person** is the last option. On a laptop, / goes to the search and ↵ ticks the top match. The old "+ Add" circle is gone. ([decision](decisions/2026-12-31_people_picker.md))
+
+```mermaid
+flowchart LR
+  F["Faces: the four you split with most"] -->|"tap"| T["Ticked (a draft)"]
+  F -->|"See all 9"| A["Everyone, scrollable"] -->|"tap"| T
+  S["Find someone…"] -->|"chloe"| R["Chloé Martin"] -->|"tap or ↵"| T
+  S -->|"Dana Fox: no one"| N["Add “Dana Fox” as a new person"] -->|"saved, then ticked"| T
+```
+
+| | Before | Now |
+| --- | --- | --- |
+| The card (phone) | ![](design/before-picker/card-phone.png) | ![](design/picker/card-phone.png) |
+| Finding someone (phone) | ![](design/before-picker/add-phone.png) | ![](design/picker/search-phone.png) |
+| See all (Night, phone) | | ![](design/picker/see-all-night-phone.png) |
+| Someone new (phone) | | ![](design/picker/add-new-phone.png) |
+| The card (laptop) | ![](design/before-picker/card-laptop.png) | ![](design/picker/card-night-laptop.png) |
+| Finding someone (laptop) | | ![](design/picker/search-laptop.png) |
+| The Split sheet | ![](design/before-picker/split-phone.png) | ![](design/picker/split-phone.png) ![](design/picker/split-laptop.png) |
