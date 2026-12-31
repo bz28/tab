@@ -104,7 +104,8 @@ export function addPerson(ledger: Ledger, rowId: RowId, person: PersonId): Resul
  * people listed first. Ben's rule for taking someone out of a split.
  */
 export function spreadEvenly(shares: readonly Share[], removed: Cents): Share[] {
-  const order = [...shares.keys()].sort((a, b) => Number(shares[b]?.person === ME) - Number(shares[a]?.person === ME));
+  // You first, then everyone else in the order listed.
+  const order = [...shares.keys()].filter((i) => shares[i]?.person === ME).concat([...shares.keys()].filter((i) => shares[i]?.person !== ME));
   const parts = evenParts(removed, shares.length);
   const extra = new Map(order.map((at, i) => [at, parts[i] ?? 0]));
   return shares.map((s, i) => ({ person: s.person, amount: s.amount + (extra.get(i) ?? 0) }));
