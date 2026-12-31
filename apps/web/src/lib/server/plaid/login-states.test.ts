@@ -1,13 +1,13 @@
 import { type Db, encryptToken, schema as s, withUser } from "@tab/db";
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { TOKEN_UNREADABLE } from "@/lib/plaid/login-state";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED } from "./api";
 import { accountsFor } from "./accounts";
-import { disconnect, linkToken, markLoginRequired, reconnected, syncAll, syncNow } from "./items";
+import { connect, disconnect, linkToken, markLoginRequired, reconnected, syncAll, syncNow } from "./items";
 import { freshness } from "./status";
 import { type SyncDeps, syncItem } from "./sync";
 
@@ -202,17 +202,52 @@ describe.skipIf(!serverUrl)("login states", () => {
     expect(logs.join("\n")).toContain(`"event":"item.revoke_failed","item":"${itemId}","code":"${TOKEN_UNREADABLE}"`);
   });
 
-  test("L10 disconnect works with Plaid down, keeping or deleting the history", async () => {
+  const owed = () => db.select().from(s.plaidRevokesOwed).where(eq(s.plaidRevokesOwed.itemId, itemId));
+
+  test("L10 disconnect works with Plaid down, keeping or deleting the history; the revoke is owed and the daily sync gives it up at Plaid", async () => {
     bank.add(coffee("t-1"));
     await sync();
+    const token = (await stored()).accessTokenEncrypted;
     bank.down = "INTERNAL_SERVER_ERROR";
     expect(await disconnect(deps, userId, itemId, "keep")).toBe(true);
     expect(await state()).toEqual({ kind: "disconnected" });
     expect(await rowCount()).toBe(1);
-    expect(logs.join("\n")).toContain('"code":"INTERNAL_SERVER_ERROR"');
+    expect(logs.join("\n")).toContain(`"event":"item.revoke_owed","item":"${itemId}","code":"INTERNAL_SERVER_ERROR"`);
+    // The login no longer has its token; the revoke owed keeps it (encrypted, owner only), even once the history is deleted.
+    expect(await owed()).toEqual([expect.objectContaining({ accessTokenEncrypted: token, lastError: "INTERNAL_SERVER_ERROR" })]);
     expect(await disconnect(deps, userId, itemId, "delete")).toBe(true);
     expect(await rowCount()).toBe(0);
     expect(bank.removedTokens).toEqual([]);
+
+    // Still down at the daily sync: still owed, with the latest try.
+    bank.down = "TIMEOUT";
+    expect((await syncAll(deps)).revokesOwed).toBeGreaterThanOrEqual(1);
+    expect(await owed()).toEqual([expect.objectContaining({ lastError: "TIMEOUT" })]);
+    // Plaid's back: the next daily sync gives it up there, and forgets the token.
+    bank.down = null;
+    await syncAll(deps);
+    expect(bank.removedTokens).toEqual([bank.accessToken]);
+    expect(await owed()).toEqual([]);
+  });
+
+  test("L10 a token Tab can't read owes nothing: no retry could ever revoke it", async () => {
+    await unreadable();
+    expect(await disconnect(deps, userId, itemId, "keep")).toBe(true);
+    expect(await owed()).toEqual([]);
+  });
+
+  test("F2 L10 a second connection Tab refuses while Plaid is down: the new access is owed a revoke too, never left live", async () => {
+    await withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ institutionId: "ins_56" }).where(eq(s.plaidItems.id, itemId)));
+    bank.accessToken = "access-sandbox-fake-second-login";
+    bank.down = "INTERNAL_SERVER_ERROR";
+    expect(await connect(deps, userId, "public-sandbox-fake-again")).toEqual({ duplicate: "connected", name: "Chase" });
+    const [refused] = await db.select().from(s.plaidRevokesOwed).where(isNull(s.plaidRevokesOwed.itemId));
+    expect(refused?.accessTokenEncrypted).toMatch(/^v1\./);
+    expect(refused?.accessTokenEncrypted).not.toContain(bank.accessToken);
+    bank.down = null;
+    await syncAll(deps);
+    expect(bank.removedTokens).toContain("access-sandbox-fake-second-login");
+    expect(await db.select().from(s.plaidRevokesOwed).where(isNull(s.plaidRevokesOwed.itemId))).toEqual([]);
   });
 
   test("L10 a login Plaid already removed disconnects quietly", async () => {

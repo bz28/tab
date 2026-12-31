@@ -26,7 +26,7 @@ const dataTables: PgTable[] = [
   s.transferPairs,
   s.labelEvents,
 ];
-const authOnlyTables = ["sessions", "auth_accounts", "verifications", "passkeys"];
+const authOnlyTables = ["sessions", "auth_accounts", "verifications", "passkeys", "plaid_revokes_owed"];
 
 const errorOf = async (p: Promise<unknown>) => {
   try {

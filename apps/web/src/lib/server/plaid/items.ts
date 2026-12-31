@@ -72,7 +72,10 @@ export async function connect(deps: SyncDeps, userId: string, publicToken: strin
     return { itemId: item.id };
   });
   if ("duplicate" in result) {
-    await deps.plaid.removeItem(accessToken).catch(() => undefined);
+    // The new access Plaid just gave is given up; if Plaid can't take that now, it's owed (the token kept encrypted, never in the clear).
+    const stored = encryptToken(accessToken, deps.tokenKey);
+    const revoke = await revokeAtPlaid(deps, null, stored);
+    if (revoke.outcome === "owed") await oweRevoke(deps, null, stored, revoke.code);
     log("item.duplicate_refused", { kind: result.duplicate });
     return result;
   }
@@ -109,10 +112,11 @@ export async function reconnected(deps: SyncDeps, userId: string, itemId: string
 const ALREADY_REVOKED = new Set(["ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"]);
 
 /**
- * Disconnect (F4). It always works: the token is cleared and the login marked
- * disconnected (its history kept), whatever Plaid says. Giving up Tab's access
- * at Plaid comes first and is best effort: Plaid down, or a token Tab can't
- * read, is logged (its code only) and never stops it. Then, if you chose, the
+ * Disconnect (F4, L10). It always works: the token is cleared and the login
+ * marked disconnected (its history kept), whatever Plaid says. Giving up Tab's
+ * access at Plaid comes first and never stops it: if Plaid can't be reached,
+ * the revoke is owed and the daily sync retries it (retryRevokes); if it never
+ * could work (a token Tab can't read), that's logged with its code. Then, if you chose, the
  * history goes (every row of its accounts and everything on them). A history
  * kept earlier can be deleted later the same way. If deleting fails, the login
  * is still disconnected and its history still there. False: not your item.
@@ -124,10 +128,12 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
     .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId)));
   if (!item) return false;
   if (item.token) {
-    await revokeAtPlaid(deps, itemId, item.token);
+    const revoke = await revokeAtPlaid(deps, itemId, item.token);
     await withUser(deps.db, userId, (tx) =>
       tx.update(s.plaidItems).set({ accessTokenEncrypted: null, disconnectedAt: new Date(), syncError: null, syncErrorAt: null, syncingSince: null }).where(eq(s.plaidItems.id, itemId)),
     );
+    // Only once the login is disconnected, so an owed revoke never lands on a login still in use.
+    if (revoke.outcome === "owed") await oweRevoke(deps, itemId, item.token, revoke.code);
   }
   if (history === "delete") {
     await withUser(deps.db, userId, async (tx) => {
@@ -145,14 +151,56 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
   return true;
 }
 
-/** Best effort: Plaid's /item/remove for this login. A failure is logged with its code, never thrown: Tab forgets the token either way. */
-async function revokeAtPlaid(deps: SyncDeps, itemId: string, stored: string): Promise<void> {
+/**
+ * Gives up Tab's access to a login at Plaid (/item/remove), never throwing:
+ * "revoked" when Plaid took it or the access was already gone; "impossible"
+ * when no try ever could (Tab can't read the token, or Plaid says it's gone
+ * for good), logged with its code; "owed" when Plaid couldn't be reached or
+ * had a moment: the caller owes the revoke (oweRevoke), so it's retried.
+ */
+async function revokeAtPlaid(deps: SyncDeps, itemId: string | null, stored: string): Promise<{ outcome: "revoked" | "impossible" } | { outcome: "owed"; code: string }> {
   try {
     await deps.plaid.removeItem(readAccessToken(stored, deps.tokenKey));
+    return { outcome: "revoked" };
   } catch (error) {
     const code = syncErrorCode(error);
-    if (!ALREADY_REVOKED.has(code)) log("item.revoke_failed", { item: itemId, code });
+    if (ALREADY_REVOKED.has(code)) return { outcome: "revoked" };
+    log("item.revoke_failed", { item: itemId ?? REFUSED, code });
+    return errorKind(code) === "temporary" ? { outcome: "owed", code } : { outcome: "impossible" };
   }
+}
+
+/** The log's name for a second connection Tab refused (F2): it never became a login, so it has no id. */
+const REFUSED = "refused_connection";
+
+/** A revoke Plaid couldn't take just now: the encrypted token waits in plaid_revokes_owed (owner only) for retryRevokes. */
+async function oweRevoke(deps: SyncDeps, itemId: string | null, stored: string, code: string): Promise<void> {
+  await deps.db
+    .insert(s.plaidRevokesOwed)
+    .values({ itemId, accessTokenEncrypted: stored, lastError: code })
+    .catch(() => log("item.revoke_lost", { item: itemId ?? REFUSED, code }));
+  log("item.revoke_owed", { item: itemId ?? REFUSED, code });
+}
+
+/**
+ * The daily sync's first step: every revoke still owed, tried again. One Plaid
+ * takes (or that can never work) is done and forgotten, token and all; one that
+ * fails for now waits for tomorrow. Returns how many are still owed.
+ */
+export async function retryRevokes(deps: SyncDeps): Promise<number> {
+  const owed = await deps.db.select().from(s.plaidRevokesOwed);
+  let left = 0;
+  for (const o of owed) {
+    const result = await revokeAtPlaid(deps, o.itemId, o.accessTokenEncrypted);
+    if (result.outcome === "owed") {
+      left++;
+      await deps.db.update(s.plaidRevokesOwed).set({ lastError: result.code, lastTriedAt: new Date() }).where(eq(s.plaidRevokesOwed.id, o.id));
+    } else {
+      await deps.db.delete(s.plaidRevokesOwed).where(eq(s.plaidRevokesOwed.id, o.id));
+      if (result.outcome === "revoked") log("item.revoked_later", { item: o.itemId ?? REFUSED });
+    }
+  }
+  return left;
 }
 
 /** One login's part of the daily sync: what it brought in, or the Plaid error code it stopped on (also kept as its sync_error). */
@@ -167,6 +215,8 @@ export interface DailyRun {
   ok: number;
   failed: number;
   loginRequired: number;
+  /** Revokes at Plaid still owed after today's retry (Disconnect while Plaid was down). */
+  revokesOwed: number;
   added: number;
   paired: number;
   runs: LoginRun[];
@@ -182,6 +232,7 @@ export const SYNC_AT_ONCE = 4;
  * slow doesn't stop or roll back the others. Returns what each did.
  */
 export async function syncAll(deps: SyncDeps): Promise<DailyRun> {
+  const revokesOwed = await retryRevokes(deps);
   const items = await deps.db
     .select({ id: s.plaidItems.id, syncError: s.plaidItems.syncError })
     .from(s.plaidItems)
@@ -208,11 +259,12 @@ export async function syncAll(deps: SyncDeps): Promise<DailyRun> {
     ok: count("ok"),
     failed: count("failed"),
     loginRequired: count("login_required"),
+    revokesOwed,
     added: runs.reduce((n, r) => n + (r.status === "ok" ? r.added : 0), 0),
     paired: runs.reduce((n, r) => n + (r.status === "ok" ? r.paired : 0), 0),
     runs,
   };
-  log("daily_sync.done", { logins: run.logins, ok: run.ok, failed: run.failed, login_required: run.loginRequired, added: run.added, paired: run.paired });
+  log("daily_sync.done", { logins: run.logins, ok: run.ok, failed: run.failed, login_required: run.loginRequired, revokes_owed: run.revokesOwed, added: run.added, paired: run.paired });
   return run;
 }
 

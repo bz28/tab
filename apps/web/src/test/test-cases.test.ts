@@ -65,6 +65,11 @@ describe("every test case is named by a test", () => {
     for (const file of files(join(repo, "apps/web/e2e"))) expect(readFileSync(file, "utf8"), relative(repo, file)).not.toMatch(/\.fixme\(/);
   });
 
+  test("every case a test is named with is in docs/test_cases.md", () => {
+    const named = all.flatMap((t) => ((/^(?:[A-M]\d+[ ,]+)+/.exec(t.title)?.[0] ?? "").split(/[ ,]+/).filter(Boolean)).map((id) => ({ id, file: t.file })));
+    for (const { id, file } of named) expect(cases, `${file} names ${id}`).toContain(id);
+  });
+
   test("every case listed as not automated is a real case", () => {
     for (const id of Object.keys(notAutomated)) expect(cases).toContain(id);
   });

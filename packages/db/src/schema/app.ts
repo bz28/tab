@@ -95,6 +95,25 @@ export const plaidItems = pgTable(
   ],
 );
 
+/**
+ * A revoke at Plaid still owed: you disconnected a login (or Tab refused a
+ * second connection of one) while Plaid couldn't be reached, so its access
+ * token waits here, encrypted, until the daily sync's retry gives it up at
+ * Plaid (apps/web/src/lib/server/plaid/items.ts, retryRevokes). Owner only:
+ * the app role has no grant on it at all. Not tied to the login's row, so
+ * deleting that login's history (or the user) doesn't lose the revoke.
+ */
+export const plaidRevokesOwed = pgTable("plaid_revokes_owed", {
+  id: id(),
+  /** Tab's id for the login, for the log line only (the login itself may be gone); none for a second connection Tab refused (F2). */
+  itemId: uuid("item_id"),
+  accessTokenEncrypted: text("access_token_encrypted").notNull(),
+  /** The code the last try stopped on. */
+  lastError: text("last_error").notNull(),
+  lastTriedAt: timestamp("last_tried_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
+});
+
 export const accounts = pgTable(
   "accounts",
   {
