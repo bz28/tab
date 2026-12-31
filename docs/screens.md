@@ -194,7 +194,7 @@ Before and after the polish pass (top: before; bottom: after):
 
 ## Connecting a bank, and your start week (first real data)
 
-**History on its way (L1, L2).** Right after you connect, Plaid's history usually isn't ready. Home and Activity show a quiet note ("Pulling your Chase history… 412 rows so far"); Accounts shows each account's state ("Pulling your … history…", then "Up to date · N rows · Synced …", or "The last sync didn't finish" with Retry). Every screen fills in as rows arrive, with no reload (`components/app-shell/live-data.tsx`).
+**History on its way (L1, L2).** Right after you connect, Plaid's history usually isn't ready. Home and Activity show a quiet note ("Pulling your Chase history… 412 payments so far"); Accounts shows each account's state ("Pulling your … history…", then "Up to date · N payments · Synced …"; the rest is in [Accounts tells the truth](#accounts-tells-the-truth-about-sync)). Every screen fills in as rows arrive, with no reload (`components/app-shell/live-data.tsx`).
 
 **Your start week (G14).** To review opens with a one-time note: everything from your start date on (the week before you connected, and since) is here to try Tab; older history is as your bank labeled it. Close it and it stays closed.
 
@@ -202,7 +202,7 @@ Before and after the polish pass (top: before; bottom: after):
 flowchart LR
   C["Connect a bank"] --> N["First sync: not ready<br/>Home: Pulling your … history…"]
   N --> W["Plaid's ping: rows arrive"] --> S["The stamp moves:<br/>screens refresh on their own"]
-  S --> U["Accounts: Up to date · N rows"]
+  S --> U["Accounts: Up to date · N payments"]
 ```
 
 Tests: L1 L2 in `apps/web/e2e/live.spec.ts`; G14 and G10 in `apps/web/e2e/activity.spec.ts`.
@@ -213,6 +213,32 @@ Tests: L1 L2 in `apps/web/e2e/live.spec.ts`; G14 and G10 in `apps/web/e2e/activi
 | Accounts, pulling | ![](design/accounts-pulling-phone.png) | ![](design/accounts-pulling-laptop.png) |
 | Accounts, up to date | ![](design/accounts-up-to-date-phone.png) | ![](design/accounts-up-to-date-laptop.png) |
 | To review's start-week note | ![](design/review-intro-phone.png) | ![](design/review-intro-laptop.png) |
+
+## Accounts tells the truth about sync
+
+Each account shows its bank login's one state, and it stays until a later sync changes it ([decision](decisions/2026-12-30_login_state.md)): **Up to date** (a sync worked in the last day) or **Last synced Dec 28** (longer ago), **Pulling your Chase history…**, **Checking now…**, **Sign in again to keep syncing** with Reconnect, **Couldn't sync** with why, when Tab last tried, and Retry (Tab tries again on its own too), **Can't sync any more** with why and Disconnect, or under **No longer syncing**. Home and Activity carry the same news while something's wrong ("Chase didn't sync. Tab tries again on its own. Accounts ›"). Every account has a plain Disconnect button (no ⋯ menu), and Disconnect always works, even with Plaid down; the sheet says what happens to its payments before you confirm.
+
+```mermaid
+flowchart LR
+  S["a sync"] -->|works| U["Up to date · N payments"]
+  S -->|Plaid, the bank or the network| F["Couldn't sync · why · Retry"]
+  S -->|the bank wants your sign-in| R["Sign in again · Reconnect"]
+  S -->|Tab can't use the login| X["Can't sync any more · Disconnect"]
+  F -->|Retry, a ping or the daily sync works| U
+  R -->|Plaid's window, then a sync| U
+  X -->|Disconnect| D["No longer syncing · history kept"]
+  F & R & X -.-> H["Home and Activity: a note · Accounts ›"]
+```
+
+Tests: L7–L12 in `apps/web/src/lib/server/plaid/login-states.test.ts`, `apps/web/src/lib/plaid/login-state.test.ts` and `apps/web/e2e/accounts.spec.ts`.
+
+| | Before (phone) | After (phone) | Before (laptop) | After (laptop) |
+| --- | --- | --- | --- | --- |
+| Accounts | ![](design/before-accounts-state/accounts-phone.png) | ![](design/accounts-phone.png) | ![](design/before-accounts-state/accounts-laptop.png) | ![](design/accounts-laptop.png) |
+| Accounts, dark | ![](design/before-accounts-state/accounts-dark-phone.png) | ![](design/accounts-dark-phone.png) | ![](design/before-accounts-state/accounts-dark-laptop.png) | ![](design/accounts-dark-laptop.png) |
+| A sync failed | | ![](design/accounts-failed-phone.png) | | ![](design/accounts-failed-laptop.png) |
+| Can't sync any more | | ![](design/accounts-cant-sync-phone.png) | | ![](design/accounts-cant-sync-laptop.png) |
+| Home, while something's wrong | | ![](design/home-trouble-phone.png) | | ![](design/home-trouble-laptop.png) |
 
 ## To review, card by card
 

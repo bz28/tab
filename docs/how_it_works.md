@@ -374,5 +374,7 @@ You can link from a transaction or from a person. Categories have their own scre
 
 - **Categories:** rename, merge and archive them on the Categories screen.
 - **Unlink:** remove a link on the transaction, and the balances go back.
-- **Login expired:** a Reconnect button shows on Accounts, and nothing is lost.
-- **Connecting:** your history takes a few minutes to arrive. Accounts says "Pulling your Chase history…" with the rows so far, then "Up to date"; Home and Activity show a quiet note meanwhile, and every screen fills in as rows arrive, with no reload. A sync that doesn't finish says so, with Retry ([decision](decisions/2026-12-29_live_screens.md)).
+- **Login expired:** a Reconnect button shows on Accounts (and Home says so), and nothing is lost.
+- **A sync that fails** says so on its accounts, why in plain words and when Tab last tried, and Home and Activity say so too, until a sync works. Plaid or the bank having a moment: "Couldn't sync", Retry, and Tab tries again on its own. A login that can't sync again (Tab can't read its saved access, or Plaid no longer has it): "Can't sync any more", with Disconnect. "Up to date" means a sync worked in the last day; otherwise it says when the last one did ([decision](decisions/2026-12-30_login_state.md)).
+- **Disconnect always works**, even with Plaid down: Tab forgets the login's access and stops syncing; its payments stay unless you choose to delete them, and the sheet says which before you confirm.
+- **Connecting:** your history takes a few minutes to arrive. Accounts says "Pulling your Chase history…" with the rows so far, then "Up to date"; Home and Activity show a quiet note meanwhile, and every screen fills in as rows arrive, with no reload. A sync that doesn't finish says so, with Retry ([decision](decisions/2026-12-29_live_screens.md)), until one does.
