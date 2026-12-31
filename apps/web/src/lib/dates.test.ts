@@ -1,14 +1,14 @@
 import { expect, test } from "vitest";
 import { formatDay, formatMonth, formatRange, formatTime, todayIn, yearIn } from "./dates";
 
-test("S1 times show in New York time, whatever zone the server runs in, with the year when it isn't this one", () => {
+test("T1 times show in New York time, whatever zone the server runs in, with the year when it isn't this one", () => {
   expect(formatTime("2026-12-28T22:52:00-05:00", "2026")).toBe("Dec 28, 10:52 PM");
   // 03:30 UTC on Jan 1 is still Dec 31 in New York.
   expect(formatTime("2027-01-01T03:30:00Z", "2026")).toBe("Dec 31, 10:30 PM");
   expect(formatTime("2026-12-28T09:05:00-05:00", "2027")).toBe("Dec 28, 2026, 9:05 AM");
 });
 
-test("S1 a calendar day reads as a short date, with the year only when it's another one", () => {
+test("T1 a calendar day reads as a short date, with the year only when it's another one", () => {
   expect(formatDay("2026-12-02", "2026")).toBe("Dec 2");
   expect(formatDay("2027-01-02", "2026")).toBe("Jan 2, 2027");
   // Next year, this year's days are the ones without a year.
@@ -22,7 +22,7 @@ test("S1 a calendar day reads as a short date, with the year only when it's anot
   expect(formatDay("2026-12-28", null)).toBe("Dec 28, 2026");
 });
 
-test("S1 a range names both years when they differ, and its one year when it isn't this one", () => {
+test("T1 a range names both years when they differ, and its one year when it isn't this one", () => {
   expect(formatRange("2025-01-06", "2026-12-30", "2026")).toBe("Jan 6, 2025 – Dec 30, 2026");
   expect(formatRange("2026-11-20", "2027-01-02", "2026")).toBe("Nov 20, 2026 – Jan 2, 2027");
   expect(formatRange("2025-01-06", "2025-12-30", "2026")).toBe("Jan 6 – Dec 30, 2025");

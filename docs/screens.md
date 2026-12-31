@@ -150,7 +150,7 @@ flowchart LR
   S & Sh & L -->|preview as you edit, then Save| W["one write path → history → Undo"]
 ```
 
-- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. Add someone (pick, or type someone new), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
+- **Split** (`/activity/[rowId]/split`): Even (to the cent), Custom (starts from the amounts on screen; you take the rest, until you type yours), Just me, Not mine. "Who was this for?" is the people picker (the four you split with most, See all N, Find someone…, Add "Name" as a new person; [decision](decisions/2026-12-31_people_picker.md)), ✕ to remove: from the saved split their share spreads evenly over everyone left, you included (the odd cent on you; [decision](decisions/2026-12-31_editing_a_row.md)), and a payback that paid it comes loose, flagged with **Relink it** (where there's something to relink) and **It's handled**.
 - **Link** (`/activity/[rowId]/link`, on money in): apply it to a person, their oldest shares first, each piece shown, with **Change an amount** to edit one by hand; or pick purchases with amounts (filled in the order you tick them); or "not a payback", which makes it Income. "$X left" shows as you go; Save waits on "$X over". What it's already linked to can be unlinked, and the $X left can be counted as income.
 - **A share** (`/activity/[rowId]/share/[personId]`): what they owe, what's settled (each can be taken off), and how it ends: link a payment (money in from any account, theirs first, newest first), paid in cash, on me ("now your spend"), or leave it open.
 - **People** (`/people`) and **a person** (`/people/[personId]`): one number per person, owed to you as of today (all time); the card adds it up ("$150.00 − $140.00 = $10.00 owed"), with on me shown apart, and every share and payback with them below, newest first, each one tappable.
@@ -389,14 +389,36 @@ flowchart LR
   P -->|Open, Enter, O| R
 ```
 
-Tests: S1–S6 in `apps/web/e2e/activity-find.spec.ts`; S1 `src/lib/dates.test.ts` and the stamp in `src/lib/server/plaid/first-real-data.test.ts`; S2 `src/lib/tab/period.test.ts`; S4, S5 `src/lib/tab/views.test.ts`.
+Tests: T1–T6 in `apps/web/e2e/activity-find.spec.ts`; T1 `src/lib/dates.test.ts` and the stamp in `src/lib/server/plaid/first-real-data.test.ts`; T2 `src/lib/tab/period.test.ts`; T4, T5 `src/lib/tab/views.test.ts`.
 
 | | Phone | Laptop |
 | --- | --- | --- |
 | Before | ![](design/activity-find-before-phone.png) | ![](design/activity-find-before-laptop.png) |
-| A 2025 payment, with its year | ![](design/S1-activity-2025-phone.png) | ![](design/S1-activity-2025-laptop.png) |
-| Dates | ![](design/S2-dates-sheet-phone.png) | ![](design/S2-dates-sheet-laptop.png) |
-| Jump to a month | ![](design/S5-month-picker-phone.png) | ![](design/S5-month-picker-laptop.png) |
-| After the jump | ![](design/S5-jumped-to-november-phone.png) | ![](design/S5-jumped-to-november-laptop.png) |
-| The table, a row beside it | | ![](design/S6-laptop-table-laptop.png) |
-| A payback card, 2025 share | ![](design/S1-payback-card-2025-phone.png) | ![](design/S1-payback-card-2025-laptop.png) |
+| A 2025 payment, with its year | ![](design/T1-activity-2025-phone.png) | ![](design/T1-activity-2025-laptop.png) |
+| Dates | ![](design/T2-dates-sheet-phone.png) | ![](design/T2-dates-sheet-laptop.png) |
+| Jump to a month | ![](design/T5-month-picker-phone.png) | ![](design/T5-month-picker-laptop.png) |
+| After the jump | ![](design/T5-jumped-to-november-phone.png) | ![](design/T5-jumped-to-november-laptop.png) |
+| The table, a row beside it | | ![](design/T6-laptop-table-laptop.png) |
+| A payback card, 2025 share | ![](design/T1-payback-card-2025-phone.png) | ![](design/T1-payback-card-2025-laptop.png) |
+
+## Finding anyone to split with (the people picker)
+
+"Who was this for?" is one picker on To review's card and the Split sheet: the four people you split with most (and anyone ticked), **See all N** for everyone, and **Find someone…** under the faces. Type any part of a name, case and accents aside, and tap to tick; when no one has the name, **Add "Name" as a new person** is the last option. On a laptop, / goes to the search and ↵ ticks the top match. The old "+ Add" circle is gone. ([decision](decisions/2026-12-31_people_picker.md))
+
+```mermaid
+flowchart LR
+  F["Faces: the four you split with most"] -->|"tap"| T["Ticked (a draft)"]
+  F -->|"See all 9"| A["Everyone, scrollable"] -->|"tap"| T
+  S["Find someone…"] -->|"chloe"| R["Chloé Martin"] -->|"tap or ↵"| T
+  S -->|"Dana Fox: no one"| N["Add “Dana Fox” as a new person"] -->|"saved, then ticked"| T
+```
+
+| | Before | Now |
+| --- | --- | --- |
+| The card (phone) | ![](design/before-picker/card-phone.png) | ![](design/picker/card-phone.png) |
+| Finding someone (phone) | ![](design/before-picker/add-phone.png) | ![](design/picker/search-phone.png) |
+| See all (Night, phone) | | ![](design/picker/see-all-night-phone.png) |
+| Someone new (phone) | | ![](design/picker/add-new-phone.png) |
+| The card (laptop) | ![](design/before-picker/card-laptop.png) | ![](design/picker/card-night-laptop.png) |
+| Finding someone (laptop) | | ![](design/picker/search-laptop.png) |
+| The Split sheet | ![](design/before-picker/split-phone.png) | ![](design/picker/split-phone.png) ![](design/picker/split-laptop.png) |

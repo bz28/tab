@@ -94,7 +94,7 @@ test("R12 the Filters count leaves out the dates: a Home link's period is the li
   expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31", category: "c1" })).toBe(1);
 });
 
-describe("S4 who a row is about", () => {
+describe("T4 who a row is about", () => {
   const state = (people: { id: string; name: string }[], settlements: unknown[] = []) =>
     ({ ledger: { people, settlements } }) as unknown as Parameters<typeof shortName>[0];
   const people = [
@@ -116,7 +116,7 @@ describe("S4 who a row is about", () => {
   });
 });
 
-test("S5 rows by month, newest first, as the list gives them", () => {
+test("T5 rows by month, newest first, as the list gives them", () => {
   const rows = ["2027-01-02", "2026-12-31", "2026-12-01", "2025-03-04"].map((date) => ({ date })) as never[];
   expect(byMonth(rows).map((m) => [m.month, m.rows.length])).toEqual([
     ["2027-01", 1],

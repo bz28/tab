@@ -39,8 +39,8 @@ test("J10 from a row, Split is a sheet over it (a side panel on a laptop), and B
   const sheet = page.getByTestId("sheet");
   await expect(sheet.getByRole("heading", { level: 1, name: "Split" })).toBeVisible();
   // Tap a face: Jordan joins, and the even split is worked out by the server as you go.
-  await sheet.getByRole("button", { name: "Jordan Lee: not in it" }).click();
-  await expect(sheet.getByRole("button", { name: "Jordan Lee: in it" })).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "Jordan Lee", exact: true }).click();
+  await expect(sheet.getByRole("checkbox", { name: "Jordan Lee", exact: true })).toHaveAttribute("aria-checked", "true");
   await expect(sheet.getByTestId("split-line").filter({ hasText: "Jordan Lee" })).toBeVisible();
   const box = await sheet.boundingBox();
   const viewport = page.viewportSize();

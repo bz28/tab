@@ -67,8 +67,8 @@ describe("Home's period", () => {
   });
 });
 
-describe("S2 date presets and Home's Week", () => {
-  test("S2 This week on Thu, Dec 31, 2026 is Sunday Dec 27 to Saturday Jan 2; the rest are the periods around today", () => {
+describe("T2 date presets and Home's Week", () => {
+  test("T2 This week on Thu, Dec 31, 2026 is Sunday Dec 27 to Saturday Jan 2; the rest are the periods around today", () => {
     expect(datePresets("2026-12-31").map((p) => [p.label, p.period.from, p.period.to])).toEqual([
       ["This week", "2026-12-27", "2027-01-02"],
       ["Last week", "2026-12-20", "2026-12-26"],
@@ -84,7 +84,7 @@ describe("S2 date presets and Home's Week", () => {
     expect(periodAround("week", "2027-01-02")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
   });
 
-  test("S2 a week in the address, its arrows, its name, and the days it is", () => {
+  test("T2 a week in the address, its arrows, its name, and the days it is", () => {
     const week = from("p=week&from=2026-12-30");
     expect(week).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
     expect(shiftPeriod(week, 1)).toEqual({ kind: "week", from: "2027-01-03", to: "2027-01-09" });
@@ -96,7 +96,7 @@ describe("S2 date presets and Home's Week", () => {
     expect(periodOf("2026-12-20", "2026-12-26")).toEqual({ kind: "week", from: "2026-12-20", to: "2026-12-26" });
   });
 
-  test("S2 a range in words: its preset's name, else its days", () => {
+  test("T2 a range in words: its preset's name, else its days", () => {
     expect(rangeWords("2026-12-27", "2027-01-02", "2026-12-31")).toBe("This week");
     expect(rangeWords("2026-11-01", "2026-11-30", "2026-12-31")).toBe("Last month");
     expect(rangeWords("2026-11-03", "2026-11-28", "2026-12-31")).toBe("Nov 3 – Nov 28");

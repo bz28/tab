@@ -1,10 +1,11 @@
 import type { Page } from "@playwright/test";
 
 import { expect, isPhone, screenshot, test } from "./december";
+import { putInSplit } from "./fixtures";
 import { addRows } from "./seed-accounts";
 
 /**
- * Activity you can find things in (S1–S6): every date says its year when it isn't this one, quick date
+ * Activity you can find things in (T1–T6): every date says its year when it isn't this one, quick date
  * ranges, a header that names what's listed, split rows that say who, month headers you can jump between,
  * and a laptop table with the row beside it. Made-up rows only.
  */
@@ -31,7 +32,7 @@ async function expectYearEverywhere(page: Page, day: string, year: string) {
   expect(text.match(new RegExp(`${day}\\b(?!, ${year})`, "gi")) ?? [], `"${day}" without ", ${year}" on ${page.url()}`).toEqual([]);
 }
 
-test("S1 a payment from 2025 says 2025 on every screen it shows on: Activity, its row, the panel, Split, a person, Home, a payback card", async ({ page, december }, testInfo) => {
+test("T1 a payment from 2025 says 2025 on every screen it shows on: Activity, its row, the panel, Split, a person, Home, a payback card", async ({ page, december }, testInfo) => {
   await addRows(page, [{ account: "Chase Sapphire", amount: -4800, name: "Ippudo", date: "2025-01-14" }]);
   await open(page, "/activity?q=ippudo");
   const ippudo = rows(page).first();
@@ -39,13 +40,12 @@ test("S1 a payment from 2025 says 2025 on every screen it shows on: Activity, it
   await expectYearEverywhere(page, "Jan 14", "2025");
   // The header's range too: a list from one other year names it.
   await expect(page.getByTestId("activity-summary")).toHaveText("“ippudo” · 1 payment · Jan 14, 2025");
-  await screenshot(page, testInfo, "S1-activity-2025");
+  await screenshot(page, testInfo, "T1-activity-2025");
 
   // Split it with Alex: his share is dated 2025 wherever it's listed.
   await open(page, `/activity/${id}/split`);
   await page.getByRole("radio", { name: "Even" }).click();
-  await page.getByRole("button", { name: "Add someone" }).click();
-  await page.getByRole("button", { name: "Alex Chen", exact: true }).click();
+  await putInSplit(page, "Alex Chen");
   await page.getByRole("button", { name: /^Save( split)?$/ }).click();
   await page.getByRole("status").filter({ hasText: "Split saved" }).waitFor();
 
@@ -57,16 +57,16 @@ test("S1 a payment from 2025 says 2025 on every screen it shows on: Activity, it
   await open(page, `/review?row=${december.rows["venmo-alex-150"]}`);
   await expect(page.getByTestId("card-slot")).toBeVisible();
   await expectYearEverywhere(page, "Jan 14", "2025");
-  await screenshot(page, testInfo, "S1-payback-card-2025");
+  await screenshot(page, testInfo, "T1-payback-card-2025");
 });
 
-test("S2 Dates: This week, Last month and the rest are one tap, named on the chip and in the header", async ({ page }, testInfo) => {
+test("T2 Dates: This week, Last month and the rest are one tap, named on the chip and in the header", async ({ page }, testInfo) => {
   await open(page, "/activity");
   await expect(page.getByTestId("dates-chip")).toHaveText("Any time");
   await page.getByTestId("dates-chip").click();
   const sheet = page.getByRole("dialog", { name: "Dates" });
   for (const name of ["Any time", "This week", "Last week", "This month", "Last month", "This year"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
-  await screenshot(page, testInfo, "S2-dates-sheet");
+  await screenshot(page, testInfo, "T2-dates-sheet");
   await sheet.getByRole("button", { name: "This month", exact: true }).click();
   await sheet.getByRole("button", { name: /^Show \d+ payments?$/ }).click();
   await expect(page.getByTestId("dates-chip")).toHaveText("This month");
@@ -93,7 +93,7 @@ test("S2 Dates: This week, Last month and the rest are one tap, named on the chi
   await expect(page.getByTestId("period")).toHaveText(/^[A-Z][a-z]{2} \d+(, \d{4})? – [A-Z][a-z]{2} \d+, \d{4}$/);
 });
 
-test("S3 the header names what's shown: the search, then how many and when", async ({ page }) => {
+test("T3 the header names what's shown: the search, then how many and when", async ({ page }) => {
   await open(page, "/activity");
   await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ payments · Nov \d+, 2026 – Jan \d+, 2027$/);
   await page.getByRole("searchbox", { name: "Search payments" }).fill("whole foods");
@@ -102,7 +102,7 @@ test("S3 the header names what's shown: the search, then how many and when", asy
   await expect(page.getByTestId("activity-summary")).toHaveText("“whole foods” · Transfers · 0 payments");
 });
 
-test("S4 split rows say who they're split with, and a person filter shows their share", async ({ page, december }) => {
+test("T4 split rows say who they're split with, and a person filter shows their share", async ({ page, december }) => {
   await open(page, "/activity");
   const tickets = row(page, december.rows["tickets"]);
   if (isPhone(test.info())) await expect(tickets.getByTestId("row-people")).toHaveText("with Alex, Sam");
@@ -111,7 +111,7 @@ test("S4 split rows say who they're split with, and a person filter shows their 
   await expect(row(page, december.rows["tickets"]).getByTestId("person-share")).toHaveText("Alex's share $70.00");
 });
 
-test("S5 months: a sticky header with what the month adds up to, the same as Home's; tap it to jump to another month", async ({ page }, testInfo) => {
+test("T5 months: a sticky header with what the month adds up to, the same as Home's; tap it to jump to another month", async ({ page }, testInfo) => {
   await open(page, "/?p=month&from=2026-12-01");
   const homeSpend = (await page.getByTestId("your-spend").innerText()).replace(/\s+/g, "");
   // A year of older payments, one a month, so November has months under it to scroll past.
@@ -125,16 +125,16 @@ test("S5 months: a sticky header with what the month adds up to, the same as Hom
   await page.getByTestId("month-header").first().click();
   const picker = page.getByRole("dialog", { name: "Jump to a month" });
   await expect(picker.getByRole("button", { name: /^November 2026, \d+ payments$/ })).toBeVisible();
-  await screenshot(page, testInfo, "S5-month-picker");
+  await screenshot(page, testInfo, "T5-month-picker");
   await picker.getByRole("button", { name: /^November 2026/ }).click();
   await expect(picker).toHaveCount(0);
   const november = page.locator('[data-testid="month"][data-month="2026-11"]').getByTestId("month-header");
   await expect(november).toBeFocused();
   await expect.poll(async () => (await november.boundingBox())?.y ?? 999).toBeLessThan(80);
-  await screenshot(page, testInfo, "S5-jumped-to-november", { fullPage: false });
+  await screenshot(page, testInfo, "T5-jumped-to-november", { fullPage: false });
 });
 
-test("S6 on a laptop, a table: a click shows the whole row beside the list, Open its own screen; a phone opens it", async ({ page, december }, testInfo) => {
+test("T6 on a laptop, a table: a click shows the whole row beside the list, Open its own screen; a phone opens it", async ({ page, december }, testInfo) => {
   await open(page, "/activity");
   const tickets = row(page, december.rows["tickets"]);
   await tickets.getByRole("link").click();
@@ -148,12 +148,12 @@ test("S6 on a laptop, a table: a click shows the whole row beside the list, Open
   await expect(tickets).toHaveAttribute("data-selected", "true");
   // The whole row, editable beside the list: its type, category and history.
   await expect(panel.getByRole("radiogroup", { name: "Type" })).toBeVisible();
-  await screenshot(page, testInfo, "S6-laptop-table", { fullPage: false });
+  await screenshot(page, testInfo, "T6-laptop-table", { fullPage: false });
   await panel.getByRole("link", { name: "Open" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Ticketmaster" })).toBeVisible();
 });
 
-test("S6 beside the list, an edit that takes the row out of the list still says Saved, with Undo that brings it back; its sheets go back to the list", async ({ page }, testInfo) => {
+test("T6 beside the list, an edit that takes the row out of the list still says Saved, with Undo that brings it back; its sheets go back to the list", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity?category=none");
   const first = rows(page).first();
@@ -173,7 +173,7 @@ test("S6 beside the list, an edit that takes the row out of the list still says 
   await expect(row(page, id)).toBeVisible();
 });
 
-test("S5 a list that never adds to your spend (transfers) shows no month totals, never $0.00 on every month", async ({ page }) => {
+test("T5 a list that never adds to your spend (transfers) shows no month totals, never $0.00 on every month", async ({ page }) => {
   await open(page, "/activity?type=Transfer");
   await expect(page.getByTestId("month-header").first()).toBeVisible();
   await expect(page.getByTestId("month-total")).toHaveCount(0);
@@ -181,7 +181,7 @@ test("S5 a list that never adds to your spend (transfers) shows no month totals,
   await expect(page.getByTestId("month-total").first()).toBeVisible();
 });
 
-test("S6 beside the list, changing a payment you added follows it to its next version, saying Saved with Undo", async ({ page }, testInfo) => {
+test("T6 beside the list, changing a payment you added follows it to its next version, saying Saved with Undo", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity");
   await page.getByTestId("add-row").click();
@@ -210,7 +210,7 @@ test("S6 beside the list, changing a payment you added follows it to its next ve
   await expect(panel).toContainText("−$60.00");
 });
 
-test("S6 the row first shown beside the list stays there when an edit takes it out of the list, and an edit in the panel keeps focus in the panel", async ({ page, december }, testInfo) => {
+test("T6 the row first shown beside the list stays there when an edit takes it out of the list, and an edit in the panel keeps focus in the panel", async ({ page, december }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   // Nothing clicked: the first row is beside the list; an edit makes it yours, so it stays.
   await open(page, "/activity?category=none");
@@ -231,7 +231,7 @@ test("S6 the row first shown beside the list stays there when an edit takes it o
   await expect(income).toBeFocused();
 });
 
-test("S6 Change on the payment you added shown first beside the list, with nothing clicked: it follows the change, saying Saved with Undo", async ({ page }, testInfo) => {
+test("T6 Change on the payment you added shown first beside the list, with nothing clicked: it follows the change, saying Saved with Undo", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity");
   await page.getByTestId("add-row").click();
@@ -255,7 +255,7 @@ test("S6 Change on the payment you added shown first beside the list, with nothi
   await expect(panel).toContainText("−$60.00");
 });
 
-test("S6 K at the top of the list moves nothing, and later changes to the list never pull focus out of the panel", async ({ page }, testInfo) => {
+test("T6 K at the top of the list moves nothing, and later changes to the list never pull focus out of the panel", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity?view=left");
   await page.keyboard.press("j");
@@ -272,7 +272,7 @@ test("S6 K at the top of the list moves nothing, and later changes to the list n
   await expect(row(page, id).getByRole("link")).not.toBeFocused();
 });
 
-test("S6 J or K on a list an edit just emptied moves nothing: the row beside it and its Undo stay", async ({ page }, testInfo) => {
+test("T6 J or K on a list an edit just emptied moves nothing: the row beside it and its Undo stay", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await addRows(page, [{ account: "Venmo", amount: 1234, name: "Riley Quinn", date: "2026-12-29" }]);
   await open(page, "/activity?view=left&q=riley");
@@ -290,7 +290,7 @@ test("S6 J or K on a list an edit just emptied moves nothing: the row beside it 
   await expect(notice.getByRole("button", { name: "Undo" })).toBeVisible();
 });
 
-test("S6 K with nothing above a row an edit just took out of the list, or J with nothing below, moves nothing", async ({ page }, testInfo) => {
+test("T6 K with nothing above a row an edit just took out of the list, or J with nothing below, moves nothing", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
   await open(page, "/activity?view=left");
   await expect.poll(() => rows(page).count()).toBeGreaterThan(2);

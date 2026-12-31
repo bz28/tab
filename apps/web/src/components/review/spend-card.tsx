@@ -1,17 +1,17 @@
 "use client";
 
-import * as Popover from "@radix-ui/react-popover";
 import { evenShares, ME, type PersonId, type SplitSuggestion } from "@tab/ledger";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useKeys, useNow } from "@/lib/use-now";
 
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
+import { Face, PeoplePicker, type AddResult } from "@/components/people/people-picker";
 import { AmountInput } from "@/components/sheets/parts";
-import { inputClass } from "@/components/sheet";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
+import { inSplitOrder } from "@/lib/people";
 import type { Change } from "@/lib/labels/changes";
 import { firstName, names } from "@/lib/tab/review";
 import { useTabStore, useTabView } from "@/lib/tab/store";
@@ -20,10 +20,7 @@ import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
-import { Card, CardHead, enterSaves, Kbd, MainButton, plainKey, SideButton, type CardProps } from "./parts";
-
-/** Faces shown before + Add on a phone: the suggested people first. */
-const FACES = 4;
+import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 /**
  * A money-out card: "Who was this for?" as faces. You're always in it; the
@@ -46,6 +43,7 @@ export function SpendCard({
 }) {
   const thisYear = useThisYear();
   const tab = useTabView();
+  const store = useTabStore();
   const { row, labels } = view;
   const people = tab.state.ledger.people.filter((p) => p.id !== ME);
   const nameOf = (id: PersonId) => (id === ME ? "You" : (people.find((p) => p.id === id)?.name ?? "Someone"));
@@ -55,12 +53,12 @@ export function SpendCard({
   const savedOthers = labels.shares.filter((s) => s.person !== ME).map((s) => s.person);
   const [selected, setSelected] = useState<PersonId[]>(() => drafted ?? (savedOthers.length ? savedOthers : ticked.map((t) => t.person)));
   const [touched, setTouched] = useState(false);
-  const [extra, setExtra] = useState<PersonId[]>([]);
   const [custom, setCustom] = useState<Record<PersonId, string> | null>(null);
   const [problem, setProblem] = useState("");
 
-  const order = suggestion?.order ?? people.map((p) => p.id);
-  const faces = [...new Set([...order.slice(0, FACES), ...selected, ...extra])].filter((id) => people.some((p) => p.id === id));
+  // The faces in the suggestion's order (the people you split with most first); anyone it doesn't know yet (someone
+  // you just added) after them.
+  const inOrder = inSplitOrder(people, suggestion?.order ?? []);
   const splitWith = [ME, ...selected];
   const even = evenShares(row.amount, splitWith);
   // Amounts you drafted by hand stand while the people are as you drafted them (and still add up to the row).
@@ -103,14 +101,20 @@ export function SpendCard({
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const openCustom = () => setCustom(Object.fromEntries(splitWith.map((id) => [id, centsInput(evenOf(id))])));
 
-  // 1–9 toggle the faces in order, ↵ saves, M just me, N not mine, T transfer (the queue handles → and Esc).
+  // Someone new, made through the write path (as a new person: that much is saved), then ticked as a draft.
+  const addNew = async (name: string): Promise<AddResult> => {
+    const result = await store.change({ kind: "createPerson", name });
+    if (!result.ok) return { ok: false, error: result.error };
+    // Names are unique (the write path refuses a second Alex), so the new person is the one with this name.
+    const made = store.getView().state.ledger.people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+    return made ? { ok: true, id: made.id } : { ok: false, error: "Added, but it couldn't be read back. Reload to see them." };
+  };
+
+  // ↵ saves, M just me, N not mine, T transfer (the picker handles / and 1–9; the queue → and Esc).
   useKeys((event) => {
     if (custom || !plainKey(event)) return;
     const key = event.key.toLowerCase();
-    const digit = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
-    const face = faces[digit];
-    if (face) toggle(face);
-    else if (event.key === "Enter" && enterSaves(event.target)) split();
+    if (event.key === "Enter" && enterSaves(event.target)) split();
     else if (key === "m") justMe();
     else if (key === "n") notMine();
     else if (key === "t") transfer();
@@ -150,34 +154,16 @@ export function SpendCard({
         <CardHead title={row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         <div className="flex flex-col gap-3">
-          <h3 className="text-title font-semibold">Who was this for?</h3>
-          <ul aria-label="Who was this for" className="flex flex-wrap gap-x-1 gap-y-3 max-md:justify-between">
-            <li>
-              <Face name="You" me selected amount={evenOf(ME)} onAmount={openCustom} />
-            </li>
-            {faces.map((id, i) => (
-              <li key={id}>
-                <Face
-                  name={nameOf(id)}
-                  selected={selected.includes(id)}
-                  amount={evenOf(id)}
-                  keyName={i < 9 ? String(i + 1) : undefined}
-                  onToggle={() => toggle(id)}
-                  onAmount={openCustom}
-                />
-              </li>
-            ))}
-            <li>
-              <AddPerson
-                exclude={faces}
-                onPick={(id) => {
-                  setExtra((e) => [...e, id]);
-                  setTouched(true);
-                  setSelected((s) => (s.includes(id) ? s : [...s, id]));
-                }}
-              />
-            </li>
-          </ul>
+          <PeoplePicker
+            heading={<h3 className="text-title font-semibold">Who was this for?</h3>}
+            people={inOrder}
+            selected={selected}
+            onToggle={toggle}
+            onAddNew={addNew}
+            lead={<Face name="You" me selected detail={<FaceAmount me name="You" amount={evenOf(ME)} onAmount={openCustom} />} />}
+            detail={(id) => (selected.includes(id) ? <FaceAmount name={nameOf(id)} amount={evenOf(id)} onAmount={openCustom} /> : undefined)}
+            keys
+          />
           <p data-testid="split-why" className="text-caption text-muted-foreground">
             {why}
           </p>
@@ -202,158 +188,19 @@ export function SpendCard({
   );
 }
 
-/** One face: tap it to put them in (or take them out); tap the amount under it to set amounts by hand. */
-function Face({
-  name,
-  me,
-  selected,
-  amount,
-  keyName,
-  onToggle,
-  onAmount,
-}: {
-  name: string;
-  me?: boolean;
-  selected: boolean;
-  amount: number;
-  keyName?: string | undefined;
-  onToggle?: () => void;
-  onAmount: () => void;
-}) {
+/** Under a ticked face: their share. Tap it to set amounts by hand. */
+function FaceAmount({ name, me, amount, onAmount }: { name: string; me?: boolean; amount: number; onAmount: () => void }) {
   return (
-    <div className="flex w-[3.75rem] flex-col items-center gap-1.5">
-      {me ? (
-        // You're always in it: a face, not a button (nothing to press).
-        <span role="img" aria-label="You, always in it" className="flex size-14 items-center justify-center rounded-full bg-primary-soft text-body font-semibold text-primary-soft-foreground">
-          You
-        </span>
-      ) : (
-        <button
-          type="button"
-          data-face
-          role="checkbox"
-          aria-checked={selected}
-          aria-label={`${name}${keyName ? ` (${keyName})` : ""}`}
-          onClick={onToggle}
-          className={cn("tap press rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring", selected && "ring-2 ring-positive ring-offset-2 ring-offset-card")}
-        >
-          <Avatar name={name} size="lg" muted={!selected} />
-        </button>
-      )}
-      {selected ? (
-        <button
-          type="button"
-          onClick={onAmount}
-          data-testid="face-amount"
-          aria-label={`${me ? "Your" : `${firstName(name)}'s`} share ${formatCents(amount)}: set amounts`}
-          className="hit flex flex-col items-center text-caption tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          <span className="hidden max-w-[3.75rem] truncate font-medium text-foreground md:block">{me ? "You" : firstName(name)}</span>
-          <Money cents={amount} />
-        </button>
-      ) : (
-        <span className="max-w-[3.75rem] truncate text-caption text-muted-foreground">
-          {firstName(name)}
-          {keyName && (
-            <>
-              {" "}
-              <Kbd>{keyName}</Kbd>
-            </>
-          )}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** + Add: search your people, or add someone new (through the write path, as a new person). */
-function AddPerson({ exclude, onPick }: { exclude: PersonId[]; onPick: (id: PersonId) => void }) {
-  const tab = useTabView();
-  const store = useTabStore();
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const [error, setError] = useState("");
-  const people = tab.state.ledger.people.filter((p) => p.id !== ME && !exclude.includes(p.id));
-  const needle = q.trim().toLowerCase();
-  const matches = people.filter((p) => !needle || p.name.toLowerCase().includes(needle));
-  const exact = tab.state.ledger.people.some((p) => p.name.toLowerCase() === needle);
-  const pick = (id: PersonId) => {
-    onPick(id);
-    setOpen(false);
-    setQ("");
-  };
-  const create = async () => {
-    const name = q.trim();
-    const result = await store.change({ kind: "createPerson", name });
-    if (!result.ok) return setError(result.error);
-    // Names are unique (the write path refuses a second Alex), so the new person is the one with this name.
-    const made = store.getView().state.ledger.people.find((p) => p.name.toLowerCase() === name.toLowerCase());
-    if (made) pick(made.id);
-  };
-  return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <div className="flex w-[3.75rem] flex-col items-center gap-1.5">
-        <Popover.Trigger asChild>
-          <button
-            type="button"
-            aria-label="Add someone"
-            className="tap press flex size-14 items-center justify-center rounded-full border-2 border-dashed border-field-edge text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
-          >
-            <Plus className="size-5" aria-hidden />
-          </button>
-        </Popover.Trigger>
-        <span className="text-caption text-muted-foreground">Add</span>
-      </div>
-      <Popover.Portal>
-        <Popover.Content
-          role="dialog"
-          aria-label="Add someone"
-          align="end"
-          sideOffset={6}
-          className="z-50 flex w-72 flex-col gap-2 rounded-xl border bg-popover p-2 text-popover-foreground shadow-lg"
-        >
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setError("");
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && matches[0]) pick(matches[0].id);
-              else if (e.key === "Enter" && needle && !exact) void create();
-            }}
-            placeholder="Search or add a name"
-            aria-label="Search or add a name"
-            className={inputClass}
-          />
-          <ul className="flex max-h-60 flex-col overflow-y-auto">
-            {matches.map((p) => (
-              <li key={p.id}>
-                <button type="button" onClick={() => pick(p.id)} className="tap flex h-11 w-full items-center gap-3 rounded-md px-2 text-left hover:bg-accent">
-                  <Avatar name={p.name} size="sm" />
-                  <span className="truncate">{p.name}</span>
-                </button>
-              </li>
-            ))}
-            {needle && !exact && (
-              <li>
-                <button type="button" onClick={() => void create()} className="tap flex h-11 w-full items-center gap-3 rounded-md px-2 text-left font-medium hover:bg-accent">
-                  <Plus className="size-4" aria-hidden />
-                  Add “{q.trim()}” as a new person
-                </button>
-              </li>
-            )}
-            {matches.length === 0 && !needle && <li className="px-2 py-3 text-caption text-muted-foreground">Everyone is on the card. Type a new name to add someone.</li>}
-          </ul>
-          {error && (
-            <p role="alert" className="px-2 text-caption text-destructive">
-              {error}
-            </p>
-          )}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+    <button
+      type="button"
+      onClick={onAmount}
+      data-testid="face-amount"
+      aria-label={`${me ? "Your" : `${firstName(name)}'s`} share ${formatCents(amount)}: set amounts`}
+      className="hit flex flex-col items-center text-caption tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+    >
+      <span className="max-w-[3.75rem] truncate font-medium text-foreground">{me ? "You" : firstName(name)}</span>
+      <Money cents={amount} />
+    </button>
   );
 }
 
