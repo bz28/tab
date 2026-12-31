@@ -5,7 +5,7 @@
  * runs these inside one database transaction and writes the patches with a
  * history row; nothing else writes labels.
  */
-import { check, effectiveLabels, indexLedger, type Instant, type RowId } from "@tab/ledger";
+import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
@@ -73,6 +73,14 @@ export function invalid(state: TabState): Invalid[] {
   const people = new Set(state.ledger.people.map((p) => p.id));
   for (const b of state.ledger.startingBalances) {
     if (!people.has(b.person)) problems.push({ key: `balance-person-gone:${b.id}`, words: "A starting balance belongs to someone who's gone" });
+  }
+  // A name someone goes by as a sender is one person's, someone who's here, and never another person's own name
+  // (one person per name: `ownName` clears it going forward; this catches every other way, Undo included).
+  for (const n of state.ledger.senderNames ?? []) {
+    const key = nameKey(n.name);
+    if (!people.has(n.person)) problems.push({ key: `name-person-gone:${key}`, words: "A name someone goes by belongs to someone who's gone" });
+    const owner = state.ledger.people.find((p) => p.id !== n.person && sameName(p.name, n.name));
+    if (owner) problems.push({ key: `name-is-own:${key}`, words: `${n.name} is ${owner.name}'s own name` });
   }
   const cashPayments = new Map(state.cashPayments.map((c) => [c.id, c]));
   for (const c of state.cashPayments) {

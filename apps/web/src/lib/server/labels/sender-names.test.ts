@@ -161,4 +161,29 @@ describe.skipIf(!serverUrl)("names people go by", () => {
     await d.ok({ kind: "renamePerson", id: samP, name: "Riles" });
     expect((await d.state()).ledger.senderNames ?? []).toEqual([]);
   });
+
+  test("S12 Undo can't bring back a name that's since become someone else's own, and says why", async () => {
+    d = await december(testDb.db);
+    const payment = await venmoFrom("Sam P", 1000, "2026-12-20");
+    await d.ok({ kind: "paidBackFor", paymentRowId: payment, from: { person: d.person("sam") }, picks: [{ rowId: d.row("whole-foods"), amount: 1000 }] });
+    const forgot = await d.ok({ kind: "forgetName", name: "Sam P" });
+    await d.ok({ kind: "renamePerson", id: d.person("jordan"), name: "Sam P" });
+    const undone = await d.undo(forgot.id);
+    expect(undone).toEqual({ ok: false, error: expect.stringContaining("Sam P is Sam P's own name") });
+    const next = await venmoFrom("Sam P", 1000, "2026-12-21");
+    expect(await matchOf(next)).toEqual({ person: d.person("jordan"), how: "name" });
+  });
+
+  test("S13 undoing an old Add for someone who still goes by a name is refused in words, never a database error", async () => {
+    d = await december(testDb.db);
+    const added = await d.ok({ kind: "createPerson", name: "Riley Stone" });
+    const riley = (await d.state()).ledger.people.find((p) => p.name === "Riley Stone")?.id ?? "";
+    const payment = await venmoFrom("Riles", 2000, "2026-12-20");
+    await d.ok({ kind: "paidBackFor", paymentRowId: payment, from: { person: riley }, picks: [{ rowId: d.row("whole-foods"), amount: 2000 }] });
+    await d.ok({ kind: "removePerson", rowId: d.row("whole-foods"), person: riley });
+    expect((await d.state()).ledger.senderNames).toEqual([{ name: "Riles", person: riley }]);
+    const undone = await d.undo(added.id);
+    expect(undone.ok).toBe(false);
+    expect(undone.ok ? "" : undone.error).toContain("A name someone goes by belongs to someone who's gone");
+  });
 });
