@@ -8,7 +8,9 @@ import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
-import { openBalances, purchaseWords, purchasesFor } from "@/lib/labels/sheets";
+import { RefundList } from "@/components/sheets/refund-sheet";
+import { yearIn } from "@/lib/dates";
+import { openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
@@ -55,6 +57,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     setProblem("");
   }, []);
   const purchases = useMemo(() => purchasesFor(state), [state]);
+  // The one list of charges a refund can be from (the Refund sheet's), on the same state the card reads.
+  const refundable = useMemo(() => (mode === "refund" ? refundChoices(state, row.id) : null), [mode, state, row.id]);
   const balances = useMemo(() => openBalances(state), [state]);
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
@@ -187,6 +191,15 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               <Money cents={fill.leftOver} />
             </p>
           </div>
+        ) : mode === "refund" ? (
+          <div className="flex flex-col gap-3">
+            <h3 className="text-title font-semibold">Refund of which charge?</h3>
+            {refundable ? (
+              <RefundList choices={refundable} picked={a?.kind === "refund" ? a.of : null} year={yearIn(new Date())} onPick={refund} />
+            ) : (
+              <p className="text-muted-foreground">This can&apos;t be a refund.</p>
+            )}
+          </div>
         ) : (
           <PaidBackFor
             payment={{
@@ -198,9 +211,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             purchases={purchases}
             balances={balances}
             people={people}
-            refund={mode === "refund"}
             onAsked={onAsked}
-            onRefund={refund}
             {...(a?.kind === "paidBackFor"
               ? {
                   initial: {

@@ -184,9 +184,11 @@ export function filtersToQuery(filters: Filters): string {
   return query ? `?${query}` : "";
 }
 
-/** How many filters past the view are on (for the Filters button). */
-export const activeFilterCount = (f: Filters) =>
-  [f.account, f.type, f.category, f.person, f.from ?? f.to].filter(Boolean).length;
+/**
+ * How many filters past the view are on, for the Filters button. The dates aren't counted: they're the list's
+ * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
+ */
+export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
 
 function involves(state: TabState, view: RowView, person: string): boolean {
   if (view.labels.shares.some((s) => s.person === person)) return true;

@@ -249,3 +249,18 @@ test("M7 the next card shows at once while the draft is on its way, worked out w
   await open(page, `/review?row=${ids.rows["tacos-new"]}`);
   await expect(page.getByTestId("draft-note")).toContainText("Drafted.");
 });
+
+test("R11 Refund on a money-in card is the Refund sheet's own list of charges, and a pick is a draft that waits for Confirm", async ({ page, workerEmail }) => {
+  const ids = await withSplitHistory(page, workerEmail);
+  await open(page, `/review?row=${ids.rows["venmo-alex-150"]}`);
+  await page.getByRole("button", { name: "Something else" }).click();
+  await page.getByRole("button", { name: "Refund" }).click();
+  await expect(card(page)).toContainText("Refund of which charge?");
+  const charges = page.getByRole("list", { name: "Charges" });
+  await charges.getByTestId("pick-row").filter({ hasText: "Ticketmaster" }).click();
+  // Drafted, not saved: the next card, and the summary says what it will do.
+  await expect(page.getByTestId("open-summary")).toHaveText("Confirm 1");
+  await page.getByTestId("open-summary").click();
+  await expect(lines(page)).toHaveCount(1);
+  await expect(lines(page)).toContainText("Alex Chen → Refund of Ticketmaster");
+});

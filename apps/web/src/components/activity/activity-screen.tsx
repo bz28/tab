@@ -121,7 +121,9 @@ export function ActivityScreen() {
     return () => seen.disconnect();
   }, [drawn.length, rows.length]);
   // Matches to pick wait in To review; the list says so, once.
-  const askIds = filters.view === "all" ? [...Object.keys(tab.ties), ...Object.keys(tab.pendingPicks)] : [];
+  // Only on the whole list: never above a list a filter, a search or one of Home's numbers narrowed (it's about other rows).
+  const whole = filters.view === "all" && !filters.q.trim() && activeFilterCount(filters) === 0 && !filters.from && !filters.to && filters.counts === null && filters.groups === null;
+  const askIds = whole ? [...Object.keys(tab.ties), ...Object.keys(tab.pendingPicks)] : [];
   const asks = askIds.length;
 
   const [sheetOpen, setSheetOpen] = useState(false);

@@ -149,7 +149,7 @@ test("E4 Neither: the posted row keeps its own labels, and the question doesn't 
   await expect(page.getByTestId("pending-pick-card")).toHaveCount(0);
 });
 
-test("R12 Activity says what it shows, filters are visible chips, search finds people with shares", async ({ page, december }) => {
+test("R12 Activity says what it shows, filters are visible chips, search finds people with shares; a Home number's list counts no filter and shows no match card", async ({ page, december }) => {
   await open(page, "/activity");
   await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ · Nov \d+ – Jan \d+$/);
   // A paired half is listed, counted once.
@@ -163,6 +163,13 @@ test("R12 Activity says what it shows, filters are visible chips, search finds p
   await expect(chip).toHaveText("Restaurants");
   await chip.click();
   await expect(page.getByTestId("filter-chip")).toHaveCount(0);
+  // Opened from one of Home's numbers (its month): the list says what it is, the month is its frame (not a filter you
+  // added, so Filters counts nothing), and the "pick what it matches" card, about other rows, stays on the whole list.
+  await open(page, "/activity?from=2026-12-01&to=2026-12-31&counts=yourSpend");
+  await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
+  await expect(page.getByTestId("asks-banner")).toHaveCount(0);
+  await open(page, "/activity");
+  await expect(page.getByTestId("asks-banner")).toBeVisible();
 });
 
 test("G9 paired transfers: in All tagged counted once, and under Transfers", async ({ page, december }) => {
@@ -336,7 +343,7 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
   await expect(rows(page)).toHaveCount(2);
   await page.getByRole("button", { name: /Filters/ }).click();
   await page.getByRole("button", { name: "December" }).click();
-  await page.getByRole("button", { name: "Show 1 row" }).click();
+  await page.getByRole("button", { name: "Show 1 payment" }).click();
   await expect(rows(page)).toHaveCount(1);
   await expect(page).toHaveURL(/from=2026-12-01/);
   await expect(page).toHaveURL(/q=whole\+foods/);

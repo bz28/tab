@@ -172,9 +172,7 @@ export function LinkSheet({
           purchases={purchases}
           balances={balances}
           people={people}
-          refund={false}
           onAsked={onAsked}
-          onRefund={() => undefined}
         />
       )}
 
