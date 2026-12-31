@@ -80,8 +80,9 @@ export function SyncBanner({ pulling, trouble }: { pulling: Pulling[]; trouble: 
         <div data-testid="trouble-banner" className="mb-4 flex items-start gap-2.5 rounded-xl border border-attention/30 bg-attention-soft px-4 py-3 text-caption">
           <span className="mt-1.5 inline-block size-1.5 shrink-0 rounded-full bg-attention" aria-hidden />
           <span className="flex min-w-0 flex-1 flex-col">
-            {trouble.map((t) => (
-              <span key={t.institution} className="font-medium text-attention">
+            {/* By place: two logins can be at the same bank. */}
+            {trouble.map((t, i) => (
+              <span key={i} className="font-medium text-attention">
                 {troubleWords(t)}
               </span>
             ))}
@@ -95,8 +96,8 @@ export function SyncBanner({ pulling, trouble }: { pulling: Pulling[]; trouble: 
         <div role="status" data-testid="sync-banner" className="mb-4 flex items-start gap-2.5 rounded-xl border bg-card px-4 py-3 text-caption text-muted-foreground">
           <span className="mt-1.5 inline-block size-1.5 shrink-0 animate-pulse rounded-full bg-link" aria-hidden />
           <span>
-            {pulling.map((p) => (
-              <span key={p.institution} className="block font-medium text-foreground tabular-nums">
+            {pulling.map((p, i) => (
+              <span key={i} className="block font-medium text-foreground tabular-nums">
                 {pullingWords(p)}
               </span>
             ))}

@@ -199,8 +199,11 @@ describe.skipIf(!serverUrl)("row-level security", () => {
   test("the app role can't read a Plaid access token, even its own", async () => {
     const msg = await errorOf(withUser(db, userA, (tx) => tx.execute(sql`select access_token_encrypted from plaid_items`)));
     expect(msg).toMatch(/permission denied/);
-    const [item] = await withUser(db, userA, (tx) => tx.select({ id: s.plaidItems.id, status: s.plaidItems.status }).from(s.plaidItems));
-    expect(item).toEqual({ id: a.itemId, status: "ok" });
+    // What Accounts reads of a login's state, it can read.
+    const [item] = await withUser(db, userA, (tx) =>
+      tx.select({ id: s.plaidItems.id, syncError: s.plaidItems.syncError, syncErrorAt: s.plaidItems.syncErrorAt, syncingSince: s.plaidItems.syncingSince }).from(s.plaidItems),
+    );
+    expect(item).toEqual({ id: a.itemId, syncError: null, syncErrorAt: null, syncingSince: null });
   });
 
   test("the app role can't touch sign-in tables or other users' sign-in data", async () => {
