@@ -47,7 +47,7 @@ export interface Category {
 export interface SourceRow extends Row {
   /** The bank's main category words (Plaid's primary, e.g. FOOD_AND_DRINK); `bankDetail` has the finer ones. */
   bankCategory: string | null;
-  /** Bought before your start date (7 days before you first connected): kept as the bank labeled it, not in To review. */
+  /** Bought before your start date (7 days before you first connected): until you edit it, it's as the bank labeled it (`RowView.asBankLabeled`), and never in To review. */
   beforeTab: boolean;
   /** The merchant's logo the bank sent with the row (Plaid's logo_url), https only. Screens show it in place of an initial. */
   logoUrl?: string;

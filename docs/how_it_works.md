@@ -283,11 +283,24 @@ Your start date is 7 days before you first connect. Your last week goes through 
 | --- | --- |
 | As the bank labeled it | Reviewed in Tab |
 
-Older rows:
+Older rows you never touched:
 
-- are not in To review (a transfer tie among them doesn't ask you either: it waits on the row, for when you open it),
+- keep the type the bank's words give them, from the one table every row uses ([decision](decisions/2026-12-30_before_your_start_date.md)): money out is Spending, or a Transfer for your own money moving; paychecks and winnings are Income; card payments, loan credits and cash advances coming in are Transfers; money back from a merchant is a Refund. Money in that could be a friend (a Zelle, anything into Venmo, no words) is quiet before your start date: Income where the bank says INCOME, else a Transfer. From the start date on, it's a Payback that asks. So nothing old is "$X left" or Not linked yet,
+- never ask anything of you: not in To review, not in "need a category", and a transfer tie among them waits on the row, for when you open it,
 - are shown grey, with a note on each screen that shows them,
-- can still be opened and edited.
+- can still be opened and edited. Edit one (a type, a category, a split, a link) and it's a row like any other. Old money in that could be a friend can still be linked by hand while it keeps its quiet type, whatever else you changed on it (a category, a Transfer you picked): it's offered when you pick a payment for a share.
+
+So an old month's totals are the bank's: purchases (a Venmo to a friend too) less merchant refunds by category, the bank's income, card payments, loan credits and cash advances nowhere.
+
+```mermaid
+flowchart LR
+  R[Untouched money in] --> P{"Could be a person?<br/>(Zelle, any Venmo, no words)"}
+  P -- no --> K["The table's type on any date<br/>Income, Transfer or Refund"]
+  P -- yes --> D{Bought before your start date?}
+  D -- yes --> B["Could be a person: quiet<br/>(Income or Transfer)"]
+  D -- no --> T["Could be a person: Payback<br/>(asks in To review)"]
+  E[You edit it] --> L[Your labels win, either side]
+```
 
 Transfers are still paired, so old months don't count anything twice. Debts from before Tab go in as a starting balance on that person.
 

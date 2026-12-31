@@ -5,6 +5,7 @@
  * screens never do money math of their own.
  */
 import {
+  canPayBack,
   effectiveLabels,
   findRow,
   leftOnPayment,
@@ -92,6 +93,8 @@ export interface RowSheet {
   owedOnRow: Cents;
   /** Money in: what isn't linked yet ("$X left"); null on money out. */
   left: Cents | null;
+  /** Money in that can pay shares back (`canPayBack`, and not paired as the same money): a transfer from before your start date can, by hand. */
+  canPayBack: boolean;
   restIsIncome: boolean;
   /** Money in: the shares it's linked to. */
   linkedTo: { share: ShareRef; name: string; what: string; amount: Cents }[];
@@ -178,6 +181,7 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
     yourShare: Math.abs(labels.shares.find((s) => s.person === ME)?.amount ?? 0),
     owedOnRow: shares.reduce((total, s) => total + s.open, 0),
     left: row.amount > 0 ? leftOnPayment(ledger, rowId) : null,
+    canPayBack: canPayBack(ledger, row) && !(rowId in state.pairs) && !Object.values(state.pairs).includes(rowId),
     restIsIncome: !!labels.restIsIncome,
     linkedTo: ledger.settlements.filter(isLinkFrom).map((s) => ({
       share: s.share,
@@ -199,8 +203,7 @@ function startingPerson(state: TabState, ref: ShareRef): PersonId | undefined {
 /** Where a loose link is relinked: from its payment, if that can still pay shares back; or on the share it left. */
 function relinkPath(state: TabState, paymentRowId: RowId, share: ShareRef): string | undefined {
   const payment = findRow(state.ledger, paymentRowId);
-  const type = payment ? effectiveLabels(state.ledger, payment).type : null;
-  if (payment && !payment.removed && (type === "Payback" || type === "Income") && !state.pairs[paymentRowId]) return `/activity/${paymentRowId}/link`;
+  if (payment && canPayBack(state.ledger, payment) && !state.pairs[paymentRowId]) return `/activity/${paymentRowId}/link`;
   // Only to a share that's still there and still owed: otherwise there's nothing to relink, and "It's handled" clears the flag.
   return "rowId" in share && owedOn(state.ledger, share) > 0 ? `/activity/${share.rowId}/share/${share.person}` : undefined;
 }
@@ -256,8 +259,9 @@ export interface MoneyIn extends RowLine {
 }
 
 /**
- * Money in from any account that could pay a share back: not a transfer or a
- * refund, not dropped by the bank, and with something left. Newest first,
+ * Money in from any account that could pay a share back (`canPayBack`: a
+ * payback or income, or a transfer from before your start date, linked by
+ * hand), not paired as the same money, and with something left. Newest first,
  * with the person's own first (named on the row, or already linked to them).
  */
 export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
@@ -266,11 +270,7 @@ export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
   const names = p ? [p.name.toLowerCase(), ...p.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2)] : [];
   const hidden = new Set(Object.keys(state.pairs));
   return ledger.rows
-    .filter((row) => row.amount > 0 && !row.removed && !hidden.has(row.id))
-    .filter((row) => {
-      const type = effectiveLabels(ledger, row).type;
-      return type === "Payback" || type === "Income";
-    })
+    .filter((row) => !hidden.has(row.id) && canPayBack(ledger, row))
     .map((row): MoneyIn => {
       const named = names.some((n) => row.name.toLowerCase().includes(n));
       const linked = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === row.id && startingPerson(state, s.share) === person);

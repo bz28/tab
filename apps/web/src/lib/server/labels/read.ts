@@ -3,6 +3,7 @@ import "server-only";
 import { schema as s, withUser, type Db } from "@tab/db";
 import {
   asIsType,
+  canPayBack,
   effectiveLabels,
   indexLedger,
   leftOnPayment,
@@ -42,6 +43,8 @@ export interface RowView {
   pendingPick: string[] | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
+  /** Money in that can pay shares back (`canPayBack`): the Link sheet opens on it, unless it's paired. */
+  canPayBack: boolean;
   /** What came loose from it and waits for you. */
   loose: Loose[];
 }
@@ -67,7 +70,8 @@ export interface TabView {
 /**
  * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab (ties
  * included), not rows the bank dropped, not transfers that paired up (the hidden side, or a side that's a
- * transfer itself), and not untouched rows the bank says are your own money moving (a card payment).
+ * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
+ * merchant's refund, a loan credit: `asIsType`).
  */
 function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
   if (row.beforeTab || row.removed) return false;
@@ -75,8 +79,10 @@ function needsReview(state: TabState, pendingPicks: Record<string, string[]>, ro
   if (state.ties[row.id] || pendingPicks[row.id]) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
-  // The bank says it's your own money moving (a card payment), and it still counts as that, written down or not.
-  if (asIsType(row) === "Transfer" && effectiveLabels(state.ledger, row).type === "Transfer") return false;
+  // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
+  // refund): nothing to ask while it still counts as that, written down or not. Spending and paybacks wait for you.
+  const asIs = asIsType(row);
+  if (asIs !== "Spending" && asIs !== "Payback" && effectiveLabels(state.ledger, row).type === asIs) return false;
   const counted = Object.values(state.pairs).includes(row.id);
   return !(counted && effectiveLabels(state.ledger, row).type === "Transfer");
 }
@@ -119,6 +125,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       tie: state.ties[row.id] ?? null,
       pendingPick: pendingPicks[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id, at) : null,
+      canPayBack: canPayBack(ledger, row),
       loose: state.loose[row.id] ?? [],
     }),
   );

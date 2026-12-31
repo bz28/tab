@@ -1,11 +1,12 @@
 import { schema as s, withUser, type Db } from "@tab/db";
+import { beforeTabRows } from "@tab/fixtures";
 import { ME, openOn, type ShareRef } from "@tab/ledger";
 import { inArray } from "drizzle-orm";
 
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 
-import { bankDrops, loadDecember, type DecemberIds } from "./december";
+import { addRows, bankDrops, loadDecember, type DecemberIds } from "./december";
 import { readTab } from "./read";
 import { change, runPairing, undo, type HistoryEntry } from "./write-path";
 
@@ -56,6 +57,11 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
         if (!result.ok) throw new Error(`refused: ${result.error}`);
       }
       await bankDrops(db, user.id, ids);
+    },
+    /** November's money in and transfers from before your start date (`beforeTabRows`), as the bank sent them, then pairing as the sync runs it. */
+    async addNovember() {
+      await addRows(db, user.id, ids, beforeTabRows);
+      await runPairing(db, user.id);
     },
     /** Transfer pairing, as the sync runs it after rows arrive. */
     pair: () => runPairing(db, user.id),

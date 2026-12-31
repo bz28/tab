@@ -122,6 +122,12 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G9 | Paired transfers | Skip To review |
 | G10 | Rows before your start date (7 days before you first connect) | Not in To review, ties included (a tie waits on its row), shown grey with a note naming the date, still editable |
 | G11 | Edit a pre-Tab row to a split | Counts as reviewed; that month's totals update |
+| G15 | An untouched row | Money out exactly as before (Spending; a Transfer for your own money moving; a Venmo or Zelle to a friend Spending) on any date. Money in by one table on any date: paychecks and casino winnings Income; card payments, loan credits, cash advances Transfers; merchant credits Refunds. Money in that could be a person (TRANSFER_IN, any Venmo, INCOME from Zelle or Venmo by name, unknown or no words) is a Payback from the start date on, and before it quiet (Income for INCOME, else a Transfer), grey, not in To review |
+| G16 | Two years of history, with old Venmos and Zelles in | "Not linked yet", "$X left" and Activity's Not linked count only rows from the start date on; a period reaching before it asks a category only of rows from it on (and old rows you labeled) |
+| G17 | Edit an old row (label, split, link) | It behaves like any other row: label it a Payback and its "$X left" counts; link it and it's a Payback |
+| G18 | A month (or two years shaped like real history) before your start date | Totals are the bank's: money out counts as before, only merchant credits lower spend, income as the bank says; card payments, loan credits and cash advances count nowhere; later months unchanged |
+| G19 | Pick a payment for a share | Old money in that could be a person is still offered, to link by hand (and its Link sheet opens), while it keeps its quiet type: after a category, an unpair, or a Transfer you pick too; an old refund, card payment, loan credit or cash advance isn't |
+| G20 | From your start date on: a car-loan credit, cash advance, paycheck, winnings, merchant refund; a Zelle in, a Venmo filed as INCOME, a Zelle filed as INCOME | The first five keep their type and don't ask (not in To review, not "$X left"); the last three are Paybacks in To review |
 | G14 | Connect on Dec 8 | Start date Dec 1: Dec 1–7 rows go through To review like new ones, with a one-time note saying why; older rows as the bank labeled them; someone who connected before the rule moves to it, keeping what they labeled |
 | G12 | Starting balance "Alex owes $40" | Shows on Alex; links can settle it |
 | G13 | Any change | History shows who, when, before and after; undo restores it exactly |
@@ -135,7 +141,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | H3 | Alex's person card | Paid for Alex − paid back = owes you, all time; On me shown separately and counted in your spend |
 | H4 | 11:30pm Dec 31 charge, posted Jan 2 | Counts in December (New York time) |
 | H5 | A custom date range | Equals its months added up |
-| H6 | December with 4 payments with no category ($126.00) | "4 payments ($126.00) need a category → Sort" opens exactly those (a friend's share on you counts); none for a period reaching before your start date |
+| H6 | December with 4 payments with no category ($126.00) | "4 payments ($126.00) need a category → Sort" opens exactly those (a friend's share on you counts); a period reaching before your start date asks only about rows from it on |
 
 **I. Privacy** (the repo is public)
 

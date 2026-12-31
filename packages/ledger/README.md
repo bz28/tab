@@ -10,6 +10,7 @@ flowchart LR
   N --> T["totals, person cards, owed to you"]
 ```
 
+- `effectiveLabels`, `asIsType`, `MONEY_IN`, `mayBeAPerson`, `canPayBack`: what an untouched row is. Money out as always; money in by one table on any date; money in that could be a person asks from your start date on and is quiet before it; your labels always win ([decision](../../docs/decisions/2026-12-30_before_your_start_date.md)).
 - `splitEven`, `splitCustom`, `justMe`, `notMine`, `addPerson`, `removePerson`: who each row is for.
 - `linkToShares`, `linkToPerson`, `paidInCash`, `onMe`, `unlink`: how shares get paid back.
 - `leftOnPayment`, `withMoneyLeft`, `setRestIsIncome`, `notPayback`: the "$X left" on money in.
@@ -20,4 +21,4 @@ flowchart LR
 - `findTransfers`, `possibleMatches`, `namedAccount`: transfer pairing, the same money in two places ([how it works](../../docs/pairing.md)).
 - `suggestSplits`, `looksLikeSplit`, `senderOf`, `suggestPayback`, `fillShares`: who a To review card suggests: pre-ticked only after 2+ splits of the same merchant, the rest by how often and how recently; money in from the one person named exactly like the row, their open shares filled oldest first. Computed, never stored ([decision](../../docs/decisions/2026-12-30_review_cards.md)).
 
-Tests: E11 (`indexLedger` answers as the scanning lookups do; `check` reads its rows a few times, never once per row), A1–A5, B1–B5, C1–C16, D1–D8, G2, H2–H5, J7 (the bar and a list's totals), M1–M2 (suggestions), and the math of E2 and E5, named by case ID in `test/`.
+Tests: E11 (`indexLedger` answers as the scanning lookups do; `check` reads its rows a few times, never once per row), A1–A5, B1–B5, C1–C16, D1–D8, G2, G15, G16, G18 (untouched rows and your start date, at random too), H2–H5, J7 (the bar and a list's totals), M1–M2 (suggestions), and the math of E2 and E5, named by case ID in `test/`.

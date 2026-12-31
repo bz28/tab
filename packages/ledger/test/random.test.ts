@@ -2,6 +2,10 @@ import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
   addPerson,
+  asIsType,
+  canPayBack,
+  mayBeAPerson,
+  OWN_MONEY_MOVES,
   applyRefund,
   carryOver,
   check,
@@ -26,6 +30,7 @@ import {
   unlink,
   unsettle,
   UTC,
+  withMoneyLeft,
   type Ledger,
   type Result,
   type ShareRef,
@@ -234,5 +239,48 @@ describe("E11 the checks read one index of the ledger", () => {
     });
     expect(check({ ...l, rows: counted })).toEqual([]);
     expect(reads).toBeLessThan(10 * n);
+  });
+});
+
+describe("G15 G16 G18 random rows from before your start date", () => {
+  const WORDS = [undefined, "INCOME", "INCOME_WAGES", "TRANSFER_IN", "TRANSFER_IN_ACCOUNT_TRANSFER", "TRANSFER_OUT_ACCOUNT_TRANSFER", "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT", "TRANSFER_IN_SAVINGS", "FOOD_AND_DRINK", "FOOD_AND_DRINK_COFFEE", "GENERAL_MERCHANDISE", "LOAN_PAYMENTS_OTHER_PAYMENT", "LOAN_DISBURSEMENTS_CASH_ADVANCES", "ENTERTAINMENT_CASINOS_AND_GAMBLING", "OTHER"] as const;
+  const oldRow = fc.record({
+    amount: fc.integer({ min: -500000, max: 500000 }).filter((a) => a !== 0),
+    primary: pick(WORDS),
+    detail: pick(WORDS),
+    beforeTab: fc.boolean(),
+    venmo: fc.boolean(),
+  });
+
+  test("untouched, none waits to be linked; money out is main's; the start date changes only money that could be a person", () => {
+    fc.assert(
+      fc.property(fc.array(oldRow, { minLength: 1, maxLength: 12 }), (specs) => {
+        const rows = specs.map((x, i) =>
+          row({ id: `r${i}`, amount: x.amount, beforeTab: x.beforeTab, ...(x.venmo ? { accountKind: "venmo" as const } : {}), ...(x.primary ? { bankCategory: x.primary } : {}), ...(x.detail ? { bankDetail: x.detail } : {}) }),
+        );
+        const l = ledgerOf(rows);
+        const left = new Set(withMoneyLeft(l).map((m) => m.rowId));
+        for (const r of rows) {
+          // Old money in that could be a person stays linkable by hand.
+          if (r.beforeTab && mayBeAPerson(r)) expect(canPayBack(l, r)).toBe(true);
+          if (r.beforeTab) {
+            expect(asIsType(r)).not.toBe("Payback");
+            expect(left.has(r.id)).toBe(false);
+          } else if (asIsType(r) === "Payback") {
+            expect(left.has(r.id)).toBe(true);
+          }
+          // Money out is main's rule whatever the date or words: a Transfer only for your own money moving.
+          if (r.amount < 0) expect(asIsType(r)).toBe(r.bankDetail !== undefined && OWN_MONEY_MOVES.includes(r.bankDetail) ? "Transfer" : "Spending");
+          // The start date changes only money in that could be a person.
+          if (!mayBeAPerson(r)) expect(asIsType({ ...r, beforeTab: !r.beforeTab })).toBe(asIsType(r));
+        }
+        // Untouched rows are all yours: what you paid is your spend, and nobody owes you.
+        const t = totals(l, { tz: UTC });
+        expect(t.totalPaid).toBe(t.yourSpend);
+        expect(t.paidForOthers).toBe(0);
+        expect(owedToYou(l).total).toBe(0);
+        expect(check(l)).toEqual([]);
+      }),
+    );
   });
 });

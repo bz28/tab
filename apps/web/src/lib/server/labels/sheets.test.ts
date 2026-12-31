@@ -66,7 +66,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(sheet.closedBy).toEqual({ kind: "link", paymentRowId: d.row("venmo-alex-40") });
   });
 
-  test("H6 no nudge for a period reaching before your start date (those rows are as the bank labeled them)", async () => {
+  test("H6 a period reaching before your start date asks only about rows from it on (older ones are as the bank labeled them)", async () => {
     await fresh();
     const tab = await d.view();
     const december = homeView(tab, { kind: "month", from: "2026-12-01", to: "2026-12-31" }, "2026-12-29");
@@ -74,7 +74,9 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(december.needCategory.payments).toBeGreaterThan(0);
     const year = homeView(tab, { kind: "year", from: "2026-01-01", to: "2026-12-31" }, "2026-12-29");
     expect(year.beforeTab).not.toBe("none");
-    expect(year.needCategory).toEqual({ payments: 0, cents: 0 });
+    expect(year.needCategory).toEqual(december.needCategory);
+    const november = homeView(tab, { kind: "month", from: "2026-11-01", to: "2026-11-30" }, "2026-12-29");
+    expect(november.needCategory).toEqual({ payments: 0, cents: 0 });
   });
 
   test("H6 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {

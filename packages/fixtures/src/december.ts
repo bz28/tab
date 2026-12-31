@@ -113,6 +113,36 @@ export const rows: Row[] = [
   row({ id: "nye-bar", accountId: "sapphire", amount: -6500, name: "Bar Goto", postedDate: "2027-01-02", authorizedAt: "2027-01-01T04:30:00Z", bankCategoryId: "bars" }),
 ];
 
+/**
+ * Money in and transfers from November, before Tab starts on Dec 1 (G15–G19):
+ * the kinds two years of real history is full of, with Plaid's own words
+ * (`bankCategory`, `bankDetail`), as a loaded row has them. Kept out of `rows`
+ * (the month Plaid's sandbox recording holds); tests add them to a December
+ * user. Money in takes the type the bank's words give it (one table, any date), and none waits to be linked.
+ */
+export const beforeTabRows: Row[] = [
+  // Income: a paycheck, and casino winnings.
+  row({ id: "nov-paycheck", accountId: "checking", amount: 240000, name: "Acme Payroll", postedDate: "2026-11-13", bankCategoryId: "income", bankCategory: "INCOME", bankDetail: "INCOME_WAGES" }),
+  row({ id: "nov-casino", accountId: "checking", amount: 40000, name: "Borgata", postedDate: "2026-11-14", bankCategoryId: null, bankCategory: "ENTERTAINMENT", bankDetail: "ENTERTAINMENT_CASINOS_AND_GAMBLING" }),
+  // Money back from a merchant: a Refund, lowering November's travel.
+  row({ id: "nov-delta-refund", accountId: "sapphire", amount: 1240, name: "Delta", postedDate: "2026-11-21", bankCategoryId: "travel", bankCategory: "TRAVEL", bankDetail: "TRAVEL_FLIGHTS" }),
+  // Your own and borrowed money moving: a card payment arriving, a credit on the car loan, a cash advance. Transfers.
+  row({ id: "nov-card-payment-in", accountId: "sapphire", amount: 50000, name: "Payment Thank You-Mobile", postedDate: "2026-11-16", bankCategoryId: null, bankCategory: "LOAN_PAYMENTS", bankDetail: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" }),
+  row({ id: "nov-auto-loan-credit", accountId: "checking", amount: 41200, name: "Toyota Financial", postedDate: "2026-11-17", bankCategoryId: null, bankCategory: "LOAN_PAYMENTS", bankDetail: "LOAN_PAYMENTS_OTHER_PAYMENT" }),
+  row({ id: "nov-cash-advance", accountId: "sapphire", amount: 25000, name: "Cash advance", postedDate: "2026-11-18", bankCategoryId: null, bankCategory: "LOAN_DISBURSEMENTS", bankDetail: "LOAN_DISBURSEMENTS_CASH_ADVANCES" }),
+  // Friends paying you, as Plaid sometimes files them: INCOME into Venmo, and INCOME into checking from Zelle by name.
+  // Before Tab, quiet: Income, as the bank says. (From the start date on they'd be Paybacks that ask.)
+  row({ id: "nov-venmo-sam-income", accountId: "venmo", amount: 2700, name: "Sam Park", postedDate: "2026-11-19", bankCategoryId: "income", bankCategory: "INCOME", bankDetail: "INCOME_OTHER_INCOME" }),
+  row({ id: "nov-zelle-jordan-income", accountId: "checking", amount: 2200, name: "Zelle from Jordan Lee", postedDate: "2026-11-20", bankCategoryId: "income", bankCategory: "INCOME", bankDetail: "INCOME_OTHER_INCOME" }),
+  // The card payment's checking side: pairs with the card's, both kept as the bank labeled them.
+  row({ id: "nov-card-payment-out", accountId: "checking", amount: -50000, name: "Payment to Chase card ending 4821", postedDate: "2026-11-16", bankCategoryId: null, bankCategory: "LOAN_PAYMENTS", bankDetail: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" }),
+  // A Venmo from Alex with no category: counts nowhere, but you can still link it by hand.
+  row({ id: "nov-venmo-alex", accountId: "venmo", amount: 4500, name: "Alex Chen", postedDate: "2026-11-24", bankCategoryId: null }),
+  // A Zelle in: quiet as a Transfer. A Zelle to a friend: Spending, as on any date.
+  row({ id: "nov-zelle-sam", accountId: "checking", amount: 2500, name: "Zelle from Sam Park", postedDate: "2026-11-25", bankCategoryId: null, bankCategory: "TRANSFER_IN", bankDetail: "TRANSFER_IN_ACCOUNT_TRANSFER" }),
+  row({ id: "nov-zelle-to-jordan", accountId: "checking", amount: -1800, name: "Zelle payment to Jordan Lee", postedDate: "2026-11-26", bankCategoryId: null, bankCategory: "TRANSFER_OUT", bankDetail: "TRANSFER_OUT_ACCOUNT_TRANSFER" }),
+];
+
 /** A debt from before Tab: Alex owes $40 (G12). */
 export const startingBalances: StartingBalance[] = [
   { id: "alex-before-tab", person: "alex", amount: 4000, date: "2026-11-30" },
