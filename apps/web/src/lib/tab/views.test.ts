@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, typesFor, views } from "./views";
+import { byMonth, filtersFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -92,4 +92,35 @@ test("R12 the Filters count leaves out the dates: a Home link's period is the li
   const { activeFilterCount } = await import("./views");
   expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31" })).toBe(0);
   expect(activeFilterCount({ ...noFilters, from: "2026-12-01", to: "2026-12-31", category: "c1" })).toBe(1);
+});
+
+describe("S4 who a row is about", () => {
+  const state = (people: { id: string; name: string }[], settlements: unknown[] = []) =>
+    ({ ledger: { people, settlements } }) as unknown as Parameters<typeof shortName>[0];
+  const people = [
+    { id: "alex", name: "Alex Chen" },
+    { id: "sam", name: "Sam Park" },
+    { id: "alex2", name: "alex Kim" },
+  ];
+  test("a first name, unless someone else has it too", () => {
+    expect(shortName(state(people), "sam")).toBe("Sam");
+    expect(shortName(state(people), "alex")).toBe("Alex Chen");
+    expect(shortName(state(people.slice(0, 2)), "alex")).toBe("Alex");
+  });
+  test("the people in its shares, and whose shares a payment pays back, never you", () => {
+    const row = { id: "tacos" } as never;
+    const split = { row, labels: { shares: [{ person: "me" }, { person: "sam" }, { person: "alex" }] } } as never;
+    expect(peopleOn(state(people), split)).toEqual(["sam", "alex"]);
+    const venmo = { row: { id: "venmo" }, labels: { shares: [] } } as never;
+    expect(peopleOn(state(people, [{ kind: "link", paymentRowId: "venmo", share: { rowId: "tacos", person: "alex" } }]), venmo)).toEqual(["alex"]);
+  });
+});
+
+test("S5 rows by month, newest first, as the list gives them", () => {
+  const rows = ["2027-01-02", "2026-12-31", "2026-12-01", "2025-03-04"].map((date) => ({ date })) as never[];
+  expect(byMonth(rows).map((m) => [m.month, m.rows.length])).toEqual([
+    ["2027-01", 1],
+    ["2026-12", 2],
+    ["2025-03", 1],
+  ]);
 });

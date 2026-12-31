@@ -14,12 +14,15 @@ export function Sheet({
   title,
   description,
   children,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: React.ReactNode;
   children: React.ReactNode;
+  /** Where focus goes once it closes (call `preventDefault` to put it somewhere else than what opened it). */
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -27,6 +30,7 @@ export function Sheet({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           {...(description ? {} : { "aria-describedby": undefined })}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
           className={cn(
             "fixed z-50 flex max-h-[90dvh] flex-col gap-5 overflow-y-auto bg-card p-6 shadow-xl outline-none",
             "inset-x-0 bottom-0 rounded-t-2xl pb-[calc(1.5rem+env(safe-area-inset-bottom))] data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom",

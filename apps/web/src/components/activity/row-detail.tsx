@@ -20,7 +20,9 @@ import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import { pairBreaks } from "@/lib/labels/changes";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, formatDay, isSaid, rowById, SAID, startWords, typesFor, withoutNotice } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
 function typeEffect(type: RowType, category: string | null, added: boolean): string {
@@ -44,8 +46,12 @@ function typeEffect(type: RowType, category: string | null, added: boolean): str
   }
 }
 
-/** One row: its type, category, note, shares, links and history, all editable here. Every edit says "Saved", with Undo. */
-export function RowDetail({ rowId }: { rowId: string }) {
+/**
+ * One row: its type, category, note, shares, links and history, all editable here. Every edit says "Saved",
+ * with Undo. `embedded`: beside Activity's list on a laptop, under a heading of its own with Open (its own screen).
+ */
+export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: { href: string } }) {
+  const thisYear = useThisYear();
   const tab = useTabView();
   const state = tab.state;
   const store = useTabStore();
@@ -54,18 +60,20 @@ export function RowDetail({ rowId }: { rowId: string }) {
   // Opened on a change just saved to a row you added (Add, or an edit's next version): say so, with Undo.
   const done = params.get("done");
   const said = params.get("said");
-  const { notice, change, undo } = useRowNotice(store, done && isSaid(said) ? { text: SAID[said], undo: done } : null);
+  const { notice, change, undo } = useRowNotice(store, !embedded && done && isSaid(said) ? { text: SAID[said], undo: done } : null);
   // The list's filters, without the one-time notice.
   const listQuery = withoutNotice(params);
   useEffect(() => {
-    if (done) router.replace(`/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`, { scroll: false });
-  }, [done, listQuery, rowId, router]);
+    if (done && !embedded) router.replace(`/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`, { scroll: false });
+  }, [done, embedded, listQuery, rowId, router]);
   // A type that would take a paired row out of its pair waits here until you say to unpair it.
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
   const backHref = `/activity${listQuery ? `?${listQuery}` : ""}`;
   const view = rowById(tab, rowId);
 
   // Not here: a row you added that moved to another version (an edit, an Undo) opens there; one deleted says so, with Undo.
+  // Beside Activity's list, a row that just went leaves the panel empty until you pick another.
+  if (!view && embedded) return null;
   if (!view) return <RowGone rowId={rowId} backHref={backHref} listQuery={listQuery} />;
 
   const { labels, row } = view;
@@ -87,15 +95,25 @@ export function RowDetail({ rowId }: { rowId: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={row.name} back={{ href: backHref, label: "Activity" }} leading={<MerchantTile name={row.name} logoUrl={row.logoUrl} size="lg" />} />
+      {embedded ? (
+        <header className="flex items-center gap-3">
+          <MerchantTile name={row.name} logoUrl={row.logoUrl} />
+          <h2 className="min-w-0 flex-1 truncate text-title font-semibold">{row.name}</h2>
+          <Button asChild variant="ghost" size="sm">
+            <Link href={embedded.href}>Open</Link>
+          </Button>
+        </header>
+      ) : (
+        <PageHeader title={row.name} back={{ href: backHref, label: "Activity" }} leading={<MerchantTile name={row.name} logoUrl={row.logoUrl} size="lg" />} />
+      )}
 
       <div className="-mt-2 flex flex-col gap-2">
-        <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className="text-[4rem]" />
+        <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className={embedded ? "text-[3rem]" : "text-[4rem]"} />
         {row.venmoNote && <p data-testid="venmo-note" className="text-muted-foreground">“{row.venmoNote}”</p>}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
           <span>{accountLabel(view)}</span>
           <span aria-hidden>·</span>
-          <span>{formatDay(view.date)}</span>
+          <span>{formatDay(view.date, thisYear, { weekday: true })}</span>
           {badgesOf(view).map((badge) => (
             <RowBadge key={badge.kind} badge={badge} />
           ))}
@@ -109,7 +127,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
 
       {view.asBankLabeled && (
         <p data-testid="before-tab-note" className="rounded-lg bg-secondary px-3 py-2 text-caption text-muted-foreground">
-          From before {startWords(state.startDate)}, when Tab starts for you (a week before you connected), as the bank labeled it. You
+          From before {formatDay(state.startDate, thisYear)}, when Tab starts for you (a week before you connected), as the bank labeled it. You
           can still change it.
         </p>
       )}
@@ -178,7 +196,7 @@ export function RowDetail({ rowId }: { rowId: string }) {
             <Link href={`/activity/${encodeURIComponent(refundOf.row.id)}`} className="hit font-medium text-link">
               {refundOf.row.name}
             </Link>{" "}
-            (<Money cents={refundOf.row.amount} signed />, {formatDay(refundOf.date)}). It lowers what that cost, and each share of it.{" "}
+            (<Money cents={refundOf.row.amount} signed />, {formatDay(refundOf.date, thisYear, { weekday: true })}). It lowers what that cost, and each share of it.{" "}
             <Link href={refundHref} className="hit font-medium text-link">
               Change the charge
             </Link>

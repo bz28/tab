@@ -1,0 +1,151 @@
+import type { Page } from "@playwright/test";
+
+import { expect, isPhone, screenshot, test } from "./december";
+import { addRows } from "./seed-accounts";
+
+/**
+ * Activity you can find things in (S1–S6): every date says its year when it isn't this one, quick date
+ * ranges, a header that names what's listed, split rows that say who, month headers you can jump between,
+ * and a laptop table with the row beside it. Made-up rows only.
+ */
+
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+}
+
+const rows = (page: Page) => page.getByTestId("activity-row");
+const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="${id}"]`);
+
+/** Today in New York, as the app reads it (`YYYY-MM-DD`). */
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+
+/**
+ * Every time `day` ("Jan 14") is written on the page, it's followed by its year: a date from another year
+ * never reads like this year's. And it's written at least once, so the sweep saw it.
+ */
+async function expectYearEverywhere(page: Page, day: string, year: string) {
+  const text = await page.locator("body").innerText();
+  const all = text.match(new RegExp(`${day}\\b`, "gi")) ?? [];
+  expect(all.length, `"${day}" on ${page.url()}`).toBeGreaterThan(0);
+  expect(text.match(new RegExp(`${day}\\b(?!, ${year})`, "gi")) ?? [], `"${day}" without ", ${year}" on ${page.url()}`).toEqual([]);
+}
+
+test("S1 a payment from 2025 says 2025 on every screen it shows on: Activity, its row, the panel, Split, a person, Home, a payback card", async ({ page, december }, testInfo) => {
+  await addRows(page, [{ account: "Chase Sapphire", amount: -4800, name: "Ippudo", date: "2025-01-14" }]);
+  await open(page, "/activity?q=ippudo");
+  const ippudo = rows(page).first();
+  const id = await ippudo.getAttribute("data-row-id");
+  await expectYearEverywhere(page, "Jan 14", "2025");
+  // The header's range too: a list from one other year names it.
+  await expect(page.getByTestId("activity-summary")).toHaveText("“ippudo” · 1 payment · Jan 14, 2025");
+  await screenshot(page, testInfo, "S1-activity-2025");
+
+  // Split it with Alex: his share is dated 2025 wherever it's listed.
+  await open(page, `/activity/${id}/split`);
+  await page.getByRole("radio", { name: "Even" }).click();
+  await page.getByRole("button", { name: "Add someone" }).click();
+  await page.getByRole("button", { name: "Alex Chen", exact: true }).click();
+  await page.getByRole("button", { name: /^Save( split)?$/ }).click();
+  await page.getByRole("status").filter({ hasText: "Split saved" }).waitFor();
+
+  for (const path of [`/activity/${id}`, `/people/${december.people["alex"]}`, "/"]) {
+    await open(page, path);
+    await expectYearEverywhere(page, "Jan 14", "2025");
+  }
+  // Alex's $150 Venmo, as a card in To review: his open shares, the 2025 one with its year.
+  await open(page, `/review?row=${december.rows["venmo-alex-150"]}`);
+  await expect(page.getByTestId("card-slot")).toBeVisible();
+  await expectYearEverywhere(page, "Jan 14", "2025");
+  await screenshot(page, testInfo, "S1-payback-card-2025");
+});
+
+test("S2 Dates: This week, Last month and the rest are one tap, named on the chip and in the header", async ({ page }, testInfo) => {
+  await open(page, "/activity");
+  await expect(page.getByTestId("dates-chip")).toHaveText("Any time");
+  await page.getByTestId("dates-chip").click();
+  const sheet = page.getByRole("dialog", { name: "Dates" });
+  for (const name of ["Any time", "This week", "Last week", "This month", "Last month", "This year"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  await screenshot(page, testInfo, "S2-dates-sheet");
+  await sheet.getByRole("button", { name: "This month", exact: true }).click();
+  await sheet.getByRole("button", { name: /^Show \d+ payments?$/ }).click();
+  await expect(page.getByTestId("dates-chip")).toHaveText("This month");
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^This month · \d+ payments?/);
+  // The address holds exactly this month, so Back and a shared link land on it.
+  const [y, m] = today().split("-").map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  await expect(page).toHaveURL(new RegExp(`from=${y}-${String(m).padStart(2, "0")}-01&to=${y}-${String(m).padStart(2, "0")}-${last}`));
+  // One tap takes it off.
+  await page.getByRole("button", { name: "This month: take this filter off" }).click();
+  await expect(page.getByTestId("dates-chip")).toHaveText("Any time");
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · /);
+
+  // Filters offers the same ranges.
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: "Last week", exact: true }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show \d+ payments?$/ }).click();
+  await expect(page.getByTestId("dates-chip")).toHaveText("Last week");
+
+  // Home's period control has Week, the same week.
+  await open(page, "/");
+  await page.getByRole("navigation", { name: "Period" }).getByRole("link", { name: "Week" }).click();
+  await expect(page).toHaveURL(/p=week/);
+  await expect(page.getByTestId("period")).toHaveText(/^[A-Z][a-z]{2} \d+(, \d{4})? – [A-Z][a-z]{2} \d+, \d{4}$/);
+});
+
+test("S3 the header names what's shown: the search, then how many and when", async ({ page }) => {
+  await open(page, "/activity");
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ payments · Nov \d+, 2026 – Jan \d+, 2027$/);
+  await page.getByRole("searchbox", { name: "Search payments" }).fill("whole foods");
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^“whole foods” · 2 payments · Nov 20 – Dec 8(, 2026)?$/);
+  await page.getByRole("button", { name: "Transfers", exact: true }).click();
+  await expect(page.getByTestId("activity-summary")).toHaveText("“whole foods” · Transfers · 0 payments");
+});
+
+test("S4 split rows say who they're split with, and a person filter shows their share", async ({ page, december }) => {
+  await open(page, "/activity");
+  const tickets = row(page, december.rows["tickets"]);
+  if (isPhone(test.info())) await expect(tickets.getByTestId("row-people")).toHaveText("with Alex, Sam");
+  else await expect(tickets.getByTestId("row-people-column")).toHaveText("Alex, Sam");
+  await open(page, `/activity?person=${december.people["alex"]}`);
+  await expect(row(page, december.rows["tickets"]).getByTestId("person-share")).toHaveText("Alex's share $70.00");
+});
+
+test("S5 months: a sticky header with what the month adds up to, the same as Home's; tap it to jump to another month", async ({ page }, testInfo) => {
+  await open(page, "/?p=month&from=2026-12-01");
+  const homeSpend = (await page.getByTestId("your-spend").innerText()).replace(/\s+/g, "");
+  await open(page, "/activity");
+  await expect(page.getByTestId("month-header")).toHaveText(["January 2027", "December 2026", "November 2026"]);
+  const december = page.locator('[data-testid="month"][data-month="2026-12"]');
+  await expect(december.getByTestId("month-total")).toContainText(homeSpend);
+
+  await page.getByTestId("month-header").first().click();
+  const picker = page.getByRole("dialog", { name: "Jump to a month" });
+  await expect(picker.getByRole("button", { name: /^November 2026, \d+ payments$/ })).toBeVisible();
+  await screenshot(page, testInfo, "S5-month-picker");
+  await picker.getByRole("button", { name: /^November 2026/ }).click();
+  await expect(picker).toHaveCount(0);
+  const november = page.locator('[data-testid="month"][data-month="2026-11"]').getByTestId("month-header");
+  await expect(november).toBeFocused();
+  await expect.poll(async () => (await november.boundingBox())?.y ?? 999).toBeLessThan(80);
+  await screenshot(page, testInfo, "S5-jumped-to-november", { fullPage: false });
+});
+
+test("S6 on a laptop, a table: a click shows the whole row beside the list, Open its own screen; a phone opens it", async ({ page, december }, testInfo) => {
+  await open(page, "/activity");
+  const tickets = row(page, december.rows["tickets"]);
+  await tickets.getByRole("link").click();
+  if (isPhone(testInfo)) {
+    await expect(page.getByRole("heading", { level: 1, name: "Ticketmaster" })).toBeVisible();
+    return;
+  }
+  const panel = page.getByTestId("row-panel");
+  await expect(panel.getByRole("heading", { level: 2, name: "Ticketmaster" })).toBeVisible();
+  await expect(page).toHaveURL(/\/activity$/);
+  await expect(tickets).toHaveAttribute("data-selected", "true");
+  // The whole row, editable beside the list: its type, category and history.
+  await expect(panel.getByRole("radiogroup", { name: "Type" })).toBeVisible();
+  await screenshot(page, testInfo, "S6-laptop-table", { fullPage: false });
+  await panel.getByRole("link", { name: "Open" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ticketmaster" })).toBeVisible();
+});

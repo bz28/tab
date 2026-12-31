@@ -1,15 +1,15 @@
 "use client";
 
 import { countedIn, NEW_YORK, totals } from "@tab/ledger";
-import { ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
+import { CalendarDays, ChevronRight, GitCompareArrows, Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AddRowButton } from "@/components/activity/added-row-sheet";
-import { Chip, FiltersSheet } from "@/components/activity/filters-sheet";
-import { RowItem } from "@/components/activity/row-item";
-import { RowPanel } from "@/components/activity/row-panel";
+import { ActivityList } from "@/components/activity/activity-list";
+import { Chip, DatesSheet, FiltersSheet } from "@/components/activity/filters-sheet";
+import { RowDetail } from "@/components/activity/row-detail";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
@@ -17,18 +17,19 @@ import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
+import { rangeWords } from "@/lib/tab/period";
 import { useTabSaving, useTabView } from "@/lib/tab/store";
+import { useLaptop } from "@/lib/laptop";
+import { useToday } from "@/lib/tab/today";
 import {
   activeFilterCount,
-  byDay,
   categoryName,
   NO_CATEGORY,
   filterRows,
   filtersFrom,
   filtersToQuery,
-  formatDay,
-  startWords,
   noFilters,
   views,
   type Filters,
@@ -37,10 +38,6 @@ import { cn } from "@/lib/utils";
 
 /** Payments drawn per page of the list. */
 const PAGE = 150;
-
-const dayShort = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-/** "Nov 20". */
-const shortDay = (day: string) => dayShort.format(new Date(`${day}T12:00:00Z`));
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
@@ -53,6 +50,9 @@ const isTyping = (target: EventTarget | null) =>
  */
 export function ActivityScreen() {
   const tab = useTabView();
+  const laptop = useLaptop();
+  const today = useToday();
+  const thisYear = today.slice(0, 4);
   const saving = useTabSaving();
   const router = useRouter();
   const pathname = usePathname();
@@ -110,7 +110,6 @@ export function ActivityScreen() {
   // Years of history are thousands of payments: the list draws a page at a time, the next as you near its end.
   const [pages, setPages] = useState(1);
   const drawn = rows.slice(0, Math.max(pages * PAGE, selected + 1));
-  const groups = byDay(drawn);
   const more = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = more.current;
@@ -128,7 +127,7 @@ export function ActivityScreen() {
   const asks = askIds.length;
 
   const [sheetOpen, setSheetOpen] = useState(false);
-  const position = new Map(rows.map((v, i) => [v.row.id, i]));
+  const [datesOpen, setDatesOpen] = useState(false);
   const listRef = useRef<HTMLUListElement | null>(null);
 
   /** Changes some filters, over the newest ones asked for and what's in the box. Writes the address at once. */
@@ -163,10 +162,12 @@ export function ActivityScreen() {
         setSelected(next);
         return;
       }
-      const current = list[at];
+      // A row you've moved focus to (Tab) is the one the keys act on; otherwise the selected one.
+      const focused = event.target instanceof HTMLElement && event.target.hasAttribute("data-row-link") ? event.target.closest("[data-row-id]")?.getAttribute("data-row-id") : null;
+      const current = focused ? list.find((v) => v.row.id === focused) : list[at];
       if (!current) return;
       // Enter on a button or link of its own (Filters, a ✓) does that thing, not ours.
-      const onRow = event.target === document.body || (event.target instanceof HTMLElement && event.target.hasAttribute("data-row-link"));
+      const onRow = event.target === document.body || !!focused;
       if (event.key === "Enter" && !onRow) return;
       if (event.key === "Enter" || key === "o") {
         event.preventDefault();
@@ -196,30 +197,45 @@ export function ActivityScreen() {
   // What the rows on screen add up to (the ledger's totals for exactly these rows), so a number on Home matches its list.
   const listed = useMemo(() => totals(tab.state.ledger, { tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) }), [tab, rows]);
 
-  // On a laptop the selected row (J/K, or the first) sits beside the list.
+  // On a laptop the selected row (a click, J/K, or the first) sits beside the list, all of it.
   const panelRow = rows[selected] ?? rows[0];
-  // What the list covers: its first and last day.
+  // What the list covers: its first and last day, with the years when they aren't this one.
   const days = rows.map((v) => v.date).sort();
-  const span = days.length ? (days[0] === days.at(-1) ? shortDay(days[0] ?? "") : `${shortDay(days[0] ?? "")} – ${shortDay(days.at(-1) ?? "")}`) : null;
+  const first = days[0];
+  const last = days.at(-1);
+  const span = first && last ? formatRange(first, last, thisYear) : null;
   // Each filter that's on, by name, and what taking it off leaves.
   const personNameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name ?? "Someone";
+  const dated = !!(filters.from || filters.to);
   const onFilters: { key: string; label: string; off: Partial<Filters> }[] = [
-    ...(filters.from || filters.to ? [{ key: "date", label: filters.from && filters.to ? `${shortDay(filters.from)} – ${shortDay(filters.to)}` : filters.from ? `From ${shortDay(filters.from)}` : `To ${shortDay(filters.to ?? "")}`, off: { from: null, to: null } }] : []),
     ...(filters.account ? [{ key: "account", label: tab.state.accounts.find((a) => a.id === filters.account)?.name ?? "An account", off: { account: null } }] : []),
     ...(filters.category ? [{ key: "category", label: filters.category === NO_CATEGORY ? "No category" : categoryName(tab.state, filters.category), off: { category: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
   ];
+  const viewLabel = views.find((v) => v.value === filters.view)?.label;
+  // The header names what's shown: the search, the view, the dates and each filter, then how many and when.
+  const what = [
+    filters.q.trim() ? `“${filters.q.trim()}”` : null,
+    filters.view !== "all" ? viewLabel : null,
+    dated ? rangeWords(filters.from, filters.to, today) : null,
+    ...onFilters.map((f) => f.label),
+  ].filter(Boolean);
+  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", rows.length === 1 ? "1 payment" : `${rows.length} payments`, span].filter(Boolean).join(" · ");
+  const beforeNote = (
+    <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
+      Before {formatDay(tab.state.startDate, thisYear)}, a week before you connected: shown as the bank labeled them. You can still open and change any of
+      them.
+    </p>
+  );
 
   return (
-    <div className="grid gap-x-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+    <div className="grid gap-x-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_26rem]">
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Activity"
         subtitle={
-          <span data-testid="activity-summary">
-            {[views.find((v) => v.value === filters.view)?.label === "All" ? "All payments" : views.find((v) => v.value === filters.view)?.label, `${rows.length}`, span].filter(Boolean).join(" · ")}
-          </span>
+          <span data-testid="activity-summary">{summary}</span>
         }
         action={
           <div className="flex items-center gap-3">
@@ -269,6 +285,22 @@ export function ActivityScreen() {
       </div>
 
       <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
+        {/* When: one tap opens This week, Last month… (the same periods as Home's) or any days. */}
+        <Chip on={dated} onClick={() => setDatesOpen(true)} data-testid="dates-chip" aria-label={`Dates: ${rangeWords(filters.from, filters.to, today)}. Change`}>
+          <CalendarDays className="size-4" aria-hidden />
+          {rangeWords(filters.from, filters.to, today)}
+        </Chip>
+        {dated && (
+          <button
+            type="button"
+            data-testid="filter-chip"
+            onClick={() => go({ from: null, to: null })}
+            aria-label={`${rangeWords(filters.from, filters.to, today)}: take this filter off`}
+            className="tap -ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-foreground"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        )}
         {views.map((v) => (
           <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
             {v.label}
@@ -293,11 +325,9 @@ export function ActivityScreen() {
       {anyFilter ? (
         <div className="-mt-2 flex items-start justify-between gap-3 text-caption text-muted-foreground">
           <span data-testid="list-totals" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1.5">
-            <span>{rows.length === 1 ? "1 payment" : `${rows.length} payments`}</span>
-            {/* Under one of Home's numbers, its line above already says what these rows add up to. */}
+            {/* Under one of Home's numbers, its line above already says what these rows add up to; the header says how many. */}
             {!heading && (
               <>
-                <span aria-hidden>·</span>
                 <span className="inline-flex items-baseline gap-1">
                   <Term name="yourSpend" label="your spend" />
                   <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed.yourSpend} /></span>
@@ -359,35 +389,20 @@ export function ActivityScreen() {
           <p>Try another search, or clear the filters.</p>
         </EmptyState>
       ) : (
-        <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-5">
-          {groups.map((group, g) => {
-            const firstBefore = group.rows[0]?.row.beforeTab && !groups[g - 1]?.rows[0]?.row.beforeTab;
-            return (
-              <li key={group.date} className="flex flex-col gap-2">
-                {firstBefore && (
-                  <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
-                    Before {startWords(tab.state.startDate)}, a week before you connected: shown as the bank labeled them. You
-                    can still open and change any of them.
-                  </p>
-                )}
-                <h2 className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">{formatDay(group.date)}</h2>
-                <ul className="divide-y border-b">
-                  {group.rows.map((view) => {
-                    const i = position.get(view.row.id) ?? -1;
-                    return (
-                      <RowItem
-                        key={view.row.id}
-                        view={view}
-                        href={hrefOf(view.row.id)}
-                        selected={i === selected}
-                      />
-                    );
-                  })}
-                </ul>
-              </li>
-            );
-          })}
-        </ul>
+        <ActivityList
+          tab={tab}
+          rows={rows}
+          drawn={drawn}
+          selected={selected}
+          beside={panelRow && laptop ? Math.max(selected, 0) : -1}
+          hrefOf={hrefOf}
+          onSelect={setSelected}
+          onReveal={(count) => setPages((p) => Math.max(p, Math.ceil(count / PAGE)))}
+          counted={filters.view === "all" ? (heading?.counted ?? "yourSpend") : null}
+          person={filters.person}
+          startNote={beforeNote}
+          listRef={listRef}
+        />
       )}
       {drawn.length < rows.length && (
         <div ref={more} data-testid="more-rows" className="py-4 text-center text-caption text-muted-foreground">
@@ -407,6 +422,17 @@ export function ActivityScreen() {
         </span>
       </p>
 
+      <DatesSheet
+        open={datesOpen}
+        onOpenChange={setDatesOpen}
+        filters={shown}
+        tab={tab}
+        onApply={(dates) => {
+          setDatesOpen(false);
+          go(dates);
+        }}
+      />
+
       <FiltersSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
@@ -420,7 +446,13 @@ export function ActivityScreen() {
         }}
       />
     </div>
-    {panelRow && <RowPanel view={panelRow} href={hrefOf(panelRow.row.id)} splitHref={splitHref(panelRow.row.id)} />}
+    {panelRow && laptop && (
+      // The selected row beside the list on a laptop: all of it, as its own screen shows it, editable here.
+      // Only on a laptop: a phone never draws it (nor reads its history), even hidden.
+      <aside aria-label="Selected row" data-testid="row-panel" className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto rounded-[18px] border bg-card p-5">
+        <RowDetail key={panelRow.row.id} rowId={panelRow.row.id} embedded={{ href: hrefOf(panelRow.row.id) }} />
+      </aside>
+    )}
     </div>
   );
 }

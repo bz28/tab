@@ -191,24 +191,22 @@ export function filtersToQuery(filters: Filters): string {
  */
 export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
 
-function involves(state: TabState, view: RowView, person: string): boolean {
-  if (view.labels.shares.some((s) => s.person === person)) return true;
-  return state.ledger.settlements.some(
-    (s) =>
-      "rowId" in s.share &&
-      s.share.person === person &&
-      ((s.kind === "link" && s.paymentRowId === view.row.id) || s.share.rowId === view.row.id),
-  );
-}
-
-/** Everyone a row is about besides you: the people in its shares, and whose shares a payment pays back. */
-function peopleOn(state: TabState, view: RowView): string[] {
+/** Everyone a row is about besides you, in the order they're on it: the people in its shares, and whose shares a payment pays back. */
+export function peopleOn(state: TabState, view: Pick<RowView, "row" | "labels">): string[] {
   const ids = new Set(view.labels.shares.map((s) => s.person));
   for (const s of state.ledger.settlements) {
     if ("rowId" in s.share && ((s.kind === "link" && s.paymentRowId === view.row.id) || s.share.rowId === view.row.id)) ids.add(s.share.person);
   }
   ids.delete(ME);
-  return [...ids].map((id) => state.ledger.people.find((p) => p.id === id)?.name ?? "");
+  return [...ids];
+}
+
+/** A person as a list names them: their first name ("Alex"), or their whole name when someone else has that first name too. */
+export function shortName(state: TabState, id: string): string {
+  const name = state.ledger.people.find((p) => p.id === id)?.name ?? "Someone";
+  const first = name.split(" ")[0] ?? name;
+  const twin = state.ledger.people.some((p) => p.id !== id && (p.name.split(" ")[0] ?? p.name).toLowerCase() === first.toLowerCase());
+  return twin ? name : first;
 }
 
 function matches(state: TabState, view: RowView, q: string): boolean {
@@ -217,7 +215,7 @@ function matches(state: TabState, view: RowView, q: string): boolean {
   const haystack = [
     view.row.name,
     // "alex" finds Los Tacos when Alex has a share of it, not only rows with Alex in the name.
-    ...peopleOn(state, view),
+    ...peopleOn(state, view).map((id) => state.ledger.people.find((p) => p.id === id)?.name ?? ""),
     view.note ?? "",
     view.row.venmoNote ?? "",
     view.category?.name ?? "",
@@ -255,7 +253,7 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
       } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
         return false;
       }
-      if (filters.person && !involves(state, v, filters.person)) return false;
+      if (filters.person && !peopleOn(state, v).includes(filters.person)) return false;
       if (filters.from && v.date < filters.from) return false;
       if (filters.to && v.date > filters.to) return false;
       return matches(state, v, filters.q);
@@ -265,6 +263,18 @@ export function filterRows(tab: TabView, filters: Filters): RowView[] {
         ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
         : b.date.localeCompare(a.date),
     );
+}
+
+/** Rows grouped by month (`YYYY-MM`), newest month first, as the list gives them. */
+export function byMonth(rows: RowView[]): { month: string; rows: RowView[] }[] {
+  const groups: { month: string; rows: RowView[] }[] = [];
+  for (const view of rows) {
+    const month = view.date.slice(0, 7);
+    const last = groups.at(-1);
+    if (last && last.month === month) last.rows.push(view);
+    else groups.push({ month, rows: [view] });
+  }
+  return groups;
 }
 
 /** Rows grouped by day, newest day first. */
@@ -279,14 +289,6 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
 }
 
 
-
-const dayFormat = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
-/** Your start date in a sentence: "Dec 1" ("before Dec 1, a week before you connected"). */
-export const startWords = (day: string) => shortDay.format(new Date(`${day}T12:00:00Z`));
-const shortDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-/** "Mon, Dec 28" for a `YYYY-MM-DD` day. */
-export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T12:00:00Z`));
 
 /** "Chase Sapphire ··4821", or just "Venmo". */
 /** Where a row's money was: its account with its last four, or "Added by you · Cash" (`accountWords`). */

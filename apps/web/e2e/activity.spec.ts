@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { confirmDrafts, draftsLanded, expect, expectFitsWidth, screenshot, test } from "./december";
+import { confirmDrafts, draftsLanded, expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
 import { addRows } from "./seed-accounts";
 
 /** Opens a screen and waits for React to take over (clicks and screenshots before that are lost or race it). */
@@ -14,9 +14,10 @@ const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="
 const searchBox = (page: Page) => page.getByRole("searchbox", { name: "Search payments" });
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" });
 const history = (page: Page) => page.getByTestId("history-entry");
-/** Opens a row from the list and waits for its own screen (a trip to the server). */
+/** Opens a row from the list and waits for its own screen (a trip to the server). On a laptop a click shows it beside the list first; Open opens it. */
 async function openRow(page: Page, id: string | undefined, name: string) {
   await row(page, id).getByRole("link").click();
+  if (!isPhone(test.info())) await page.getByTestId("row-panel").getByRole("link", { name: "Open" }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 }
 
@@ -175,7 +176,7 @@ test("E4 Neither: the posted row keeps its own labels, and the question doesn't 
 
 test("R12 Activity says what it shows, filters are visible chips, search finds people with shares; a Home number's list counts no filter and shows no match card", async ({ page, december }) => {
   await open(page, "/activity");
-  await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ · Nov \d+ – Jan \d+$/);
+  await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ payments · Nov \d+, 2026 – Jan \d+, 2027$/);
   // A paired half is listed, counted once.
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted once");
   // "alex" finds Ticketmaster: Alex has a share of it.
