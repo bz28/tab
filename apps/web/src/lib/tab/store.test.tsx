@@ -520,9 +520,11 @@ test("V7 a server render of Activity shorter than what's drawn is never shown ov
   store.replace(screenView({ screen: "shell" }, []));
   expect(store.getView().activity?.ids).toHaveLength(300);
   expect(store.getView().rows.find((r) => r.row.id === "r0")?.row.name).toBe("r0");
-  await vi.waitFor(() => expect(store.getStale()).toBe(true));
+  await vi.waitFor(() => expect(store.getStaleWords()).not.toBeNull());
   expect(actions.readScreen).toHaveBeenCalledWith({ ...activity(""), rows: 300, beside: "r250" });
   expect(renderToStaticMarkup(<StaleNotice words={store.getStaleWords()} />)).toContain("This may be behind. Reload to see the latest.");
+  // Nothing was saved: To review never says Saved and never holds its cards for it.
+  expect(store.getStale()).toBe(false);
 });
 
 test("V7 the layout's read never clears the reload notice: the screen's own rows aren't in it", async () => {

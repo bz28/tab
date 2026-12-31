@@ -74,7 +74,7 @@ export interface TabStore {
   moneyIn(): Promise<MoneyInLists>;
   /** Bumps after every saved change, so lists that read history read it again. */
   getVersion(): number;
-  /** A saved change hasn't been loaded back and the last load failed: the screens may be behind until a reload. */
+  /** A save of yours hasn't been loaded back and the last load failed (never a render the screen didn't show: `getStaleWords` says that one). */
   getStale(): boolean;
   /** What the reload notice says: a save of yours not read back, or a change the screen didn't show yet; null when there's none. */
   getStaleWords(): string | null;
@@ -223,9 +223,10 @@ export function createServerStore(initial: TabView): TabStore {
     return result;
   };
   /**
-   * Reads everything back, trying twice: the one rule for every read-back. Only after something was saved
-   * (`saved`) does a read that fails both times bring the Reload notice ("Saved. Reload to see it."): a read
-   * after an answer that never came is just tried, never taken as proof of a save.
+   * Reads the screen back, trying twice: the one rule for every read-back. Only after something was saved (`saved`:
+   * true) does a read that fails both times bring "Saved. Reload to see it." (and To review holds its cards); after a
+   * server render the screen didn't show (`"render"`), "This may be behind. Reload to see the latest.". A read after an
+   * answer that never came is just tried, never taken as proof of a save.
    */
   const loadBack = async (saved: boolean | "render") => {
     if (saved) savedSeq += 1;
@@ -302,7 +303,8 @@ export function createServerStore(initial: TabView): TabStore {
   return {
     getView: () => view,
     getVersion: () => version,
-    getStale: () => savedSeq > loadedSeq && lastLoadFailed,
+    // A save of yours not read back (To review holds its cards for it): only a save, never a render the screen didn't show.
+    getStale: () => lastSaveSeq > loadedSeq && lastLoadFailed,
     getStaleWords: () => (savedSeq > loadedSeq && lastLoadFailed ? (lastSaveSeq > loadedSeq ? "Saved. Reload to see it." : "This may be behind. Reload to see the latest.") : null),
     getSaving: () => saving,
     getPending: () => saving + queued.length,
