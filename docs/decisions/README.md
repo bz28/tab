@@ -47,6 +47,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Home's numbers open their rows](2026-12-31_home_numbers_open_their_rows.md) | One per-row definition of what each total counts, so each of Home's numbers opens exactly its rows; Remind or Add Venmo username for everyone owed |
 | [Rows you add](2026-12-31_rows_you_add.md) | + Add for cash and other money your bank won't show: rows of their own provider ("manual"), versioned on every change, deleted and undone through the write path; option A: never in your spend, their shares count in owed to you |
 | [One people picker](2026-12-31_people_picker.md) | "Who was this for?" is one picker on the card and the Split sheet: the four you split with most, See all N, and a Find someone… search (any part of a name, case and accents aside) with Add "Name" as a new person last |
+| [Who sent a payment](2026-12-31_sender_names.md) | Money in asks "Who is this?" (search your people, or add the name as someone new); saving the payback remembers the name they go by (`person_names`, one person per name, through the write path), so the next payment from it is theirs by itself |
 
 ## Adding a decision
 

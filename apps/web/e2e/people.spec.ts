@@ -19,6 +19,16 @@ const card = (page: Page) => page.getByTestId("review-card");
 const main = (page: Page) => page.getByTestId("main-action");
 const purchase = (page: Page, name: string) => page.getByTestId("purchase").filter({ hasText: name });
 const saved = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text }).waitFor();
+/** "Who is this?" on money in: who Tab takes the sender to be, or the search to say. */
+const whoIs = (page: Page) => page.getByTestId("who-is-this");
+/** Says who sent it: one of your people by name, or someone new ("Add … as a new person"). */
+async function sentBy(page: Page, name: string, { isNew = false } = {}) {
+  const change = whoIs(page).getByRole("button", { name: /^Change who/ });
+  if (await change.isVisible()) await change.click();
+  await whoIs(page).getByRole("searchbox", { name: "Find who sent it" }).fill(name);
+  if (isNew) await whoIs(page).getByRole("button", { name: `Add “${name}” as a new person` }).click();
+  else await whoIs(page).getByRole("checkbox", { name, exact: true }).click();
+}
 
 /** A fresh December plus Island Grind −$173.65 and a Venmo +$47.00 from Sean Diaz, whom Tab doesn't know. */
 async function withSean(email: string): Promise<DecemberIds> {
@@ -32,8 +42,10 @@ test("N1 N2 N4 money in from someone new: what did Sean pay you back for? Island
   // N1: the Venmo row reads as Sean, its note apart.
   await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Sean Diaz");
   await expect(page.getByTestId("venmo-note")).toHaveText("“coffee run ☕”");
-  await expect(card(page)).toContainText("What did Sean pay you back for?");
-  await expect(page.getByTestId("new-person")).toHaveText("Sean Diaz is new to Tab: saving adds them to People.");
+  await expect(card(page)).toContainText("What did this payment pay you back for?");
+  // N4 "Who is this?": Sean as the bank wrote him, one tap from being added.
+  await expect(whoIs(page)).toContainText("From Sean Diaz, as the bank wrote it. Who is this?");
+  await expect(whoIs(page).getByRole("button", { name: "Add “Sean Diaz” as a new person" })).toBeVisible();
   await expect(card(page)).not.toContainText("Tap who sent it");
   await expect(card(page)).not.toContainText("No one owes you anything");
   // Newest first (New Year's Eve's Bar Goto, then on back), older history too (November's Whole Foods is there).
@@ -43,6 +55,8 @@ test("N1 N2 N4 money in from someone new: what did Sean pay you back for? Island
   await page.emulateMedia({ colorScheme: "dark" });
   await screenshot(page, testInfo, "money-in-what-for-night");
   await page.emulateMedia({ colorScheme: "light" });
+  await whoIs(page).getByRole("button", { name: "Add “Sean Diaz” as a new person" }).click();
+  await expect(whoIs(page)).toContainText("Sean Diaz is someone new, Sean Diaz");
   await purchase(page, "Island Grind").getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Island Grind")).toHaveValue("47.00");
   await expect(page.getByTestId("adds-up")).toHaveText("Adds up to $47.00 ✓");
@@ -69,6 +83,7 @@ test("N1 N2 N4 money in from someone new: what did Sean pay you back for? Island
 test("N3 several purchases: amounts change, Save waits until they add up, or you leave the rest on the payment", async ({ page, workerEmail }) => {
   const ids = await withSean(workerEmail);
   await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
+  await sentBy(page, "Sean Diaz", { isNew: true });
   await page.getByLabel("Find a purchase").fill("whole");
   await expect(page.getByTestId("purchase")).toHaveCount(2);
   await purchase(page, "Whole Foods").first().getByRole("checkbox").click();
@@ -109,7 +124,7 @@ test("N3 money in from someone who owes: their shares, named by purchase and per
 test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
   await expect(page.getByText("What did Alex pay you back for?")).toBeVisible();
-  await expect(page.getByLabel("Who it's from")).toHaveValue("Alex Chen");
+  await expect(whoIs(page)).toContainText("From Alex Chen");
   for (const box of await page.getByTestId("purchase").getByRole("checkbox").all()) await expect(box).toHaveAttribute("aria-checked", "false");
   // Save before picking anything saves nothing, and says what's missing.
   await page.getByRole("button", { name: "Save" }).click();
@@ -252,7 +267,7 @@ test("N10 every way into Link (a row's Link, a person's history, a share's payme
   await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
   await page.getByRole("link", { name: "Link", exact: true }).click();
   await page.waitForURL(/\/link/);
-  await expect(page.getByLabel("Who it's from")).toHaveValue("Alex Chen");
+  await expect(whoIs(page)).toContainText("From Alex Chen");
   await nothingPicked();
   // Save one purchase; the sheet comes back with nothing picked and Save waiting.
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
@@ -260,27 +275,28 @@ test("N10 every way into Link (a row's Link, a person's history, a share's payme
   await page.getByRole("button", { name: "Save" }).click();
   await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $110.00 left");
   await nothingPicked();
-  await expect(page.getByLabel("Who it's from")).toHaveValue("Alex Chen");
+  await expect(whoIs(page)).toContainText("From Alex Chen");
 
   // From Alex's page: a payment in his history opens its Link the same way.
   await open(page, `/people/${december.people["alex"]}`);
   await page.locator(`[data-testid="person-item"] a[href*="${december.rows["venmo-alex-150"]}/link"]`).first().click();
   await page.waitForURL(/\/link/);
-  await expect(page.getByLabel("Who it's from")).toHaveValue("Alex Chen");
+  await expect(whoIs(page)).toContainText("From Alex Chen");
   await nothingPicked();
 
-  // A bank deposit names no one: its own name, nothing picked, nobody else put in.
+  // A bank deposit names no one: Who is this?, nothing picked, nobody put in, and its words never offered as a person.
   await open(page, `/activity/${december.rows["deposit"]}/link`);
-  await expect(page.getByLabel("Who it's from")).toHaveValue("Mobile deposit");
-  await nothingPicked();
+  await expect(whoIs(page)).toHaveText(/^Who is this\?/);
+  await expect(whoIs(page).getByRole("button", { name: /as a new person/ })).toHaveCount(0);
+  await expect(page.getByTestId("link-problem")).toContainText("Who is this?");
 });
 
-test("N10 What's owed follows the person From names: another name shows their own shares and what they owed before Tab, never the matched sender's", async ({ page, december }) => {
+test("N10 What's owed follows who sent it: another person shows their own shares and what they owed before Tab, never the matched sender's", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
   const tacos = page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" });
   await expect(tacos).toContainText("Alex owes $40.00");
   await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toContainText("$40.00");
-  await page.getByLabel("Who it's from").fill("Sam Park");
+  await sentBy(page, "Sam Park");
   await expect(page.getByText("What did Sam pay you back for?")).toBeVisible();
   await expect(tacos).not.toContainText("owes");
   await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toHaveCount(0);
@@ -294,23 +310,18 @@ test("N10 What's owed follows the person From names: another name shows their ow
   await carbone.getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Carbone")).toHaveValue("30.00");
   // ...but for Alex, who owes nothing on it, it can't be picked here, and says why.
-  await page.getByLabel("Who it's from").fill("Alex Chen");
+  await sentBy(page, "Alex Chen");
   await carbone.getByRole("checkbox").click();
   await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Alex owes nothing on it" })).toBeVisible();
   await expect(carbone.getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
   // Refund is its own sheet (Refund of which charge, P4), so the note never shows there.
   await expect(page.getByRole("link", { name: "Refund" })).toHaveAttribute("href", /\/refund\?back=/);
-  // The note follows From: Sam owes on it, so it goes.
-  await page.getByLabel("Who it's from").fill("Sam Park");
+  // The note follows who sent it: Sam owes on it, so it goes.
+  await sentBy(page, "Sam Park");
   await expect(page.getByRole("alert").filter({ hasText: "Alex owes nothing" })).toHaveCount(0);
   // Someone new owes nothing on it, and it says so by name.
-  await page.getByLabel("Who it's from").fill("Riley Stone");
+  await sentBy(page, "Riley Stone", { isNew: true });
   await carbone.getByRole("checkbox").click();
   await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Riley owes nothing on it" })).toBeVisible();
-  // With From empty, it names no one.
-  await page.getByLabel("Who it's from").fill("");
-  await carbone.getByRole("checkbox").click();
-  await expect(page.getByRole("alert").filter({ hasText: "has a refund: say who it's from first" })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: "them owes" })).toHaveCount(0);
 });
 

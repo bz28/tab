@@ -7,7 +7,8 @@ import { useId, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Kbd, plainKey } from "@/components/review/parts";
 import { inputClass } from "@/components/sheet";
-import { findPeople, nameTaken } from "@/lib/people";
+import { nameTaken } from "@/lib/names";
+import { findPeople } from "@/lib/people";
 import { firstName } from "@/lib/tab/review";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -59,18 +60,11 @@ export function PeoplePicker({
   keys?: boolean;
 }) {
   const [all, setAll] = useState(false);
-  const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
-  const [adding, setAdding] = useState(false);
   // Anyone ticked here stays on the row, so taking them out again never makes their face vanish under your thumb.
   const [kept, setKept] = useState<ReadonlySet<PersonId>>(() => new Set(selected));
   const search = useRef<HTMLInputElement>(null);
-  const listId = useId();
 
   const shown = all ? people : people.filter((p, i) => i < FACES || selected.includes(p.id) || kept.has(p.id));
-  const matches = findPeople(people, query);
-  const name = query.trim();
-  const offerNew = name !== "" && !nameTaken(name, people.map((p) => p.name));
 
   const keep = (id: PersonId) => setKept((k) => (k.has(id) ? k : new Set([...k, id])));
   const toggle = (id: PersonId) => {
@@ -81,20 +75,11 @@ export function PeoplePicker({
     if (!selected.includes(id)) toggle(id);
     else keep(id);
   };
-  /** A pick from the search: ticked, and the search cleared for the next name. */
-  const picked = (id: PersonId, how: "toggle" | "tick") => {
-    if (how === "tick") tick(id);
-    else toggle(id);
-    setQuery("");
-    setError("");
-  };
-  const addNew = async () => {
-    if (adding) return;
-    setAdding(true);
+  const addNew = async (name: string) => {
     const result = await onAddNew(name);
-    setAdding(false);
-    if (!result.ok) return setError(result.error);
-    picked(result.id, "tick");
+    if (!result.ok) return result.error;
+    tick(result.id);
+    return null;
   };
 
   // / goes to the search; 1–9 tick the faces in the order shown (not while typing: plainKey).
@@ -135,14 +120,73 @@ export function PeoplePicker({
           </li>
         ))}
       </ul>
+      <PersonSearch people={people} isOn={(id) => selected.includes(id)} onPick={(id, how) => (how === "tick" ? tick(id) : toggle(id))} onAdd={addNew} searchRef={search} keyHint={keys} />
+    </div>
+  );
+}
+
+/**
+ * Finding someone: "Find someone…", the people whose name has what you typed anywhere in it (`findPeople`), each a
+ * row you tap, and last, when no one has that name, "Add 'Name' as a new person". ↵ picks the top match, or adds
+ * the name when no one has it. `blankName` is offered as someone new before you type (a payment's sender as the
+ * bank wrote it), and what you type replaces it, so the name can be changed before adding. The search clears after
+ * each pick, ready for the next name.
+ */
+export function PersonSearch({
+  people,
+  isOn,
+  onPick,
+  onAdd,
+  blankName,
+  searchRef,
+  keyHint = false,
+  label = "Find someone",
+}: {
+  people: readonly PickerPerson[];
+  isOn: (id: PersonId) => boolean;
+  /** A tap toggles; ↵ (`tick`) only ever puts them in. */
+  onPick: (id: PersonId, how: "toggle" | "tick") => void;
+  /** Someone new by this name: why it couldn't be, or null. */
+  onAdd: (name: string) => Promise<string | null> | string | null;
+  blankName?: string;
+  searchRef?: React.RefObject<HTMLInputElement | null>;
+  keyHint?: boolean;
+  label?: string;
+}) {
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState(false);
+  const listId = useId();
+  const matches = findPeople(people, query);
+  const name = query.trim() || (blankName?.trim() ?? "");
+  const offerNew = name !== "" && !nameTaken(name, people.map((p) => p.name));
+  const open = query.trim() !== "" || offerNew;
+
+  const picked = (id: PersonId, how: "toggle" | "tick") => {
+    onPick(id, how);
+    setQuery("");
+    setError("");
+  };
+  const addNew = async () => {
+    if (adding) return;
+    setAdding(true);
+    const why = await onAdd(name);
+    setAdding(false);
+    if (why) return setError(why);
+    setQuery("");
+    setError("");
+  };
+
+  return (
+    <>
       <div className="relative">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <input
-          ref={search}
+          ref={searchRef}
           type="search"
-          aria-controls={name ? listId : undefined}
-          aria-label="Find someone"
-          placeholder="Find someone…"
+          aria-controls={open ? listId : undefined}
+          aria-label={label}
+          placeholder={`${label}…`}
           autoComplete="off"
           enterKeyHint="done"
           value={query}
@@ -152,24 +196,24 @@ export function PeoplePicker({
           }}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
-            // ↵ ticks the top match, or adds the name as someone new when no one has it; never the card's ↵.
+            // ↵ picks the top match, or adds the name as someone new when no one has it; never the card's ↵.
             e.preventDefault();
-            const top = matches[0];
+            const top = query.trim() ? matches[0] : undefined;
             if (top) picked(top.id, "tick");
             else if (offerNew) void addNew();
           }}
           className={cn(inputClass, "pl-9")}
         />
-        {keys && !query && (
+        {keyHint && !query && (
           <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2">
             <Kbd>/</Kbd>
           </span>
         )}
       </div>
-      {name !== "" && (
-        <ul id={listId} aria-label={`People matching ${name}`} className="-mt-1 flex max-h-60 flex-col overflow-y-auto overscroll-contain">
+      {open && (
+        <ul id={listId} aria-label={query.trim() ? `People matching ${query.trim()}` : "Someone new"} className="-mt-1 flex max-h-60 flex-col overflow-y-auto overscroll-contain">
           {matches.map((p) => {
-            const on = selected.includes(p.id);
+            const on = isOn(p.id);
             return (
               <li key={p.id}>
                 <button
@@ -208,7 +252,7 @@ export function PeoplePicker({
           {error}
         </p>
       )}
-    </div>
+    </>
   );
 }
 

@@ -273,8 +273,16 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
 });
 
 /** One step on a money-in card, and what must hold after it. */
+/** "Who is this?" on money in: someone new, by the name typed. */
+async function someoneNew(page: Page, name: string) {
+  const who = page.getByTestId("who-is-this");
+  await who.getByRole("searchbox", { name: "Find who sent it" }).fill(name);
+  await who.getByRole("button", { name: `Add “${name}” as a new person` }).click();
+  await expect(who).toContainText(`someone new, ${name}`);
+}
+
 type CardStep =
-  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" }
+  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" | "someone new sent it" }
   | { see: "shares" | "paidFor" | "refund"; whole?: "ticked" | "unticked"; lastShare?: "ticked" | "unticked" }
   | { alert: string | RegExp }
   | { drafted: RegExp | null };
@@ -296,6 +304,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         else if (step.do === "open shares") await page.getByRole("button", { name: "Alex's open shares" }).click();
         else if (step.do === "Refund") await page.getByRole("button", { name: "Refund", exact: true }).click();
         else if (step.do === "Not a refund") await page.getByRole("button", { name: "Not a refund" }).click();
+        else if (step.do === "someone new sent it") await someoneNew(page, "Riley Stone");
         else if (step.do === "Close") {
           await page.getByRole("button", { name: /^Close/ }).click();
           await page.waitForURL((url) => url.pathname === "/");
@@ -400,6 +409,8 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       name: "nobody owes: paid back for (Whole Foods) → refund (no charge to pick) → back → Enter drafts what it paid back for",
       row: ids.rows["deposit"] ?? "",
       steps: [
+        // A bank deposit names no one: say who sent it first (someone new, who owes nothing).
+        { do: "someone new sent it" },
         { see: "paidFor", whole: "unticked" },
         { do: "tick Whole Foods" },
         { do: "Refund" },
@@ -426,6 +437,7 @@ test("R11 two payments from someone new: the second card answers them by name, a
   await addRows(page, [{ account: "Venmo", amount: 2000, name: "Sean Diaz", date: "2026-12-29" }]);
   // First card: Sean's $47.00 paid for Island Grind (Sean is new: this draft plans him).
   await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
+  await page.getByTestId("who-is-this").getByRole("button", { name: "Add “Sean Diaz” as a new person" }).click();
   await page.getByTestId("purchase").filter({ hasText: "Island Grind" }).getByRole("checkbox").click();
   await main(page).click();
   await draftsLanded(page);
@@ -434,6 +446,8 @@ test("R11 two payments from someone new: the second card answers them by name, a
   await page.getByTestId("open-summary").waitFor();
   const queueList = await queue(page, isPhone(test.info()));
   await queueList.getByTestId("queue-card").filter({ hasText: "Sean Diaz" }).filter({ hasText: "$20.00" }).getByRole("button").click();
+  // Sean isn't saved yet (only the first card's draft plans him), so Tab can't know him: he's added by name again.
+  await page.getByTestId("who-is-this").getByRole("button", { name: "Add “Sean Diaz” as a new person" }).click();
   await expect(card(page)).toContainText("What did Sean pay you back for?");
   await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
   await main(page).click();
@@ -460,6 +474,7 @@ for (const how of ["Enter", "the main button"] as const) {
     // The made-up Mobile deposit (+$500.00): what did it pay back for? Tick Whole Foods, leave the rest, answer.
     await open(page, `/review?row=${ids.rows["deposit"]}`);
     await page.getByText(/Leave the \$[\d.,]+ on the payment/).waitFor({ state: "detached" }).catch(() => undefined);
+    await someoneNew(page, "Riley Stone");
     await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
     await page.evaluate((answer) => {
       [...document.querySelectorAll("label")]

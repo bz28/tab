@@ -21,6 +21,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
+| S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14) |
 | T. Finding things in Activity | feat/activity-find |
 
 **A. Money math**
@@ -249,13 +250,13 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N1 | A Venmo row `Sean Diaz "coffee run ☕"`, a bank row "Zelle from Alex Chen" | One reader for a row's name: the Venmo row reads "Sean Diaz" with its note apart (quotes inside the note kept; no note, an empty one or nothing before the quote: the name as sent); the Zelle row keeps its name and is Alex's; a bank row with quotes is left as sent; the stored row never changes |
 | N2 | Island Grind −$173.65; Sean, whom Tab doesn't know, Venmos +$47 | "What did Sean pay you back for?": every purchase, newest first, all history; tap Island Grind: one change adds Sean, gives him a $47.00 share and links it; your spend on it $126.65, Sean settled; one Undo takes all of it back |
 | N3 | One payment, several purchases, a purchase they already owe on, what they owed before Tab, a refunded purchase | Amounts are editable; Save waits until they add up, or you choose to leave the rest on the payment; what they owe on a purchase is paid first, and a share only grows out of your own part; what they owed before Tab can be picked; on a refunded purchase only what they already owe (growing a share there is refused by name); "Income or a gift", Transfer and Refund are one tap |
-| N4 | The sender's name matches two people, or no one | Two: Tab asks, never guesses; no one: "Sean Diaz is new to Tab: saving adds them to People" |
+| N4 | The sender's name matches two people, or no one | Two: Tab asks, never guesses; no one: "From Sean Diaz, as the bank wrote it. Who is this?", with Add "Sean Diaz" as a new person (added to People when you save what they paid you back for) |
 | N5 | + Add person "Riley Kim", who already owes you $42.50 | One change: Riley and a starting balance, undone as one; Riley shows as a face on money-out cards |
 | N6 | Rename a person | Through the write path; a name you already have is refused |
 | N7 | Paid me back: Cash $20 on Dec 29 "at the bar"; then edit to $25; then Undo; Other "Apple Cash"; a transaction | Cash settlements of one payment, oldest first or the shares you tick; "Paid in cash · $20.00 · Dec 29 · at the bar" in their history; edit and Undo through history; more than they owe is refused; a payment whose last piece comes off goes with it; a transaction links to their oldest open shares |
 | N8 | Remove someone | Only when nothing in Tab mentions them; Undo brings them back |
 | N9 | People with nothing ever owed | Listed, "nothing yet" (not "settled") |
-| N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows the person From names, never the sender Tab matched; no tabs, no "Nobody owes you anything"; Save never greyed out |
+| N10 | The Link sheet, from a row, a person, a share or a loose flag | Always "What did they pay you back for?": nothing picked for anyone until you tap, and nothing after a save; what's owed (on purchases, and before Tab) follows who sent it, as Who is this? says (the sender Tab matched until you change it); no tabs, no "Nobody owes you anything"; Save never greyed out |
 | N11 | Random charges, payments and picks | Rule 4 always holds: shares add up exactly to their row, and links never exceed the payment |
 
 **P. Editing a row, categories and Home** ([decision](decisions/2026-12-31_editing_a_row.md), [categories](decisions/2026-12-31_archived_categories_and_the_bank.md), [Home](decisions/2026-12-31_home_numbers_open_their_rows.md))
@@ -318,7 +319,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | Q17 | + Add on Home (laptop), not on a phone; money in, Other, no words, then "Apple Cash" | Home's + Add only on a laptop; money in has no category and asks "How you got it"; Other without words says "Say how you got it"; saved, "Added by you · Apple Cash", Income or Payback to pick |
 | Q18 | Answer the Delete's flag ("It's handled"), then look at Undo; undo the sync's carry to a bank row's next version once the old one is superseded | Undo is offered only while it works (the button asks the write path's own `undoEntry`, also for an Add or a change split or linked since): "This changed again since: undo the newer change first"; "That version of this payment is gone, so there's nothing to put it back on"; the Deleted screen promises Undo only while it's there; otherwise it says "Something it was linked to, or someone on its split, changed since, so it can't come back as it was" (never an instruction it can't lead to) and offers Add it again, with its amount, day, name and how you paid filled in |
 
-**S. Finding anyone to split with** ([decision](decisions/2026-12-31_people_picker.md))
+**S. Finding anyone to split with, and who sent a payment** ([decision](decisions/2026-12-31_people_picker.md))
 
 | # | Case | Expected |
 | --- | --- | --- |
@@ -330,6 +331,12 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S6 | The Split sheet: find Priya, tick, Save split | The same picker; the tick is the sheet's draft, saved only by Save split |
 | S7 | A name the write path refuses, added from the picker, on People's + Add person, or in a person's sheet (a bad Venmo username) | Why, said once, where you typed it; never again in the page's notice |
 | S8 | The Split sheet's faces, with Jordan on more splits than anyone | The review card's order (the people you split with most first): Jordan first, not the order people were added |
+| S9 | A Venmo +$30.00 from "Sam P" (no one's name): Who is this?, Sam Park, Ticketmaster, Save; Undo | "From Sam P, as the bank wrote it. Who is this?"; picked, "Sam P is Sam Park · Change", "Tab remembers this when you save what they paid you back for"; saved as one change: the payback and "Sam P is Sam Park" in its history; Undo takes both back |
+| S10 | A second payment from "SAM  P" | Sam's by itself (case and spaces aside): the card says "Sam P is Sam Park" and asks about his open shares; the Link sheet too; nothing new to remember when it's linked |
+| S11 | A payment from "Riles": type "Riley Stone", Add as a new person, pick a purchase, Next, Save; a 41-letter name | Not saved yet: Riley isn't on People until Save; then Riley Stone is, goes by Riles, and the next payment from Riles is his; a name the write path would refuse says why where it was typed |
+| S12 | Tab takes Sam P to be Sam; Change, Jordan Lee, Save; Jordan Lee's Venmo linked from Alex's page or share, or said to be Alex's | One person per name: Sam P is Jordan's now, not Sam's; a link that doesn't say who sent it teaches nothing, and Jordan Lee stays Jordan's own name (no "Tab remembers this" either); someone new named Sam P, or a rename to it, takes the name: Sam P is theirs by name; an Undo that would bring it back for someone else is refused in words |
+| S13 | Sam's page: Payments from these names are Sam; Remove Sam P; Undo; forget a name Tab doesn't know; remove someone on nothing who goes by a name | Listed; removed with history ("Goes by: Sam P → none") and Undo; payments from Sam P ask again; an unknown name is refused; the names go with them, and Undo brings both back; undoing an old Add for someone who still goes by a name is refused in words, never a database error |
+| S14 | A bank row with no person in its name ("Mobile deposit") paid back to Sam | Never remembered: a bank's own words never become anyone, aren't offered as a new person, and the card says "From Sam Park", never "Mobile deposit is Sam Park" |
 
 **T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
 

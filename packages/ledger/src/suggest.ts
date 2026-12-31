@@ -16,6 +16,8 @@ export const PRETICK_TIMES = 2;
 /** A merchant's name as the bank writes it, compared without case or extra spaces ("LILIA " is Lilia). */
 export const sameName = (a: string, b: string) => normalize(a) === normalize(b);
 const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+/** A name as `sameName` compares it: one key per name, case and extra spaces aside ("SAM  P" is "sam p"). */
+export const nameKey = normalize;
 
 export interface SplitSuggestion {
   /** Pre-ticked: you split this same merchant with them on PRETICK_TIMES or more other rows, and how many. */
@@ -101,16 +103,44 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
 export const looksLikeSplit = (s: SplitSuggestion | undefined) => !!s && s.ticked.length > 0;
 
 /**
- * Who sent money in: the one person whose name is exactly who the row names
- * (`party`: Venmo's sender, the person in "Zelle from Alex Chen"; else the
- * row's name), ignoring case and extra spaces. No match, or two people with
- * that name, is null: Tab asks, it never guesses.
+ * Who sent money in (`senderMatch`): a name you told Tab they go by, else the one person whose name is exactly who
+ * the row names (`party`: Venmo's sender, the person in "Zelle from Alex Chen"; else the row's name), ignoring case
+ * and extra spaces. No match, or two people with that name, is null: Tab asks, it never guesses.
  */
 export function senderOf(ledger: Ledger, row: Row): PersonId | null {
+  return senderMatch(ledger, row)?.person ?? null;
+}
+
+/**
+ * Who sent a payment, and how Tab knows: a name you told it they go by ("Sam P" is Sam Park: `remembered`), else
+ * the one person with exactly the row's name (`name`). Nothing fuzzy; two people with that name match no one.
+ * Only a name the row reads as a person (`party`: Venmo's sender, a Zelle name) can be remembered, so a bank's
+ * "Mobile deposit" never becomes anyone.
+ */
+export function senderMatch(ledger: Ledger, row: Row): { person: PersonId; how: "name" | "remembered" } | null {
   if (row.amount <= 0) return null;
+  const known = row.party ? rememberedAs(ledger, row.party) : null;
+  if (known) return { person: known, how: "remembered" };
   const named = row.party ?? row.name;
   const matches = ledger.people.filter((p) => p.id !== ME && sameName(p.name, named));
-  return matches.length === 1 ? (matches[0]?.id ?? null) : null;
+  return matches.length === 1 && matches[0] ? { person: matches[0].id, how: "name" } : null;
+}
+
+/**
+ * Whether saying `person` sent a payment named `party` teaches Tab that name (the write path then remembers it): only
+ * a name the row reads as a person, not already their own, and not exactly another of your people's own name.
+ */
+export function teachesName(people: readonly { id: PersonId; name: string }[], party: string | null | undefined, person: PersonId): boolean {
+  const name = party?.trim();
+  const who = people.find((p) => p.id === person && p.id !== ME);
+  if (!name || !who || sameName(who.name, name)) return false;
+  return !people.some((p) => p.id !== person && p.id !== ME && sameName(p.name, name));
+}
+
+/** The person a sender name is remembered as, if they're still one of yours. */
+export function rememberedAs(ledger: Ledger, name: string): PersonId | null {
+  const known = (ledger.senderNames ?? []).find((n) => sameName(n.name, name));
+  return known && ledger.people.some((p) => p.id === known.person && p.id !== ME) ? known.person : null;
 }
 
 /** One share a payment could pay back, with what's still open on it (positive cents). */

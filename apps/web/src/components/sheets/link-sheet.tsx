@@ -6,6 +6,7 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
+import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
 import type { OpenBalance, Purchase, RowSheet } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -28,13 +29,19 @@ const keyOf = (share: ShareRef) => JSON.stringify(share);
  */
 export function LinkSheet({
   sheet,
-  from,
+  sentAs,
+  isName,
+  match,
   purchases,
   balances,
   people,
 }: {
   sheet: RowSheet;
-  from: string;
+  /** The sender as the row names them, and whether that's a person's name (`party`) or the bank's own words. */
+  sentAs: string;
+  isName: boolean;
+  /** Who Tab knows them to be, and how (`senderMatch`). */
+  match: { person: string; how: SenderHow } | null;
   purchases: Purchase[];
   balances: OpenBalance[];
   people: { id: string; name: string }[];
@@ -47,6 +54,9 @@ export function LinkSheet({
   const onAsked = useCallback((a: Asked) => setAsked(a), []);
   const { busy, notice, save, undo } = useSave();
   const paymentRowId = sheet.row.id;
+  // Who is this? Saving the payback with it teaches Tab the name.
+  const [sender, setSender] = useState<Sender | null>(match ? { person: match.person } : null);
+  const how = match && sender && "person" in sender && sender.person === match.person ? match.how : null;
 
   // A save brings a new sheet from the server: start again from it (the flow below starts fresh with its key).
   const sheetKey = JSON.stringify([sheet, purchases]);
@@ -55,6 +65,7 @@ export function LinkSheet({
     setSeen(sheetKey);
     setRestIsIncome(sheet.restIsIncome);
     setTried(false);
+    setSender(match ? { person: match.person } : null);
   }
 
   const ready = asked && "change" in asked ? asked : null;
@@ -167,15 +178,18 @@ export function LinkSheet({
       {left <= 0 ? (
         <p className="rounded-xl border bg-card p-4 text-muted-foreground">Every dollar of this is linked.</p>
       ) : (
+        <div className="flex flex-col gap-4">
+        <WhoIsThis sentAs={sentAs} isName={isName} people={people} sender={sender} how={how} onChange={setSender} />
         <PaidBackFor
           key={sheetKey}
           payment={{ id: paymentRowId, name: sheet.row.name, left }}
-          from={from}
+          sender={sender}
           purchases={purchases}
           balances={balances}
           people={people}
           onAsked={onAsked}
         />
+        </div>
       )}
 
       <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />

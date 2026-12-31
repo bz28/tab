@@ -69,6 +69,7 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   unpair: actions.unpair,
   // People
   renamePerson: actions.renamePerson,
+  forgetName: actions.forgetName,
   setVenmoHandle: actions.setVenmoHandle,
   setStartingBalance: actions.setStartingBalance,
   paidAnotherWay: actions.paidAnotherWay,

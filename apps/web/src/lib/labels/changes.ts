@@ -28,6 +28,8 @@ import {
   possibleMatches,
   paidInCash,
   sameName,
+  rememberedAs,
+  teachesName,
   removePerson,
   retype,
   sameRef,
@@ -75,7 +77,7 @@ import {
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
-import { nameTaken } from "../people";
+import { nameProblem } from "../names";
 
 export type Change =
   // A row's labels
@@ -97,7 +99,8 @@ export type Change =
   /** The bank replaced a row (a pending charge posted, or a new version): your labels move to the new one. */
   | { kind: "carryOver"; fromRowId: RowId; toRowId: RowId }
   // Money in, and how shares end
-  | { kind: "link"; paymentRowId: RowId; picks: Pick[] }
+  /** `sender`: who you said sent it ("Who is this?" on money in): their shares are the picks, and the payment's name is remembered as them. */
+  | { kind: "link"; paymentRowId: RowId; picks: Pick[]; sender?: PersonId | undefined }
   | { kind: "linkToPerson"; paymentRowId: RowId; person: PersonId; amount?: Cents | undefined }
   | { kind: "unlink"; paymentRowId: RowId; share: ShareRef }
   | { kind: "paidInCash"; share: ShareRef; amount?: Cents | undefined }
@@ -150,6 +153,8 @@ export type Change =
   // People, and debts from before Tab
   /** Someone new, and what they already owed you from before Tab when you say (a starting balance), in one change. */
   | { kind: "createPerson"; name: string; owes?: { amount: Cents; date: LocalDate } | undefined }
+  /** Stop matching a sender name to the person Tab remembered it as (a person's page, "goes by"). */
+  | { kind: "forgetName"; name: string }
   | { kind: "renamePerson"; id: PersonId; name: string }
   /** Their Venmo username, for Remind and "Request $X on Venmo" (a leading @ dropped); "" clears it. */
   | { kind: "setVenmoHandle"; id: PersonId; handle: string }
@@ -249,14 +254,18 @@ export const pairingInput = (state: TabState): PairingInput => ({
  */
 export const withTies = (state: TabState): TabState => ({ ...state, ties: findTransfers(pairingInput(state)).ties });
 
-function nameProblem(name: string, taken: string[]): string | null {
-  const trimmed = name.trim();
-  if (!trimmed) return "Give it a name";
-  if (trimmed.length > 40) return "Keep the name under 40 characters";
-  return nameTaken(trimmed, taken) ? `You already have ${trimmed}` : null;
-}
 
 const fail = (error: LedgerError) => ledgerErrorWords(error);
+
+/**
+ * One person per name: a name someone has as their own is theirs, so a sender name remembered as someone else stops
+ * being remembered the moment a person gets it (someone new, a rename). In the same change, with its history and Undo.
+ */
+function ownName(ledger: TabState["ledger"], name: string): TabState["ledger"] {
+  const names = ledger.senderNames ?? [];
+  const kept = names.filter((n) => !sameName(n.name, name));
+  return kept.length === names.length ? ledger : { ...ledger, senderNames: kept };
+}
 
 /**
  * Someone new, through the one definition every flow uses (People's + Add person, a payback from someone Tab
@@ -266,7 +275,7 @@ function newPerson(state: TabState, name: string, ctx: PlanContext): { state: Ta
   const problem = nameProblem(name, state.ledger.people.map((p) => p.name));
   if (problem) return problem;
   const person = { id: ctx.newId(), name: name.trim() };
-  return { state: withLedger(state, { ...state.ledger, people: [...state.ledger.people, person] }), person };
+  return { state: withLedger(state, ownName({ ...state.ledger, people: [...state.ledger.people, person] }, person.name)), person };
 }
 
 /** A starting balance's amount and day, or why not: what they owe you, more than $0 in whole cents, on a real day. */
@@ -285,6 +294,39 @@ function senderOf(state: TabState, from: { person: PersonId } | { name: string }
   if (named.length > 1) return `Two people are named ${from.name.trim()}: pick one`;
   const [person] = named;
   return person ? { state, person } : newPerson(state, from.name, ctx);
+}
+
+/**
+ * Saying who sent a payment teaches Tab the name it came from: a payment from "Sam P" paid back to Sam Park remembers
+ * that "Sam P" is Sam Park, so the next one from "Sam P" matches him by itself (`senderMatch`). Only an answer that
+ * says who sent it teaches (a payback's `from`, a link's `sender`: "Who is this?" on money in), never a link made for
+ * someone from their share or their page, where a friend may pay for another. Only a name the row reads as a person
+ * (`party`) is remembered, never a bank's own words ("Mobile deposit"), and never a name that's exactly another of
+ * your people's own (that name is theirs). A name that is already theirs needs nothing; one remembered as someone
+ * else moves to them. Part of the same change, so its history shows it and Undo takes it back with the payback.
+ */
+function rememberSender(state: TabState, row: { party?: string | undefined }, personId: PersonId): { state: TabState; words: string } {
+  const party = row.party?.trim();
+  const person = state.ledger.people.find((p) => p.id === personId && p.id !== ME);
+  if (!party || !person) return { state, words: "" };
+  const names = state.ledger.senderNames ?? [];
+  const others = names.filter((n) => !sameName(n.name, party));
+  if (sameName(person.name, party)) {
+    // Their own name: nothing to remember, and no other person may keep it.
+    return others.length === names.length ? { state, words: "" } : { state: withLedger(state, { ...state.ledger, senderNames: others }), words: "" };
+  }
+  // Another person's own name is theirs (and never remembered for anyone: `ownName` clears it when they get it).
+  if (!teachesName(state.ledger.people, party, person.id) || rememberedAs(state.ledger, party) === person.id) return { state, words: "" };
+  return { state: withLedger(state, { ...state.ledger, senderNames: [...others, { name: party, person: person.id }] }), words: ` · ${party} is ${person.name}` };
+}
+
+/** The one person a set of picks pays back, if they're all one person's (a payment pays one person's shares). */
+function personOfPicks(state: TabState, shares: readonly ShareRef[]): PersonId | null {
+  const people = new Set(
+    shares.map((share) => ("rowId" in share ? share.person : (state.ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person ?? ""))),
+  );
+  const [only] = [...people];
+  return people.size === 1 && only ? only : null;
 }
 
 /** How a payment another way was made, in your words: "Cash" or what you typed. */
@@ -527,8 +569,12 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (!result.ok) return fail(result.error);
       if (result.value.links.length === 0) return "Nothing to link: pick a share that's still owed";
       const settled = clearLooseFor(clearLoose(state, row.id), result.value.links.map((l) => l.share));
-      const next = markReviewed(withLedger(settled, result.value.ledger), row.id);
-      const pieces = result.value.links.map((l) => `${refWords(state, l.share)} ${money(l.amount)}`).join(", ");
+      const linked = markReviewed(withLedger(settled, result.value.ledger), row.id);
+      // Only when you said who sent it, and it's whose shares these are.
+      const sender = change.kind === "link" && change.sender && personOfPicks(state, result.value.links.map((l) => l.share)) === change.sender ? change.sender : null;
+      const remembered = sender ? rememberSender(linked, row, sender) : { state: linked, words: "" };
+      const next = remembered.state;
+      const pieces = result.value.links.map((l) => `${refWords(state, l.share)} ${money(l.amount)}`).join(", ") + remembered.words;
       return { next, what: "Linked", before: `${signedMoney(row.amount)} from ${row.name}`, after: pieces, entityId: row.id, rowId: row.id, loose: [] };
     }
     case "unlink": {
@@ -586,8 +632,10 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       // As any link does, settling a share again answers a flag that an earlier payback for it came loose.
       const settled = clearLooseFor(clearLoose(sender.state, payment.id), result.value.links.map((l) => l.share));
       const flagged = flagLoose(withLedger(settled, result.value.ledger), result.value.loose);
-      const next = change.picks.reduce((st, p) => ("rowId" in p ? markReviewed(st, p.rowId) : st), markReviewed(flagged.state, payment.id));
-      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ");
+      const reviewed = change.picks.reduce((st, p) => ("rowId" in p ? markReviewed(st, p.rowId) : st), markReviewed(flagged.state, payment.id));
+      const remembered = rememberSender(reviewed, payment, sender.person.id);
+      const next = remembered.state;
+      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ") + remembered.words;
       return { next, what: "Paid back", before: `${signedMoney(payment.amount)} from ${payment.name}`, after: pieces, entityId: payment.id, rowId: payment.id, loose: flagged.loose };
     }
     case "paidAnotherWay": {
@@ -746,6 +794,12 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const after = balance ? `${person.name}, who owes ${money(balance.amount)} from before Tab` : person.name;
       return { next, what: "New person", before: "none", after, entityId: person.id, loose: [] };
     }
+    case "forgetName": {
+      const known = (ledger.senderNames ?? []).find((n) => sameName(n.name, change.name));
+      if (!known) return "Tab doesn't know that name";
+      const senderNames = (ledger.senderNames ?? []).filter((n) => n !== known);
+      return { next: withLedger(state, { ...ledger, senderNames }), what: "Goes by", before: known.name, after: "none", entityId: known.person, loose: [] };
+    }
     case "deletePerson": {
       const person = ledger.people.find((p) => p.id === change.id && p.id !== ME);
       if (!person) return "That person isn't here";
@@ -753,7 +807,9 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const balance = ledger.startingBalances.some((b) => b.person === person.id);
       const paid = state.cashPayments.some((c) => c.person === person.id);
       if (onARow || balance || paid) return `${person.name} is on a split, a starting balance or a payment: Tab keeps them so no history is lost`;
-      return { next: withLedger(state, { ...ledger, people: ledger.people.filter((p) => p.id !== person.id) }), what: "Removed", before: person.name, after: "none", entityId: person.id, loose: [] };
+      // The names they went by go with them.
+      const senderNames = (ledger.senderNames ?? []).filter((n) => n.person !== person.id);
+      return { next: withLedger(state, { ...ledger, people: ledger.people.filter((p) => p.id !== person.id), senderNames }), what: "Removed", before: person.name, after: "none", entityId: person.id, loose: [] };
     }
     case "renamePerson": {
       const person = ledger.people.find((p) => p.id === change.id);
@@ -761,7 +817,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const problem = nameProblem(change.name, ledger.people.filter((p) => p.id !== person.id).map((p) => p.name));
       if (problem) return problem;
       const people = ledger.people.map((p) => (p.id === person.id ? { ...p, name: change.name.trim() } : p));
-      return { next: withLedger(state, { ...ledger, people }), what: "Renamed", before: person.name, after: change.name.trim(), entityId: person.id, loose: [] };
+      return { next: withLedger(state, ownName({ ...ledger, people }, change.name)), what: "Renamed", before: person.name, after: change.name.trim(), entityId: person.id, loose: [] };
     }
     case "setVenmoHandle": {
       const person = ledger.people.find((p) => p.id === change.id && p.id !== ME);

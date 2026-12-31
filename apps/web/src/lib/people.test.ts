@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { findPeople, foldName, inSplitOrder, nameTaken } from "./people";
+import { nameTaken } from "./names";
+import { findPeople, foldName, inSplitOrder } from "./people";
 
 // Fake people only.
 const people = [

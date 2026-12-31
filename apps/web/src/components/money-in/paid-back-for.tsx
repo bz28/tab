@@ -1,6 +1,5 @@
 "use client";
 
-import { sameName } from "@tab/ledger";
 import { Check, Search } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 
@@ -15,6 +14,8 @@ import { firstName } from "@/lib/tab/review";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
+
+import type { Sender } from "./who-is-this";
 
 /** The money that came in, as the flow needs it. */
 export interface Payment {
@@ -47,7 +48,7 @@ export type Asked = { change: Change; words: string } | { problem: string };
  */
 export function PaidBackFor({
   payment,
-  from,
+  sender,
   purchases,
   balances,
   people,
@@ -56,31 +57,29 @@ export function PaidBackFor({
   initial,
 }: {
   payment: Payment;
-  /** Who sent it: the name the row gives (or the person Tab matched), editable; saving finds them by exact name, or adds them. */
-  from: string;
+  /** Who sent it, as "Who is this?" says (`WhoIsThis`): one of your people, someone new by name, or not said yet. */
+  sender: Sender | null;
   purchases: Purchase[];
-  /** Starting balances still open: the person From names sees theirs first. */
+  /** Starting balances still open: the sender sees theirs first. */
   balances: OpenBalance[];
-  /** Everyone of yours: a name none of them has is someone new, added when you save. */
+  /** Everyone of yours, to name the sender by. */
   people: { id: string; name: string }[];
   onAsked: (asked: Asked) => void;
-  /** You changed something here (a tick, a name, an amount, leaving the rest): never called for what it opened with. */
+  /** You changed something here (a tick, an amount, leaving the rest): never called for what it opened with. */
   onEdit?: () => void;
-  /** Where to start: a drafted answer reopened in To review (who, what was picked and the amounts, leaving the rest). */
-  initial?: { name: string; picked: Picked[]; leaveRest: boolean };
+  /** Where to start: a drafted answer reopened in To review (what was picked and the amounts, leaving the rest). */
+  initial?: { picked: Picked[]; leaveRest: boolean };
 }) {
   const thisYear = useThisYear();
-  const [name, setName] = useState(initial?.name ?? from);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
   const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
-  // The refunded purchase you tried to pick: why it can't be is worked out from who From names now, so it never goes stale.
+  // The refunded purchase you tried to pick: why it can't be is worked out from who sent it now, so it never goes stale.
   const [refused, setRefused] = useState<string | null>(null);
-  const who = name.trim();
+  // Who sent it: what they owe is read for them, never for anyone else (someone new owes nothing yet).
+  const person = sender && "person" in sender ? sender.person : null;
+  const who = person ? (people.find((p) => p.id === person)?.name ?? "") : (sender && "name" in sender ? sender.name.trim() : "");
   const first = firstName(who || "them");
-  // Who From names, by exact name (as saving finds them): what they owe is read for them, never for anyone else.
-  const named = people.filter((p) => who && sameName(p.name, who));
-  const person = named.length === 1 ? (named[0]?.id ?? null) : null;
   const needle = q.trim().toLowerCase();
   const items: Item[] = [
     ...(!person
@@ -104,7 +103,7 @@ export function PaidBackFor({
   ];
   const shown = items.filter((i) => !needle || i.name.toLowerCase().includes(needle));
   const byId = new Map(items.map((i) => [i.id, i]));
-  // A pick that no longer fits who From names drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
+  // A pick that no longer fits who sent it drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
   const fits = (i: Item | undefined) => !!i && !(i.purchase?.refunded && i.owed === 0);
   const live = picked.filter((p) => fits(byId.get(p.id)));
 
@@ -126,8 +125,7 @@ export function PaidBackFor({
 
   let asked: Asked;
   const bad = live.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
-  if (!who) asked = { problem: "Say who it's from" };
-  else if (named.length > 1) asked = { problem: `Two people are named ${who}: rename one on People first` };
+  if (!sender || !who) asked = { problem: "Who is this? Pick who sent it first" };
   else if (live.length === 0) asked = { problem: `Tap what ${first} paid you back for` };
   else if (bad !== -1) asked = { problem: `Type an amount for ${byId.get(live[bad]?.id ?? "")?.name ?? "each purchase"}` };
   else if (short < 0) asked = { problem: `${formatCents(-short)} over: it can't cover more than came in` };
@@ -161,9 +159,7 @@ export function PaidBackFor({
       ? ""
       : !who
         ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
-        : named.length > 1
-          ? `${refusedItem.name} has a refund: two people are named ${who}, so rename one on People first, or split it from its own screen.`
-          : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
+        : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -171,27 +167,7 @@ export function PaidBackFor({
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>
-      {(
-        <label className="flex min-h-11 items-center gap-3 text-caption text-muted-foreground">
-          From
-          <input
-            aria-label="Who it's from"
-            value={name}
-            maxLength={40}
-            onChange={(e) => {
-              onEdit?.();
-              setName(e.target.value);
-            }}
-            className="tap h-10 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-foreground outline-none focus:border-primary focus:ring-[3px] focus:ring-ring"
-          />
-        </label>
-      )}
-      {who && named.length === 0 && (
-        <p data-testid="new-person" className="-mt-2 text-caption text-muted-foreground">
-          {who} is new to Tab: saving adds them to People.
-        </p>
-      )}
+      <h3 className="text-title font-semibold">What did {who ? first : "this payment"} pay you back for?</h3>
       <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
         <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <input
@@ -286,14 +262,14 @@ export function PaidBackFor({
   );
 }
 
-/** One line of the list: a purchase, or what From's person owed before Tab. */
+/** One line of the list: a purchase, or what the sender owed before Tab. */
 interface Item {
   id: string;
   name: string;
   date: string;
   sub: string;
   amount: number;
-  /** What From's person still owes on it (0 for anyone else, or someone new). */
+  /** What the sender still owes on it (0 for anyone else, or someone new). */
   owed: number;
   yours: number;
   purchase?: Purchase;

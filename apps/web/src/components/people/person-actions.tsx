@@ -32,6 +32,8 @@ export interface PersonFacts {
   beforeTab: string;
   /** Their Venmo username, when you saved one. */
   venmoHandle: string | null;
+  /** Names they go by on payments, which match them by themselves. */
+  goesBy: string[];
 }
 
 type Editing = (CashPayment & { amount: number; shares: OpenShare["share"][] }) | null;
@@ -42,6 +44,9 @@ interface Actions {
   busy: boolean;
   removable: boolean;
   venmoHandle: string | null;
+  goesBy: string[];
+  /** Stop matching a name to them (with Undo). */
+  forget: (name: string) => void;
   notice: React.ReactNode;
 }
 const ActionsContext = createContext<Actions | null>(null);
@@ -95,6 +100,8 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
         busy,
         removable: facts.removable,
         venmoHandle: facts.venmoHandle,
+        goesBy: facts.goesBy,
+        forget: (name) => void save({ kind: "forgetName", name }, `Payments from ${name} no longer match ${first}`),
         notice: <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />,
       }}
     >
@@ -178,6 +185,32 @@ export function PersonButtons() {
       </div>
       {notice}
     </div>
+  );
+}
+
+/**
+ * The names someone goes by on payments ("Sam P" on Venmo), each remembered when you said who sent a payment from
+ * it, so the next one from that name is theirs by itself. Remove stops that (the payments already linked stay).
+ */
+export function GoesBy({ first }: { first: string }) {
+  const actions = useContext(ActionsContext);
+  if (!actions || actions.goesBy.length === 0) return null;
+  return (
+    <section aria-labelledby="goes-by" className="flex flex-col gap-1">
+      <h2 id="goes-by" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
+        Payments from these names are {first}
+      </h2>
+      <ul className="divide-y border-y">
+        {actions.goesBy.map((name) => (
+          <li key={name} data-testid="goes-by" className="flex min-h-12 items-center gap-3 py-1">
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+            <Button variant="ghost" size="sm" className="text-link" onClick={() => actions.forget(name)} disabled={actions.busy} aria-label={`Remove ${name}`}>
+              Remove
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

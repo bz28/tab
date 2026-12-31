@@ -70,30 +70,36 @@ export async function addRowNeedingAttention(page: Page) {
 }
 
 /** Bare rows on the signed-in user's accounts (by account name), stored as the sync would. Made-up rows only. */
-export async function addRows(page: Page, rows: { account: string; amount: number; name: string; date: string }[]) {
+export async function addRows(page: Page, rows: { account: string; amount: number; name: string; date: string }[]): Promise<string[]> {
   const me = (await (await page.request.get("/api/me")).json()) as { email: string };
   const { db, close } = createDb(process.env.DATABASE_URL ?? "");
   try {
     const [user] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, me.email));
     if (!user) throw new Error("addRows: no such user");
-    await withUser(db, user.id, async (tx) => {
+    return await withUser(db, user.id, async (tx) => {
       const accounts = await tx.select({ id: s.accounts.id, name: s.accounts.name }).from(s.accounts);
+      const ids: string[] = [];
       for (const r of rows) {
         const account = accounts.find((a) => a.name === r.account);
         if (!account) throw new Error(`addRows: no account ${r.account}`);
-        await tx.insert(s.transactions).values({
-          userId: user.id,
-          accountId: account.id,
-          provider: "plaid",
-          providerTransactionId: `e2e-${crypto.randomUUID()}`,
-          amountCents: r.amount,
-          currency: "USD",
-          postedDate: r.date,
-          pending: false,
-          merchant: r.name,
-          raw: { name: r.name },
-        });
+        const [row] = await tx
+          .insert(s.transactions)
+          .values({
+            userId: user.id,
+            accountId: account.id,
+            provider: "plaid",
+            providerTransactionId: `e2e-${crypto.randomUUID()}`,
+            amountCents: r.amount,
+            currency: "USD",
+            postedDate: r.date,
+            pending: false,
+            merchant: r.name,
+            raw: { name: r.name },
+          })
+          .returning({ id: s.transactions.id });
+        if (row) ids.push(row.id);
       }
+      return ids;
     });
   } finally {
     await close();

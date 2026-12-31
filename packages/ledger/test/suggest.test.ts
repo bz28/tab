@@ -7,6 +7,7 @@ import {
   looksLikeSplit,
   ME,
   NEW_YORK,
+  senderMatch,
   senderOf,
   splitEven,
   suggestPayback,
@@ -188,5 +189,41 @@ describe("M2 who's paying you back on a money-in card", () => {
         if (fill.picks.length) must(linkToShares(paid, "pay", fill.picks));
       }),
     );
+  });
+});
+
+describe("S10 S12 S14 who sent a payment: a name they go by, else their exact name; nothing fuzzy", () => {
+  const venmo = (party: string, name = party) => row({ id: `in-${party}`, amount: 3000, name, party });
+  const deposit = row({ id: "deposit", amount: 5000, name: "Mobile deposit" });
+  const base = ledgerOf([venmo("Sam P"), venmo("Sam Park"), deposit]);
+  const at = (l: Ledger, id: string): Row => {
+    const r = l.rows.find((x) => x.id === id);
+    if (!r) throw new Error(`no row ${id}`);
+    return r;
+  };
+
+  test("S10 a remembered name matches, case and spaces aside; an unknown one matches no one", () => {
+    const l: Ledger = { ...base, rows: [...base.rows, venmo("SAM  P", "SAM  P")], senderNames: [{ name: "Sam P", person: "sam" }] };
+    expect(senderMatch(l, at(l, "in-Sam P"))).toEqual({ person: "sam", how: "remembered" });
+    expect(senderMatch(l, at(l, "in-SAM  P"))).toEqual({ person: "sam", how: "remembered" });
+    expect(senderMatch(base, at(base, "in-Sam P"))).toBeNull();
+    expect(senderMatch(l, at(l, "in-Sam Park"))).toEqual({ person: "sam", how: "name" });
+  });
+
+  test("S12 a remembered name wins over someone's exact name: it's what you said", () => {
+    const l: Ledger = { ...base, senderNames: [{ name: "Sam Park", person: "alex" }] };
+    expect(senderMatch(l, at(l, "in-Sam Park"))).toEqual({ person: "alex", how: "remembered" });
+  });
+
+  test("S14 only the name a row reads as a person: a bank's own words never match a remembered name", () => {
+    const l: Ledger = { ...base, senderNames: [{ name: "Mobile deposit", person: "sam" }] };
+    expect(senderMatch(l, at(l, "deposit"))).toBeNull();
+  });
+
+  test("S13 a name remembered for someone who's gone matches no one; money out never has a sender", () => {
+    const l: Ledger = { ...base, senderNames: [{ name: "Sam P", person: "gone" }] };
+    expect(senderMatch(l, at(l, "in-Sam P"))).toBeNull();
+    const out = ledgerOf([row({ id: "out", amount: -3000, name: "Sam P", party: "Sam P" })]);
+    expect(senderMatch({ ...out, senderNames: [{ name: "Sam P", person: "sam" }] }, at(out, "out"))).toBeNull();
   });
 });

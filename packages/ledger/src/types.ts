@@ -168,6 +168,14 @@ export interface Ledger {
   people: Person[];
   startingBalances: StartingBalance[];
   settlements: Settlement[];
+  /** Names people go by on bank and Venmo rows, remembered when you said who sent a payment ("Sam P" is Sam Park). */
+  senderNames?: SenderName[];
+}
+
+/** A name someone goes by as a payment's sender, other than their own: one person per name (case and spaces aside). */
+export interface SenderName {
+  name: string;
+  person: PersonId;
 }
 
 export type Result<T, E = LedgerError> = { ok: true; value: T } | { ok: false; error: E };
