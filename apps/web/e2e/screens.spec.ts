@@ -16,7 +16,8 @@ for (const screen of screens) {
     // One navigation at a time: the bottom bar on a phone, the sidebar on a laptop.
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav).toHaveCount(1);
-    await expect(nav.getByRole("link")).toHaveText(["Home", "Activity", "People", "Accounts"]);
+    // To review is its own place in the laptop's sidebar (with the queue's count); on a phone it's Home's bar.
+    await expect(nav.getByRole("link")).toHaveText(isPhone(testInfo) ? ["Home", "Activity", "People", "Accounts"] : ["Home", "To review", "Activity", "People", "Accounts"]);
     await expect(nav.getByRole("link", { name: screen.tab })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 

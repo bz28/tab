@@ -282,6 +282,8 @@ export function ReviewScreen() {
       {column}
       <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-4 pb-24 md:pb-0">
         <header className="flex flex-col gap-3">
+          {/* The screen's title, for screen readers: the counter and the card say where you are. */}
+          <h1 className="sr-only">To review</h1>
           <div className="flex items-center justify-between gap-2">
             <button type="button" onClick={close} className="tap -ml-2 inline-flex h-11 w-fit items-center gap-1 rounded-md px-2 text-muted-foreground hover:text-foreground">
               <X className="size-4" aria-hidden />

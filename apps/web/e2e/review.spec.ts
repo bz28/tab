@@ -299,8 +299,10 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
           await page.waitForURL((url) => url.pathname === "/");
         }
         else {
-          // The card's Enter, with nothing focused (in a field, the field keeps its keys).
+          // The card's Enter, with nothing focused (in a field, the field keeps its keys), once the card has caught up with
+          // what you just did (a person is never faster than the next frame; a test can be).
           await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+          await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
           await page.keyboard.press("Enter");
         }
       } else if ("see" in step) {
