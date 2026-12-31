@@ -1,12 +1,14 @@
 import "server-only";
-import { decryptToken, encryptToken, schema as s, type UserTx, withUser } from "@tab/db";
+import { encryptToken, schema as s, type UserTx, withUser } from "@tab/db";
 import { and, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 
+import { errorKind, TOKEN_UNREADABLE, worthSyncing } from "@/lib/plaid/login-state";
+
 import { changeIn } from "@/lib/server/labels/write-path";
-import { PlaidApiError } from "./api";
+import { LOGIN_REQUIRED } from "./api";
 import { log } from "./log";
 import { accountFromPlaid } from "./map";
-import { type SyncDeps, syncErrorCode, syncItem } from "./sync";
+import { readAccessToken, recordSyncError, type SyncDeps, syncErrorCode, syncItem, TokenUnreadableError } from "./sync";
 
 /**
  * Connecting, reconnecting and disconnecting a bank (F2, E9, F4). The access
@@ -15,20 +17,34 @@ import { type SyncDeps, syncErrorCode, syncItem } from "./sync";
  * user's own item. It never leaves the server.
  */
 
-/** The signed-in user's item and its token, or null when it isn't theirs (or is disconnected). */
-async function tokenOf(deps: SyncDeps, userId: string, itemId: string) {
+/** The signed-in user's connected item (its id and owner, and its stored token), or null when it isn't theirs (or is disconnected). */
+async function itemOf(deps: SyncDeps, userId: string, itemId: string) {
   const [item] = await deps.db
-    .select({ token: s.plaidItems.accessTokenEncrypted })
+    .select({ id: s.plaidItems.id, userId: s.plaidItems.userId, token: s.plaidItems.accessTokenEncrypted })
     .from(s.plaidItems)
     .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId), isNotNull(s.plaidItems.accessTokenEncrypted)));
-  return item?.token ? decryptToken(item.token, deps.tokenKey) : null;
+  return item?.token ? { id: item.id, userId: item.userId, token: item.token } : null;
 }
 
-/** A token for Plaid's window: a new connection, or (with an item) signing in again to that one. Null: not your item. */
-export async function linkToken(deps: SyncDeps, userId: string, itemId?: string): Promise<string | null> {
+/**
+ * A token for Plaid's window: a new connection, or (with an item) signing in again to that one (Plaid's update mode).
+ * Null: not your item. "unreadable": Tab can't read that login's saved access, so Plaid can't reopen it; that's kept
+ * on the login, and Accounts then offers Disconnect.
+ */
+export async function linkToken(deps: SyncDeps, userId: string, itemId?: string): Promise<string | "unreadable" | null> {
   if (!itemId) return deps.plaid.createLinkToken({ userId });
-  const accessToken = await tokenOf(deps, userId, itemId);
-  return accessToken ? deps.plaid.createLinkToken({ userId, accessToken }) : null;
+  const item = await itemOf(deps, userId, itemId);
+  if (!item) return null;
+  let accessToken: string;
+  try {
+    accessToken = readAccessToken(item.token, deps.tokenKey);
+  } catch (error) {
+    if (!(error instanceof TokenUnreadableError)) throw error;
+    await recordSyncError(deps, item, TOKEN_UNREADABLE);
+    log("item.token_unreadable", { item: item.id });
+    return "unreadable";
+  }
+  return deps.plaid.createLinkToken({ userId, accessToken });
 }
 
 /** Why a connection was refused: that bank login is in Tab already (still syncing, or disconnected with its history kept). */
@@ -78,16 +94,13 @@ async function sameLogin(tx: UserTx, institutionId: string | null, accounts: { n
   return { duplicate: match.disconnectedAt ? "kept" : "connected", name: match.institution ?? match.name };
 }
 
-/** You signed in again through Plaid's window (E9): syncing again, nothing lost. False: not your item. */
+/**
+ * You signed in again through Plaid's window (E9): sync now, nothing lost. Its
+ * state changes only by what that sync finds: one that works clears "sign in
+ * again"; one that fails keeps what stopped it. False: not your item.
+ */
 export async function reconnected(deps: SyncDeps, userId: string, itemId: string): Promise<boolean> {
-  const updated = await withUser(deps.db, userId, (tx) =>
-    tx
-      .update(s.plaidItems)
-      .set({ status: "ok" })
-      .where(and(eq(s.plaidItems.id, itemId), isNull(s.plaidItems.disconnectedAt)))
-      .returning({ id: s.plaidItems.id }),
-  );
-  if (updated.length === 0) return false;
+  if (!(await itemOf(deps, userId, itemId))) return false;
   await syncQuietly(deps, itemId);
   return true;
 }
@@ -96,12 +109,13 @@ export async function reconnected(deps: SyncDeps, userId: string, itemId: string
 const ALREADY_REVOKED = new Set(["ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"]);
 
 /**
- * Disconnect (F4): revoke Tab's access at Plaid first, then mark the item
- * disconnected (its token gone, its history kept), and, if you chose, delete
- * the history (every row of its accounts and everything on them). A history
- * kept earlier can be deleted later the same way. If deleting fails, the item
- * is still disconnected and its history still there, so nothing shows a dead
- * login as connected. False: not your item.
+ * Disconnect (F4). It always works: the token is cleared and the login marked
+ * disconnected (its history kept), whatever Plaid says. Giving up Tab's access
+ * at Plaid comes first and is best effort: Plaid down, or a token Tab can't
+ * read, is logged (its code only) and never stops it. Then, if you chose, the
+ * history goes (every row of its accounts and everything on them). A history
+ * kept earlier can be deleted later the same way. If deleting fails, the login
+ * is still disconnected and its history still there. False: not your item.
  */
 export async function disconnect(deps: SyncDeps, userId: string, itemId: string, history: "keep" | "delete"): Promise<boolean> {
   const [item] = await deps.db
@@ -110,12 +124,10 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
     .where(and(eq(s.plaidItems.id, itemId), eq(s.plaidItems.userId, userId)));
   if (!item) return false;
   if (item.token) {
-    try {
-      await deps.plaid.removeItem(decryptToken(item.token, deps.tokenKey));
-    } catch (error) {
-      if (!(error instanceof PlaidApiError && ALREADY_REVOKED.has(error.code))) throw error;
-    }
-    await withUser(deps.db, userId, (tx) => tx.update(s.plaidItems).set({ accessTokenEncrypted: null, disconnectedAt: new Date() }).where(eq(s.plaidItems.id, itemId)));
+    await revokeAtPlaid(deps, itemId, item.token);
+    await withUser(deps.db, userId, (tx) =>
+      tx.update(s.plaidItems).set({ accessTokenEncrypted: null, disconnectedAt: new Date(), syncError: null, syncErrorAt: null, syncingSince: null }).where(eq(s.plaidItems.id, itemId)),
+    );
   }
   if (history === "delete") {
     await withUser(deps.db, userId, async (tx) => {
@@ -131,6 +143,16 @@ export async function disconnect(deps: SyncDeps, userId: string, itemId: string,
   }
   log("item.disconnected", { item: itemId, history });
   return true;
+}
+
+/** Best effort: Plaid's /item/remove for this login. A failure is logged with its code, never thrown: Tab forgets the token either way. */
+async function revokeAtPlaid(deps: SyncDeps, itemId: string, stored: string): Promise<void> {
+  try {
+    await deps.plaid.removeItem(readAccessToken(stored, deps.tokenKey));
+  } catch (error) {
+    const code = syncErrorCode(error);
+    if (!ALREADY_REVOKED.has(code)) log("item.revoke_failed", { item: itemId, code });
+  }
 }
 
 /** One login's part of the daily sync: what it brought in, or the Plaid error code it stopped on (also kept as its sync_error). */
@@ -154,16 +176,17 @@ export interface DailyRun {
 export const SYNC_AT_ONCE = 4;
 
 /**
- * The daily safety sync: every connected login that isn't waiting on a
- * sign-in. Each login is its own unit, in its own transaction, several at a
+ * The daily safety sync: every connected login a sync could help (not one
+ * waiting on your sign-in, nor one that can't sync again: login-state.ts). Each login is its own unit, in its own transaction, several at a
  * time: one that fails (its error kept as its sync_error, for Accounts) or is
  * slow doesn't stop or roll back the others. Returns what each did.
  */
 export async function syncAll(deps: SyncDeps): Promise<DailyRun> {
   const items = await deps.db
-    .select({ id: s.plaidItems.id })
+    .select({ id: s.plaidItems.id, syncError: s.plaidItems.syncError })
     .from(s.plaidItems)
-    .where(and(isNotNull(s.plaidItems.accessTokenEncrypted), eq(s.plaidItems.status, "ok")));
+    .where(isNotNull(s.plaidItems.accessTokenEncrypted))
+    .then((all) => all.filter((i) => worthSyncing(i.syncError)));
   const runs: LoginRun[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
@@ -202,9 +225,9 @@ export async function itemForPlaidId(deps: SyncDeps, plaidItemId: string) {
   return item ?? null;
 }
 
-/** Plaid says the login expired (E9): the Accounts screen shows Reconnect. */
+/** Plaid's ping says the login expired (E9): kept like a sync that stopped on it, so Accounts and Home show Reconnect. */
 export async function markLoginRequired(deps: SyncDeps, item: { id: string; userId: string }) {
-  await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ status: "login_required" }).where(eq(s.plaidItems.id, item.id)));
+  await recordSyncError(deps, item, LOGIN_REQUIRED);
 }
 
 /** Sync now and Retry: one ask per login a minute. Plaid only has what the bank last sent it, so asking more often finds nothing new. */
@@ -213,8 +236,8 @@ export const SYNC_NOW_EVERY_MS = 60_000;
 /** What asking for a sync now did. */
 export type SyncNowResult =
   | { status: "ok"; added: number }
-  /** It didn't finish (the Accounts screen says so, with Retry). */
-  | { status: "failed" }
+  /** It didn't finish; the login keeps why (Accounts shows it). `retrying`: it's temporary, and Tab tries again on its own. */
+  | { status: "failed"; retrying: boolean }
   /** Plaid needs you to sign in to the bank again (Reconnect). */
   | { status: "login_required" }
   /** Asked less than a minute ago: try again in this many seconds. */
@@ -247,10 +270,9 @@ export async function syncNow(deps: SyncDeps, userId: string, itemId: string, no
     const result = await syncItem(deps, itemId);
     if (result.status === "ok") return { status: "ok", added: result.added };
     return result.status === "login_required" ? { status: "login_required" } : null;
-  } catch {
-    // syncItem already logged the Plaid error code; never the error itself.
-    log("sync.retry_later", { item: itemId });
-    return { status: "failed" };
+  } catch (error) {
+    // syncItem already kept and logged the error code; never the error itself.
+    return { status: "failed", retrying: errorKind(syncErrorCode(error)) === "temporary" };
   }
 }
 
@@ -260,8 +282,7 @@ export async function syncQuietly(deps: SyncDeps, itemId: string): Promise<boole
     await syncItem(deps, itemId);
     return true;
   } catch {
-    // syncItem already logged the Plaid error code; never the error itself.
-    log("sync.retry_later", { item: itemId });
+    // syncItem already kept and logged the error code (the login shows it); the next ping or the daily sync tries again if that can help.
     return false;
   }
 }

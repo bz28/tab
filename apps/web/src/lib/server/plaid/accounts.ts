@@ -2,14 +2,15 @@ import "server-only";
 import { type Db, schema as s, withUser } from "@tab/db";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
-import { type AccountKind, type AccountView, displayName } from "@/components/accounts/account";
+import { type AccountKind, type AccountState, type AccountView, displayName } from "@/components/accounts/account";
 import { formatSyncTime } from "@/lib/dates";
+import { errorWords, loginState, type StoredLogin } from "@/lib/plaid/login-state";
 import { accountKind } from "./kind";
 import { labelsLeftBehind } from "./questions";
 import { rowsPerAccount } from "./status";
 
 /** Your accounts for the Accounts screen, read as you (row-level security). Never selects the token. */
-export async function accountsFor(db: Db, userId: string): Promise<AccountView[]> {
+export async function accountsFor(db: Db, userId: string, now: Date = new Date()): Promise<AccountView[]> {
   const [rows, leftBehind, attention, perAccount] = await withUser(db, userId, (tx) =>
     Promise.all([
       tx
@@ -20,13 +21,14 @@ export async function accountsFor(db: Db, userId: string): Promise<AccountView[]
           type: s.accounts.type,
           itemId: s.plaidItems.id,
           institutionId: s.plaidItems.institutionId,
-          status: s.plaidItems.status,
           connectedAt: s.plaidItems.connectedAt,
           lastSyncedAt: s.plaidItems.lastSyncedAt,
           disconnectedAt: s.plaidItems.disconnectedAt,
           institutionName: s.plaidItems.institutionName,
-          history: s.plaidItems.historyStatus,
+          historyStatus: s.plaidItems.historyStatus,
           syncError: s.plaidItems.syncError,
+          syncErrorAt: s.plaidItems.syncErrorAt,
+          syncingSince: s.plaidItems.syncingSince,
         })
         .from(s.accounts)
         .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
@@ -52,16 +54,30 @@ export async function accountsFor(db: Db, userId: string): Promise<AccountView[]
     // Venmo has no account number to show.
     mask: kind(r) === "venmo" ? null : r.mask,
     kind: kind(r),
-    status: r.disconnectedAt ? "disconnected" : r.status === "login_required" ? "reconnect" : "connected",
+    state: accountState(r, r.institutionName ?? r.name, now),
     // Formatted here, on the server, so the phone shows exactly what was rendered.
     lastSynced: formatSyncTime((r.lastSyncedAt ?? r.connectedAt).toISOString()),
+    institution: r.institutionName ?? r.name,
+    payments: perAccount.find((a) => a.accountId === r.id)?.rows ?? 0,
     attention: [
       ...attention.filter((a) => a.accountId === r.id).map(attentionWords),
       ...leftBehind.filter((a) => a.accountId === r.id).map((a) => `${a.merchant ?? "A row"}${dayWords(a.day)}: the bank changed it and your labels couldn't move to the new version. Label it again.`),
     ],
-    sync: { institution: r.institutionName ?? r.name, history: r.history, failed: r.syncError !== null, rows: perAccount.find((a) => a.accountId === r.id)?.rows ?? 0 },
     sameLogin: rows.filter((o) => o.itemId === r.itemId && o.id !== r.id).map((o) => displayName({ name: o.name, mask: kind(o) === "venmo" ? null : o.mask })),
   }));
+}
+
+/** The login's state (login-state.ts), its times and reason in words. */
+function accountState(login: StoredLogin, bank: string, now: Date): AccountState {
+  const state = loginState(login, now);
+  switch (state.kind) {
+    case "signInAgain":
+      return { kind: "signInAgain", why: errorWords(state.code, bank) };
+    case "failed":
+      return { kind: "failed", retrying: state.retrying, why: errorWords(state.code, bank), tried: formatSyncTime(state.at.toISOString()) };
+    default:
+      return state;
+  }
 }
 
 const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

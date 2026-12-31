@@ -4,7 +4,8 @@ import { withAuth } from "@/lib/server/session";
 
 /**
  * Sync now and Retry on the Accounts screen: sync one of your logins now (L2, M8), at most once a minute
- * per login (429 with the seconds to wait). Not yours, or disconnected: 404. Only counts and a status go back.
+ * per login (429 with the seconds to wait). Not yours, or disconnected: 404. A sync that fails: 502, and
+ * `retrying` says whether Tab tries again on its own (the login keeps why, for Accounts). Only counts and a status go back.
  */
 export const POST = withAuth(async (req, { user }) => {
   const { itemId } = await readBody(req);
@@ -18,6 +19,6 @@ export const POST = withAuth(async (req, { user }) => {
     case "login_required":
       return Response.json({ ok: false, reconnect: true }, { status: 409 });
     case "failed":
-      return Response.json({ ok: false }, { status: 502 });
+      return Response.json({ ok: false, retrying: result.retrying }, { status: 502 });
   }
 });

@@ -4,7 +4,8 @@ import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
 import { ensureDefaultCategories } from "@/lib/server/labels/defaults";
 import { lockUser, runPairingIn } from "@/lib/server/labels/write-path";
-import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
+import { errorKind, TOKEN_UNREADABLE, UNKNOWN } from "@/lib/plaid/login-state";
+import { MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
 import { carryLabels, labeled } from "./carry";
 import { ensureFeesMapping, FEES, isVenmoFee } from "./fees";
 import { sameJson } from "./json";
@@ -40,18 +41,17 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
     .where(eq(s.plaidItems.id, itemId));
   if (!item) throw new Error("syncItem: no such item");
   if (!item.token) return { status: "disconnected" };
-  const accessToken = decryptToken(item.token, deps.tokenKey);
+  const stored = item.token;
+  // Accounts says "Checking now…" meanwhile; the sync's end clears it, whichever way it ends.
+  await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ syncingSince: new Date() }).where(eq(s.plaidItems.id, item.id)));
 
   let pages: SyncPage[];
   try {
-    pages = await pullPages(deps.plaid, accessToken, item.cursor);
+    pages = await pullPages(deps.plaid, readAccessToken(stored, deps.tokenKey), item.cursor);
   } catch (error) {
-    if (error instanceof PlaidApiError && error.code === LOGIN_REQUIRED) {
-      await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ status: "login_required" }).where(eq(s.plaidItems.id, item.id)));
-      log("sync.login_required", { item: item.id });
-      return { status: "login_required" };
-    }
-    return failed(deps, item, error);
+    const code = await failed(deps, item, error);
+    if (errorKind(code) === "needsYou") return { status: "login_required" };
+    throw error;
   }
 
   let result;
@@ -66,26 +66,58 @@ export async function syncItem(deps: SyncDeps, itemId: string): Promise<SyncResu
     });
   } catch (error) {
     // Plaid answered but saving failed (it all rolled back): it didn't finish either.
-    return failed(deps, item, error);
+    await failed(deps, item, error);
+    throw error;
   }
   log("sync.done", { item: item.id, ...result });
   return { status: "ok", ...result };
 }
 
-/**
- * A sync that didn't finish, whether Plaid refused or saving failed: the
- * Accounts screen says so and offers Retry (L2). Kept as Plaid's error code
- * (UNKNOWN for anything else), never a message. Rethrows.
- */
-async function failed(deps: SyncDeps, item: { id: string; userId: string }, error: unknown): Promise<never> {
-  const code = syncErrorCode(error);
-  await withUser(deps.db, item.userId, (tx) => tx.update(s.plaidItems).set({ syncError: code }).where(eq(s.plaidItems.id, item.id))).catch(() => undefined);
-  log("sync.failed", { item: item.id, code });
-  throw error;
+/** Tab couldn't decrypt a login's stored access token (a changed PLAID_TOKEN_KEY, or a damaged value): no retry will help. */
+export class TokenUnreadableError extends Error {
+  constructor() {
+    super("The stored Plaid token can't be read");
+    this.name = "TokenUnreadableError";
+  }
 }
 
-/** What a failed sync keeps as its sync_error: Plaid's error code, or UNKNOWN for anything else (never a message). */
-export const syncErrorCode = (error: unknown) => (error instanceof PlaidApiError ? error.code : "UNKNOWN");
+/** A login's access token, decrypted; a TokenUnreadableError (never the value or why) if it can't be. */
+export function readAccessToken(stored: string, tokenKey: string): string {
+  try {
+    return decryptToken(stored, tokenKey);
+  } catch {
+    throw new TokenUnreadableError();
+  }
+}
+
+/**
+ * A sync that didn't finish, whatever stopped it (Plaid refused, the token
+ * can't be read, saving failed): kept on the login as its code and when, so
+ * Accounts and Home show it until a later sync works. Returns the code.
+ */
+async function failed(deps: SyncDeps, item: { id: string; userId: string }, error: unknown): Promise<string> {
+  const code = syncErrorCode(error);
+  await recordSyncError(deps, item, code);
+  log(errorKind(code) === "needsYou" ? "sync.login_required" : "sync.failed", { item: item.id, code });
+  return code;
+}
+
+/**
+ * Keeps what's wrong with a login: the code and when (the latest try), and the
+ * sync no longer running. A disconnected login keeps nothing: the error went with it.
+ * A failure to save this is logged, never thrown over the sync's own error.
+ */
+export async function recordSyncError(deps: SyncDeps, item: { id: string; userId: string }, code: string, at = new Date()): Promise<void> {
+  await withUser(deps.db, item.userId, (tx) =>
+    tx
+      .update(s.plaidItems)
+      .set({ syncError: code, syncErrorAt: at, syncingSince: null })
+      .where(and(eq(s.plaidItems.id, item.id), isNull(s.plaidItems.disconnectedAt))),
+  ).catch(() => log("sync.error_not_kept", { item: item.id, code }));
+}
+
+/** What a failed sync keeps as its sync_error: Plaid's error code, Tab's own for a token it can't read, or UNKNOWN for anything else (never a message). */
+export const syncErrorCode = (error: unknown) => (error instanceof PlaidApiError ? error.code : error instanceof TokenUnreadableError ? TOKEN_UNREADABLE : UNKNOWN);
 
 /** Every page of the update, until has_more is false (E8). If the update changes while paging, start over from the first cursor, as Plaid asks. */
 async function pullPages(plaid: PlaidApi, accessToken: string, cursor: string | null): Promise<SyncPage[]> {
@@ -223,7 +255,7 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
   const cursor = pages.at(-1)?.next_cursor;
   await tx
     .update(s.plaidItems)
-    .set({ ...(cursor ? { syncCursor: cursor } : {}), lastSyncedAt: new Date(), status: "ok", syncError: null, historyStatus: historyOf(pages.at(-1)?.update_status) })
+    .set({ ...(cursor ? { syncCursor: cursor } : {}), lastSyncedAt: new Date(), syncError: null, syncErrorAt: null, syncingSince: null, historyStatus: historyOf(pages.at(-1)?.update_status) })
     .where(eq(s.plaidItems.id, item.id));
   return counts;
 }
