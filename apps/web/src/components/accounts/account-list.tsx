@@ -2,7 +2,7 @@
 
 import { CreditCard, Landmark, Plus, RefreshCw, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import { type AccountKind, displayName, type AccountView } from "@/components/accounts/account";
 import { DisconnectDialog, type HistoryChoice } from "@/components/accounts/disconnect-dialog";
@@ -78,11 +78,8 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
       setNotice(`${account.name} is syncing again. Nothing was lost.`);
       router.refresh();
     },
-    onError: (message) => {
-      setNotice(message);
-      // The server may have learned something about the login (it can't be reopened): show where things stand.
-      router.refresh();
-    },
+    // A login Plaid can't reopen is kept on it by the server; the screen's own polling (LiveData) shows its new state.
+    onError: setNotice,
   });
 
   // Logins being checked right now (Sync now, or one login's Retry).
@@ -229,12 +226,13 @@ function AccountRow({
   const gone = state.kind === "disconnected";
   // A login that can't sync again: Disconnect is the way on, so it's the row's button, not the quiet one on the right.
   const lost = state.kind === "failed" && !state.retrying;
+  const retry = state.kind === "failed" && state.retrying && !checking;
   const disconnectLabel = gone ? "Delete history" : "Disconnect";
   const disconnectButton = (quiet: boolean) => (
     <Button
       variant={quiet ? "ghost" : "outline"}
       size="sm"
-      className={cn(quiet ? "-mr-2 text-muted-foreground hover:text-destructive" : "mt-2 w-fit")}
+      className={cn(quiet && "text-muted-foreground hover:text-destructive md:-mr-2")}
       onClick={onDisconnect}
       aria-label={`${disconnectLabel} ${name}`}
     >
@@ -273,44 +271,55 @@ function AccountRow({
             {line}
           </span>
         ))}
-        {state.kind === "failed" && state.retrying && !checking && (
-          <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={onRetry} aria-label={`Retry syncing ${name}`}>
-            Retry
-          </Button>
-        )}
-        {state.kind === "signInAgain" && (
-          <Button variant="outline" size="sm" className="mt-2 w-fit" onClick={onReconnect} aria-label={`Reconnect ${name}`}>
-            Reconnect
-          </Button>
-        )}
-        {lost && disconnectButton(false)}
+        {/* What to do, in one row; on a phone the quiet Disconnect joins it, so the text keeps the row's width. */}
+        <span className={cn("mt-2 flex flex-wrap items-center gap-2", !(retry || state.kind === "signInAgain" || lost) && "md:hidden")}>
+          {retry && (
+            <Button variant="outline" size="sm" onClick={onRetry} aria-label={`Retry syncing ${name}`}>
+              Retry
+            </Button>
+          )}
+          {state.kind === "signInAgain" && (
+            <Button variant="outline" size="sm" onClick={onReconnect} aria-label={`Reconnect ${name}`}>
+              Reconnect
+            </Button>
+          )}
+          {lost && disconnectButton(false)}
+          {!lost && <span className="md:hidden">{disconnectButton(true)}</span>}
+        </span>
       </div>
-      {!lost && disconnectButton(true)}
+      {!lost && <span className="hidden md:block">{disconnectButton(true)}</span>}
     </li>
   );
 }
 
-const dot = "inline-block size-1.5 shrink-0 rounded-full";
+const dot = "mt-[0.4em] inline-block size-1.5 shrink-0 rounded-full";
 
-/** The login's state in a line: a word for it (with its dot), then the last good sync. */
+/**
+ * The login's state: a word for it on its own line (with its dot), then what
+ * goes with it (the last good sync, payments so far) on the next, so a phone
+ * never breaks a phrase across the dot.
+ */
 function Status({ account }: { account: AccountView }) {
   const { state } = account;
-  const line = (word: string, tone: "attention" | "positive" | "quiet", detail: ReactNode) => (
-    <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground" data-testid="sync-status">
-      <span className={cn("flex items-center gap-1.5 font-medium", tone === "attention" ? "text-attention" : "text-foreground")}>
-        <span className={cn(dot, tone === "attention" ? "bg-attention" : tone === "positive" ? "bg-positive" : "bg-muted-foreground/50")} aria-hidden />
+  const block = (word: string, tone: "attention" | "positive" | "quiet" | "pulse", detail: string, live = false) => (
+    <span className="flex flex-col text-caption text-muted-foreground" data-testid="sync-status" role={live ? "status" : undefined}>
+      <span className={cn("flex items-start gap-1.5 font-medium", tone === "attention" ? "text-attention" : "text-foreground")}>
+        <span
+          className={cn(dot, tone === "attention" ? "bg-attention" : tone === "positive" ? "bg-positive" : tone === "pulse" ? "animate-pulse bg-link" : "bg-muted-foreground/50")}
+          aria-hidden
+        />
         {word}
       </span>
-      {detail}
+      <span className="tabular-nums">{detail}</span>
     </span>
   );
   switch (state.kind) {
     case "disconnected":
       return <span className="text-caption text-muted-foreground">History kept · last synced {account.lastSynced}</span>;
     case "signInAgain":
-      return line("Sign in again to keep syncing", "attention", <span>Last synced {account.lastSynced}</span>);
+      return block("Sign in again to keep syncing", "attention", `Last synced ${account.lastSynced}`);
     case "failed":
-      return line(state.retrying ? "Couldn't sync" : "Can't sync any more", "attention", <span>Last synced {account.lastSynced}</span>);
+      return block(state.retrying ? "Couldn't sync" : "Can't sync any more", "attention", `Last synced ${account.lastSynced}`);
     case "syncing":
       return (
         <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
@@ -319,19 +328,11 @@ function Status({ account }: { account: AccountView }) {
       );
     case "pulling":
       // Plaid's first pull takes a few minutes and arrives in parts; that's normal, not an error.
-      return (
-        <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground" data-testid="sync-status" role="status">
-          <span className="flex items-center gap-1.5 font-medium text-foreground">
-            <span className={cn(dot, "animate-pulse bg-link")} aria-hidden />
-            Pulling your {account.institution} history…
-          </span>
-          <span className="tabular-nums">{account.payments > 0 ? `${paymentsWord(account.payments)} so far` : "This can take a few minutes"}</span>
-        </span>
-      );
+      return block(`Pulling your ${account.institution} history…`, "pulse", account.payments > 0 ? `${paymentsWord(account.payments)} so far` : "This can take a few minutes", true);
     case "ok":
       return state.upToDate
-        ? line("Up to date", "positive", <><span className="tabular-nums">· {paymentsWord(account.payments)}</span><span>· Synced {account.lastSynced}</span></>)
-        : line(`Last synced ${account.lastSynced}`, "quiet", <span className="tabular-nums">· {paymentsWord(account.payments)}</span>);
+        ? block("Up to date", "positive", `${paymentsWord(account.payments)} · Synced ${account.lastSynced}`)
+        : block(`Last synced ${account.lastSynced}`, "quiet", paymentsWord(account.payments));
   }
 }
 
