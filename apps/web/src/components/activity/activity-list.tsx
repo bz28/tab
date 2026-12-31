@@ -49,6 +49,7 @@ export function ActivityList({
   onReveal,
   counted,
   person,
+  unsaved,
   startNote,
   listRef,
 }: {
@@ -68,6 +69,8 @@ export function ActivityList({
   counted: Counted;
   /** The person filter: each row says that person's share. */
   person: string | null;
+  /** Each payment's answer from To review not saved yet, in words ("" when it has none to say). */
+  unsaved: Map<string, string>;
   /** The note above the first row from before your start date. */
   startNote: React.ReactNode;
   listRef: React.RefObject<HTMLUListElement | null>;
@@ -157,6 +160,7 @@ export function ActivityList({
                                 beside={view.row.id === besideId}
                                 onSelect={() => onSelect(i)}
                                 person={person}
+                                unsaved={unsaved.get(view.row.id) ?? null}
                               />
                             );
                           })}
@@ -238,6 +242,7 @@ function ActivityRow({
   beside,
   onSelect,
   person,
+  unsaved,
 }: {
   tab: TabView;
   view: RowView;
@@ -247,6 +252,8 @@ function ActivityRow({
   beside: boolean;
   onSelect: () => void;
   person: string | null;
+  /** Its answer from To review, not saved yet: said under its name on both widths. */
+  unsaved: string | null;
 }) {
   const thisYear = useThisYear();
   const { row, labels, category } = view;
@@ -305,6 +312,13 @@ function ActivityRow({
                 </>
               )}
             </span>
+            {/* Its answer from To review, not saved yet: under its name on both widths. */}
+            {unsaved !== null && (
+              <span data-testid="row-unsaved" className="flex min-w-0 items-center gap-1.5 text-caption font-medium text-attention">
+                <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-attention" />
+                <span className="truncate">Not saved yet{unsaved ? `: ${unsaved}` : ""}</span>
+              </span>
+            )}
           </span>
         </span>
         <span className={cn(accountColumn, "truncate text-caption text-muted-foreground")} title={accountName}>

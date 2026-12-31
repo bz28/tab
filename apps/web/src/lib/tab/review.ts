@@ -5,7 +5,7 @@
  * read; nothing about them is stored. Your place in the queue (cards done and
  * skipped this run) lives in the browser only (`useReviewRun`).
  */
-import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type PersonId, type SplitSuggestion } from "@tab/ledger";
+import { evenShares, looksLikeSplit, ME, NEW_YORK, suggestSplits, type Cents, type Ledger, type PersonId, type SplitSuggestion } from "@tab/ledger";
 
 import type { Draft, DraftView } from "@/lib/labels/drafts";
 import { formatDay } from "@/lib/dates";
@@ -115,14 +115,31 @@ export const firstName = (name: string) => name.split(" ")[0] ?? name;
 export const SUMMARY_GROUPS = ["Splits", "Just you", "Paybacks", "Income, transfers and refunds", "Matches", "Categories"] as const;
 export type SummaryGroup = (typeof SUMMARY_GROUPS)[number];
 
+/** What one draft says, in words: its group, what it does ("split 2 with Jordan (you $24.00 · Jordan $24.00)"), and the whole line, which says which payment. */
+export interface DraftLine {
+  group: SummaryGroup;
+  /** What it does, without the payment: for a mark on the payment itself ("Not saved yet: split 2 with Jordan"). */
+  what: string;
+  /** The whole line, with the payment's name, amount and day: "Jordan Lee −$30.00 · Dec 11 → just you". */
+  words: string;
+}
+
 /**
- * What one draft will do, in a line for the summary: "Ticketmaster → you $60.00 · Alex $70.00 · Sam $70.00",
- * "Alex +$150.00 → Los Tacos No. 1 $40.00 · $110.00 left", "Mobile deposit → Income", with the category it sets.
+ * What one draft will do, in a line for the summary: "Ticketmaster −$200.00 · Dec 3 → split 3 with Alex and Sam (you
+ * $60.00 · Alex $70.00 · Sam $70.00)", "Alex Chen +$150.00 · Dec 12 → Los Tacos No. 1 $40.00 · $110.00 left", "Mobile
+ * deposit +$500.00 · Dec 15 → Income", with the category it sets. Every line names its payment's amount and day, so two
+ * drafts on the same name never read alike. `thisYear` ("2026"): a day in another year shows its year.
  */
-export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: string): { group: SummaryGroup; words: string } | null {
+export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: string): DraftLine | null {
   const view = tab.rows.find((r) => r.row.id === rowId);
   if (!view) return null;
-  const { row } = view;
+  const said = draftWhat(tab, view.row, draft, thisYear);
+  if (!said) return null;
+  const head = `${view.row.name} ${formatCents(view.row.amount, view.row.currency, { signed: true })} · ${formatDay(rowDate(view.row), thisYear)}`;
+  return { ...said, words: `${head} → ${said.what}` };
+}
+
+function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Draft, thisYear: string): Omit<DraftLine, "words"> | null {
   const state = tab.state;
   const nameOf = (id: PersonId) => (id === ME ? "you" : firstName(state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
   const rowName = (id: string) => tab.rows.find((r) => r.row.id === id)?.row.name ?? "a purchase";
@@ -131,40 +148,46 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: s
     const seen = ids.map(rowName);
     return ids.map((id, i) => {
       const name = seen[i] ?? "a purchase";
-      const row = tab.rows.find((r) => r.row.id === id)?.row;
-      return seen.filter((n) => n === name).length > 1 && row ? `${name}, ${formatDay(rowDate(row), thisYear)}` : name;
+      const other = tab.rows.find((r) => r.row.id === id)?.row;
+      return seen.filter((n) => n === name).length > 1 && other ? `${name}, ${formatDay(rowDate(other), thisYear)}` : name;
     });
   };
   const category = draft.categoryId !== undefined ? (state.categories.find((c) => c.id === draft.categoryId)?.name ?? "No category") : null;
   const withCategory = (words: string) => (category ? `${words} · ${category}` : words);
   const shareWords = (shares: readonly { person: PersonId; amount: Cents }[]) =>
     shares.filter((s) => s.amount !== 0).map((s) => `${nameOf(s.person)} ${formatCents(Math.abs(s.amount))}`).join(" · ");
+  /** "split 2 with Jordan", "split 3 with Alex and Sam", or "for Alex and Sam" when none of it is yours. */
+  const splitWith = (people: readonly PersonId[]) => {
+    const others = people.filter((p) => p !== ME);
+    return people.includes(ME) ? `split ${people.length} with ${names(others.map(nameOf))}` : `for ${names(others.map(nameOf))}`;
+  };
   const a = draft.answer;
-  if (!a) return category ? { group: "Categories", words: `${row.name} → ${category}` } : null;
+  if (!a) return category ? { group: "Categories", what: category } : null;
   switch (a.kind) {
     case "splitEven":
     case "notMine": {
-      const shares = evenShares(row.amount, a.people);
-      return { group: "Splits", words: withCategory(`${row.name} → ${shares.ok ? shareWords(shares.value) : names(a.people.map(nameOf))}`) };
+      const people = a.kind === "notMine" ? a.people.filter((p) => p !== ME) : a.people;
+      const shares = evenShares(row.amount, people);
+      return { group: "Splits", what: withCategory(`${splitWith(people)}${shares.ok ? ` (${shareWords(shares.value)})` : ""}`) };
     }
     case "splitCustom":
-      return { group: "Splits", words: withCategory(`${row.name} → ${shareWords(a.shares)}`) };
+      return { group: "Splits", what: withCategory(`${splitWith(a.shares.filter((s) => s.amount !== 0).map((s) => s.person))} (${shareWords(a.shares)})`) };
     case "justMe":
     case "review":
-      return { group: "Just you", words: withCategory(`${row.name} → just you`) };
+      return { group: "Just you", what: withCategory("just you") };
     case "setType":
-      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → ${a.type === "Transfer" ? "Transfer between my accounts" : a.type}`) };
+      return { group: "Income, transfers and refunds", what: withCategory(a.type === "Transfer" ? "Transfer between my accounts" : a.type) };
     case "notPayback":
-      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → Income`) };
+      return { group: "Income, transfers and refunds", what: withCategory("Income") };
     case "refund":
-      return { group: "Income, transfers and refunds", words: withCategory(`${row.name} → Refund of ${rowName(a.of)}`) };
+      return { group: "Income, transfers and refunds", what: withCategory(`Refund of ${rowName(a.of)}`) };
     case "link": {
       const linked = a.picks.reduce((sum, p) => sum + (p.amount ?? 0), 0);
       const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p.share ? [p.share.rowId] : [])));
       let n = 0;
       const what = a.picks.map((p) => ("rowId" in p.share ? `${named[n++] ?? ""} ${formatCents(p.amount ?? 0)}` : `owed before Tab ${formatCents(p.amount ?? 0)}`)).join(", ");
       const left = row.amount - linked;
-      return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
+      return { group: "Paybacks", what: withCategory(`${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
     }
     case "paidBackFor": {
       const total = a.picks.reduce((sum, p) => sum + p.amount, 0);
@@ -172,22 +195,50 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: s
       let n = 0;
       const what = a.picks.map((p) => ("rowId" in p ? `${named[n++] ?? ""} ${formatCents(p.amount)}` : `owed before Tab ${formatCents(p.amount)}`)).join(", ");
       const left = row.amount - total;
-      return { group: "Paybacks", words: withCategory(`${row.name} → ${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
+      return { group: "Paybacks", what: withCategory(`${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
     }
     case "pickTie":
-      return { group: "Matches", words: a.pick ? `${row.name} ↔ ${rowName(a.pick)}, counted once` : `${row.name} counts on its own` };
+      return { group: "Matches", what: a.pick ? `the same money as ${rowName(a.pick)}, counted once` : "counts on its own" };
     case "carryOver":
-      return { group: "Matches", words: `${row.name} ← the split from the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.fromRowId)?.row.amount ?? 0))} charge` };
+      return { group: "Matches", what: `the split from the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.fromRowId)?.row.amount ?? 0))} charge` };
     default:
-      return { group: "Categories", words: withCategory(row.name) };
+      return category ? { group: "Categories", what: category } : null;
   }
 }
 
-/** The drafted rows a draft needs confirmed with it: a payback linking a share that only a drafted split makes. */
+/**
+ * The people a draft is about, for their page's "not saved yet": everyone it gives a share (a split), whose shares it
+ * links (a payback), or who it says paid you back for something (a person of yours; a new name isn't anyone yet).
+ */
+export function draftPeople(ledger: Ledger, draft: Draft): PersonId[] {
+  const a = draft.answer;
+  if (!a) return [];
+  const people = (() => {
+    switch (a.kind) {
+      case "splitEven":
+      case "notMine":
+        return a.people;
+      case "splitCustom":
+        return a.shares.filter((s) => s.amount !== 0).map((s) => s.person);
+      case "link":
+        return a.picks.flatMap((p) => ("person" in p.share ? [p.share.person] : (ledger.startingBalances.find((b) => "startingBalanceId" in p.share && b.id === p.share.startingBalanceId)?.person ?? [])));
+      case "paidBackFor":
+        return "person" in a.from ? [a.from.person] : [];
+      default:
+        return [];
+    }
+  })();
+  return [...new Set(people.filter((p) => p !== ME))];
+}
+
+/** The cards with an answer not saved yet (drafted, or drafted and changed underneath): what the app-wide bar, Home and the sidebar count. */
+export const notSaved = (queue: readonly QueueCard[]): QueueCard[] => queue.filter((c) => c.draft !== null);
+
+/** The drafted rows a draft needs confirmed with it: a payback linking a share that only a drafted split makes. A dropped draft makes nothing, so nothing needs it. */
 export function needs(tab: TabView, draft: Draft): string[] {
   const a = draft.answer;
   if (a?.kind !== "link") return [];
-  const drafted = new Set(tab.drafts.map((d) => d.rowId));
+  const drafted = new Set(tab.drafts.filter((d) => d.status !== "dropped").map((d) => d.rowId));
   const live = (rowId: string, person: PersonId) => tab.rows.find((r) => r.row.id === rowId)?.labels.shares.some((s) => s.person === person && s.amount !== 0);
   return [...new Set(a.picks.flatMap((p) => ("rowId" in p.share && drafted.has(p.share.rowId) && !live(p.share.rowId, p.share.person) ? [p.share.rowId] : [])))];
 }

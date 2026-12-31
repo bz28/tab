@@ -41,7 +41,7 @@ export type RowChange = (change: Change) => Promise<SavedResult>;
  * wrong, until the next edit.
  */
 export function useRowNotice(store: TabStore, initial: Notice | null = null) {
-  const [notice, setNotice] = useState<Notice | null>(initial);
+  const [notice, setNotice] = useState<RowNoticeState | null>(initial);
   useEffect(() => {
     if (!notice || notice.error) return;
     const timer = setTimeout(() => setNotice(null), 5000);
@@ -52,20 +52,28 @@ export function useRowNotice(store: TabStore, initial: Notice | null = null) {
     setNotice(result.ok ? { text: "Saved", ...(result.entry ? { undo: result.entry.id } : {}) } : { text: result.error, error: true });
     return result;
   };
+  /** Undo: the history entry it names, or the notice's own way back (a Save of an answer, a Discard). */
   const undo = async (entryId: string) => {
-    const result = await store.undo(entryId);
+    const result = notice?.undoWith ? await notice.undoWith() : await store.undo(entryId);
     setNotice(result.ok ? { text: "Undone" } : { text: result.error, error: true });
     return result;
   };
-  return { notice, change, undo, say: setNotice };
+  /** Says something that isn't a change on this screen (an answer saved or discarded), with its own Undo. */
+  const say = (text: string, undoWith?: UndoWith) => setNotice({ text, ...(undoWith ? { undo: "own", undoWith } : {}) });
+  const fail = (text: string) => setNotice({ text, error: true });
+  return { notice, change, undo, say, fail };
 }
 
-export type RowNoticeState = ReturnType<typeof useRowNotice>;
+type UndoWith = () => Promise<{ ok: true } | { ok: false; error: string }>;
+type RowNoticeState = Notice & { undoWith?: UndoWith };
+
+/** Everything a row's notice does: what a panel beside Activity's list keeps for the row it shows. */
+export type RowNotices = ReturnType<typeof useRowNotice>;
 
 /** The row screen's notice: above the phone's tab bar, the same one the sheets show. */
 export function RowNotice({ notice, onUndo }: { notice: Notice | null; onUndo: (entryId: string) => void }) {
   return (
-    <div data-testid="row-notice" className={cn("fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md shadow-lg md:bottom-6", !notice && "pointer-events-none shadow-none")}>
+    <div data-testid="row-notice" className={cn("fixed inset-x-4 bottom-[calc(var(--bottom-bars)+1.5rem+env(safe-area-inset-bottom))] z-40 mx-auto max-w-md shadow-lg md:bottom-6", !notice && "pointer-events-none shadow-none")}>
       <SaveNotice notice={notice} onUndo={onUndo} />
     </div>
   );

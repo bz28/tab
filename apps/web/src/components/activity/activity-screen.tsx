@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
+import { draftLine } from "@/lib/tab/review";
 import { useTabSaving, useTabView } from "@/lib/tab/store";
 import { useLaptop } from "@/lib/laptop";
 import { useToday } from "@/lib/tab/today";
@@ -57,6 +58,11 @@ export function ActivityScreen() {
   const laptop = useLaptop();
   const today = useToday();
   const thisYear = today.slice(0, 4);
+  // Each payment's answer from To review not saved yet, in words: its row says so, and its numbers stay what's saved.
+  const unsaved = useMemo(
+    () => new Map(tab.drafts.filter((d) => d.status !== "dropped").map((d) => [d.rowId, d.status === "look" ? "look again" : (draftLine(tab, d.rowId, d.draft, thisYear)?.what ?? "")])),
+    [tab, thisYear],
+  );
   const saving = useTabSaving();
   const router = useRouter();
   const pathname = usePathname();
@@ -422,6 +428,7 @@ export function ActivityScreen() {
           onReveal={(count) => setPages((p) => Math.max(p, Math.ceil(count / PAGE)))}
           counted={heading?.counted ?? "yourSpend"}
           person={filters.person}
+          unsaved={unsaved}
           startNote={beforeNote}
           listRef={listRef}
         />

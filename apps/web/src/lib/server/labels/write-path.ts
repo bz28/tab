@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { findTransfers, indexLedger, paysThisCard, type RowId } from "@tab/ledger";
 
@@ -281,6 +281,50 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Undo several entries together (Save's Undo in To review), inside the caller's locked transaction: newest first,
+ * each planned on what undoing the ones after it left, and each written as a new entry of its own, exactly as
+ * undoing them one at a time would. All or nothing: if any can't be undone (it changed again since), none is.
+ */
+export async function undoAllIn(
+  tx: UserTx,
+  userId: string,
+  who: Who,
+  entryIds: unknown,
+): Promise<{ ok: true; entries: HistoryEntry[]; state: TabState } | { ok: false; error: string }> {
+  const ids = Array.isArray(entryIds) && entryIds.length <= 5000 && entryIds.every((id) => typeof id === "string" && UUID.test(id)) ? [...new Set(entryIds as string[])] : [];
+  if (ids.length === 0) return { ok: false, error: "There's nothing to undo" };
+  const events = await tx.select().from(s.labelEvents).where(and(eq(s.labelEvents.userId, userId), inArray(s.labelEvents.id, ids)));
+  if (events.length !== ids.length) return { ok: false, error: "There's nothing to undo" };
+  // Newest first: the reverse of the order they were made in.
+  events.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || ids.indexOf(b.id) - ids.indexOf(a.id));
+  const start = await loadState(tx, userId);
+  let state = start;
+  const undone: { entry: Entry; undoes: string }[] = [];
+  for (const event of events) {
+    const outcome = undoEntry(state, { ...toEntry(event), entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
+    if (!outcome.ok) return outcome;
+    if (!outcome.entry) continue;
+    state = outcome.state;
+    undone.push({ entry: outcome.entry, undoes: event.id });
+  }
+  await persist(
+    tx,
+    userId,
+    who,
+    diff(start, state),
+    undone.map((u) => u.entry.patches),
+  );
+  const at = new Date().toISOString();
+  const entries = await recordAll(
+    tx,
+    userId,
+    who,
+    undone.map((u) => ({ entity: "undo", entry: u.entry, at, undoes: u.undoes })),
+  );
+  return { ok: true, entries, state };
+}
 
 /**
  * Every history entry, oldest first (or only those about one row, any version of it: a row you added and then

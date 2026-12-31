@@ -12,8 +12,10 @@ import {
   draftUnit,
   parseDraft,
   retarget,
+  rowVersion,
   whatChanges,
   type DraftView,
+  type Seen,
   type StoredDraft,
   type WhatChanges,
 } from "@/lib/labels/drafts";
@@ -24,7 +26,7 @@ import { pendingToPick } from "@/lib/server/plaid/questions";
 
 import { loadState } from "./load";
 import { needsReview } from "./read";
-import { commitUnits, lockUser, type HistoryEntry } from "./write-path";
+import { commitUnits, lockUser, undoAllIn, type HistoryEntry } from "./write-path";
 
 /**
  * To review's drafts on the server: saved per user and row, read only by To
@@ -45,7 +47,7 @@ export async function loadDrafts(tx: UserTx, userId: string): Promise<StoredDraf
 
 /** Each stored draft with whether it still stands (`draftStatus`). */
 export const draftViews = (state: TabState, pendingPicks: Record<RowId, RowId[]>, stored: StoredDraft[]): DraftView[] =>
-  stored.map((d) => ({ rowId: d.rowId, draft: d.draft, ...draftStatus(state, pendingPicks, d) }));
+  stored.map((d) => ({ rowId: d.rowId, draft: d.draft, seen: { version: d.rowVersion, amount: d.draftedAmount }, ...draftStatus(state, pendingPicks, d) }));
 
 /** Your drafts, with whether each still stands, as the server holds them now: what the screen shows after a draft write it couldn't hear back from, or a read that may predate one. */
 export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
@@ -54,13 +56,9 @@ export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
 
 const picksOf = async (tx: UserTx) => Object.fromEntries((await pendingToPick(tx)).map((q) => [q.postedRowId, q.pendingRowIds]));
 
-export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };
+export type { Seen };
 
-/** The row as the screen showed it when you answered: what you decided about it (`rowVersion`) and its amount. */
-export interface Seen {
-  version: string;
-  amount: number;
-}
+export type DraftResult = { ok: true; draft: DraftView } | { ok: false; error: string };
 
 const isSeen = (v: unknown): v is Seen =>
   typeof v === "object" && v !== null && typeof (v as Seen).version === "string" && (v as Seen).version.length <= 64 && Number.isSafeInteger((v as Seen).amount);
@@ -90,7 +88,7 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
       .insert(s.reviewDrafts)
       .values(values)
       .onConflictDoUpdate({ target: [s.reviewDrafts.userId, s.reviewDrafts.transactionId], set: { rowVersion: values.rowVersion, draftedAmountCents: values.draftedAmountCents, draft, updatedAt: values.updatedAt } });
-    return { ok: true, draft: { rowId, draft, ...status } };
+    return { ok: true, draft: { rowId, draft, seen: { version: stored.rowVersion, amount: stored.draftedAmount }, ...status } };
   });
 }
 
@@ -147,6 +145,40 @@ export async function confirmDrafts(db: Db, userId: string, rowIds: unknown, mod
     const gone = [...confirmed, ...views.filter((d) => d.status === "dropped").map((d) => d.rowId)];
     if (gone.length) await tx.delete(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), inArray(s.reviewDrafts.transactionId, gone)));
     return { confirmed, refused: [...notReady, ...refused], changes: whatChanges(state, run.state, confirmed), entries: run.entries.map(({ index: _, ...e }) => e) };
+  });
+}
+
+/** What Save's Undo did: the history entries it wrote (one per card it undid), and the cards back to not saved yet. */
+export type UndoSaveResult = { ok: true; entries: HistoryEntry[]; restored: RowId[] } | { ok: false; error: string };
+
+/**
+ * Save's Undo: the entries one Save wrote, undone together in one transaction (`undoAllIn`: each a new entry, all
+ * or nothing), and the answers back as drafts, so the cards are exactly as they were before you pressed Save: not
+ * saved yet, on any device. A draft goes back only for a row those entries were about, checked for shape like any
+ * draft, and drafted on the row as the undo leaves it. A row that has a newer draft keeps it.
+ */
+export async function undoSave(db: Db, userId: string, entryIds: unknown, drafts: unknown): Promise<UndoSaveResult> {
+  const given = Array.isArray(drafts) && drafts.length <= 5000 ? (drafts as unknown[]) : [];
+  return withUser(db, userId, async (tx) => {
+    await lockUser(tx, userId);
+    const undone = await undoAllIn(tx, userId, "user", entryIds);
+    if (!undone.ok) return undone;
+    const rows = new Set(undone.entries.flatMap((e) => [e.entityId, ...e.rows]));
+    const back = given.flatMap((d) => {
+      const rowId = typeof d === "object" && d !== null ? (d as { rowId?: unknown }).rowId : undefined;
+      if (typeof rowId !== "string" || !rows.has(rowId)) return [];
+      const draft = parseDraft(rowId, (d as { draft?: unknown }).draft);
+      const row = undone.state.ledger.rows.find((r) => r.id === rowId);
+      return draft && row ? [{ userId, transactionId: rowId, rowVersion: rowVersion(undone.state, rowId), draftedAmountCents: row.amount, draft, updatedAt: new Date() }] : [];
+    });
+    const restored = back.length
+      ? await tx
+          .insert(s.reviewDrafts)
+          .values(back)
+          .onConflictDoNothing({ target: [s.reviewDrafts.userId, s.reviewDrafts.transactionId] })
+          .returning({ rowId: s.reviewDrafts.transactionId })
+      : [];
+    return { ok: true, entries: undone.entries, restored: restored.map((r) => r.rowId) };
   });
 }
 

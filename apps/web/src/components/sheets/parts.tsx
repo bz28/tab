@@ -187,7 +187,7 @@ export function SaveBar({
   action: React.ReactNode;
 }) {
   return (
-    <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur in-data-sheet:bottom-0 in-data-sheet:-mx-5 in-data-sheet:px-5 md:bottom-0 md:mx-0 md:rounded-xl md:border lg:in-data-sheet:mx-0 lg:in-data-sheet:rounded-xl lg:in-data-sheet:border">
+    <div className="sticky bottom-[calc(var(--bottom-bars)+1rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex items-center justify-between gap-3 border-t bg-background/95 px-4 py-3 backdrop-blur in-data-sheet:bottom-0 in-data-sheet:-mx-5 in-data-sheet:px-5 md:bottom-0 md:mx-0 md:rounded-xl md:border lg:in-data-sheet:mx-0 lg:in-data-sheet:rounded-xl lg:in-data-sheet:border">
       {children ? <div className="min-w-0 text-caption">{children}</div> : null}
       {/* Nothing to say: the action takes the whole bar. */}
       <div className={cn("flex", children ? "shrink-0" : "flex-1 [&>*]:flex-1")}>{action}</div>

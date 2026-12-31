@@ -134,6 +134,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     readDrafts: undefined,
     confirm: [a.row("whole-foods")],
     undo: "", // filled in with A's newest history entry
+    undoSave: { entries: [], drafts: [{ rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } } }] }, // entries: A's newest
     history: a.row("tickets"),
     readTab: {},
   });
@@ -158,7 +159,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     const bBefore = await b.state();
     const entry = (await import("./write-path")).history;
     const aEntries = await entry(testDb.db, a.userId);
-    const cases = { ...attempts(), undo: aEntries.at(-1)?.id ?? "" };
+    const newest = aEntries.at(-1)?.id ?? "";
+    const cases = { ...attempts(), undo: newest, undoSave: { ...(attempts().undoSave as object), entries: [newest] } };
 
     calls.user = { id: b.userId, name: "B", email: "user-b@example.com" };
     for (const [name, input] of Object.entries(cases)) {

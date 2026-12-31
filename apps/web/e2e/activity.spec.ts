@@ -63,7 +63,7 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   await draftAndConfirmAll(page);
   const done = page.getByTestId("all-caught-up");
   await expect(done).toContainText("All caught up");
-  await expect(done).toContainText(`${count} confirmed`);
+  await expect(done).toContainText(`${count} saved`);
   // Saved: nothing waits, and the sidebar's count is gone.
   await open(page, "/review");
   await expect(done).toContainText("Nothing waits for you");
@@ -89,7 +89,7 @@ test("J6 R11 pick between two possible transfer matches: the button is never gre
 
   await tie.getByRole("radio", { name: /Jordan/ }).click();
   await tie.getByRole("button", { name: "Same money · Next" }).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("VENMO PAYMENT ↔ Jordan Lee, counted once")]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → the same money as Jordan Lee, counted once$/)]);
 
   // The bank row stays in All, tagged "counted once"; it's under Transfers too, paired, with the pick in its history.
   await open(page, "/activity");
@@ -107,7 +107,7 @@ test("J6 Neither: both rows count on their own, and the question doesn't come ba
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("button", { name: "Neither" }).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringContaining("VENMO PAYMENT counts on its own")]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → counts on its own$/)]);
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
   // Only the pending pick still waits.
@@ -144,8 +144,8 @@ test("E4 R11 two pending charges could have become this row: you pick, it shows 
 
 // Pick and press the main button in one go, nothing in between (as fast as any keyboard): the card answers with that pick.
 for (const [what, rowKey, testId, radio, button, drafted] of [
-  ["a transfer match", "chase-venmo-32", "tie-card", /Jordan/, "Same money · Next", /VENMO PAYMENT ↔ Jordan Lee, counted once/],
-  ["a pending charge", "bar-tab-posted", "pending-pick-card", /34\.00/, "That one · Next", /Death & Co ← the split from the pending \$34\.00 charge/],
+  ["a transfer match", "chase-venmo-32", "tie-card", /Jordan/, "Same money · Next", /You answered: the same money as Jordan Lee, counted once/],
+  ["a pending charge", "bar-tab-posted", "pending-pick-card", /34\.00/, "That one · Next", /You answered: the split from the pending \$34\.00 charge/],
 ] as const) {
   test(`R11 the main button right after picking ${what}, in the same moment, answers with that pick: never a stale one`, async ({ page, december }) => {
     await open(page, `/review?row=${december.rows[rowKey]}`);

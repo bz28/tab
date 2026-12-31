@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import type { TabView } from "@/lib/server/labels/read";
 
 const actions = vi.hoisted(() => {
-  const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "addRow", "editRow", "deleteRow", "readTab", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm", "readDrafts"];
+  const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "addRow", "editRow", "deleteRow", "readTab", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm", "readDrafts", "undoSave"];
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>> & {
     review: ReturnType<typeof vi.fn>;
     undo: ReturnType<typeof vi.fn>;
@@ -13,11 +13,12 @@ const actions = vi.hoisted(() => {
     clearDraft: ReturnType<typeof vi.fn>;
     readDrafts: ReturnType<typeof vi.fn>;
     confirm: ReturnType<typeof vi.fn>;
+    undoSave: ReturnType<typeof vi.fn>;
   };
 });
 vi.mock("@/lib/server/labels/actions", () => actions);
 
-const { createServerStore, StaleNotice } = await import("./store");
+const { createServerStore, StaleNotice, undoOfSave } = await import("./store");
 
 const view = { rows: [], toReview: [], ties: {}, drafts: [] } as unknown as TabView;
 const saved = { ok: true, entry: { id: "e1", patches: [] }, loose: [] };
@@ -303,4 +304,53 @@ test("M7 a lost Confirm reply is judged by every asked draft, not only the ones 
   actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
   const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
   expect(await store.confirm(["r"])).toEqual({ failed: expect.stringContaining("didn't hear back") });
+});
+
+test("U6 Save's Undo waits behind every draft write before it, then shows the server's answers and saved state again", async () => {
+  let finishSave: (v: unknown) => void = () => {};
+  actions.saveDraft.mockImplementation(() => new Promise((resolve) => (finishSave = resolve)));
+  actions.undoSave.mockResolvedValue({ ok: true, entries: [], restored: ["r"] });
+  const back = { rowId: "r", draft: { answer: { kind: "justMe", rowId: "r" } }, status: "ready", why: null };
+  actions.readDrafts.mockResolvedValue([back]);
+  actions.readTab.mockResolvedValue({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const pending = store.saveDraft("r", { answer: { kind: "notMine", rowId: "r", people: ["alex"] } });
+  const undone = store.undoSave(["e1"], [{ rowId: "r", draft: back.draft as never }]);
+  await Promise.resolve();
+  // Behind the save on its way: not sent yet.
+  expect(actions.undoSave).not.toHaveBeenCalled();
+  finishSave({ ok: true, draft: { rowId: "r", draft: { answer: { kind: "notMine", rowId: "r", people: ["alex"] } }, status: "ready", why: null } });
+  await pending;
+  expect(await undone).toEqual({ ok: true, restored: 1 });
+  expect(actions.undoSave).toHaveBeenCalledWith({ entries: ["e1"], drafts: [{ rowId: "r", draft: back.draft }] });
+  expect(actions.readTab).toHaveBeenCalled();
+  expect(store.getView().drafts).toEqual([back]);
+  expect(store.getSaving()).toBe(0);
+  // A refusal says why, and changes nothing on screen.
+  actions.undoSave.mockResolvedValue({ ok: false, error: "This changed again since: undo the newer change first" });
+  expect(await store.undoSave(["e1"], [])).toEqual({ ok: false, error: "This changed again since: undo the newer change first" });
+});
+
+test("U2 a draft put back (Discard's Undo) goes with the row as it was answered, never as the screen shows it now", async () => {
+  actions.saveDraft.mockImplementation(async ({ rowId, draft, seen }: { rowId: string; draft: unknown; seen: unknown }) => ({ ok: true, draft: { rowId, draft, seen, status: "look", why: "changed" } }));
+  const store = createServerStore({ ...withDraft(), drafts: [] } as unknown as TabView);
+  const answered = { version: "as-answered", amount: -1000 };
+  await store.saveDraft("r", { answer: { kind: "justMe", rowId: "r" } }, answered);
+  expect(actions.saveDraft.mock.calls[0]?.[0]).toMatchObject({ seen: answered });
+  expect(store.getView().drafts[0]).toMatchObject({ status: "look", seen: answered });
+});
+
+test("U6 Save's Undo is offered only when the Save wrote something, and undoes exactly the answers it saved", async () => {
+  actions.undoSave.mockResolvedValue({ ok: true, entries: [], restored: ["r"] });
+  const store = createServerStore(withDraft());
+  const drafts = [
+    { rowId: "r", draft: { answer: { kind: "justMe" as const, rowId: "r" } } },
+    { rowId: "s", draft: { answer: { kind: "justMe" as const, rowId: "s" } } },
+  ];
+  const run = (entries: string[], confirmed: string[]) => ({ confirmed, refused: [], changes: { months: [], owedToYou: { before: 0, after: 0 }, people: [] }, entries: entries.map((id) => ({ id }) as never) });
+  // An answer that changed nothing saves, and writes no history: nothing to undo, so no Undo.
+  expect(undoOfSave(store, run([], ["r"]), drafts)).toBeUndefined();
+  // Otherwise Undo takes back its entries and puts back only the answers it saved.
+  await undoOfSave(store, run(["e1"], ["r"]), drafts)?.();
+  expect(actions.undoSave).toHaveBeenCalledWith({ entries: ["e1"], drafts: [drafts[0]] });
 });

@@ -15,6 +15,7 @@ import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { EditPayment, PersonActions, PersonButtons } from "@/components/people/person-actions";
+import { PersonUnsaved } from "@/components/people/person-unsaved";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
 
@@ -108,6 +109,8 @@ export default async function PersonPage({
             <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
           </dl>
         </section>
+
+        <PersonUnsaved personId={personId} first={first} />
 
         <PersonButtons />
 

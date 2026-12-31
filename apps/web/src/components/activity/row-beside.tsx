@@ -39,7 +39,7 @@ export function RowBeside({
           notice,
           onMoved: (id, entryId, said) => {
             onMoved(id);
-            say({ text: SAID[said], undo: entryId });
+            say(SAID[said], () => store.undo(entryId));
           },
         }}
       />
