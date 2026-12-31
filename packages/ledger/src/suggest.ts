@@ -57,12 +57,13 @@ function spending(ledger: Ledger, tz: TimeZone): Split[] {
  * merchant, and their two latest days, and how many rows you answered at each
  * merchant, so each row's suggestion takes its own split out without reading
  * the ledger again (linear in the ledger, as `indexLedger` is). A row never
- * counts toward its own suggestion. The rows asked about (To review) count as
- * evidence only once split: until you answer one, it's no sign you went alone.
+ * counts toward its own suggestion. A row still in `toReview` (every screen
+ * passes the same To review) counts only once split: until you answer one,
+ * it's no sign you went alone, so the card and the Split sheet agree.
  */
-export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone): Record<RowId, SplitSuggestion> {
+export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: TimeZone, toReview: readonly RowId[]): Record<RowId, SplitSuggestion> {
   const at = indexLedger(ledger);
-  const asked = new Set(rowIds);
+  const asked = new Set(toReview);
   const spent = spending(ledger, tz);
   const all = spent.filter((s) => s.people.length > 0);
   // Your rows at each merchant you've answered: every split, and every just-you row that isn't still asked about

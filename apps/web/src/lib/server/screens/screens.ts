@@ -67,7 +67,7 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pi
     venmoHandles: tab.venmoHandles,
     owedToYou: tab.owedToYou,
     // Over your whole history (who you split with before, here and anywhere), for every card that can be on screen.
-    suggestions: suggestSplits(tab.state.ledger, [...new Set([...queue, ...also])], NEW_YORK),
+    suggestions: suggestSplits(tab.state.ledger, [...new Set([...queue, ...also])], NEW_YORK, tab.toReview),
     drafts: tab.drafts,
     home: screen.home ?? null,
     activity: screen.activity ?? null,

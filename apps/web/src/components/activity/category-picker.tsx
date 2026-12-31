@@ -10,6 +10,7 @@ import { CategoryDot } from "@/components/category-dot";
 import { inputClass } from "@/components/sheet";
 import type { Category } from "@/lib/labels/state";
 import { useTabStore, useTabView } from "@/lib/tab/store";
+import { categorySearch, type SearchLine as Line } from "@/lib/tab/category-search";
 import { activeCategories, categoriesHref, findCategory } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
@@ -42,35 +43,17 @@ export function CategoryPicker({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [error, setError] = useState("");
-  // Which line Enter picks: an index into `lines`, reset to the first whenever what's typed changes.
-  const [active, setActive] = useState(0);
+  // Which line Enter picks, once you've moved it with ↑ ↓ or the pointer: an index into `lines`. Until then (and
+  // again on every keystroke and every opening) it's the default: the exact name you typed, else the first match.
+  const [active, setActive] = useState<number | null>(null);
   const pathname = usePathname();
   const listId = useId();
   const current = findCategory(state, value);
 
-  const usable = activeCategories(state).filter((c) => !c.archived);
   const needle = q.trim().toLowerCase();
-  const matches = (c: Category) => !needle || c.name.toLowerCase().includes(needle);
-  const tops = usable.filter((c) => !c.parentId);
-  const exact = usable.some((c) => c.name.toLowerCase() === needle);
-  // Typing the name of an archived category offers it back rather than a duplicate.
-  const archivedMatch = activeCategories(state).find((c) => c.archived && c.name.toLowerCase() === needle);
-  const likely = needle ? [] : suggested.flatMap((id) => usable.filter((c) => c.id === id));
-
-  // Every line in the order shown, one list for the screen and the keys alike.
-  type Line = { key: string; kind: "category"; category: Category; nested: boolean } | { key: string; kind: "none" | "bringBack" | "create" };
-  const lines: Line[] = [
-    ...likely.map((c): Line => ({ key: `likely:${c.id}`, kind: "category", category: c, nested: false })),
-    ...tops.flatMap((top): Line[] => {
-      const kids = usable.filter((c) => c.parentId === top.id && matches(c));
-      if (!matches(top) && kids.length === 0) return [];
-      return [{ key: top.id, kind: "category", category: top, nested: false }, ...kids.map((k): Line => ({ key: k.id, kind: "category", category: k, nested: true }))];
-    }),
-    ...(!needle ? [{ key: "none", kind: "none" } as const] : []),
-    ...(archivedMatch ? [{ key: "bringBack", kind: "bringBack" } as const] : []),
-    ...(needle && !exact && !archivedMatch ? [{ key: "create", kind: "create" } as const] : []),
-  ];
-  const at = Math.min(active, Math.max(0, lines.length - 1));
+  const { lines, choices, start, archivedMatch } = categorySearch(activeCategories(state), needle, suggested);
+  const likely = lines.filter((l) => l.key.startsWith("likely:"));
+  const at = active !== null && choices.includes(active) ? active : start;
   // The highlighted line stays in view as ↑ ↓ move it.
   useEffect(() => {
     if (open) document.getElementById(`${listId}-${at}`)?.scrollIntoView({ block: "nearest" });
@@ -80,7 +63,7 @@ export function CategoryPicker({
     onPick(id);
     setOpen(false);
     setQ("");
-    setActive(0);
+    setActive(null);
     setError("");
   };
 
@@ -107,11 +90,17 @@ export function CategoryPicker({
   };
 
   const option = (line: Line, i: number) => {
+    if (line.kind === "context")
+      return (
+        <div key={line.key} role="presentation" className="flex h-9 shrink-0 items-center gap-2 px-2 text-caption text-muted-foreground">
+          <CategoryDot color={line.category.color} />
+          {line.category.name}
+        </div>
+      );
     const on = i === at;
     const common = {
       id: `${listId}-${i}`,
       type: "button" as const,
-      role: "option",
       tabIndex: -1,
       onClick: () => choose(line),
       onMouseMove: () => setActive(i),
@@ -123,6 +112,7 @@ export function CategoryPicker({
         <button
           key={line.key}
           {...common}
+          role="option"
           aria-selected={c.id === value}
           className={cn("tap flex h-10 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left", on && "bg-accent", line.nested && "pl-6")}
         >
@@ -134,20 +124,20 @@ export function CategoryPicker({
     }
     if (line.kind === "none")
       return (
-        <button key={line.key} {...common} aria-selected={value === null} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left text-muted-foreground", on && "bg-accent")}>
+        <button key={line.key} {...common} role="option" aria-selected={value === null} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left text-muted-foreground", on && "bg-accent")}>
           <CategoryDot color={undefined} />
           No category
         </button>
       );
     if (line.kind === "bringBack")
       return (
-        <button key={line.key} {...common} aria-selected={false} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left font-medium text-link", on && "bg-accent")}>
+        <button key={line.key} {...common} role="option" aria-selected={false} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left font-medium text-link", on && "bg-accent")}>
           <CategoryDot color={archivedMatch?.color} />
           Bring back “{archivedMatch?.name}”
         </button>
       );
     return (
-      <button key={line.key} {...common} aria-selected={false} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left font-medium text-link", on && "bg-accent")}>
+      <button key={line.key} {...common} role="option" aria-selected={false} className={cn("tap flex h-10 shrink-0 items-center gap-2 rounded-md px-2 text-left font-medium text-link", on && "bg-accent")}>
         <Plus className="size-4" aria-hidden />
         Create “{q.trim()}”
       </button>
@@ -159,6 +149,8 @@ export function CategoryPicker({
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        // Every opening starts on the default line, never where a closed list left its highlight.
+        setActive(null);
         if (!next) setError("");
       }}
     >
@@ -208,14 +200,15 @@ export function CategoryPicker({
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
-              setActive(0);
+              setActive(null);
               setError("");
             }}
             onKeyDown={(e) => {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
                 const step = e.key === "ArrowDown" ? 1 : -1;
-                setActive((lines.length + at + step) % Math.max(1, lines.length));
+                const from = choices.indexOf(at);
+                setActive(choices[(choices.length + from + step) % Math.max(1, choices.length)] ?? null);
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 choose(lines[at]);

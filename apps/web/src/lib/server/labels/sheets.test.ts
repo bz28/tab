@@ -47,16 +47,17 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(Object.keys(venmoHandles).some((id) => id === other.person("alex")), "another user's friend").toBe(false);
   });
 
-  test("S8 the Split sheet's faces are in the review card's order: the people you split with most first, not the order they were added", async () => {
+  test("S8 W4 the Split sheet's faces are in the review card's order: the people you split with most first, not the order they were added", async () => {
     await fresh();
     const listed = (await d.state()).ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
     // The person listed last is on more splits than anyone: three more rows with them.
     const most = listed.at(-1) ?? "";
     for (const row of ["dinner-tacos", "tickets", "nov-whole-foods"]) await d.ok({ kind: "splitEven", rowId: d.row(row), people: [ME, most] });
-    const state = await d.state();
+    const tab = await readTab(testDb.db, d.userId);
     const rowId = d.row("whole-foods");
-    const sheet = (splitSheetFor(state, rowId)?.people ?? []).map((p) => p.id);
-    expect(sheet).toEqual(suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order);
+    const sheet = (splitSheetFor(tab.state, rowId, tab.toReview)?.people ?? []).map((p) => p.id);
+    // W4: weighed against the same To review as the card, so the card's order exactly.
+    expect(sheet).toEqual(suggestSplits(tab.state.ledger, [...tab.toReview, rowId], NEW_YORK, tab.toReview)[rowId]?.order);
     expect(sheet[0]).toBe(most);
     expect(sheet).not.toEqual(listed);
   });

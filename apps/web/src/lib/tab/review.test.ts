@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/tab/screen";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { asksForCategory, draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -162,6 +162,20 @@ describe("R7 the summary says what each draft will do", () => {
     expect(draftLine(withCategory, "tacos", { answer: { kind: "justMe", rowId: "tacos" }, categoryId: "food" }, "2026")?.group).toBe("Just you");
     // Money in never asks for one.
     expect(draftLine(none, "deposit", { answer: { kind: "notPayback", paymentRowId: "deposit" } }, "2026")?.group).toBe("Income, transfers and refunds");
+  });
+
+  test("W3 one rule for whether a card's category matters, on the card and in the summary: spending as answered", () => {
+    const tacos = tab.rows.find((v) => v.row.id === "tacos");
+    const deposit = tab.rows.find((v) => v.row.id === "deposit");
+    if (!tacos || !deposit) throw new Error("rows");
+    expect(asksForCategory(tacos, null)).toBe(true);
+    expect(asksForCategory(tacos, { kind: "justMe", rowId: "tacos" })).toBe(true);
+    expect(asksForCategory(tacos, { kind: "setType", rowId: "tacos", type: "Transfer" })).toBe(false);
+    expect(asksForCategory({ ...tacos, labels: { ...tacos.labels, type: "Transfer" } }, null)).toBe(false);
+    expect(asksForCategory(deposit, null)).toBe(false);
+    // The summary agrees: a Transfer answer is never "Still no category".
+    const none = { ...tab, rows: tab.rows.map((v) => ({ ...v, labels: { ...v.labels, categoryId: null } })) } as TabView;
+    expect(draftLine(none, "tacos", { answer: { kind: "setType", rowId: "tacos", type: "Transfer" } }, "2026")?.group).toBe("Income, transfers and refunds");
   });
 
   test("U5 two answers on payments of one name read apart: each says its amount and day, with the year when it isn't this year", () => {

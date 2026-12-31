@@ -303,6 +303,13 @@ test("W1 W2 the category search: likely ones first, Enter picks the highlighted 
   const name = (await second.innerText()).trim();
   await find.press("Enter");
   await expect(page.getByRole("button", { name: `Category: ${name}`, exact: true })).toBeVisible();
+  // A list closed without picking opens on its first line again, never where its highlight was left.
+  await page.getByRole("button", { name: /^Category: / }).click();
+  await find.press("ArrowDown");
+  await find.press("Escape");
+  await page.getByRole("button", { name: /^Category: / }).click();
+  await expect(list.getByRole("option").first()).toHaveAttribute("data-active", "true");
+  await find.press("Escape");
   // Nothing matches: Enter creates it.
   await page.getByRole("button", { name: /^Category: / }).click();
   await find.fill("Pet stuff");

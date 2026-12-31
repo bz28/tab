@@ -7,6 +7,7 @@
  */
 import { evenShares, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
 
+import type { Change } from "@/lib/labels/changes";
 import { draftedState, draftRows, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
 import { neighbourIndex } from "@/lib/labels/slice";
 import { onlyDrafted } from "@/lib/labels/lists";
@@ -224,14 +225,25 @@ export function draftLine(tab: TabView, rowId: string, draft: Draft, thisYear: s
   const said = draftWhat(tab, view.row, draft, thisYear);
   if (!said) return null;
   // Spending you answered that would still have no category: first, under its own heading, so one pass leaves none behind.
-  const spending = view.row.amount < 0 && (said.group === "Splits" || said.group === "Just you");
   const category = draft.categoryId !== undefined ? draft.categoryId : view.labels.categoryId;
-  if (spending && !category) {
+  if (draft.answer && asksForCategory(view, draft.answer) && !category) {
     // A category you picked on the card is already in the words ("· No category"); the row's own isn't.
     const what = draft.categoryId === undefined ? `${said.what} · No category` : said.what;
     return { group: "Still no category", what, words: `${head(view, thisYear)} → ${what}` };
   }
   return { ...said, words: `${head(view, thisYear)} → ${said.what}` };
+}
+
+/** The answers that leave money out as Spending, which counts in a category (a transfer or a match doesn't). */
+const SPENDING_ANSWERS: ReadonlySet<Change["kind"]> = new Set(["justMe", "review", "splitEven", "splitCustom", "notMine"]);
+
+/**
+ * Whether a card's category matters, the one rule for its "No category · pick one" and the summary's "Still no
+ * category": money out that's Spending as answered (or, before an answer, as it is now).
+ */
+export function asksForCategory(view: Pick<TabView["rows"][number], "row" | "labels">, answer: Change | null | undefined): boolean {
+  if (view.row.amount >= 0) return false;
+  return answer ? SPENDING_ANSWERS.has(answer.kind) : view.labels.type === "Spending";
 }
 
 /** A summary line's payment: its name, amount and day. */

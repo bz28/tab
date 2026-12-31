@@ -12,7 +12,7 @@
 
 ## Why
 
-- **Sweetgreen.** The product pass's made-up history had three big dinners at Sweetgreen split with Jordan, among many solo salads there. The old rule counted only the evidence for a split (3 ≥ 2) and never the evidence against it (every visit alone), so a $17.45 salad came up split. The root fix weighs both sides with the same data and no new guess. An amount cutoff would have been a second rule on top that still fails a small split. Rows still in To review are "just me" only until you answer them, so they count neither way.
+- **Sweetgreen.** The product pass's made-up history had three big dinners at Sweetgreen split with Jordan, among many solo salads there. The old rule counted only the evidence for a split (3 ≥ 2) and never the evidence against it (every visit alone), so a $17.45 salad came up split. The root fix weighs both sides with the same data and no new guess. An amount cutoff would have been a second rule on top that still fails a small split. A row still in To review is "just me" only until you answer it, so it doesn't count against a split (one already split there counts like any split), and every screen weighs against the same To review, so the card and the Split sheet agree.
 - **Enter made categories.** Enter created whatever was typed unless it was an exact name. Now Enter does what the highlight shows, the way every combobox works.
 - **The tie came too late.** It was dated by the Chase row (Dec 21), after both Venmos it's about. By then you had already answered them one by one.
 

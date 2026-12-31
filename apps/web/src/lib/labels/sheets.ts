@@ -428,14 +428,15 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
 
 /**
  * The Split sheet: the row's split, and everyone you could split it with in the review card's order, the people you
- * split with most first (`suggestSplits`, `inSplitOrder`), so both show the same faces. Money in has no suggestion:
+ * split with most first (`suggestSplits`, `inSplitOrder`), weighed against the same To review, so both show the same
+ * faces. Money in has no suggestion:
  * People's order.
  */
-export function splitSheetFor(state: TabState, rowId: RowId): { sheet: RowSheet; people: { id: PersonId; name: string }[] } | null {
+export function splitSheetFor(state: TabState, rowId: RowId, toReview: readonly RowId[]): { sheet: RowSheet; people: { id: PersonId; name: string }[] } | null {
   const sheet = rowSheet(state, rowId);
   if (!sheet) return null;
   const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
-  return { sheet, people: inSplitOrder(people, suggestSplits(state.ledger, [rowId], NEW_YORK)[rowId]?.order ?? []) };
+  return { sheet, people: inSplitOrder(people, suggestSplits(state.ledger, [rowId], NEW_YORK, toReview)[rowId]?.order ?? []) };
 }
 
 /**

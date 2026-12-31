@@ -379,9 +379,9 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 
 | # | Case | Expected |
 | --- | --- | --- |
-| W1 | The category search: "gift" + Enter with Gifts listed; ↓ then Enter; "Pet stuff" + Enter | Enter picks the highlighted line, the first match to start: Gifts, and no "gift" made; ↓ moves to the next; "Create “Pet stuff”" is its own line, and Enter picks it only when nothing matches |
+| W1 | The category search: "gift" + Enter with Gifts listed; "coffee" (under Food & drink); "travel" with Air travel and Travel; "bars" with Bars archived; ↓ then Enter; ↓, Escape, reopen; "Pet stuff" + Enter | Enter starts on the exact name typed (or its Bring back), else the first match: Gifts with no "gift" made, Coffee (its parent is a label, not a choice), Travel, Bring back “Bars”; ↓ moves; a reopened list starts on its first line; "Create “Pet stuff”" is its own line, Enter picks it only when nothing matches |
 | W2 | The picker on a card or a row | Suggested first: the bank's guess, then this merchant's last two categories (newest first, each once, none archived), then every category A–Z |
 | W3 | A money-out card with No category; its answer on the summary | The category row says "No category · pick one"; the summary lists it first, under "Still no category", with "· No category" on its line; a category picked takes it out |
-| W4 | Sweetgreen −$17.45, Jordan on 3 past Sweetgreen splits among 8 answered Sweetgreen rows; Lilia split with Alex 3 of 3 | Jordan isn't ticked (3 of 8 is no split), still first among the faces; Alex is, "you split Lilia with them 3 of 3 times"; rows still in To review count neither way |
+| W4 | Sweetgreen −$17.45, Jordan on 3 past Sweetgreen splits among 8 answered Sweetgreen rows; Lilia split with Alex 3 of 3 | Jordan isn't ticked (3 of 8 is no split), still first among the faces; Alex is, "you split Lilia with them 3 of 3 times"; a row still in To review counts against no one until answered; the Split sheet's faces weigh the same To review, so they match the card |
 | W5 | Two $32 Venmos (Dec 19, 20) and the Chase $32 (Dec 21) that's one of them | The "which one" card comes before both Venmos, not after |
 | W6 | The faces on a laptop | Every name whole ("Jordan" with its key), a long one on two lines; never cut |
