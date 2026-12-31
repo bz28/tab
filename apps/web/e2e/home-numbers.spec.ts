@@ -28,11 +28,11 @@ test("P37 your spend, total paid, paid for others, pending and Other each open t
   test.setTimeout(60_000);
   await open(page, DECEMBER);
   const numbers = [
-    { link: page.getByTestId("your-spend"), title: "Your spend in December 2026", list: "list-your-spend" },
-    { link: page.getByTestId("total-paid"), title: "Total paid in December 2026", list: "list-total-paid" },
-    { link: page.getByTestId("paid-for-others"), title: "Paid for others in December 2026", list: null },
-    { link: page.getByTestId("pending-link"), title: "Pending in December 2026", list: null },
-    { link: page.locator('[data-testid="category"][data-category="Other"]').getByRole("link"), title: "Other in December 2026", list: "list-your-spend" },
+    { link: page.getByTestId("your-spend"), title: "Your spend in December 2026" },
+    { link: page.getByTestId("total-paid"), title: "Total paid in December 2026" },
+    { link: page.getByTestId("paid-for-others"), title: "Paid for others in December 2026" },
+    { link: page.getByTestId("pending-link"), title: "Pending in December 2026" },
+    { link: page.locator('[data-testid="category"][data-category="Other"]').getByRole("link"), title: "Other in December 2026" },
   ];
   for (const [i, n] of numbers.entries()) {
     await open(page, DECEMBER);
@@ -43,7 +43,8 @@ test("P37 your spend, total paid, paid for others, pending and Other each open t
     const heading = page.getByTestId("counted-heading");
     await expect(heading).toContainText(`${n.title}:`);
     expect(await cents(page.getByTestId("counted-amount")), n.title).toBe(amount);
-    if (n.list) expect(await cents(page.getByTestId(n.list)), n.title).toBe(amount);
+    // The line above says what the rows add up to; the count line under it doesn't repeat amounts.
+    await expect(page.getByTestId("list-totals")).toHaveText(/^\d+ rows?$/);
     await expect(page.getByTestId("activity-row").first()).toBeVisible();
     if (i === 2) await screenshot(page, testInfo, "home-paid-for-others-list", { fullPage: false });
     await expectFitsWidth(page);
@@ -56,11 +57,19 @@ test("P37 your spend, total paid, paid for others, pending and Other each open t
   await expect(page).toHaveURL(/\/activity$/);
 });
 
-test("P38 Other is tappable like every category line, with a chevron", async ({ page }) => {
+test("P38 Other is tappable like every category line, with a chevron; an ⓘ opens below the line it explains", async ({ page }) => {
   await open(page, DECEMBER);
   const other = page.locator('[data-testid="category"][data-category="Other"]');
   await expect(other.getByRole("link")).toHaveAttribute("href", /counts=yourSpend&groups=/);
   await expect(other.locator("svg")).toHaveCount(1);
+  // Pending's meaning, in plain words, under its line: total paid on the line above stays in view.
+  const term = page.getByTestId("pending").getByRole("button", { name: /pending/i });
+  await term.click();
+  const tip = page.getByRole("dialog").filter({ hasText: "It counts now, marked Pending until the bank finishes it" });
+  await expect(tip).toBeVisible();
+  const [tipBox, termBox, paidBox] = [await tip.boundingBox(), await term.boundingBox(), await page.getByTestId("total-paid").boundingBox()];
+  expect(tipBox!.y, "the tip starts below the term").toBeGreaterThanOrEqual(termBox!.y + termBox!.height);
+  expect(tipBox!.y).toBeGreaterThan(paidBox!.y + paidBox!.height);
 });
 
 test("P39 everyone who owes you has Remind; Jordan, with no Venmo username, has Add Venmo username, which sets one with Undo", async ({ page, december }, testInfo) => {

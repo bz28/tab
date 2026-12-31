@@ -55,11 +55,11 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   // Your spend and total paid: Activity for December adds its rows up to the same.
   let to = await tapThrough(page, yourSpend(page), DECEMBER);
   expect(Object.fromEntries(to.url.searchParams)).toEqual({ from: "2026-12-01", to: "2026-12-31", counts: "yourSpend" });
-  expect(await cents(listYourSpend(page))).toBe(spend);
+  expect(await cents(page.getByTestId("counted-amount"))).toBe(spend);
   await to.back();
   // Total paid opens the rows it adds up (P37 checks each number's list row by row).
   to = await tapThrough(page, page.getByTestId("total-paid"), DECEMBER);
-  expect(await cents(page.getByTestId("list-total-paid"))).toBe(totalPaid);
+  expect(await cents(page.getByTestId("counted-amount"))).toBe(totalPaid);
   await to.back();
 
   // Each category, No category and Other: Activity lists the rows that add up to it, for December, with the same your spend.
@@ -77,7 +77,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
     expect(to.url.searchParams.get("category") ?? to.url.searchParams.get("groups"), name).toBeTruthy();
     expect(to.url.searchParams.get("from")).toBe("2026-12-01");
     expect(to.url.searchParams.get("to")).toBe("2026-12-31");
-    expect(await cents(listYourSpend(page)), name).toBe(amount);
+    expect(await cents(page.getByTestId("counted-amount")), name).toBe(amount);
     await to.back();
   }
   expect(added, "the categories add up to your spend").toBe(spend);

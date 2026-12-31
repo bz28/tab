@@ -233,16 +233,21 @@ export function ActivityScreen() {
         <div className="-mt-2 flex items-start justify-between gap-3 text-caption text-muted-foreground">
           <span data-testid="list-totals" className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-1.5">
             <span>{rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-baseline gap-1">
-              <Term name="yourSpend" label="your spend" />
-              <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed.yourSpend} /></span>
-            </span>
-            <span aria-hidden>·</span>
-            <span className="inline-flex items-baseline gap-1">
-              <Term name="totalPaid" label="total paid" />
-              <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed.totalPaid} /></span>
-            </span>
+            {/* Under one of Home's numbers, its line above already says what these rows add up to. */}
+            {!heading && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-baseline gap-1">
+                  <Term name="yourSpend" label="your spend" />
+                  <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed.yourSpend} /></span>
+                </span>
+                <span aria-hidden>·</span>
+                <span className="inline-flex items-baseline gap-1">
+                  <Term name="totalPaid" label="total paid" />
+                  <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed.totalPaid} /></span>
+                </span>
+              </>
+            )}
           </span>
           <button
             type="button"
