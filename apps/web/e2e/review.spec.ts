@@ -54,7 +54,7 @@ async function queue(page: Page, phone: boolean) {
   return page.getByRole("complementary", { name: "Queue" });
 }
 
-test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, carry on from another device, confirm the rest", async ({ page, browser, workerEmail, workerAccount }, testInfo) => {
+test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm part, carry on from another device, confirm the rest", async ({ page, browser, workerEmail, workerAccount }, testInfo) => {
   const phone = isPhone(testInfo);
   const ids = await withSplitHistory(page, workerEmail);
   const spendBefore = await page.getByTestId("your-spend").innerText().catch(() => "");
@@ -89,6 +89,8 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(card(page)).toContainText("Jordan Lee");
   await expect(progress(page)).toContainText(`Card 2 of ${count}`);
   await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  // W3: money out with no category says so, right in its row.
+  await expect(page.getByTestId("card-category")).toHaveAccessibleName("Category: No category, pick one");
   // The category is a fixed row on every card; picking one is part of the draft, nothing more.
   await page.getByTestId("card-category").click();
   // Gifts is suggested for Jordan (the last category on his payments) and listed A–Z too: the first is the suggestion.
