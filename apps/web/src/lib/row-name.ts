@@ -24,6 +24,8 @@ export interface RowName {
   note: string | null;
   /** The person the money is with, as the row names them (none: the row doesn't say). */
   party: string | null;
+  /** How a bank row that names a person says the money moved: "Zelle" (a Venmo row's account already says Venmo). */
+  via?: "Zelle";
 }
 
 /** A bank's reference after a Zelle name: a run of 8 or more letters and digits with a digit in it, or "conf#…"/"ref…". */
@@ -42,5 +44,6 @@ export function readRowName(name: string, account: "venmo" | "checking" | "credi
     return { name: person, note: note || null, party: person };
   }
   const zelle = ZELLE.exec(trimmed);
-  return { name: trimmed, note: null, party: zelle?.[1]?.trim() || null };
+  const party = zelle?.[1]?.trim() || null;
+  return { name: trimmed, note: null, party, ...(party ? { via: "Zelle" as const } : {}) };
 }

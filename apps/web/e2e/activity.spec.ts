@@ -29,7 +29,8 @@ async function draftAndConfirmAll(page: Page) {
     const rowId = await slot.getAttribute("data-row-id");
     const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
-    else if (await page.getByTestId("purchases").isVisible()) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift.
+    else if ((await page.getByTestId("purchases").isVisible()) || /^Link · Next/.test(await page.getByTestId("main-action").innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await page.getByTestId("main-action").click();
     await expect.poll(async () => ((await summary.isVisible()) ? "summary" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }

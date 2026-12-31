@@ -107,6 +107,8 @@ test("S12 change the match: a payment from Sam P that Tab takes to be Sam is Jor
   await expect(whoIs(page)).toContainText("Tab remembers this when you save what they paid you back for.");
   // Jordan owes you: the card asks about his open shares now, and linking to them is the answer.
   await expect(card(page)).toContainText("Is this Jordan paying you back?");
+  // Nothing is ticked for you: tick his newest open share.
+  await page.getByRole("list", { name: "Jordan Lee's open shares" }).getByRole("checkbox").first().click();
   await main(page).click();
   expect(await confirmDrafts(page)).toEqual(expect.arrayContaining([expect.stringMatching(/^Sam P \+\$20\.00 .*→/)]));
   await open(page, `/people/${december.people["jordan"]}`);

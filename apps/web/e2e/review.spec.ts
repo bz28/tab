@@ -37,7 +37,8 @@ async function draftTheRest(page: Page) {
     const rowId = await slot(page).getAttribute("data-row-id");
     const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
-    else if (await page.getByTestId("purchases").isVisible()) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift.
+    else if ((await page.getByTestId("purchases").isVisible()) || /^Link · Next/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await main(page).click();
     await expect.poll(async () => ((await summary(page).isVisible()) ? "summary" : await slot(page).getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
@@ -92,6 +93,10 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(card(page)).toContainText("Alex Chen paid you");
   await expect(page.getByRole("list", { name: "Alex Chen's open shares" })).toContainText("Dec 2");
   await screenshot(page, testInfo, "review-money-in", { fullPage: false });
+  // Nothing is ticked for you: tick the tacos share, then link it.
+  await expect(main(page)).toHaveText(/^Link · Next/);
+  await page.getByRole("list", { name: "Alex Chen's open shares" }).getByRole("checkbox", { name: /Los Tacos No\. 1.*Drafted in To review/ }).click();
+  await expect(main(page)).toHaveText(/^Yes, link \$30\.00 · Next/);
   await main(page).click();
 
   // Back: the card before, as you drafted it, saying so.
@@ -105,7 +110,7 @@ test("M5 R1 R3 R4 R10 draft cards, jump around, set a category, confirm part, ca
   await expect(list.getByTestId("queue-card").filter({ hasText: "Los Tacos No. 1" }).first()).toHaveAttribute("data-state", "drafted");
   await screenshot(page, testInfo, "review-queue", { fullPage: false });
   await list.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
-  await expect(card(page)).toContainText("Zelle from Alex Chen");
+  await expect(card(page)).toContainText("Alex Chen paid you · Zelle");
 
   // Nothing counted yet: Home's numbers are what's confirmed.
   await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
@@ -183,7 +188,7 @@ test("M6 on a laptop: 1–9 pick people, ↵ next, ← back, → skip, Esc close
   await page.keyboard.press("m");
   await expect(card(page)).toContainText("Alex Chen paid you");
   await column.getByRole("button", { name: /Zelle from Alex Chen/ }).click();
-  await expect(card(page)).toContainText("Zelle from Alex Chen");
+  await expect(card(page)).toContainText("Alex Chen paid you · Zelle");
   await page.keyboard.press("Escape");
   await page.waitForURL((url) => url.pathname === "/");
 });
@@ -282,7 +287,7 @@ async function someoneNew(page: Page, name: string) {
 }
 
 type CardStep =
-  | { do: "untick last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" | "someone new sent it" }
+  | { do: "toggle last share" | "tick Whole Foods" | "leave the rest" | "Something else" | "open shares" | "Refund" | "Not a refund" | "Enter" | "Close" | "someone new sent it" }
   | { see: "shares" | "paidFor" | "refund"; whole?: "ticked" | "unticked"; lastShare?: "ticked" | "unticked" }
   | { alert: string | RegExp }
   | { drafted: RegExp | null };
@@ -297,7 +302,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
     await open(page, `/review?row=${row}`);
     for (const step of steps) {
       if ("do" in step) {
-        if (step.do === "untick last share") await lastShare().click();
+        if (step.do === "toggle last share") await lastShare().click();
         else if (step.do === "tick Whole Foods") await wholeFoods().click();
         else if (step.do === "leave the rest") await page.getByText(/Leave the \$[\d.,]+ on the payment/).click();
         else if (step.do === "Something else") await page.getByRole("button", { name: "Something else" }).click();
@@ -345,11 +350,15 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
   };
   const paths: { name: string; row: string; steps: CardStep[] }[] = [
     {
-      name: "Alex owes: shares (one unticked) → paid back for (Whole Foods) → refund → back → shares → Enter drafts the shares",
+      name: "Alex owes: shares (one ticked) → paid back for (Whole Foods) → refund → back → shares → Enter drafts the shares",
       row: ids.rows["venmo-alex-150"] ?? "",
       steps: [
-        { see: "shares", lastShare: "ticked" },
-        { do: "untick last share" },
+        // Nothing ticked for you (U2): Enter has nothing to link yet, and says so.
+        { see: "shares", lastShare: "unticked" },
+        { do: "Enter" },
+        { alert: "Tick a share it paid back, or choose Something else." },
+        { drafted: null },
+        { do: "toggle last share" },
         { do: "Something else" },
         { do: "tick Whole Foods" },
         { do: "Refund" },
@@ -360,7 +369,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { do: "Not a refund" },
         { see: "paidFor", whole: "ticked" },
         { do: "open shares" },
-        { see: "shares", lastShare: "unticked" },
+        { see: "shares", lastShare: "ticked" },
         { do: "Enter" },
         { drafted: /You answered: (?!.*Whole Foods)/ },
       ],
@@ -388,16 +397,16 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       ],
     },
     {
-      name: "Alex owes: untick a share, then leave from what it paid back for: leaving keeps that view's answer, never the shares",
+      name: "Alex owes: tick a share, then leave from what it paid back for: leaving keeps that view's answer, never the shares",
       row: ids.rows["venmo-alex-150"] ?? "",
       steps: [
-        { do: "untick last share" },
+        { do: "toggle last share" },
         { do: "Something else" },
         { do: "tick Whole Foods" },
         // Whole Foods alone doesn't cover it: this view has nothing to send yet, so leaving keeps nothing.
         { do: "Close" },
         { drafted: null },
-        { do: "untick last share" },
+        { do: "toggle last share" },
         { do: "Something else" },
         { do: "tick Whole Foods" },
         { do: "leave the rest" },

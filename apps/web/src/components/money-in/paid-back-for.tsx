@@ -86,6 +86,8 @@ export function PaidBackFor({
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
+  // How many of every purchase show: one scroll with the card, a page at a time (all history can be thousands).
+  const [limit, setLimit] = useState(PAGE);
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
   const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who sent it now, so it never goes stale.
@@ -116,8 +118,8 @@ export function PaidBackFor({
       }),
     ),
   ];
-  // What the sender owes goes first, oldest first ("Sam's open shares"); then every purchase, newest first, with the filter.
-  const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1)) : [];
+  // What the sender owes goes first, newest first like the rest ("Sam's open shares"); then every purchase, with the filter.
+  const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1)) : [];
   const shown = items.filter((i) => !open.includes(i) && (!needle || i.name.toLowerCase().includes(needle)));
   const byId = new Map(items.map((i) => [i.id, i]));
   // A pick that no longer fits who sent it drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
@@ -176,11 +178,9 @@ export function PaidBackFor({
   const refusedItem = refused === null ? undefined : byId.get(refused);
   const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
-    !refusedItem || draftedNote || fits(refusedItem)
-      ? ""
-      : !who
-        ? `${refusedItem.name} has a refund: say who it's from first, or split it from its own screen.`
-        : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
+    !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
+  // A page at a time, and every pick wherever it sits (a drafted answer reopened on an older purchase shows it).
+  const visible = shown.filter((i, n) => n < limit || live.some((p) => p.id === i.id));
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -238,9 +238,12 @@ export function PaidBackFor({
     );
   };
 
+  // The purchases come once you say who sent it: until then there's no one to have paid you back.
+  if (!who) return null;
+
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-title font-semibold">What did {who ? first : "this payment"} pay you back for?</h3>
+      <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>
       {open.length > 0 && (
         <section aria-labelledby="open-shares" className="flex flex-col gap-1">
           <h4 id="open-shares" className="text-caption font-semibold text-muted-foreground">
@@ -281,9 +284,18 @@ export function PaidBackFor({
                   : `No purchase named “${q.trim()}”.`}
           </p>
         ) : (
-          <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex max-h-[22rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
-            {shown.map(line)}
+          <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex flex-col divide-y px-1">
+            {visible.map(line)}
           </ul>
+        )}
+        {visible.length < shown.length && (
+          <button
+            type="button"
+            onClick={() => setLimit((n) => n + PAGE)}
+            className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+          >
+            Show {Math.min(PAGE, shown.length - visible.length)} more · {shown.length - visible.length} older
+          </button>
         )}
       </section>
       {note && (
@@ -322,6 +334,9 @@ export function PaidBackFor({
     </div>
   );
 }
+
+/** Purchases shown at a time in the list of every purchase. */
+const PAGE = 25;
 
 /** One line of the list: a purchase, or what the sender owed before Tab. */
 interface Item {

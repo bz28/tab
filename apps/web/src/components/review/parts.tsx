@@ -142,7 +142,9 @@ export function SideButton({ children, keyName, onClick, testId }: { children: R
 
 /** The one main button: what pressing it saves, then the next card. */
 export function MainButton({ children, onClick, busy = false }: { children: React.ReactNode; onClick: () => void; busy?: boolean }) {
+  // Sticky at the bottom of the screen: however long the card, its one action stays in view.
   return (
+    <div className="sticky bottom-0 z-10 -mx-1 bg-background px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
     <button
       type="button"
       data-testid="main-action"
@@ -153,5 +155,6 @@ export function MainButton({ children, onClick, busy = false }: { children: Reac
       {busy ? "Saving…" : children}
       <Kbd dark>↵</Kbd>
     </button>
+    </div>
   );
 }

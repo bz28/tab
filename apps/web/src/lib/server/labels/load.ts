@@ -101,6 +101,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       name: read.name,
       ...(read.note ? { venmoNote: read.note } : {}),
       ...(read.party ? { party: read.party } : {}),
+      ...(read.via ? { via: read.via } : {}),
       postedDate: t.postedDate ?? t.authorizedDate ?? localDate(t.createdAt.toISOString(), NEW_YORK),
       ...(t.authorizedAt ? { authorizedAt: new Date(t.authorizedAt).toISOString() } : {}),
       ...(t.authorizedDate ? { authorizedDate: t.authorizedDate } : {}),

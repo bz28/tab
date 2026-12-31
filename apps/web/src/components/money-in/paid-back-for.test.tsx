@@ -81,16 +81,39 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
   el.remove();
 });
 
-test("S16 outside To review a drafted share ticked before you said who sent it drops out once it's theirs: nothing links to it", async () => {
+test("U1 no one said yet: no purchase list at all, and nothing it could save; it asks who sent it", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const onAsked = vi.fn();
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Mobile deposit", left: 50000 }} sender={null} purchases={[purchase("wf", "Whole Foods")]} balances={[]} people={[]} onAsked={onAsked} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  expect(el.querySelector('[data-testid="purchase"]')).toBeNull();
+  expect(el.textContent).not.toContain("pay you back for");
+  expect(onAsked.mock.calls.at(-1)?.[0]).toEqual({ problem: "Who is this? Pick who sent it first" });
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("S16 outside To review a drafted share can't be ticked: nothing links to it", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
   const onAsked = vi.fn();
   const dinner = { ...purchase("dl", "Dinner at Lupa"), owedBy: { sam: 4500 }, drafted: ["sam"] };
-  const props = { payment: { id: "p", name: "Sam Park", left: 3000 }, purchases: [dinner], balances: [], people: [{ id: "sam", name: "Sam Park" }], onAsked, inQueue: false };
-  await act(async () => root.render(<TodayProvider today="2026-12-31"><PaidBackFor {...props} sender={null} /></TodayProvider>));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 3000 }} sender={{ person: "sam" }} purchases={[dinner]} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={onAsked} inQueue={false} />
+      </TodayProvider>,
+    ),
+  );
   await act(async () => (el.querySelector('[data-testid="purchase"] [role="checkbox"]') as HTMLElement).click());
-  await act(async () => root.render(<TodayProvider today="2026-12-31"><PaidBackFor {...props} sender={{ person: "sam" }} /></TodayProvider>));
   expect(el.querySelector('[data-testid="purchase"] [role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
   const last = onAsked.mock.calls.at(-1)?.[0] as { change?: unknown; problem?: string };
   expect(last.change).toBeUndefined();
@@ -99,7 +122,48 @@ test("S16 outside To review a drafted share ticked before you said who sent it d
   el.remove();
 });
 
-test("S16 a drafted share's 'not saved yet' says so right under the line you tapped, before any newer open share", async () => {
+test("U2 a sender's open shares come newest first, none ticked; every purchase a page at a time, a pick past the page still shown", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const old = { ...purchase("ip", "Ippudo"), date: "2025-01-14", owedBy: { alex: 4000 } };
+  const tacos = { ...purchase("lt", "Los Tacos No. 1"), date: "2026-12-10", owedBy: { alex: 4000 } };
+  // 30 more purchases, newest first, the oldest (Shop 30) the one a drafted answer picked.
+  const more = Array.from({ length: 30 }, (_, i) => ({ ...purchase(`s${i + 1}`, `Shop ${i + 1}`), date: `2026-11-${String(30 - i).padStart(2, "0")}` }));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor
+          payment={{ id: "p", name: "Alex Chen", left: 4000 }}
+          sender={{ person: "alex" }}
+          purchases={[tacos, ...more, old]}
+          balances={[]}
+          people={[{ id: "alex", name: "Alex Chen" }]}
+          onAsked={vi.fn()}
+          inQueue
+          initial={{ picked: [{ id: "s30", text: "10.00" }], leaveRest: true }}
+        />
+      </TodayProvider>,
+    ),
+  );
+  const open = [...el.querySelectorAll('[data-testid="open-shares"] [data-testid="purchase"]')];
+  expect(open.map((l) => l.querySelector(".font-medium")?.textContent)).toEqual(["Los Tacos No. 1", "Ippudo"]);
+  expect(open.map((l) => l.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+  // The year shows on a share from another year.
+  expect(open[1]?.textContent).toContain("2025");
+  const all = () => [...el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]')];
+  // 25 a page, plus the pick from further back.
+  expect(all()).toHaveLength(26);
+  expect(all().at(-1)?.textContent).toContain("Shop 30");
+  const more5 = [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show 4 more"));
+  await act(async () => more5?.click());
+  expect(all()).toHaveLength(30);
+  expect([...el.querySelectorAll("button")].some((b) => b.textContent?.startsWith("Show "))).toBe(false);
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("S16 a drafted share's 'not saved yet' says so right under the line you tapped, wherever it sits", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -122,11 +186,12 @@ test("S16 a drafted share's 'not saved yet' says so right under the line you tap
     ),
   );
   const lines = [...el.querySelectorAll('[data-testid="open-shares"] [data-testid="purchase"]')];
-  expect(lines.map((l) => l.textContent?.includes("Dinner at Lupa"))).toEqual([true, false]);
-  await act(async () => (lines[0]?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  // Newest first: Bar Goto (Dec 31), then the drafted dinner (Dec 27).
+  expect(lines.map((l) => l.textContent?.includes("Dinner at Lupa"))).toEqual([false, true]);
+  await act(async () => (lines[1]?.querySelector('[role="checkbox"]') as HTMLElement).click());
   const alert = el.querySelector('[role="alert"]');
   expect(alert?.textContent).toContain("not saved yet");
-  expect(alert?.closest('[data-testid="purchase"]')).toBe(lines[0]);
+  expect(alert?.closest('[data-testid="purchase"]')).toBe(lines[1]);
   await act(async () => root.unmount());
   el.remove();
 });
