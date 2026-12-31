@@ -4,7 +4,8 @@ import { effectiveLabels, findRow, ME } from "@tab/ledger";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { applyChange, canUndo, changedSince, undoProblem, undoRefusal } from "@/lib/labels/apply";
+import { applyChange, canUndo, undoProblem, undoRefusal } from "@/lib/labels/apply";
+import { blockingEntries } from "@/lib/tab/views";
 import { typesFor } from "@/lib/labels/changes";
 import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -218,18 +219,26 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect(canUndo(await d.state(), gone.patches)).toBe(true);
     await d.ok({ kind: "dismissLoose", rowId: venmo, item: { kind: "link", share: { rowId: id, person: d.person("alex") }, amount: 2000 } });
     expect(undoProblem(await d.state(), gone.patches)).toBe("This changed again since: undo the newer change first");
-    // The Deleted screen names where: Alex's Venmo, whose flag was answered.
-    expect(changedSince(await d.state(), gone.patches)).toEqual([venmo]);
+    // The Deleted screen lists what to undo first, with its own Undo: the answered flag on Alex's Venmo.
+    const historyNow = await history(testDb.db, d.userId);
+    const goneEntry = historyNow.find((e) => e.id === gone.id);
+    if (!goneEntry) throw new Error("no entry");
+    expect(blockingEntries(historyNow, goneEntry).map((e) => e.what)).toEqual(["Handled"]);
     // Nothing on a payment moved, yet it can't come back (Riley, on only its split, removed since): the Deleted screen gives the write path's reason.
     const riley = (await d.ok({ kind: "createPerson", name: "Riley Kim" })).entityId;
     const solo = await addDinner();
     await d.ok({ kind: "splitEven", rowId: solo, people: [ME, riley] });
     const soloGone = await d.ok({ kind: "deleteRow", rowId: solo });
     await d.ok({ kind: "deletePerson", id: riley });
-    const refused = undoRefusal(await d.state(), soloGone.patches);
-    expect(changedSince(await d.state(), soloGone.patches)).toEqual([]);
-    expect(refused).not.toBeNull();
-    expect(refused).toBe((await d.undo(soloGone.id)).ok ? null : ((await d.undo(soloGone.id)) as { error: string }).error);
+    expect(undoRefusal(await d.state(), soloGone.patches)).not.toBeNull();
+    // ...and lists removing Riley, with its Undo; undoing that lets the Delete be undone.
+    const later = await history(testDb.db, d.userId);
+    const soloEntry = later.find((e) => e.id === soloGone.id);
+    if (!soloEntry) throw new Error("no entry");
+    const blocking = blockingEntries(later, soloEntry);
+    expect(blocking.map((e) => [e.what, e.before])).toEqual([["Removed", "Riley Kim"]]);
+    expect((await d.undo(blocking[0]?.id ?? "")).ok).toBe(true);
+    expect(canUndo(await d.state(), soloGone.patches)).toBe(true);
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();
     const tacos = d.row("dinner-tacos");

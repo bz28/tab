@@ -14,8 +14,8 @@ import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { addedRowOf } from "@/lib/labels/state";
 import { useTabStore, useTabVersion, useTabView, type HistoryEntry } from "@/lib/tab/store";
-import { changedSince, undoRefusal } from "@/lib/labels/apply";
-import { addedRowHref, addedRowNow, rowById, type RowView } from "@/lib/tab/views";
+import { undoRefusal } from "@/lib/labels/apply";
+import { addedRowHref, addedRowNow, blockingEntries, canUndo, type RowView } from "@/lib/tab/views";
 
 /**
  * On a row you added: what it counts in, and its two buttons, Change and
@@ -86,11 +86,17 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
   const version = useTabVersion();
   const router = useRouter();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  // Every entry, for what changed since on other payments and people (only read once this row is gone).
+  const [all, setAll] = useState<HistoryEntry[] | null>(null);
   useEffect(() => {
     let live = true;
     store.history(rowId).then(
-      (all) => live && setEntries(all),
+      (found) => live && setEntries(found),
       () => live && setEntries([]),
+    );
+    store.history().then(
+      (found) => live && setAll(found),
+      () => live && setAll([]),
     );
     return () => {
       live = false;
@@ -114,8 +120,8 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
     // The write path's own answer: null when Undo works, else why not (the same call History's button makes).
     const refused = undoRefusal(tab.state, now.gone.patches);
     const undoable = refused === null;
-    // What changed since, so Undo can't put it back as it was: the payments to open and undo that on (never a list that leaves them out).
-    const blockers = undoable ? [] : changedSince(tab.state, now.gone.patches).flatMap((id) => rowById(tab, id) ?? []);
+    // What changed since, so Undo can't put it back as it was: each change, with its own Undo, from every entry.
+    const blockers = undoable || !all ? [] : blockingEntries(all, now.gone);
     return (
       <div className="flex flex-col gap-6">
         {header(now.name)}
@@ -135,25 +141,29 @@ export function RowGone({ rowId, backHref, listQuery }: { rowId: string; backHre
             {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
           {!undoable && (
-            <p data-testid="undo-blocked" className="mt-2">
+            <div data-testid="undo-blocked" className="mt-3 flex flex-col gap-2">
               {blockers.length > 0 ? (
                 <>
-                  It can&apos;t come back as it was: {blockers.length === 1 ? "this payment" : "these payments"} changed since.
-                  Undo that there first:{" "}
-                  {blockers.map((v, i) => (
-                    <span key={v.row.id}>
-                      {i > 0 && ", "}
-                      <Link href={`/activity/${encodeURIComponent(v.row.id)}`} className="hit font-medium text-link">
-                        {v.row.name}
-                      </Link>
-                    </span>
-                  ))}
+                  <p>It can&apos;t come back as it was until you undo what changed since:</p>
+                  <ul className="flex flex-col gap-2 text-left">
+                    {blockers.map((e) => (
+                      <li key={e.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary px-3 py-2 text-caption text-foreground">
+                        <span className="min-w-0">
+                          <span className="font-medium">{e.what}:</span> {e.before} → {e.after}
+                        </span>
+                        {canUndo(tab.state, e) && (
+                          <Button variant="ghost" size="sm" className="shrink-0 text-link" onClick={() => void store.undo(e.id)} aria-label={`Undo ${e.what.toLowerCase()}`}>
+                            Undo
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </>
               ) : (
-                // Nothing on a payment moved (someone on its split was removed since): the write path's own reason.
-                `It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`
+                <p>{`It can't come back as it was: ${(refused ?? "").charAt(0).toLowerCase()}${(refused ?? "").slice(1)}`}</p>
               )}
-            </p>
+            </div>
           )}
         </EmptyState>
         <Section title="History">

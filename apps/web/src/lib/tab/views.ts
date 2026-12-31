@@ -341,6 +341,26 @@ export function addedRowNow(view: TabView, entries: HistoryEntry[]): { rowId: st
   return { gone: newest, name: last?.name ?? "Row" };
 }
 
+/**
+ * The changes made after `gone` that stand in the way of undoing it, newest first, from every entry (`history()`):
+ * one that changed a slot `gone` touched (Alex's Venmo, whose flag you answered after a Delete), or that removed a
+ * person `gone` would put back (Riley, on only the deleted payment's split). Undo those, and `gone` can be undone.
+ */
+export function blockingEntries(all: HistoryEntry[], gone: HistoryEntry): HistoryEntry[] {
+  const at = all.findIndex((e) => e.id === gone.id);
+  const slots = new Set(gone.patches.map((p) => JSON.stringify(p.slot)));
+  const mentioned = JSON.stringify(gone.patches.map((p) => p.before));
+  return all
+    .slice(at + 1)
+    .filter((e) => !e.undoes && !isUndone(all, e.id))
+    .filter((e) =>
+      e.patches.some(
+        (p) => slots.has(JSON.stringify(p.slot)) || (p.slot.k === "person" && p.after === undefined && mentioned.includes(JSON.stringify(p.slot.id))),
+      ),
+    )
+    .reverse();
+}
+
 /** Whether an entry's change was undone (and not redone): an undo of it stands that wasn't itself undone. */
 export function isUndone(entries: HistoryEntry[], entryId: string): boolean {
   return entries.some((e) => e.undoes === entryId && !isUndone(entries, e.id));

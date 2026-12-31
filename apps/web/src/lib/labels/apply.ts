@@ -374,12 +374,6 @@ export function undoRefusal(state: TabState, patches: Patch[]): string | null {
   return outcome.ok ? null : outcome.error;
 }
 
-/** The rows (still here) where something changed since `patches` were made: what has to be undone first. */
-export function changedSince(state: TabState, patches: Patch[]): RowId[] {
-  const here = new Set(state.ledger.rows.map((r) => r.id));
-  const rows = patches.filter((p) => !deepEqual(readSlot(state, p.slot), p.after)).flatMap((p) => rowsOfSlot(p.slot));
-  return [...new Set(rows)].filter((id) => here.has(id));
-}
 
 /**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
