@@ -1,6 +1,6 @@
 "use client";
 
-import { fillShares, ME, NEW_YORK, sameRef, suggestPayback, type PersonId, type ShareRef } from "@tab/ledger";
+import { fillShares, ME, NEW_YORK, sameRef, senderMatch, suggestPayback, type PersonId, type ShareRef } from "@tab/ledger";
 import { Check } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -8,6 +8,7 @@ import { useKeys, useNow } from "@/lib/use-now";
 
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
+import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
@@ -53,14 +54,23 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   // People the server knows. Another card's draft can plan someone new (an id only this screen has): an answer here
   // never names them by that id, and their planned shares aren't offered (Confirm makes them with their real id).
   const saved = useTabView().state.ledger.people;
-  const suggestion = knownSender(
-    useMemo(() => suggestPayback(ledger, row.id, NEW_YORK), [ledger, row.id]),
-    saved,
-  );
+  const a = draft?.draft.answer;
+  // Who sent it: as you drafted it, else who Tab knows them to be (a name you told it before, or their own), else
+  // not said yet ("Who is this?"). Only people the server knows are matched.
+  const match = useMemo(() => {
+    const r = ledger.rows.find((x) => x.id === row.id);
+    const m = r ? senderMatch(ledger, r) : null;
+    return m && saved.some((p) => p.id === m.person) ? m : null;
+  }, [ledger, row.id, saved]);
+  const [sender, setSender] = useState<Sender | null>(() => draftedSender(a, ledger) ?? (match ? { person: match.person } : null));
+  const senderPerson = sender && "person" in sender ? sender.person : null;
+  const how = match && senderPerson === match.person ? match.how : null;
+  const raw = useMemo(() => suggestPayback(ledger, row.id, NEW_YORK, senderPerson ?? undefined), [ledger, row.id, senderPerson]);
+  // Someone new, or no one said yet: no one's shares to offer.
+  const suggestion = knownSender(raw && senderPerson === null ? { ...raw, person: null, shares: [], ticked: [] } : raw, saved);
   const person = suggestion?.person ?? null;
   const shares = suggestion?.shares ?? [];
   const owes = person !== null && shares.length > 0;
-  const a = draft?.draft.answer;
   // Which view shows, and where Back goes (`money-in-views.ts`); each view's answer lives in its own state below.
   const [views, setViews] = useState<MoneyInViews>(() => firstView(owes, a?.kind));
   const shown = onScreen(views, owes);
@@ -100,7 +110,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     };
   };
 
-  const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks });
+  // The card says who sent it (Who is this?): the link carries them, so the payment's name is remembered as them.
+  const linkAnswer = (): Change => ({ kind: "link", paymentRowId: row.id, picks: fill.picks, ...(senderPerson ? { sender: senderPerson } : {}) });
   // Each view's own answer, worked out from that view's own state.
   const answers: Record<MoneyInView, ViewAnswer> = {
     shares: fill.picks.length > 0 ? { change: linkAnswer() } : { problem: "Tick a share it paid back, or choose Something else." },
@@ -134,6 +145,14 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const open = (to: MoneyInView) => {
     setViews((v) => go(v, to, owes));
     setProblem("");
+  };
+  /** Who is this? A new answer starts the card again from them: their open shares when they owe you, else what it paid back for. */
+  const pickSender = (next: Sender) => {
+    setSender(next);
+    setTicks(null);
+    setViews({ shown: "shares", from: null });
+    setProblem("");
+    setTouched(true);
   };
   const goBack = () => {
     setViews((v) => back(v, owes));
@@ -171,6 +190,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
           </p>
+        )}
+        {shown !== "refund" && (
+          <WhoIsThis sentAs={row.party ?? row.name} isName={!!row.party} people={people} sender={sender} how={how} onChange={pickSender} when="when you confirm" />
         )}
         {owes && person !== null && (
           <div {...viewBox("shares")}>
@@ -251,7 +273,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
               name: row.name,
               left: suggestion?.budget ?? row.amount,
             }}
-            from={person ? nameOf(person) : (row.party ?? row.name)}
+            sender={sender}
             purchases={purchases}
             balances={balances}
             people={people}
@@ -260,7 +282,6 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             {...(a?.kind === "paidBackFor"
               ? {
                   initial: {
-                    name: "name" in a.from ? a.from.name : nameOf(a.from.person),
                     picked: a.picks.map((p) => ({ id: "rowId" in p ? p.rowId : `balance:${p.startingBalanceId}`, text: centsInput(p.amount) })),
                     leaveRest: !!a.leaveRest,
                   },
@@ -302,4 +323,15 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       </div>
     </div>
   );
+}
+
+/** Who a drafted answer says sent it: the person whose shares a link pays, or a payback's sender; none for other answers. */
+function draftedSender(answer: Change | null | undefined, ledger: TabState["ledger"]): Sender | null {
+  if (answer?.kind === "paidBackFor") return answer.from;
+  if (answer?.kind !== "link") return null;
+  if (answer.sender) return { person: answer.sender };
+  const share = answer.picks[0]?.share;
+  if (!share) return null;
+  const person = "rowId" in share ? share.person : ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
+  return person ? { person } : null;
 }

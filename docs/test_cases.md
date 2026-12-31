@@ -21,6 +21,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | K. Deploying | Deploy prep (Vercel, Neon, Plaid production) |
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
+| S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14) |
 | T. Finding things in Activity | feat/activity-find |
 
 **A. Money math**
@@ -318,7 +319,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | Q17 | + Add on Home (laptop), not on a phone; money in, Other, no words, then "Apple Cash" | Home's + Add only on a laptop; money in has no category and asks "How you got it"; Other without words says "Say how you got it"; saved, "Added by you · Apple Cash", Income or Payback to pick |
 | Q18 | Answer the Delete's flag ("It's handled"), then look at Undo; undo the sync's carry to a bank row's next version once the old one is superseded | Undo is offered only while it works (the button asks the write path's own `undoEntry`, also for an Add or a change split or linked since): "This changed again since: undo the newer change first"; "That version of this payment is gone, so there's nothing to put it back on"; the Deleted screen promises Undo only while it's there; otherwise it says "Something it was linked to, or someone on its split, changed since, so it can't come back as it was" (never an instruction it can't lead to) and offers Add it again, with its amount, day, name and how you paid filled in |
 
-**S. Finding anyone to split with** ([decision](decisions/2026-12-31_people_picker.md))
+**S. Finding anyone to split with, and who sent a payment** ([decision](decisions/2026-12-31_people_picker.md))
 
 | # | Case | Expected |
 | --- | --- | --- |
@@ -330,6 +331,12 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S6 | The Split sheet: find Priya, tick, Save split | The same picker; the tick is the sheet's draft, saved only by Save split |
 | S7 | A name the write path refuses, added from the picker, on People's + Add person, or in a person's sheet (a bad Venmo username) | Why, said once, where you typed it; never again in the page's notice |
 | S8 | The Split sheet's faces, with Jordan on more splits than anyone | The review card's order (the people you split with most first): Jordan first, not the order people were added |
+| S9 | A Venmo +$30.00 from "Sam P" (no one's name): Who is this?, Sam Park, Ticketmaster, Save; Undo | "From Sam P, as the bank wrote it. Who is this?"; picked, "Sam P is Sam Park · Change", "Tab remembers this when you save"; saved as one change: the payback and "Sam P is Sam Park" in its history; Undo takes both back |
+| S10 | A second payment from "SAM  P" | Sam's by itself (case and spaces aside): the card says "Sam P is Sam Park" and asks about his open shares; the Link sheet too; nothing new to remember when it's linked |
+| S11 | A payment from "Riles": type "Riley Stone", Add as a new person, pick a purchase, Next, Confirm; a 41-letter name | A draft: Riley isn't on People until Confirm; then Riley Stone is, goes by Riles, and the next payment from Riles is his; a name the write path would refuse says why where it was typed |
+| S12 | Tab takes Sam P to be Sam; Change, Jordan Lee, Confirm; Jordan Lee's Venmo linked from Alex's page or share, or said to be Alex's | One person per name: Sam P is Jordan's now, not Sam's; a link that doesn't say who sent it teaches nothing, and Jordan Lee stays Jordan's own name (no "Tab remembers this" either); someone new named Sam P, or a rename to it, takes the name: Sam P is theirs by name |
+| S13 | Sam's page: Payments from these names are Sam; Remove Sam P; Undo; forget a name Tab doesn't know; remove someone on nothing who goes by a name | Listed; removed with history ("Goes by: Sam P → none") and Undo; payments from Sam P ask again; an unknown name is refused; the names go with them, and Undo brings both back |
+| S14 | A bank row with no person in its name ("Mobile deposit") paid back to Sam | Never remembered: a bank's own words never become anyone, aren't offered as a new person, and the card says "From Sam Park", never "Mobile deposit is Sam Park" |
 
 **T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
 

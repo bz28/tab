@@ -52,6 +52,7 @@ try {
     s.shares,
     s.labels,
     s.startingBalances,
+    s.personNames,
     s.people,
     s.bankCategoryMappings,
     s.categories,

@@ -14,7 +14,7 @@ import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
-import { EditPayment, PersonActions, PersonButtons } from "@/components/people/person-actions";
+import { EditPayment, GoesBy, PersonActions, PersonButtons } from "@/components/people/person-actions";
 import { PersonUnsaved } from "@/components/people/person-unsaved";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
@@ -62,6 +62,7 @@ export default async function PersonPage({
     // A debt from before Tab is dated your start date (before you connect anything: today).
     beforeTab: sheet.startDate || today,
     venmoHandle: sheet.venmoHandle,
+    goesBy: sheet.goesBy,
   };
   return (
     <div className="flex flex-col gap-6">
@@ -113,6 +114,8 @@ export default async function PersonPage({
         <PersonUnsaved personId={personId} first={first} />
 
         <PersonButtons />
+
+        <GoesBy first={first} />
 
         {request && (
           <Button asChild size="lg" className="w-full">

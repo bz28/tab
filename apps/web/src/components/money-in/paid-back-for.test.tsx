@@ -25,13 +25,13 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
         <TodayProvider today="2026-12-31">
         <PaidBackFor
           payment={{ id: "p", name: "Alex Chen", left: 2000 }}
-          from="Alex Chen"
+          sender={{ person: "alex" }}
           purchases={[purchase("wf", "Whole Foods"), purchase("lt", "Los Tacos No. 1")]}
           balances={[]}
           people={[{ id: "alex", name: "Alex Chen" }]}
           onAsked={onAsked}
           onEdit={onEdit}
-          initial={{ name: "Alex Chen", picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
+          initial={{ picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
         />
         </TodayProvider>
       </StrictMode>,
