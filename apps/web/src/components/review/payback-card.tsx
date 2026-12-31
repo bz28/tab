@@ -206,9 +206,13 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           </p>
         )}
         {shown !== "refund" && noSender && (
-          <h3 data-testid="whats-this" className="text-title font-semibold">
-            What&apos;s this {formatCents(row.amount, row.currency)}?
-          </h3>
+          <div className="flex flex-col gap-1">
+            <h3 data-testid="whats-this" className="text-title font-semibold">
+              What&apos;s this {formatCents(row.amount, row.currency)}?
+            </h3>
+            {/* Two questions on one card read as one: income is the button, someone paying you back starts with who. */}
+            <p className="text-caption text-muted-foreground">Income or a gift is the button below. If someone paid you back, say who first.</p>
+          </div>
         )}
         {shown !== "refund" && (
           <WhoIsThis sentAs={row.party ?? row.name} isName={!!row.party} people={people} sender={sender} how={how} onChange={pickSender} />

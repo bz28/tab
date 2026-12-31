@@ -198,7 +198,7 @@ test("S16 a drafted share's 'not saved yet' says so right under the line you tap
   el.remove();
 });
 
-test("V2 Show N more says exactly what the next page adds, a pick already showing not counted twice", async () => {
+test("V2 Show N more says exactly what the next page adds: picks always show and never count, so the rest page by themselves", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
@@ -214,13 +214,36 @@ test("V2 Show N more says exactly what the next page adds, a pick already showin
   const lines = () => el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]').length;
   const button = () => [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show "));
   expect(lines()).toBe(26);
-  expect(button()?.textContent).toBe("Show 24 more");
+  expect(button()?.textContent).toBe("Show 25 more");
   await act(async () => button()?.click());
+  expect(lines()).toBe(51);
+  expect(button()?.textContent).toBe("Show 9 more");
+  await act(async () => button()?.click());
+  expect(lines()).toBe(60);
+  expect(button()).toBeUndefined();
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("V2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 still leave Show more for what's past them", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const all = Array.from({ length: 60 }, (_, i) => ({ ...purchase(`p${i}`, `Shop ${i}`), amount: 100, yours: 100, date: `2026-${String(12 - Math.floor(i / 28)).padStart(2, "0")}-${String(28 - (i % 28)).padStart(2, "0")}` }));
+  const picked = Array.from({ length: 25 }, (_, i) => ({ id: `p${i + 25}`, text: "1.00" }));
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked, leaveRest: false }} />
+      </TodayProvider>,
+    ),
+  );
+  const lines = () => el.querySelectorAll('[data-testid="purchases"] [data-testid="purchase"]').length;
+  const button = () => [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show "));
   expect(lines()).toBe(50);
   expect(button()?.textContent).toBe("Show 10 more");
   await act(async () => button()?.click());
   expect(lines()).toBe(60);
-  expect(button()).toBeUndefined();
   await act(async () => root.unmount());
   el.remove();
 });
