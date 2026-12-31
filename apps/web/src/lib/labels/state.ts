@@ -82,10 +82,15 @@ export interface CashPayment {
   note?: string;
 }
 
+/** One of your people, with their Venmo username when you saved one (for Remind and "Request $X on Venmo"). */
+export interface TabPerson extends Person {
+  venmoHandle?: string;
+}
+
 export interface TabState {
   /** Your start date: 7 days before you first connected. Rows bought before it are "before Tab"; from it on, they go through To review. */
   startDate: LocalDate;
-  ledger: Omit<Ledger, "rows"> & { rows: SourceRow[] };
+  ledger: Omit<Ledger, "rows" | "people"> & { rows: SourceRow[]; people: TabPerson[] };
   accounts: Account[];
   categories: Category[];
   /** The bank's category words → yours (null: seen, not mapped). Untouched rows take their category from here. */
@@ -248,7 +253,7 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
     case "bankMap":
       return withBankMap(state, setKey(state.bankMap, slot.name, value as CategoryId | null | undefined));
     case "person":
-      return { ...state, ledger: { ...ledger, people: upsertById(ledger.people, slot.id, value as Person | undefined) } };
+      return { ...state, ledger: { ...ledger, people: upsertById(ledger.people, slot.id, value as TabPerson | undefined) } };
     case "startingBalance":
       return {
         ...state,

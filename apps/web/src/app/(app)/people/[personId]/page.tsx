@@ -26,8 +26,16 @@ export const metadata: Metadata = { title: "Person · Tab" };
  * interest, already your spend) and what they owe you today, with the line
  * that adds it up. Below: every share and payback with them, newest first.
  */
-export default async function PersonPage({ params }: { params: Promise<{ personId: string }> }) {
+export default async function PersonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ personId: string }>;
+  searchParams: Promise<{ venmo?: string | string[] }>;
+}) {
   const { personId } = await params;
+  // Home's "Add Venmo username" lands here with the field open.
+  const { venmo } = await searchParams;
   const sheet = await personScreen(personId);
   if (!sheet) notFound();
   const { card, name } = sheet;
@@ -53,11 +61,12 @@ export default async function PersonPage({ params }: { params: Promise<{ personI
     today,
     // A debt from before Tab is dated your start date (before you connect anything: today).
     beforeTab: sheet.startDate || today,
+    venmoHandle: sheet.venmoHandle,
   };
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={name} back={{ href: "/people", label: "People" }} />
-      <PersonActions facts={facts}>
+      <PersonActions facts={facts} opened={venmo === "1" ? "venmo" : null}>
         {newest?.kind === "link" && (
           <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
             <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />

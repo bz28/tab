@@ -79,6 +79,15 @@ export function shiftPeriod(period: Period, step: -1 | 1): Period {
   return periodAround(period.kind, ymd(y, m + step * months, 1));
 }
 
+/** The period these days are: a whole month, quarter or year when they're exactly one, else a custom range. */
+export function periodOf(from: LocalDate, to: LocalDate): Period {
+  for (const kind of ["month", "quarter", "year"] as const) {
+    const p = periodAround(kind, from);
+    if (p.from === from && p.to === to) return p;
+  }
+  return { kind: "custom", from, to };
+}
+
 /** The same days seen as another kind of period (Month → the quarter that holds it; Custom keeps the days). */
 export function switchPeriod(period: Period, kind: PeriodKind): Period {
   return kind === "custom" ? { ...period, kind } : periodAround(kind, period.from);

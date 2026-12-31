@@ -74,6 +74,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("createPerson"), name, owes: z.strictObject({ amount: cents, date: z.string().max(10) }).optional() }),
   z.strictObject({ kind: z.literal("deletePerson"), id }),
   z.strictObject({ kind: z.literal("renamePerson"), id, name }),
+  z.strictObject({ kind: z.literal("setVenmoHandle"), id, handle: z.string().max(100) }),
   z.strictObject({ kind: z.literal("setStartingBalance"), id: id.optional(), person: id, amount: cents, date: z.string().max(10) }),
   z.strictObject({ kind: z.literal("removeStartingBalance"), id }),
 ]);

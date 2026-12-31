@@ -33,8 +33,8 @@ const unitOf: Record<PeriodKind, string> = { month: "month", quarter: "quarter",
 /**
  * Home: what a period really cost you, where it went, and what's waiting.
  * Every number is the ledger's (lib/tab/home.ts), and each one opens what's
- * behind it: Activity filtered to the period (and category), To review,
- * "$X left", or People.
+ * behind it: Activity listing exactly the rows that number adds up (`counts`,
+ * from the ledger's one per-row definition), To review, "$X left", or People.
  */
 export function HomeScreen({ period, today }: { period: Period; today: string }) {
   const tab = useTabView();
@@ -78,7 +78,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             <Term name="yourSpend" />
           </span>
           <Link
-            href={activity()}
+            href={activity({ counts: "yourSpend" })}
+            aria-label={`Your spend: ${formatCents(totals.yourSpend)}. See what adds up to it`}
             data-testid="your-spend"
             className="w-fit rounded-md text-[4.5rem] outline-none focus-visible:ring-[3px] focus-visible:ring-ring md:text-[5.5rem]"
           >
@@ -86,17 +87,21 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           </Link>
           {/* One quiet sentence: what left your accounts, how much was for friends, and what's still pending. */}
           <p className="text-caption leading-relaxed text-pretty text-muted-foreground">
-            <Link href={activity()} data-testid="total-paid" className="hit text-foreground">
+            <Link href={activity({ counts: "totalPaid" })} data-testid="total-paid" className="hit text-foreground">
               <Money cents={totals.totalPaid} />
             </Link>{" "}
             <Term name="totalPaid" label="total paid" />,{" "}
-            <Link href={activity()} data-testid="paid-for-others" className="hit text-foreground">
+            <Link href={activity({ counts: "paidForOthers" })} data-testid="paid-for-others" className="hit text-foreground">
               <Money cents={totals.paidForOthers} />
             </Link>{" "}
             <Term name="paidForOthers" label="paid for others" />
             {totals.pending.yourSpend !== 0 && (
               <span data-testid="pending">
-                , <Money cents={totals.pending.yourSpend} /> <Term name="pending" label="pending" />
+                ,{" "}
+                <Link href={activity({ counts: "pending" })} data-testid="pending-link" className="hit text-foreground">
+                  <Money cents={totals.pending.yourSpend} />
+                </Link>{" "}
+                <Term name="pending" label="pending" />
               </span>
             )}
           </p>
@@ -124,7 +129,10 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                   );
                   return (
                     <li key={g.categoryId} data-testid="category" data-category={name} className="min-w-0">
-                      <Link href={activity({ category: g.category ? g.categoryId : NO_CATEGORY })} className={keyItem}>
+                      <Link
+                        href={activity({ counts: "yourSpend", ...(g.category ? { category: g.categoryId } : { groups: [g.categoryId] }) })}
+                        className={keyItem}
+                      >
                         {body}
                       </Link>
                     </li>
@@ -132,11 +140,12 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                 })}
                 {home.other !== 0 && (
                   <li data-testid="category" data-category="Other" className="min-w-0">
-                    <span className={cn(keyItem, "pr-6.5")}>
+                    <Link href={activity({ counts: "yourSpend", groups: home.otherGroups })} className={keyItem}>
                       <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-cat-gray/60" />
                       <span className="min-w-0 flex-1 truncate">Other</span>
                       <Money cents={home.other} />
-                    </span>
+                      <ChevronRight className="size-3.5 text-muted-foreground" aria-hidden />
+                    </Link>
                   </li>
                 )}
               </ul>
@@ -193,11 +202,22 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                       </Link>
                       <span className="flex shrink-0 flex-col items-end gap-1.5">
                         <Money cents={p.owes} className="font-semibold text-attention" />
-                        {remind && (
+                        {/* Remind for everyone who owes you; without a Venmo username, a way to add one in its place. */}
+                        {remind ? (
                           <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-[0.75rem]">
                             <a href={remind} target="_blank" rel="noopener noreferrer" aria-label={`Remind ${p.name}: request ${formatCents(p.owes)} on Venmo`}>
                               Remind
                             </a>
+                          </Button>
+                        ) : (
+                          <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-[0.75rem]">
+                            <Link
+                              href={`/people/${encodeURIComponent(p.person)}?venmo=1`}
+                              data-testid="add-venmo"
+                              aria-label={`Add ${p.name}'s Venmo username, to remind them on Venmo`}
+                            >
+                              Add Venmo username
+                            </Link>
                           </Button>
                         )}
                       </span>

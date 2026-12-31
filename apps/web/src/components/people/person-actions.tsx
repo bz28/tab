@@ -29,30 +29,34 @@ export interface PersonFacts {
   today: string;
   /** The day a debt from before Tab is dated: your start date (or today, before you connect anything). */
   beforeTab: string;
+  /** Their Venmo username, when you saved one. */
+  venmoHandle: string | null;
 }
 
 type Editing = (CashPayment & { amount: number; shares: OpenShare["share"][] }) | null;
-type Opened = "paid" | "before" | "rename" | "remove";
+type Opened = "paid" | "before" | "rename" | "venmo" | "remove";
 interface Actions {
   edit: (payment: NonNullable<Editing>) => void;
   open: (what: Opened) => void;
   busy: boolean;
   removable: boolean;
+  venmoHandle: string | null;
   notice: React.ReactNode;
 }
 const ActionsContext = createContext<Actions | null>(null);
 
 /**
  * A person's buttons: Paid me back (link a transaction, cash, or another
- * way), Add what they owed before Tab, Rename, and Remove (only for someone
- * nothing in Tab mentions). Every one is one change through the write path,
- * says what it did, and has Undo. Wraps the page so a payment in the history
- * below can open its own edit.
+ * way), Add what they owed before Tab, Rename, their Venmo username, and
+ * Remove (only for someone nothing in Tab mentions). Every one is one change
+ * through the write path, says what it did, and has Undo. Wraps the page so a
+ * payment in the history below can open its own edit. `opened`: a sheet open
+ * on arrival (Home's "Add Venmo username" opens the Venmo one).
  */
-export function PersonActions({ facts, children }: { facts: PersonFacts; children: React.ReactNode }) {
+export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();
   const { busy, notice, save, undo } = useSave();
-  const [open, setOpen] = useState<Opened | null>(null);
+  const [open, setOpen] = useState<Opened | null>(opened);
   const [editing, setEditing] = useState<Editing>(null);
   // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
   const [refused, setRefused] = useState("");
@@ -88,6 +92,7 @@ export function PersonActions({ facts, children }: { facts: PersonFacts; childre
         open: setOpen,
         busy,
         removable: facts.removable,
+        venmoHandle: facts.venmoHandle,
         notice: <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />,
       }}
     >
@@ -108,6 +113,15 @@ export function PersonActions({ facts, children }: { facts: PersonFacts; childre
       </Sheet>
       <Sheet open={open === "rename"} onOpenChange={(o) => !o && close()} title={`Rename ${first}`}>
         <Rename facts={facts} busy={busy} run={run} />
+        {why}
+      </Sheet>
+      <Sheet
+        open={open === "venmo"}
+        onOpenChange={(o) => !o && close()}
+        title={`${first}'s Venmo username`}
+        description={`So Remind on Home can open a Venmo request to ${first}, filled in for you to check and send. Tab never sends it.`}
+      >
+        <VenmoUsername facts={facts} busy={busy} run={run} done={close} />
         {why}
       </Sheet>
       <Sheet
@@ -138,7 +152,7 @@ export function PersonActions({ facts, children }: { facts: PersonFacts; childre
 export function PersonButtons() {
   const actions = useContext(ActionsContext);
   if (!actions) return null;
-  const { open, busy, removable, notice } = actions;
+  const { open, busy, removable, venmoHandle, notice } = actions;
   return (
     <div className="flex flex-col gap-3">
       <Button size="lg" className="w-full" onClick={() => open("paid")} disabled={busy}>
@@ -150,6 +164,9 @@ export function PersonButtons() {
         </Button>
         <Button variant="ghost" size="sm" className="text-link" onClick={() => open("rename")} disabled={busy}>
           Rename
+        </Button>
+        <Button variant="ghost" size="sm" className="text-link" onClick={() => open("venmo")} disabled={busy} data-testid="venmo-username">
+          {venmoHandle ? `Venmo @${venmoHandle}` : "Add Venmo username"}
         </Button>
         {removable && (
           <Button variant="ghost" size="sm" className="text-link" onClick={() => open("remove")} disabled={busy}>
@@ -453,6 +470,49 @@ function Rename({ facts, busy, run }: { facts: PersonFacts; busy: boolean; run: 
       }}
     >
       <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={cn(field, "text-foreground")} />
+      <Button type="submit" disabled={busy}>
+        Save
+      </Button>
+    </form>
+  );
+}
+
+/** Their Venmo username: typed with or without the @; empty and saved clears it. The write path checks it (`venmoUsername`). */
+function VenmoUsername({ facts, busy, run, done }: { facts: PersonFacts; busy: boolean; run: Run; done: () => void }) {
+  const [handle, setHandle] = useState(facts.venmoHandle ?? "");
+  const first = facts.name.split(" ")[0] ?? facts.name;
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const typed = handle.trim().replace(/^@/, "");
+        // Nothing changed: nothing to save, or to undo.
+        if (typed === (facts.venmoHandle ?? "")) return done();
+        void run(
+          { kind: "setVenmoHandle", id: facts.person, handle: typed },
+          typed ? `Saved ${first}'s Venmo username, @${typed}` : `Removed ${first}'s Venmo username`,
+        );
+      }}
+    >
+      <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
+        Venmo username
+        <span className="tap flex h-11 items-center gap-1 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
+          <span aria-hidden className="text-muted-foreground">@</span>
+          <input
+            aria-label="Venmo username"
+            value={handle}
+            maxLength={31}
+            autoCapitalize="none"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="alex-chen"
+            onChange={(e) => setHandle(e.target.value)}
+            className="min-w-0 flex-1 bg-transparent text-body text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </span>
+      </label>
       <Button type="submit" disabled={busy}>
         Save
       </Button>
