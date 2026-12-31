@@ -509,7 +509,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         : settleChange(clearLooseFor(state, [change.share]), change.share, onMe(ledger, change.share, change.amount), "On me", "on you: now your spend");
     }
     case "unsettle": {
-      const exists = ledger.settlements.some((s) => s.kind === change.settlement && sameRef(s.share, change.share));
+      // A piece of a payment another way isn't undone here: it's that payment's, edited or removed as one.
+      const exists = ledger.settlements.some((s) => s.kind === change.settlement && sameRef(s.share, change.share) && !(s.kind === "cash" && s.cashPaymentId));
       if (!exists) return change.settlement === "cash" ? "That isn't marked paid in cash" : "That isn't on you";
       return settleChange(state, change.share, { ok: true, value: unsettle(ledger, change.settlement, change.share) }, change.settlement === "cash" ? "Not paid in cash" : "Not on me", "open again");
     }
@@ -541,8 +542,10 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (total < left && !change.leaveRest) return `That adds up to ${money(total)} of ${money(left)}: change an amount, or leave the rest on the payment`;
       const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, change.picks);
       if (!result.ok) return fail(result.error);
-      const flagged = flagLoose(withLedger(clearLoose(sender.state, payment.id), result.value.ledger), result.value.loose);
-      const next = change.picks.reduce((st, p) => markReviewed(st, p.rowId), markReviewed(flagged.state, payment.id));
+      // As any link does, settling a share again answers a flag that an earlier payback for it came loose.
+      const settled = clearLooseFor(clearLoose(sender.state, payment.id), result.value.links.map((l) => l.share));
+      const flagged = flagLoose(withLedger(settled, result.value.ledger), result.value.loose);
+      const next = change.picks.reduce((st, p) => ("rowId" in p ? markReviewed(st, p.rowId) : st), markReviewed(flagged.state, payment.id));
       const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ");
       return { next, what: "Paid back", before: `${signedMoney(payment.amount)} from ${payment.name}`, after: pieces, entityId: payment.id, rowId: payment.id, loose: flagged.loose };
     }
@@ -705,7 +708,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const onARow = ledger.rows.some((r) => effectiveLabels(ledger, r).shares.some((x) => x.person === person.id));
       const balance = ledger.startingBalances.some((b) => b.person === person.id);
       const paid = state.cashPayments.some((c) => c.person === person.id);
-      if (onARow || balance || paid) return `${person.name} is on rows or balances: Tab keeps them so no history is lost`;
+      if (onARow || balance || paid) return `${person.name} is on a split, a starting balance or a payment: Tab keeps them so no history is lost`;
       return { next: withLedger(state, { ...ledger, people: ledger.people.filter((p) => p.id !== person.id) }), what: "Removed", before: person.name, after: "none", entityId: person.id, loose: [] };
     }
     case "renamePerson": {

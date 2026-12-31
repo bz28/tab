@@ -6,7 +6,7 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
-import type { Purchase, RowSheet } from "@/lib/labels/sheets";
+import type { OpenBalance, Purchase, RowSheet } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 
 import { SheetLink } from "./sheet-link";
@@ -25,7 +25,19 @@ const keyOf = (share: ShareRef) => JSON.stringify(share);
  * payback (it becomes Income), or a refund of one of them. Save waits until
  * the picks add up, or you choose to leave the rest on the payment.
  */
-export function LinkSheet({ sheet, from, purchases, people }: { sheet: RowSheet; from: string; purchases: Purchase[]; people: string[] }) {
+export function LinkSheet({
+  sheet,
+  from,
+  purchases,
+  balances,
+  people,
+}: {
+  sheet: RowSheet;
+  from: string;
+  purchases: Purchase[];
+  balances: OpenBalance[];
+  people: { id: string; name: string }[];
+}) {
   // Ticked at once; the save behind it follows (and a refusal puts it back).
   const [restIsIncome, setRestIsIncome] = useState(sheet.restIsIncome);
   const [refund, setRefund] = useState(false);
@@ -160,6 +172,7 @@ export function LinkSheet({ sheet, from, purchases, people }: { sheet: RowSheet;
           payment={{ id: paymentRowId, name: sheet.row.name, left }}
           from={from}
           purchases={purchases}
+          balances={balances}
           people={people}
           refund={refund}
           onAsked={onAsked}

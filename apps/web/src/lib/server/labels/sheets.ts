@@ -4,7 +4,7 @@ import { schema as s, withUser } from "@tab/db";
 import { findRow, ME, senderOf } from "@tab/ledger";
 import { and, eq } from "drizzle-orm";
 
-import { moneyInRows, personSheet, peopleList, purchasesFor, rowSheet, shareSheet } from "@/lib/labels/sheets";
+import { moneyInRows, openBalances, personSheet, peopleList, purchasesFor, rowSheet, shareSheet } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -41,7 +41,7 @@ export async function linkScreen(rowId: string) {
   const sender = senderOf(s.ledger, row);
   const named = row.party ?? row.name;
   const from = sender ? (s.ledger.people.find((p) => p.id === sender)?.name ?? named) : named;
-  return { sheet, from, purchases: purchasesFor(s, sender), people: others(s).map((p) => p.name) };
+  return { sheet, from, purchases: purchasesFor(s), balances: openBalances(s), people: others(s) };
 }
 
 export async function shareScreen(rowId: string, personId: string) {

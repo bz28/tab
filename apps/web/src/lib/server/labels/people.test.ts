@@ -84,7 +84,7 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
     await d.pair();
     const state = await d.state();
-    const list = purchasesFor(state, d.person("alex"));
+    const list = purchasesFor(state);
     const ids = list.map((p) => p.id);
     expect(list.map((p) => p.date)).toEqual([...list.map((p) => p.date)].sort().reverse());
     expect(list.find((p) => p.id === d.row("venmo-to-jordan"))?.name).toBe("your $30.00 Venmo to Jordan Lee");
@@ -97,8 +97,8 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     // Money in, refunds and dropped rows are never purchases; November is there.
     for (const id of ["venmo-alex-150", "carbone-refund", "bar-tab-a"]) expect(ids).not.toContain(d.row(id));
     expect(ids).toContain(d.row("nov-dinner"));
-    // What Alex owes on a purchase is shown on it.
-    expect(list.find((p) => p.id === d.row("dinner-tacos"))).toMatchObject({ owed: 4000, yours: 4000 });
+    // What each person owes on a purchase is on it, by person: the screen reads it for whoever From names.
+    expect(list.find((p) => p.id === d.row("dinner-tacos"))).toMatchObject({ owedBy: { [d.person("alex")]: 4000 }, yours: 4000, refunded: false });
   });
 
   test("N5 + Add person, with what they already owe you: one change, a starting balance, undone as one", async () => {
@@ -161,9 +161,40 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     expect(state.ledger.settlements.some((s) => s.kind === "cash")).toBe(false);
   });
 
+  test("N7 Undo on a share's own cash mark leaves a payment another way's pieces on it alone", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("jordan")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("jordan")] });
+    await d.ok({ kind: "paidInCash", share: d.share("whole-foods", "jordan"), amount: 500 });
+    const paid = await d.ok({ kind: "paidAnotherWay", person: d.person("jordan"), amount: 4000, date: "2026-12-30", how: "Apple Cash", shares: [d.share("whole-foods", "jordan"), d.share("dinner-tacos", "jordan")] });
+    await d.ok({ kind: "unsettle", settlement: "cash", share: d.share("whole-foods", "jordan") });
+    const state = await d.state();
+    // Only the $5.00 mark came off; the Apple Cash payment keeps both its pieces ($40.00 in all).
+    expect(state.cashPayments.map((c) => c.id)).toEqual([paid.entityId]);
+    const pieces = state.ledger.settlements.filter((s) => s.kind === "cash");
+    expect(pieces.every((s) => s.kind === "cash" && s.cashPaymentId === paid.entityId)).toBe(true);
+    expect(pieces.reduce((sum, s) => sum + s.amount, 0)).toBe(4000);
+    // Nothing of its own left on that share: there's nothing more to undo there.
+    expect(await d.refused({ kind: "unsettle", settlement: "cash", share: d.share("whole-foods", "jordan") })).toMatch(/isn't marked paid in cash/);
+    // The share's sheet shows the piece as that payment's: how, and which payment.
+    const { shareSheet } = await import("@/lib/labels/sheets");
+    expect(shareSheet(state, d.row("whole-foods"), d.person("jordan"))?.share.settled).toEqual([{ kind: "cash", amount: expect.any(Number), paidBy: { id: paid.entityId, how: "Apple Cash" } }]);
+  });
+
+  test("N7 more than the shares you ticked have open says so, not \"more than they owe\"", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("jordan")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("jordan")] });
+    const why = await d.refused({ kind: "paidAnotherWay", person: d.person("jordan"), amount: 5000, date: "2026-12-30", how: "Cash", shares: [d.share("dinner-tacos", "jordan")] });
+    expect(why).toBe("That's $10.00 more than the shares you ticked have open: tick more, or lower the amount");
+  });
+
   test("N8 remove someone only when nothing mentions them; Undo brings them back", async () => {
     await fresh();
-    expect(await d.refused({ kind: "deletePerson", id: d.person("alex") })).toMatch(/keeps them/);
+    const why = await d.refused({ kind: "deletePerson", id: d.person("alex") });
+    expect(why).toMatch(/keeps them/);
+    // Tab's words: a split, a starting balance, a payment (never "rows").
+    expect(why).not.toMatch(/\brows?\b/);
     await d.ok({ kind: "createPerson", name: "Riley Kim" });
     const riley = await personNamed("Riley Kim");
     const entry = await d.ok({ kind: "deletePerson", id: riley?.id ?? "" });

@@ -8,7 +8,7 @@ import { Avatar } from "@/components/avatar";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
-import { purchaseWords, purchasesFor } from "@/lib/labels/sheets";
+import { openBalances, purchaseWords, purchasesFor } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
@@ -44,7 +44,8 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
     setAsked(a);
     setProblem("");
   }, []);
-  const purchases = useMemo(() => purchasesFor(tab.state, person), [tab.state, person]);
+  const purchases = useMemo(() => purchasesFor(tab.state), [tab.state]);
+  const balances = useMemo(() => openBalances(tab.state), [tab.state]);
   const isTicked = (share: ShareRef) => ticks?.[key(share)] ?? suggestion?.ticked.some((t) => sameRef(t, share)) ?? false;
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
@@ -187,7 +188,8 @@ export function PaybackCard({ view, busy, onSave }: { view: RowView; busy: boole
             }}
             from={person ? nameOf(person) : (row.party ?? row.name)}
             purchases={purchases}
-            people={people.map((p) => p.name)}
+            balances={balances}
+            people={people}
             refund={mode === "refund"}
             onAsked={onAsked}
             onRefund={refund}

@@ -160,7 +160,9 @@ export function unlink(ledger: Ledger, paymentRowId: RowId, share: ShareRef): Le
 
 /** Undo "Paid in cash" or "On me" on a share. */
 export function unsettle(ledger: Ledger, kind: "cash" | "onMe", share: ShareRef): Ledger {
-  return { ...ledger, settlements: ledger.settlements.filter((s) => !(s.kind === kind && sameRef(s.share, share))) };
+  // A piece of a payment another way is that payment's (`paidAnotherWay`, removed or edited as one): only a mark of its own comes off.
+  const mine = (s: Settlement) => s.kind === kind && sameRef(s.share, share) && !(s.kind === "cash" && s.cashPaymentId !== undefined);
+  return { ...ledger, settlements: ledger.settlements.filter((s) => !mine(s)) };
 }
 
 /**
@@ -244,6 +246,6 @@ export function paidAnotherWay(
     next = addSettlement(next, s);
     rest -= piece;
   }
-  if (rest > 0) return fail({ code: "paid-over", over: rest });
+  if (rest > 0) return fail({ code: "paid-over", over: rest, picked: shares !== undefined });
   return ok({ ledger: next, pieces });
 }

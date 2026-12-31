@@ -9,7 +9,7 @@ import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
 import type { Change } from "@/lib/labels/changes";
-import type { Purchase } from "@/lib/labels/sheets";
+import type { OpenBalance, Purchase } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { firstName } from "@/lib/tab/review";
 import { formatDay } from "@/lib/tab/views";
@@ -49,6 +49,7 @@ export function PaidBackFor({
   payment,
   from,
   purchases,
+  balances,
   people,
   refund,
   onAsked,
@@ -58,8 +59,10 @@ export function PaidBackFor({
   /** Who sent it: the name the row gives (or the person Tab matched), editable; saving finds them by exact name, or adds them. */
   from: string;
   purchases: Purchase[];
-  /** Everyone of yours by name: a name none of them has is someone new, added when you save. */
-  people: string[];
+  /** Starting balances still open: the person From names sees theirs first. */
+  balances: OpenBalance[];
+  /** Everyone of yours: a name none of them has is someone new, added when you save. */
+  people: { id: string; name: string }[];
   /** Pick the charge it refunds instead. */
   refund: boolean;
   onAsked: (asked: Asked) => void;
@@ -69,19 +72,45 @@ export function PaidBackFor({
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Picked[]>([]);
   const [leaveRest, setLeaveRest] = useState(false);
+  const [note, setNote] = useState("");
   const who = name.trim();
   const first = firstName(who || "them");
+  // Who From names, by exact name (as saving finds them): what they owe is read for them, never for anyone else.
+  const named = people.filter((p) => who && sameName(p.name, who));
+  const person = named.length === 1 ? (named[0]?.id ?? null) : null;
   const needle = q.trim().toLowerCase();
-  const shown = purchases.filter((p) => !needle || p.name.toLowerCase().includes(needle));
-  const byId = new Map(purchases.map((p) => [p.id, p]));
+  const items: Item[] = [
+    ...(refund || !person
+      ? []
+      : balances
+          .filter((b) => b.person === person)
+          .map((b): Item => ({ id: `balance:${b.id}`, name: `What ${first} owed before Tab`, date: b.date, sub: "from before Tab", amount: b.open, owed: b.open, yours: 0, balanceId: b.id }))),
+    ...purchases.map(
+      (p): Item => ({
+        id: p.id,
+        name: p.name,
+        date: p.date,
+        sub: [p.account, p.refunded ? "has a refund" : ""].filter(Boolean).join(" · "),
+        amount: p.amount,
+        owed: person ? (p.owedBy[person] ?? 0) : 0,
+        yours: p.yours,
+        purchase: p,
+        ...(p.logoUrl ? { logoUrl: p.logoUrl } : {}),
+      }),
+    ),
+  ];
+  const shown = items.filter((i) => !needle || i.name.toLowerCase().includes(needle));
+  const byId = new Map(items.map((i) => [i.id, i]));
+  // A pick whose item is gone (From now names someone else, whose balance it isn't) drops out.
+  const live = picked.filter((p) => byId.has(p.id));
 
   // Each pick's amount: what you typed, or what's left of the payment after the picks before it, up to what it can take.
   const amounts: (number | null)[] = [];
   let rest = payment.left;
-  for (const p of picked) {
-    const purchase = byId.get(p.id);
-    // What they still owe on it, when they're on it; else your part of it.
-    const most = purchase ? (purchase.owed > 0 ? purchase.owed : purchase.yours) : 0;
+  for (const p of live) {
+    const item = byId.get(p.id);
+    // What they still owe on it, when they owe something; else your part of it.
+    const most = item ? (item.owed > 0 ? item.owed : item.yours) : 0;
     // Nothing left to fill it with: it waits for you to type an amount (blank, not $0.00).
     const fill = Math.max(0, Math.min(rest, most));
     const amount = p.text === null ? (fill > 0 ? fill : null) : parseCents(p.text);
@@ -92,46 +121,35 @@ export function PaidBackFor({
   const short = payment.left - total;
 
   let asked: Asked;
-  const bad = picked.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
+  const bad = live.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
   if (refund) asked = { problem: "Tap the purchase it refunds" };
   else if (!who) asked = { problem: "Say who it's from" };
-  else if (picked.length === 0) asked = { problem: `Tap what ${first} paid you back for` };
-  else if (bad !== -1)
-    asked = {
-      problem: `Type an amount for ${byId.get(picked[bad]?.id ?? "")?.name ?? "each purchase"}`,
-    };
-  else if (short < 0)
-    asked = {
-      problem: `${formatCents(-short)} over: it can't cover more than came in`,
-    };
-  else if (short > 0 && !leaveRest)
-    asked = {
-      problem: `${formatCents(short)} to go: change an amount, or leave it on the payment`,
-    };
+  else if (named.length > 1) asked = { problem: `Two people are named ${who}: rename one on People first` };
+  else if (live.length === 0) asked = { problem: `Tap what ${first} paid you back for` };
+  else if (bad !== -1) asked = { problem: `Type an amount for ${byId.get(live[bad]?.id ?? "")?.name ?? "each purchase"}` };
+  else if (short < 0) asked = { problem: `${formatCents(-short)} over: it can't cover more than came in` };
+  else if (short > 0 && !leaveRest) asked = { problem: `${formatCents(short)} to go: change an amount, or leave it on the payment` };
   else {
-    const picks = picked.map((p, i) => ({
-      rowId: p.id,
-      amount: amounts[i] ?? 0,
-    }));
-    const names = picked.map((p) => byId.get(p.id)?.name ?? "a purchase");
-    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} purchases`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
+    const picks = live.map((p, i) => {
+      const balanceId = byId.get(p.id)?.balanceId;
+      return balanceId ? { startingBalanceId: balanceId, amount: amounts[i] ?? 0 } : { rowId: p.id, amount: amounts[i] ?? 0 };
+    });
+    const names = live.map((p) => byId.get(p.id)?.name ?? "a purchase");
+    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} ${live.some((p) => byId.get(p.id)?.balanceId) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
     asked = {
-      change: {
-        kind: "paidBackFor",
-        paymentRowId: payment.id,
-        from: { name: who },
-        picks,
-        ...(short > 0 ? { leaveRest: true } : {}),
-      },
+      change: { kind: "paidBackFor", paymentRowId: payment.id, from: person ? { person } : { name: who }, picks, ...(short > 0 ? { leaveRest: true } : {}) },
       words,
     };
   }
   const key = JSON.stringify(asked);
   useEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
 
-  const toggle = (purchase: Purchase) => {
-    if (refund) return onRefund(purchase);
-    setPicked((now) => (now.some((p) => p.id === purchase.id) ? now.filter((p) => p.id !== purchase.id) : [...now, { id: purchase.id, text: null }]));
+  const toggle = (item: Item) => {
+    setNote("");
+    if (refund) return item.purchase && onRefund(item.purchase);
+    // A refunded purchase's shares follow its refund: it's split from its own screen, never picked here.
+    if (item.purchase?.refunded && !picked.some((p) => p.id === item.id)) return setNote(`${item.name} has a refund, so split it from its own screen first.`);
+    setPicked((now) => (now.some((p) => p.id === item.id) ? now.filter((p) => p.id !== item.id) : [...now, { id: item.id, text: null }]));
   };
   const type = (id: string, text: string) => setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
 
@@ -150,7 +168,7 @@ export function PaidBackFor({
           />
         </label>
       )}
-      {!refund && who && !people.some((p) => sameName(p, who)) && (
+      {!refund && who && named.length === 0 && (
         <p data-testid="new-person" className="-mt-2 text-caption text-muted-foreground">
           {who} is new to Tab: saving adds them to People.
         </p>
@@ -167,11 +185,11 @@ export function PaidBackFor({
         />
       </label>
       {shown.length === 0 ? (
-        <p className="py-6 text-center text-muted-foreground">{purchases.length === 0 ? "No purchases yet." : `No purchase named “${q.trim()}”.`}</p>
+        <p className="py-6 text-center text-muted-foreground">{items.length === 0 ? "No purchases yet." : `No purchase named “${q.trim()}”.`}</p>
       ) : (
         <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex max-h-[22rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
           {shown.map((p) => {
-            const at = picked.findIndex((x) => x.id === p.id);
+            const at = live.findIndex((x) => x.id === p.id);
             const on = at !== -1;
             const amount = on ? (amounts[at] ?? null) : null;
             return (
@@ -184,13 +202,7 @@ export function PaidBackFor({
                   className="tap flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   {!refund && (
-                    <span
-                      aria-hidden
-                      className={cn(
-                        "flex size-6 shrink-0 items-center justify-center rounded-md border",
-                        on ? "border-positive bg-positive text-white" : "bg-card",
-                      )}
-                    >
+                    <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on ? "border-positive bg-positive text-white" : "bg-card")}>
                       {on && <Check className="size-4" strokeWidth={3} />}
                     </span>
                   )}
@@ -199,8 +211,8 @@ export function PaidBackFor({
                     <span className="truncate font-medium">{p.name}</span>
                     <span className="truncate text-caption text-muted-foreground">
                       {formatDay(p.date)}
-                      {p.account ? ` · ${p.account}` : ""}
-                      {p.owed > 0 ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
+                      {p.sub ? ` · ${p.sub}` : ""}
+                      {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
                     </span>
                   </span>
                   {!on && <Money cents={p.amount} className="text-muted-foreground tabular-nums" />}
@@ -208,7 +220,7 @@ export function PaidBackFor({
                 {on && (
                   <AmountInput
                     label={`Amount for ${p.name}`}
-                    value={picked[at]?.text ?? (amount === null ? "" : centsInput(amount))}
+                    value={live[at]?.text ?? (amount === null ? "" : centsInput(amount))}
                     invalid={amount === null || amount <= 0}
                     onChange={(t) => type(p.id, t)}
                   />
@@ -218,7 +230,12 @@ export function PaidBackFor({
           })}
         </ul>
       )}
-      {!refund && picked.length > 0 && (
+      {note && (
+        <p role="alert" className="text-caption font-medium text-attention">
+          {note}
+        </p>
+      )}
+      {!refund && live.length > 0 && (
         <div className="flex flex-col gap-2 border-t pt-3">
           <p data-testid="adds-up" className="flex items-baseline justify-between gap-3 text-caption">
             {bad !== -1 ? (
@@ -237,8 +254,7 @@ export function PaidBackFor({
             <label className="tap flex min-h-11 items-center gap-3">
               <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => setLeaveRest(e.target.checked)} />
               <span>
-                Leave the {formatCents(short)} on the payment (
-                <Term name="xLeft" label={`${formatCents(short)} left`} />)
+                Leave the {formatCents(short)} on the payment (<Term name="xLeft" label={`${formatCents(short)} left`} />)
               </span>
             </label>
           )}
@@ -246,4 +262,19 @@ export function PaidBackFor({
       )}
     </div>
   );
+}
+
+/** One line of the list: a purchase, or what From's person owed before Tab. */
+interface Item {
+  id: string;
+  name: string;
+  date: string;
+  sub: string;
+  amount: number;
+  /** What From's person still owes on it (0 for anyone else, or someone new). */
+  owed: number;
+  yours: number;
+  purchase?: Purchase;
+  balanceId?: string;
+  logoUrl?: string;
 }

@@ -51,7 +51,9 @@ export interface RowLine {
 /** How a share was settled, one piece at a time. */
 export type SettlementLine =
   | { kind: "link"; amount: Cents; payment: RowLine }
-  | { kind: "cash" | "onMe"; amount: Cents };
+  /** `paidBy`: a piece of a payment another way (how they paid, and that payment's id), changed on the person's page. */
+  | { kind: "cash"; amount: Cents; paidBy?: { id: string; how: string } }
+  | { kind: "onMe"; amount: Cents };
 
 /** One person's share of a row, with what's settled on it. Amounts are positive cents. */
 export interface ShareLine {
@@ -119,6 +121,10 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
   return state.ledger.settlements
     .filter((s) => sameRef(s.share, share))
     .flatMap((s): SettlementLine[] => {
+      if (s.kind === "cash" && s.cashPaymentId) {
+        const paid = state.cashPayments.find((c) => c.id === s.cashPaymentId);
+        return [{ kind: "cash", amount: s.amount, ...(paid ? { paidBy: { id: paid.id, how: paid.how } } : {}) }];
+      }
       if (s.kind !== "link") return [{ kind: s.kind, amount: s.amount }];
       const payment = findRow(state.ledger, s.paymentRowId);
       return payment ? [{ kind: "link", amount: s.amount, payment: rowLine(state, payment as SourceRow) }] : [];
@@ -463,32 +469,41 @@ export interface Purchase {
   amount: Cents;
   /** Your own part of it, positive cents: what a payback can still take a share of. */
   yours: Cents;
-  /** What the sender still owes on it (0 when they're not on it, or for someone new). */
-  owed: Cents;
+  /** What each person still owes on it, by person (only those who owe something). */
+  owedBy: Record<PersonId, Cents>;
+  /** It has a refund: its shares follow the refund, so it's split from its own screen, not by a payback. */
+  refunded: boolean;
   logoUrl?: string;
 }
 
 /**
  * "What did Sean pay you back for?": every purchase (money out that's
  * spending, not a refund, not dropped by the bank, not the hidden side of a
- * pair), named as every screen names a purchase (`purchaseWords`), all history, newest
- * first, as long as some of it can still be paid back (your part, or what
- * `person` owes on it). No ranking or guessing: the list is the same for
- * anyone; the person only fills in what they owe on each.
+ * pair), named as every screen names a purchase (`purchaseWords`), all
+ * history, newest first, as long as some of it can still be paid back (your
+ * part, or what someone owes on it). No ranking or guessing: the list is the
+ * same whoever sent the money; `owedBy` says what each person owes on each,
+ * so the screen reads it for whoever From names.
  */
-export function purchasesFor(state: TabState, person: PersonId | null): Purchase[] {
+export function purchasesFor(state: TabState): Purchase[] {
   const ledger = state.ledger;
   const accounts = new Map(state.accounts.map((a) => [a.id, a.name]));
-  const out: Purchase[] = [];
   // The hidden side of a pair is the same money as a row that's already listed (a Venmo and the bank row that paid it).
   const hidden = new Set(Object.keys(state.pairs));
+  const refunded = new Set(ledger.rows.flatMap((r) => (!r.removed && ledger.labels[r.id]?.type === "Refund" && ledger.labels[r.id]?.refundOf ? [ledger.labels[r.id]?.refundOf ?? ""] : [])));
+  const out: Purchase[] = [];
   for (const row of ledger.rows) {
     if (row.removed || row.amount >= 0 || hidden.has(row.id)) continue;
     const labels = effectiveLabels(ledger, row);
     if (labels.type !== "Spending" || labels.refundOf !== undefined) continue;
     const yours = Math.max(0, -(labels.shares.find((s) => s.person === ME)?.amount ?? 0));
-    const owed = person && labels.shares.some((s) => s.person === person) ? Math.max(0, openOn(ledger, { rowId: row.id, person })) : 0;
-    if (yours + owed <= 0) continue;
+    const owedBy: Record<PersonId, Cents> = {};
+    for (const s of labels.shares) {
+      if (s.person === ME) continue;
+      const open = openOn(ledger, { rowId: row.id, person: s.person });
+      if (open > 0) owedBy[s.person] = open;
+    }
+    if (yours <= 0 && Object.keys(owedBy).length === 0) continue;
     out.push({
       id: row.id,
       name: purchaseWords(state, row),
@@ -496,9 +511,27 @@ export function purchasesFor(state: TabState, person: PersonId | null): Purchase
       account: accounts.get(row.accountId) ?? "",
       amount: -row.amount,
       yours,
-      owed,
+      owedBy,
+      refunded: refunded.has(row.id),
       ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
     });
   }
   return out.sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
+
+/** What someone owed you before Tab and still owes: a payback can pay it off too. */
+export interface OpenBalance {
+  id: string;
+  person: PersonId;
+  date: LocalDate;
+  /** Still open, positive cents. */
+  open: Cents;
+}
+
+/** Every starting balance with something still open, by person: what "What did Sean pay you back for?" offers first, for Sean. */
+export function openBalances(state: TabState): OpenBalance[] {
+  return state.ledger.startingBalances
+    .map((b) => ({ id: b.id, person: b.person, date: b.date, open: openOn(state.ledger, { startingBalanceId: b.id }) }))
+    .filter((b) => b.open > 0);
+}
+

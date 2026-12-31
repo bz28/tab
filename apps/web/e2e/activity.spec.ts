@@ -42,13 +42,15 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   await pick.getByRole("button", { name: "Move its labels" }).click();
   await expect(page.getByTestId("undo-bar")).toContainText("your labels moved");
 
-  // Every other card: its main button (just you, not a payback, a link), until All caught up.
+  // Every other card: its main button (just you, a link), or Income or a gift, until All caught up.
   const done = page.getByTestId("all-caught-up");
   const slot = page.getByTestId("card-slot");
   for (let i = 0; i < 40 && !(await done.isVisible()); i++) {
     const rowId = await slot.getAttribute("data-row-id");
-    if (isPhone(testInfo)) await page.getByTestId("main-action").click();
-    else await page.keyboard.press("Enter");
+    // Money in from someone who owes nothing asks what it paid back for: Income or a gift (N on a laptop).
+    const whatFor = await page.getByTestId("purchases").isVisible();
+    if (isPhone(testInfo)) await (whatFor ? page.getByRole("button", { name: /^Income or a gift/ }) : page.getByTestId("main-action")).click();
+    else await page.keyboard.press(whatFor ? "n" : "Enter");
     // The card, or the end once there is no card (a quick read: the card may go while it looks).
     await expect.poll(async () => ((await done.isVisible()) ? "done" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone")), { timeout: 15_000 }).not.toBe(rowId);
   }

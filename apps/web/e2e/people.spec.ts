@@ -128,6 +128,9 @@ test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap
 test("N5 N9 + Add person with what they already owe; someone new shows as a face on a review card", async ({ page }, testInfo) => {
   await open(page, "/people");
   await page.getByRole("button", { name: "Add person" }).click();
+  // Add is never greyed out: pressed with no name, it says what's missing.
+  await page.getByRole("button", { name: "Add them" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Give it a name");
   await page.getByLabel("Name").fill("Riley Kim");
   await page.getByLabel("They already owe you").fill("42.50");
   await screenshot(page, testInfo, "people-add", { fullPage: false });
@@ -164,6 +167,9 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   await expect(page.getByRole("button", { name: "Remove" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Rename" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("Give it a name");
   await page.getByRole("dialog").getByLabel("Name").fill("Jordan L.");
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await saved(page, "Renamed Jordan Lee to Jordan L.");
@@ -268,3 +274,23 @@ test("N10 every way into Link (a row's Link, a person's history, a share's payme
   await expect(page.getByLabel("Who it's from")).toHaveValue("Mobile deposit");
   await nothingPicked();
 });
+
+test("N10 What's owed follows the person From names: another name shows their own shares and what they owed before Tab, never the matched sender's", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
+  const tacos = page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" });
+  await expect(tacos).toContainText("Alex owes $40.00");
+  await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toContainText("$40.00");
+  await page.getByLabel("Who it's from").fill("Sam Park");
+  await expect(page.getByText("What did Sam pay you back for?")).toBeVisible();
+  await expect(tacos).not.toContainText("owes");
+  await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toHaveCount(0);
+  await expect(page.getByTestId("purchase").filter({ hasText: "Ticketmaster" })).toContainText("Sam owes $70.00");
+  // Filled with what Sam owes on it, not your part.
+  await page.getByTestId("purchase").filter({ hasText: "Ticketmaster" }).getByRole("checkbox").click();
+  await expect(page.getByLabel("Amount for Ticketmaster")).toHaveValue("70.00");
+  // A refunded purchase can't be picked here, and says why.
+  await page.getByTestId("purchase").filter({ hasText: "Carbone" }).first().getByRole("checkbox").click();
+  await expect(page.getByRole("alert").filter({ hasText: "has a refund" })).toBeVisible();
+  await expect(page.getByTestId("purchase").filter({ hasText: "Carbone" }).first().getByRole("checkbox")).toHaveAttribute("aria-checked", "false");
+});
+

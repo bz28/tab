@@ -114,7 +114,7 @@ export function PersonActions({ facts, children }: { facts: PersonFacts; childre
         open={open === "remove"}
         onOpenChange={(o) => !o && close()}
         title={`Remove ${facts.name}?`}
-        description="They're on no row and owe nothing, so no history is lost. Undo brings them back."
+        description="Nothing in Tab mentions them, so no history is lost. Undo brings them back."
       >
         <Button
           variant="destructive"
@@ -453,7 +453,7 @@ function Rename({ facts, busy, run }: { facts: PersonFacts; busy: boolean; run: 
       }}
     >
       <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={cn(field, "text-foreground")} />
-      <Button type="submit" disabled={busy || !name.trim()}>
+      <Button type="submit" disabled={busy}>
         Save
       </Button>
     </form>

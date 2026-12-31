@@ -92,7 +92,7 @@ export function AddPerson({ beforeTab }: { beforeTab: string }) {
               {problem}
             </p>
           )}
-          <Button type="submit" disabled={busy || !name.trim()}>
+          <Button type="submit" disabled={busy}>
             Add {name.trim() || "them"}
           </Button>
         </form>

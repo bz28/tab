@@ -70,7 +70,11 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
         <Section title="Settled by">
           <ul className="divide-y border-y">
             {share.settled.map((s) => (
-              <li key={s.kind === "link" ? `link:${s.payment.id}` : s.kind} data-testid="settled" className="flex min-h-14 items-center gap-3 px-4 py-2">
+              <li
+                key={s.kind === "link" ? `link:${s.payment.id}` : s.kind === "cash" && s.paidBy ? `cash:${s.paidBy.id}` : s.kind}
+                data-testid="settled"
+                className="flex min-h-14 items-center gap-3 px-4 py-2"
+              >
                 <div className="flex min-w-0 flex-1 flex-col">
                   {s.kind === "link" ? (
                     <>
@@ -84,7 +88,10 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                       </span>
                     </>
                   ) : s.kind === "cash" ? (
-                    <span className="font-medium">Paid in cash</span>
+                    <>
+                      <span className="font-medium">{s.paidBy && s.paidBy.how !== "Cash" ? `Paid by ${s.paidBy.how}` : "Paid in cash"}</span>
+                      {s.paidBy && <span className="text-caption text-muted-foreground">part of a payment on {share.name}&apos;s page</span>}
+                    </>
                   ) : (
                     <>
                       <Term name="onMe" className="font-medium" />
@@ -93,19 +100,26 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                   )}
                 </div>
                 <Money cents={s.amount} className="font-medium" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    void save(
-                      s.kind === "link" ? { kind: "unlink", paymentRowId: s.payment.id, share: ref } : { kind: "unsettle", settlement: s.kind, share: ref },
-                      s.kind === "link" ? "Unlinked" : s.kind === "cash" ? "No longer paid in cash" : "No longer on you",
-                    )
-                  }
-                >
-                  {s.kind === "link" ? "Unlink" : "Undo"}
-                </Button>
+                {s.kind === "cash" && s.paidBy ? (
+                  // A piece of a payment another way is that payment's: it's changed or removed there, as one.
+                  <Button asChild variant="ghost" size="sm">
+                    <SheetLink href={`/people/${encodeURIComponent(share.person)}`}>Change it</SheetLink>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() =>
+                      void save(
+                        s.kind === "link" ? { kind: "unlink", paymentRowId: s.payment.id, share: ref } : { kind: "unsettle", settlement: s.kind, share: ref },
+                        s.kind === "link" ? "Unlinked" : s.kind === "cash" ? "No longer paid in cash" : "No longer on you",
+                      )
+                    }
+                  >
+                    {s.kind === "link" ? "Unlink" : "Undo"}
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

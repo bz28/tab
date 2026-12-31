@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
-import { check, leftOnPayment, ME, openOn, paidAnotherWay, paidBackFor, personCard, splitCustom, totals, UTC, type Ledger } from "../src";
+import { applyRefund, check, leftOnPayment, ME, openOn, paidAnotherWay, paidBackFor, personCard, splitCustom, totals, UTC, type Ledger } from "../src";
 import { labelsOf, ledgerOf, must, row } from "./helpers";
 
 const islandGrind = () => ledgerOf([row({ id: "island", amount: -17365, name: "Island Grind" }), row({ id: "sean-47", amount: 4700, name: "Sean Diaz" })]);
@@ -46,6 +46,21 @@ describe("N. Money in: what did they pay you back for", () => {
     expect(openOn(exact.ledger, { rowId: "island", person: "sean" })).toBe(0);
     // Up to what they owe plus your part, never more.
     expect(paidBackFor(l, "sean-47", "sean", [{ rowId: "island", amount: 17366 }])).toMatchObject({ ok: false, error: { code: "payment-over" } });
+  });
+
+  test("N3 a refunded purchase is split from its own screen: refused by name, never linked for less than picked", () => {
+    let l = withSean(ledgerOf([row({ id: "charge", amount: -10000 }), row({ id: "back", amount: 5000 }), row({ id: "pay", amount: 4700 })]));
+    l = must(applyRefund(l, "back", "charge")).ledger;
+    expect(paidBackFor(l, "pay", "sean", [{ rowId: "charge", amount: 4700 }])).toEqual({ ok: false, error: { code: "purchase-refunded", rowId: "charge" } });
+  });
+
+  test("N3 what Sean owed before Tab: a payback can pay it, his own only, up to what's open", () => {
+    const l = { ...withSean(islandGrind()), startingBalances: [{ id: "sb", person: "sean", amount: 3000, date: "2026-11-30" }, { id: "other", person: "alex", amount: 1000, date: "2026-11-30" }] };
+    const out = must(paidBackFor(l, "sean-47", "sean", [{ startingBalanceId: "sb", amount: 3000 }, { rowId: "island", amount: 1700 }]));
+    expect(openOn(out.ledger, { startingBalanceId: "sb" })).toBe(0);
+    expect(leftOnPayment(out.ledger, "sean-47")).toBe(0);
+    expect(paidBackFor(l, "sean-47", "sean", [{ startingBalanceId: "other", amount: 100 }])).toMatchObject({ ok: false, error: { code: "not-owed" } });
+    expect(paidBackFor(l, "sean-47", "sean", [{ startingBalanceId: "sb", amount: 3001 }])).toMatchObject({ ok: false, error: { code: "share-over", over: 1 } });
   });
 
   test("N11 rule 4, random cases: shares always add up to the row, and links never exceed the payment", () => {
