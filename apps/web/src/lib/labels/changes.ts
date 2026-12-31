@@ -411,6 +411,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const row = editableRow(state, change.rowId);
       if (typeof row === "string") return row;
       if (!typeFits(change.type, row)) {
+        if (row.added && typeFits(change.type, { amount: row.amount })) return "A payment you added is Spending, Income or a Payback: never a transfer or a refund";
         return change.type === "Spending" ? "Spending is money out" : `${change.type} is money in`;
       }
       if (change.type === "Refund") return "Pick the charge it refunds";

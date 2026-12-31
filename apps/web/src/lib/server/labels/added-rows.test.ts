@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { typesFor } from "@/lib/labels/changes";
-import { pairChoices, refundChoices } from "@/lib/labels/sheets";
+import { pairChoices, refundChoices, rowSheet } from "@/lib/labels/sheets";
 
 import { december, type December } from "./test-helpers";
 import { history, preview } from "./write-path";
@@ -222,10 +222,13 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     if (!row) throw new Error("no row");
     expect(effectiveLabels(state.ledger, row).type).toBe("Payback");
     expect(typesFor(row)).toEqual(["Income", "Payback"]);
+    // The Link sheet offers only these (no Transfer or Refund button): its row carries the same list.
+    expect(rowSheet(state, cash)?.row.types).toEqual(["Income", "Payback"]);
     expect((await viewOf(cash))?.canPayBack).toBe(true);
     await d.ok({ kind: "linkToPerson", paymentRowId: cash, person: d.person("sam") });
     expect(await d.open(d.share("dinner-tacos", "sam"))).toBe(0);
-    expect(await d.refused({ kind: "setType", rowId: cash, type: "Transfer" })).toBe("Transfer is money in");
+    expect(await d.refused({ kind: "setType", rowId: cash, type: "Transfer" })).toBe("A payment you added is Spending, Income or a Payback: never a transfer or a refund");
+    expect(await d.refused({ kind: "setType", rowId: cash, type: "Spending" })).toBe("Spending is money out");
     expect((await preview(testDb.db, d.userId, { kind: "refund", rowId: cash, of: d.row("dinner-tacos") })).ok).toBe(false);
     // Not a charge a bank refund can pick, nor a row to pair with.
     const dinnerId = await addDinner();

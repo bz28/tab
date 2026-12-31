@@ -34,7 +34,7 @@ import {
   type SplitMode,
 } from "@tab/ledger";
 
-import { pairOf } from "./changes";
+import { pairOf, typesFor } from "./changes";
 import { personName } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
@@ -49,6 +49,8 @@ export interface RowLine {
   account: string;
   pending: boolean;
   type: RowType;
+  /** The types it can have (`typesFor`, the write path's one list): what a sheet may offer to make it. */
+  types: RowType[];
   /** The merchant's logo, when the bank sent one (https only, read by loadState). */
   logoUrl?: string;
 }
@@ -118,6 +120,7 @@ export function rowLine(state: TabState, row: SourceRow): RowLine {
     account: accountWords(state.accounts.find((a) => a.id === row.accountId), row),
     pending: row.pending,
     type: effectiveLabels(state.ledger, row).type,
+    types: typesFor(row),
     ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
   };
 }
