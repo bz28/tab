@@ -109,6 +109,8 @@ export function ActivityScreen() {
   // where it was. A row you added follows its next version (`RowBeside`).
   const [picked, setPicked] = useState<{ id: string; at: number } | null>(null);
   const selected = picked ? rows.findIndex((v) => v.row.id === picked.id) : -1;
+  // Set by J and K: the row they pick takes focus once it's drawn.
+  const focusPicked = useRef(false);
   const select = (at: number) => {
     const view = rows[at];
     setPicked(view ? { id: view.row.id, at } : null);
@@ -166,6 +168,7 @@ export function ActivityScreen() {
         event.preventDefault();
         // From the picked row; one that left the list leaves its place, so J is the row now there.
         const from = at >= 0 || !picked ? at : key === "j" ? picked.at - 1 : picked.at;
+        focusPicked.current = true;
         select(Math.max(0, Math.min(list.length - 1, from + (key === "j" ? 1 : -1))));
         return;
       }
@@ -188,13 +191,15 @@ export function ActivityScreen() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  // Keep the selected row focused and in view.
+  // J and K bring the row they pick into focus and view, once: never again when the data changes under it (an edit
+  // in the panel beside the list, a live refresh), so focus stays where you are, typing a note included.
   useEffect(() => {
-    if (selected < 0) return;
+    if (!focusPicked.current || selected < 0) return;
+    focusPicked.current = false;
     const el = listRef.current?.querySelector<HTMLElement>(`[data-selected] [data-row-link]`);
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: "nearest" });
-  }, [selected, rows]);
+  }, [selected]);
 
   const filterCount = activeFilterCount(filters);
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
@@ -456,7 +461,13 @@ export function ActivityScreen() {
     {besideId && laptop && (
       // The picked row beside the list on a laptop: all of it, as its own screen shows it, editable here.
       // Only on a laptop: a phone never draws it (nor reads its history), even hidden.
-      <RowBeside rowId={besideId} hrefOf={hrefOf} onMoved={(id) => setPicked((p) => ({ id, at: p?.at ?? 0 }))} />
+      <RowBeside
+        rowId={besideId}
+        hrefOf={hrefOf}
+        // An edit pins the row beside the list (the first one shown is picked the moment you change it), so it stays when it leaves the list.
+        onEdit={(id) => setPicked((p) => (p?.id === id ? p : { id, at: Math.max(0, rows.findIndex((v) => v.row.id === id)) }))}
+        onMoved={(id) => setPicked((p) => ({ id, at: p?.at ?? 0 }))}
+      />
     )}
     </div>
   );

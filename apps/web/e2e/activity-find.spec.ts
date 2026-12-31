@@ -209,3 +209,24 @@ test("S6 beside the list, changing a payment you added follows it to its next ve
   await notice.getByRole("button", { name: "Undo" }).click();
   await expect(panel).toContainText("−$60.00");
 });
+
+test("S6 the row first shown beside the list stays there when an edit takes it out of the list, and an edit in the panel keeps focus in the panel", async ({ page, december }, testInfo) => {
+  test.skip(isPhone(testInfo), "the panel beside the list is a laptop's");
+  // Nothing clicked: the first row is beside the list; an edit makes it yours, so it stays.
+  await open(page, "/activity?category=none");
+  const id = (await rows(page).first().getAttribute("data-row-id")) ?? undefined;
+  const panel = page.getByTestId("row-panel");
+  await panel.getByRole("button", { name: /^Category: No category/ }).click();
+  await page.getByRole("option", { name: "Bars" }).click();
+  await expect(row(page, id)).toHaveCount(0);
+  await expect(page.getByTestId("row-notice")).toContainText("Saved");
+  await expect(panel.getByRole("button", { name: /^Category: Bars/ })).toBeVisible();
+
+  // An edit that keeps the row in the list leaves focus where you are, in the panel.
+  await open(page, "/activity");
+  await row(page, december.rows["venmo-alex-150"]).getByRole("link").click();
+  const income = panel.getByRole("radio", { name: "Income" });
+  await income.click();
+  await expect(page.getByTestId("row-notice")).toContainText("Saved");
+  await expect(income).toBeFocused();
+});

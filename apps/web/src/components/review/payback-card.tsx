@@ -11,7 +11,6 @@ import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
-import { yearIn } from "@/lib/dates";
 import { openBalances, purchaseWords, purchasesFor, refundChoices } from "@/lib/labels/sheets";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
@@ -236,7 +235,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                 <RefundList
                   choices={refundable}
                   picked={a?.kind === "refund" ? a.of : null}
-                  year={yearIn(new Date())}
+                  year={thisYear}
                   onPick={refund}
                   noneHint="If it isn't a refund, tap Not a refund."
                 />
