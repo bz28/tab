@@ -42,8 +42,8 @@ export type LoginView = {
   /** The bank's name ("Chase"). */
   bank: string;
   /**
-   * What the screen calls the login (its heading, its buttons, Sync now's words): the bank's name, or with
-   * its first account's last four ("Chase ··0193") when another of your logins is at the same bank.
+   * What the screen calls the login (its heading, its buttons, Sync now's words), unique among your logins:
+   * the bank's name, numbered from the second login at the same bank ("Chase 2").
    */
   name: string;
   status: LoginStatus;

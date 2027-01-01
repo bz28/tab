@@ -6,7 +6,7 @@ import type { LoginStatus } from "@/components/accounts/account";
  * with loginsFor), or null when Tab didn't answer at all.
  */
 export type SyncResult = {
-  /** The login's name, as its card is headed ("Chase", or "Chase ··0193" beside another Chase login). */
+  /** The login's name, as its card is headed ("Chase", or "Chase 2" for a second Chase login). */
   name: string;
   /** Payments that came in with it. */
   added: number;

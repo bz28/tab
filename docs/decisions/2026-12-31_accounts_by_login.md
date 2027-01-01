@@ -4,7 +4,7 @@
 
 ## Decision
 
-The Accounts screen lists **bank logins**, not accounts. A login is one sign-in at a bank through Plaid (a Plaid item): Chase with its checking and its card, or Venmo on its own. Each login shows once, under its bank's name, with its one state (login-state.ts), why, and its one action: Retry, Reconnect or Disconnect. Under it, each account on it with its payments so far and any rows Tab couldn't read.
+The Accounts screen lists **bank logins**, not accounts. A login is one sign-in at a bank through Plaid (a Plaid item): Chase with its checking and its card, or Venmo on its own. Each login shows once, under its bank's name, with its one state (login-state.ts), why, and its one action: Retry, Reconnect or Disconnect. Under it, each account on it with its payments so far and any rows Tab couldn't read. A second login at the same bank is numbered in the order connected ("Chase", "Chase 2"), so no two logins share a name on the card, its buttons or Sync now's words.
 
 The server reads it that way too: `loginsFor` (lib/server/plaid/accounts.ts) returns each login with its accounts (`LoginView`), so the state is worked out once per login instead of copied onto every account.
 

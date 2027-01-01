@@ -36,8 +36,8 @@ describe("L14 Sync now's words come from each login's state after it, as its row
   });
 
   test("L14 two logins at the same bank are told apart by their names", () => {
-    expect(syncNotice([r("Chase ··0193", upToDate), r("Chase ··7777", { kind: "failed", retrying: true, why: "", tried: "" })])).toBe(
-      "Chase ··0193 is up to date. Chase ··7777 didn't sync. Tab tries again on its own.",
+    expect(syncNotice([r("Chase", upToDate), r("Chase 2", { kind: "failed", retrying: true, why: "", tried: "" })])).toBe(
+      "Chase is up to date. Chase 2 didn't sync. Tab tries again on its own.",
     );
   });
 });

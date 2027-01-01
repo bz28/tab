@@ -2,7 +2,7 @@ import "server-only";
 import { type Db, schema as s, withUser } from "@tab/db";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
-import { type AccountKind, accountNames, type LoginStatus, type LoginView } from "@/components/accounts/account";
+import type { AccountKind, LoginStatus, LoginView } from "@/components/accounts/account";
 import { formatDay, formatTime, yearIn } from "@/lib/dates";
 import { errorWords, loginState, type StoredLogin } from "@/lib/plaid/login-state";
 import { accountKind } from "./kind";
@@ -36,7 +36,6 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
         })
         .from(s.accounts)
         .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
-        .where(itemId ? eq(s.plaidItems.id, itemId) : undefined)
         .orderBy(s.plaidItems.connectedAt, s.accounts.name),
       // Rows Tab couldn't read: kept out of every total, named here so you know.
       labelsLeftBehind(tx),
@@ -83,16 +82,20 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
       ],
     });
   }
-  return named([...logins.values()]);
+  // Named among all your logins, then just the one asked for: its name is the one its card shows.
+  return named([...logins.values()]).filter((l) => !itemId || l.itemId === itemId);
 }
 
-/** Each login's name: its bank's, told apart by its first account when two logins share a bank. */
+/**
+ * Each login's name: its bank's, and when you have more than one login at a bank, the later ones are
+ * numbered in the order you connected them ("Chase", "Chase 2"), so no two logins ever share a name.
+ */
 function named(logins: LoginView[]): LoginView[] {
-  const atBank = (bank: string) => logins.filter((l) => l.bank === bank).length;
+  const seen = new Map<string, number>();
   return logins.map((l) => {
-    if (atBank(l.bank) === 1) return l;
-    const first = l.accounts[0];
-    return { ...l, name: first?.mask ? `${l.bank} ··${first.mask}` : `${l.bank} (${accountNames(l)})` };
+    const n = (seen.get(l.bank) ?? 0) + 1;
+    seen.set(l.bank, n);
+    return n === 1 ? l : { ...l, name: `${l.bank} ${n}` };
   });
 }
 
