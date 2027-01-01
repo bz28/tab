@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { addRows } from "./seed-accounts";
-import { expect, test } from "./december";
+import { expect, test, openPaidBack } from "./december";
 
 // Walk-through only (not committed): every unlink flow as a first-time user, screenshots to /tmp/unlink/shots.
 test.describe.configure({ timeout: 300_000 });
@@ -56,6 +56,7 @@ test("walk", async ({ page }, testInfo) => {
   await page.getByTestId("person").filter({ hasText: "Sam Park" }).click();
   await page.waitForLoadState("networkidle");
   await shot(page, "09-person", p);
+  await openPaidBack(page);
   await page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "Pietro" }).getByRole("button", { name: /^Unlink/ }).click();
   await shot(page, "10-person-question", p);
   await page.emulateMedia({ colorScheme: "dark" });

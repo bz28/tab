@@ -69,6 +69,20 @@ describe.skipIf(!serverUrl)("categories", () => {
     expect(await categoryOf(d.row("nye-bar"))).toBe(bars);
   });
 
+  test("P42 archive a subcategory with no pick: the bank's words in it go to the category it sits under, never No category", async () => {
+    await fresh();
+    const bars = d.category("bars");
+    const restaurants = d.category("restaurants");
+    await d.ok({ kind: "setParent", id: bars, parentId: restaurants });
+    const entry = await d.ok({ kind: "archiveCategory", id: bars, archived: true });
+    expect(entry.after).toBe("Bars; the bank's Bars now lands in Restaurants");
+    expect((await d.state()).bankMap["BARS"]).toBe(restaurants);
+    // No category only when you pick it.
+    await d.undo(entry.id);
+    await d.ok({ kind: "archiveCategory", id: bars, archived: true, bankTo: null });
+    expect((await d.state()).bankMap["BARS"]).toBeNull();
+  });
+
   test("P22 the bank map never points at an archived category: mapping to one is refused, and so is an undo that would leave one", async () => {
     await fresh();
     const travel = d.category("travel");

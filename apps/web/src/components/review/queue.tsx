@@ -9,7 +9,7 @@ import { useThisYear } from "@/lib/tab/today";
 import { draftLine, type QueueCard } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { formatDay } from "@/lib/dates";
-import { displayName, rowById } from "@/lib/tab/views";
+import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/counts";
 
@@ -98,7 +98,7 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
               >
                 <Mark state={card.state} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{displayName(v.row.name)}</span>
+                  <span className="truncate">{v.row.name}</span>
                   {card.state === "look" ? (
                     <span className="truncate text-caption font-normal text-attention">Changed since you answered</span>
                   ) : (

@@ -454,7 +454,7 @@ flowchart LR
 
 ## Who sent a payment ("Who is this?")
 
-Money in shows its sender as the bank wrote it. Tab knows them: "Sam P is Sam Park · Change". It doesn't: "From Sam P, as the bank wrote it. Who is this?", a search of your people, and Add "Sam P" as a new person. Saving the payback remembers the name, so the next payment from it is theirs by itself; a person's page lists the names they go by, with Remove. ([decision](decisions/2026-12-31_sender_names.md))
+Money in shows its sender as the bank names them. Tab knows them: "Sam P is Sam Park · Change". It doesn't: "From Sam P, as the bank names them. Who is this?", a search of your people, and Add "Sam P" as a new person. Saving the payback remembers the name, so the next payment from it is theirs by itself; a person's page lists the names they go by, with Remove. ([decision](decisions/2026-12-31_sender_names.md))
 
 | | Phone | Laptop |
 | --- | --- | --- |

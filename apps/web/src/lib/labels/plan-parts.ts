@@ -7,7 +7,7 @@ import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type Catego
 
 import { formatCents } from "@/lib/money";
 
-import { deepEqual, type Loose, type TabState } from "./state";
+import { deepEqual, type Category, type Loose, type TabState } from "./state";
 import { money, owedBeforeTab } from "./words";
 
 /** Rows never change: the ledger functions get them and hand them back as they were. */
@@ -34,6 +34,16 @@ export function refWords(state: TabState, ref: ShareRef, amount?: Cents): string
 
 export const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
 export const liveCategory = (state: TabState, id: CategoryId) => activeCategories(state).find((c) => c.id === id);
+
+/**
+ * Where the bank's words that land in a category go when you archive it, unless you pick somewhere: the category it
+ * sits under (Bars → Food & drink), while that's live and not archived; else No category. The one default the
+ * Archive section shows and the write path uses when none is given.
+ */
+export function archiveLandsIn(state: TabState, category: Pick<Category, "parentId">): CategoryId | null {
+  const parent = category.parentId ? liveCategory(state, category.parentId) : undefined;
+  return parent && !parent.archived ? parent.id : null;
+}
 
 /** Why a row can't go in this category: it's gone, or archived. None for No category. */
 export function categoryProblem(state: TabState, id: CategoryId | null): string | null {

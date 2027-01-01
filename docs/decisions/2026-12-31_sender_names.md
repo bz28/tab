@@ -4,7 +4,7 @@
 
 ## Decision
 
-Money in shows its sender as the bank wrote it, with **Who is this?** when Tab doesn't know them: a search of your people (the people picker's search) and **Add "Name" as a new person**, the name changeable before adding. This replaces the free-text "From" field on the money-in card and the Link sheet. Once a payment from a name is saved as someone's payback, Tab **remembers** that name is them (`person_names`), so the next payment from it matches them by itself, and the card says so: "Sam P is Sam Park · Change". A person's page lists the names they go by, each with Remove (`forgetName`).
+Money in shows its sender as the bank names them, with **Who is this?** when Tab doesn't know them: a search of your people (the people picker's search) and **Add "Name" as a new person**, the name changeable before adding. This replaces the free-text "From" field on the money-in card and the Link sheet. Once a payment from a name is saved as someone's payback, Tab **remembers** that name is them (`person_names`), so the next payment from it matches them by itself, and the card says so: "Sam P is Sam Park · Change". A person's page lists the names they go by, each with Remove (`forgetName`).
 
 ## Why
 
@@ -18,4 +18,4 @@ The root cause was that the sender match had one rule, the person's exact name, 
 
 ## Worked example
 
-A Venmo +$30.00 from "Sam P". The Link sheet: "From Sam P, as the bank wrote it. Who is this?". Type "sam", tap Sam Park: "Sam P is Sam Park · Change, Tab remembers this when you save what they paid you back for". Tick Ticketmaster (Sam owes $70.00), Save: "Sam paid you back $30.00 for Ticketmaster", history "… · Sam P is Sam Park". The next Venmo from "Sam P", +$20.00, opens in To review as "Sam P is Sam Park" and asks "Is this Sam paying you back?" with his $40.00 left on Ticketmaster.
+A Venmo +$30.00 from "Sam P". The Link sheet: "From Sam P, as the bank names them. Who is this?". Type "sam", tap Sam Park: "Sam P is Sam Park · Change, Tab remembers this when you save what they paid you back for". Tick Ticketmaster (Sam owes $70.00), Save: "Sam paid you back $30.00 for Ticketmaster", history "… · Sam P is Sam Park". The next Venmo from "Sam P", +$20.00, opens in To review as "Sam P is Sam Park" and asks "Is this Sam paying you back?" with his $40.00 left on Ticketmaster.

@@ -100,6 +100,23 @@ export function retypeRow(state: TabState, rowId: RowId, type: RowType): { state
 }
 
 /**
+ * Money in you say is income, with no category of its own yet, goes where your bank's income goes: the category your
+ * INCOME words are filed under (Income, unless you moved them), never "No category" because the bank called it
+ * "Transfer in". One rule for every way you make a row Income (its type, "Not a payback"; a pair undone goes back to
+ * how the bank had it, untouched), named in that change's history. A category it already has,
+ * or none to file it under (the bank's income words go nowhere, or that category is archived or merged), stays as is.
+ */
+export function fileAsIncome(state: TabState, rowId: RowId): { state: TabState; words: string } {
+  const row = findRow(state.ledger, rowId);
+  const labels = row ? effectiveLabels(state.ledger, row) : undefined;
+  const into = state.bankMap["INCOME"] ?? null;
+  const category = state.categories.find((c) => c.id === into && !c.archived && !c.mergedInto);
+  if (!row || !labels || labels.type !== "Income" || labels.categoryId !== null || !category) return { state, words: "" };
+  // Said in the change's history, as every other thing a change does is: "Income, filed under Income".
+  return { state: withLedger(state, { ...state.ledger, labels: { ...state.ledger.labels, [rowId]: { ...labels, categoryId: category.id } } }), words: `, filed under ${category.name}` };
+}
+
+/**
  * "They weren't in this": a link comes off with the share it made (`takeBack`), and whatever else had settled that
  * share comes loose and is flagged. The purchase changed, so it's reviewed. "Sam Park taken off Pietro's Pizzeria".
  */

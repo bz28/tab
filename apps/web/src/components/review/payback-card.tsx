@@ -20,8 +20,9 @@ import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
 import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
 import { draftedRows, firstName } from "@/lib/tab/review";
+import { useFaceOrder } from "@/lib/tab/faces";
 import { useMoneyIn, useTabView } from "@/lib/tab/store";
-import { displayName, rowDate, shortAccountLabel, type RowView } from "@/lib/tab/views";
+import { rowDate, shortAccountLabel, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
@@ -111,7 +112,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const fill = fillShares(shares, (s) => isTicked(s.share), suggestion?.budget ?? 0);
   const linked = fill.picks.reduce((a, p) => a + p.amount, 0);
   // Matched by name against your real people only: someone only planned is "someone new", answered by name.
-  const people = namable(ledger.people, saved).filter((p) => p.id !== ME);
+  // In the faces' one order (most split with first): "Who is this?" lists them so before you type.
+  const people = useFaceOrder(namable(ledger.people, saved).filter((p) => p.id !== ME));
   const nameOf = (id: PersonId) => people.find((p) => p.id === id)?.name ?? "Someone";
   /** A share in a few words, and the day it dates from. */
   const describe = (share: ShareRef): { what: string; date: string | undefined } => {
@@ -207,10 +209,12 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const showShares = shown === "shares";
 
   // Who the row says paid you, and how ("Alex Chen paid you · Zelle"); a bank's own words ("Mobile deposit") stay its name.
-  const title = row.party ? `${displayName(row.party)} paid you${row.via ? ` · ${row.via}` : ""}` : displayName(row.name);
+  const title = row.party ? `${row.party} paid you${row.via ? ` · ${row.via}` : ""}` : row.name;
   // The day first: it says more about who sent it than the account does (the card's head truncates the end).
   const meta = [formatDay(view.date, thisYear, { weekday: true }), shortAccountLabel(view)].join(" · ");
-  const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : undefined;
+  // A face for whoever sent it: theirs once you said who, else the sender as the row names them, muted (never the
+  // row's own first letter, "Z" from "Zelle from…"); a bank's own words ("Mobile deposit") keep the row's tile.
+  const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : row.party ? <Avatar name={row.party} size="lg" muted /> : undefined;
 
   return (
     <div ref={cardRef} className="flex flex-col gap-4">

@@ -7,8 +7,6 @@ import { useEffect, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
 import { Face, PeoplePicker, type AddResult } from "@/components/people/people-picker";
-import { inSplitOrder } from "@/lib/people";
-import { sessionFaces, useReviewSession } from "@/lib/tab/review-session";
 import { Button } from "@/components/ui/button";
 import { SplitBalance } from "@/components/split/split-balance";
 import type { Change } from "@/lib/labels/changes";
@@ -17,6 +15,7 @@ import { gapWords } from "@/lib/labels/words";
 import type { RowSheet, ShareLine } from "@/lib/labels/sheets";
 import { centsInput, formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
+import { useSittingOrder } from "@/lib/tab/faces";
 
 import { SheetLink } from "./sheet-link";
 
@@ -108,8 +107,7 @@ function changeOf(sheet: RowSheet, draft: Draft, names: Record<string, string>):
  */
 export function SplitSheet({ sheet, people: listed }: { sheet: RowSheet; people: PersonOption[] }) {
   // The faces in the order To review's sitting froze, when there is one (`sessionFaces`), so they sit where the card has them.
-  const session = useReviewSession();
-  const people = inSplitOrder(listed, sessionFaces(session.faces, listed.map((p) => p.id)));
+  const people = useSittingOrder(listed);
   const [draft, setDraft] = useState<Draft>(() => savedDraft(sheet));
   const { busy, notice, save, undo } = useSave();
   // An amount still to type only shows as a problem once you've tried to save (never before you've typed anything).

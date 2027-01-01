@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { draftsLanded, expect, isPhone, runDecember, screenshot, test } from "./december";
+import { addRows } from "./seed-accounts";
 
 /**
  * Finding anyone to split with (S2–S6): the people picker under "Who was this for?", the same one on the review
@@ -123,4 +124,30 @@ test("S6 the Split sheet finds anyone with the same picker, and Save keeps its o
   await page.getByRole("button", { name: "Save split" }).click();
   await page.getByRole("status").filter({ hasText: "Split saved" }).waitFor();
   await expect(page.getByTestId("split-line").filter({ hasText: "Priya Shah" })).toBeVisible();
+});
+
+test("W14 the faces are in one order on every screen that picks people: To review's card, Add's Who was this for?, and Who is this? on money in", async ({ page, workerEmail }) => {
+  await openReview(page, workerEmail);
+  const names = async () => (await faces(page).getByRole("checkbox").all()).map((f) => f.getAttribute("aria-label"));
+  const onCard = await Promise.all(await names());
+  // Add's sheet, a cash purchase: the same faces, in the same places.
+  await page.goto("/activity");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: /^Add/ }).first().click();
+  await expect(faces(page)).toBeVisible();
+  const onAdd = await Promise.all(await names());
+  expect(onAdd.map((n) => n?.replace(/ \(\d\)$/, ""))).toEqual(onCard.map((n) => n?.replace(/ \(\d\)$/, "")));
+  // Who is this?, with nothing typed: your people listed in that order (the first four of them are the faces).
+  await page.keyboard.press("Escape");
+  const [zelle] = await addRows(page, [{ account: "Chase Checking", amount: 6000, name: "Zelle from SAM P PARK", date: "2026-12-30" }]);
+  await page.goto(`/review?row=${zelle}`);
+  await page.waitForLoadState("networkidle");
+  const listed = page.getByTestId("who-is-this").getByRole("list", { name: "Your people" }).getByRole("checkbox");
+  const who = await Promise.all((await listed.all()).map((c) => c.locator("span.truncate").textContent()));
+  expect(who.slice(0, onCard.length)).toEqual(onCard.map((n) => n?.replace(/ \(\d\)$/, "")));
+  // The name as the card reads it, and a face for whoever sent it (never the row's "Z").
+  await expect(page.getByTestId("who-is-this")).toContainText("Add “Sam P Park” as a new person");
+  const head = page.getByTestId("review-card").getByRole("heading", { name: "Sam P Park paid you · Zelle" }).locator("xpath=../..");
+  await expect(head.locator('[data-slot="avatar"]')).toHaveText("S");
+  await expect(head.locator('[data-slot="merchant-tile"]')).toHaveCount(0);
 });

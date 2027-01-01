@@ -4,7 +4,8 @@ import { describe, expect, test } from "vitest";
 import type { QueueCard } from "./review";
 import { backTarget, nextCard, skippedLast } from "./review";
 import { sessionFaces } from "./review-session";
-import { displayName, rowBack, shortAccountLabel } from "./views";
+import { personCased } from "@/lib/row-name";
+import { rowBack, shortAccountLabel } from "./views";
 
 /** To review's card layout (W7–W12): fake people and rows only. */
 
@@ -77,28 +78,28 @@ describe("W8 W12 the card's head and list read at a glance", () => {
     expect(shortAccountLabel(view({ id: "c", name: "Total Checking", mask: "0193", kind: "checking" }))).toBe("Total Checking ··0193");
   });
 
-  test("a shouted name reads as written; one with any lowercase keeps its capitals", () => {
-    expect(displayName("MORGAN DIAZ")).toBe("Morgan Diaz");
-    expect(displayName("VENMO PAYMENT")).toBe("Venmo Payment");
-    expect(displayName("O'BRIEN-SMITH CAFE")).toBe("O'Brien-Smith Cafe");
-    expect(displayName("BofA Customized Cash")).toBe("BofA Customized Cash");
-    expect(displayName("IKEA Brooklyn")).toBe("IKEA Brooklyn");
-    expect(displayName("A")).toBe("A");
+  test("a person's name the bank shouts reads as written (the rule, letter by letter); one with any lowercase keeps its capitals", () => {
+    expect(personCased("MORGAN DIAZ")).toBe("Morgan Diaz");
+    expect(personCased("VENMO PAYMENT")).toBe("Venmo Payment");
+    expect(personCased("O'BRIEN-SMITH CAFE")).toBe("O'Brien-Smith Cafe");
+    expect(personCased("BofA Customized Cash")).toBe("BofA Customized Cash");
+    expect(personCased("IKEA Brooklyn")).toBe("IKEA Brooklyn");
+    expect(personCased("A")).toBe("A");
     // A possessive or a dropped letter isn't a new word; a card reader's "*" or "#" starts one.
-    expect(displayName("TRADER JOE'S #552")).toBe("Trader Joe's #552");
-    expect(displayName("DUNKIN' DONUTS")).toBe("Dunkin' Donuts");
-    expect(displayName("SQ *BLUE BOTTLE")).toBe("Sq *Blue Bottle");
-    expect(displayName("TST* JOE'S PIZZA")).toBe("Tst* Joe's Pizza");
+    expect(personCased("TRADER JOE'S #552")).toBe("Trader Joe's #552");
+    expect(personCased("DUNKIN' DONUTS")).toBe("Dunkin' Donuts");
+    expect(personCased("SQ *BLUE BOTTLE")).toBe("Sq *Blue Bottle");
+    expect(personCased("TST* JOE'S PIZZA")).toBe("Tst* Joe's Pizza");
     // A contraction isn't a new word either; a one-letter start is (D'Angelo).
-    expect(displayName("WE'RE OPEN DELI")).toBe("We're Open Deli");
-    expect(displayName("Y'ALL EAT")).toBe("Y'all Eat");
-    expect(displayName("I'LL BE BACK")).toBe("I'll Be Back");
-    expect(displayName("I'VE GOT")).toBe("I've Got");
-    expect(displayName("L'OCCITANE")).toBe("L'Occitane");
-    expect(displayName("O'BRIEN'S PUB")).toBe("O'Brien's Pub");
-    expect(displayName("D'ANGELO BAKERY")).toBe("D'Angelo Bakery");
-    expect(displayName("J'S DELI")).toBe("J's Deli");
-    expect(displayName("I'M HUNGRY")).toBe("I'm Hungry");
+    expect(personCased("WE'RE OPEN DELI")).toBe("We're Open Deli");
+    expect(personCased("Y'ALL EAT")).toBe("Y'all Eat");
+    expect(personCased("I'LL BE BACK")).toBe("I'll Be Back");
+    expect(personCased("I'VE GOT")).toBe("I've Got");
+    expect(personCased("L'OCCITANE")).toBe("L'Occitane");
+    expect(personCased("O'BRIEN'S PUB")).toBe("O'Brien's Pub");
+    expect(personCased("D'ANGELO BAKERY")).toBe("D'Angelo Bakery");
+    expect(personCased("J'S DELI")).toBe("J's Deli");
+    expect(personCased("I'M HUNGRY")).toBe("I'm Hungry");
   });
 });
 

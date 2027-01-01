@@ -11,6 +11,7 @@ import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/wh
 import { purchasesWithDrafts, type Purchase } from "@/lib/labels/lists";
 import type { OpenBalance, RowSheet } from "@/lib/labels/sheets";
 import { draftedRows, draftedShareHref, plannedState } from "@/lib/tab/review";
+import { useSittingOrder } from "@/lib/tab/faces";
 import { useTabView } from "@/lib/tab/store";
 import { formatCents } from "@/lib/money";
 import { useNow } from "@/lib/use-now";
@@ -37,7 +38,7 @@ export function LinkSheet({
   isName,
   match,
   balances,
-  people,
+  people: listed,
   purchases,
 }: {
   sheet: RowSheet;
@@ -59,6 +60,8 @@ export function LinkSheet({
   const onAsked = useCallback((a: Asked) => setAsked(a), []);
   const { busy, notice, save, undo } = useSave();
   const paymentRowId = sheet.row.id;
+  // The server's split order as To review's sitting froze the faces: the same order as the money-in card's.
+  const people = useSittingOrder(listed);
   // Who is this? Saving the payback with it teaches Tab the name.
   const [sender, setSender] = useState<Sender | null>(match ? { person: match.person } : null);
   const how = match && sender && "person" in sender && sender.person === match.person ? match.how : null;

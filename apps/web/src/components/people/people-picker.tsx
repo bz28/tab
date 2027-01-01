@@ -136,6 +136,10 @@ export function PeoplePicker({
  * the name when no one has it. `blankName` is offered as someone new before you type (a payment's sender as the
  * bank wrote it), and what you type replaces it, so the name can be changed before adding. The search clears after
  * each pick, ready for the next name.
+ *
+ * `listEveryone` (where no faces show above it: "Who is this?"): before you type, every one of your people is listed,
+ * in the order given (the faces' order, `useFaceOrder`), above "Add as a new person", so someone new is never the
+ * only choice in sight. ↵ with nothing typed then picks no one: a choice is a tap.
  */
 export function PersonSearch({
   people,
@@ -146,6 +150,7 @@ export function PersonSearch({
   searchRef,
   keyHint = false,
   label = "Find someone",
+  listEveryone = false,
 }: {
   people: readonly PickerPerson[];
   isOn: (id: PersonId) => boolean;
@@ -157,15 +162,18 @@ export function PersonSearch({
   searchRef?: React.RefObject<HTMLInputElement | null>;
   keyHint?: boolean;
   label?: string;
+  listEveryone?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
   const listId = useId();
-  const matches = findPeople(people, query);
+  const typed = query.trim() !== "";
+  const everyone = listEveryone && !typed;
+  const matches = everyone ? people : findPeople(people, query);
   const name = query.trim() || (blankName?.trim() ?? "");
   const offerNew = name !== "" && !nameTaken(name, people.map((p) => p.name));
-  const open = query.trim() !== "" || offerNew;
+  const open = typed || offerNew || (everyone && people.length > 0);
 
   const picked = (id: PersonId, how: "toggle" | "tick") => {
     onPick(id, how);
@@ -203,7 +211,8 @@ export function PersonSearch({
             if (e.key !== "Enter") return;
             // ↵ picks the top match, or adds the name as someone new when no one has it; never the card's ↵.
             e.preventDefault();
-            const top = query.trim() ? matches[0] : undefined;
+            if (everyone) return;
+            const top = typed ? matches[0] : undefined;
             if (top) picked(top.id, "tick");
             else if (offerNew) void addNew();
           }}
@@ -216,7 +225,7 @@ export function PersonSearch({
         )}
       </div>
       {open && (
-        <ul id={listId} aria-label={query.trim() ? `People matching ${query.trim()}` : "Someone new"} className="-mt-1 flex max-h-60 flex-col overflow-y-auto overscroll-contain">
+        <ul id={listId} aria-label={typed ? `People matching ${query.trim()}` : everyone ? "Your people" : "Someone new"} className="-mt-1 flex max-h-60 flex-col overflow-y-auto overscroll-contain">
           {matches.map((p) => {
             const on = isOn(p.id);
             return (

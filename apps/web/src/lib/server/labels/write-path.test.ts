@@ -4,6 +4,8 @@ import { ME } from "@tab/ledger";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { applyUnit, undoEntry } from "@/lib/labels/apply";
+
 import { december, type December } from "./test-helpers";
 
 /**
@@ -172,6 +174,29 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(after.owedToYou).toEqual(before.owedToYou);
     });
 
+    test("C18 money in made Income with no category of its own goes where your bank's income goes, by either way (its type, Not a payback)", async () => {
+      await fresh();
+      const income = d.category("income");
+      for (const [rowId, change] of [
+        [d.row("venmo-jordan-gift"), { kind: "notPayback" as const, paymentRowId: d.row("venmo-jordan-gift") }],
+        [d.row("venmo-alex-100"), { kind: "setType" as const, rowId: d.row("venmo-alex-100"), type: "Income" as const }],
+      ] as const) {
+        // No category of its own (as a bank's "Transfer in" comes): Income files it under Income, never No category.
+        await d.ok({ kind: "setCategory", rowId, categoryId: null });
+        const entry = await d.ok(change);
+        // Said in the change's history, as everything a change does is.
+        expect(entry.after).toMatch(/^Income, filed under Income/);
+        const labels = (await d.view()).rows.find((r) => r.row.id === rowId)?.labels;
+        expect(labels?.type).toBe("Income");
+        expect(labels?.categoryId).toBe(income);
+      }
+      // A category it already has stays.
+      await d.ok({ kind: "setType", rowId: d.row("venmo-alex-100"), type: "Payback" });
+      await d.ok({ kind: "setCategory", rowId: d.row("venmo-alex-100"), categoryId: d.category("gifts") });
+      await d.ok({ kind: "setType", rowId: d.row("venmo-alex-100"), type: "Income" });
+      expect((await d.view()).rows.find((r) => r.row.id === d.row("venmo-alex-100"))?.labels.categoryId).toBe(d.category("gifts"));
+    });
+
     test("C15 Alex sends $100 for his and Sam's shares: filled in tick order, either editable", async () => {
       await fresh();
       await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
@@ -258,6 +283,54 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const view = await d.view();
       expect(view.rows.find((r) => r.row.id === d.row("tickets"))?.labels.categoryId).toBe(d.category("concerts"));
       expect(view.state.categories.find((c) => c.id === d.category("entertainment"))?.mergedInto).toBe(d.category("concerts"));
+    });
+
+    test("G23 an undo says what it undid in that change's own words and order: never a merge the other way", async () => {
+      await fresh();
+      const entry = await d.ok({ kind: "mergeCategory", from: d.category("entertainment"), into: d.category("concerts") });
+      const undo = await d.undo(entry.id);
+      if (!undo.ok || !undo.entry) throw new Error("undo refused");
+      // "Undid: Merged: Entertainment → Concerts", never "Undid: Merged: Concerts → Entertainment" (a merge the other way).
+      expect(undo.entry).toMatchObject({ what: "Merged", undid: true, before: "Entertainment", after: "Concerts" });
+      // Undoing the undo is the merge again, in the same words.
+      const redo = await d.undo(undo.entry.id);
+      if (!redo.ok || !redo.entry) throw new Error("redo refused");
+      expect(redo.entry).toMatchObject({ what: "Merged", before: "Entertainment", after: "Concerts" });
+      expect(redo.entry.undid).toBeUndefined();
+      // A change's own words are never read back or cut, whatever you typed in them.
+      const words = "lunch · Sam P; undoing it, see Sam";
+      const note = await d.ok({ kind: "setNote", rowId: d.row("whole-foods"), note: words });
+      const undoNote = await d.undo(note.id);
+      if (!undoNote.ok || !undoNote.entry) throw new Error("undo refused");
+      const redoNote = await d.undo(undoNote.entry.id);
+      if (!redoNote.ok || !redoNote.entry) throw new Error("redo refused");
+      expect(undoNote.entry).toMatchObject({ what: "Note", undid: true, after: words });
+      expect(redoNote.entry).toMatchObject({ what: "Note", before: note.before, after: words });
+      // A card's answer and its category saved together are one entry, "Split · Category": its undo keeps the whole
+      // "what", and undoing that is the same "what" again.
+      const ctx = { who: "user" as const, at: "2026-12-30T16:00:00.000Z", newId: () => crypto.randomUUID() };
+      const saved = applyUnit(await d.state(), [{ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("sam")] }, { kind: "setCategory", rowId: d.row("whole-foods"), categoryId: d.category("bars") }], ctx);
+      if (!saved.ok || !saved.entry) throw new Error("unit refused");
+      expect(saved.entry.what).toContain(" · ");
+      const undoUnit = undoEntry(saved.state, saved.entry);
+      if (!undoUnit.ok || !undoUnit.entry) throw new Error("undo refused");
+      expect(undoUnit.entry).toMatchObject({ what: saved.entry.what, undid: true, before: saved.entry.before, after: saved.entry.after });
+      const redoUnit = undoEntry(undoUnit.state, undoUnit.entry);
+      expect(redoUnit.ok && redoUnit.entry?.what).toBe(saved.entry.what);
+      // A category's own name is in its changes' words, whatever marks it holds: never cut by an undo.
+      const kids = await d.ok({ kind: "createCategory", name: "Kids — School · Fees", parentId: null, color: "blue" });
+      const moved = await d.ok({ kind: "setParent", id: kids.entityId, parentId: d.category("fees") });
+      const undoMoved = await d.undo(moved.id);
+      if (!undoMoved.ok || !undoMoved.entry) throw new Error("undo refused");
+      expect(undoMoved.entry).toMatchObject({ what: moved.what, undid: true });
+      const redoMoved = await d.undo(undoMoved.entry.id);
+      expect(redoMoved.ok && redoMoved.entry).toMatchObject({ what: moved.what });
+      expect(redoMoved.ok && redoMoved.entry?.undid).toBeUndefined();
+      // Nor a name that starts like an undo's words: undid is a flag, never read out of "what".
+      const looks = await d.ok({ kind: "createCategory", name: "Undid: Kids", parentId: null, color: "blue" });
+      const movedLooks = await d.ok({ kind: "setParent", id: looks.entityId, parentId: d.category("fees") });
+      const undoLooks = await d.undo(movedLooks.id);
+      expect(undoLooks.ok && undoLooks.entry).toMatchObject({ what: "Undid: Kids sits under", undid: true });
     });
 
     test("G5 archive a category: stays on old rows, gone from the picker", async () => {
@@ -410,9 +483,11 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(refused).toEqual({ ok: false, error: "This changed again since: undo the newer change first" });
       const undo = await d.undo(second.id);
       if (!undo.ok || !undo.entry) throw new Error("undo refused");
-      expect(undo.entry).toMatchObject({ what: "Undid: Category", before: "Bars", after: "Restaurants", undoes: second.id });
+      // In the change's own words and order: it undid Restaurants → Bars.
+      expect(undo.entry).toMatchObject({ what: "Category", undid: true, before: "Restaurants", after: "Bars", undoes: second.id });
       const redo = await d.undo(undo.entry.id);
       expect(redo.ok && redo.entry?.what).toBe("Category");
+      expect(redo.ok && redo.entry?.undid).toBeUndefined();
       expect((await d.view()).rows.find((r) => r.row.id === d.row("whole-foods"))?.labels.categoryId).toBe(d.category("bars"));
     });
   });

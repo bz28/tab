@@ -12,13 +12,13 @@ import { AmountInput } from "@/components/sheets/parts";
 import { SplitBalance } from "@/components/split/split-balance";
 import { SplitFaces, useAddPerson } from "@/components/split/split-faces";
 import { centsInput, formatCents } from "@/lib/money";
-import { inSplitOrder } from "@/lib/people";
 import type { Change } from "@/lib/labels/changes";
 import { customSplit, putOnMe, type TypedSplit } from "@/lib/labels/custom-split";
 import { firstName, names } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
-import { sessionFaces, useReviewSession } from "@/lib/tab/review-session";
-import { displayName, shortAccountLabel, type RowView } from "@/lib/tab/views";
+import { useFaceOrder } from "@/lib/tab/faces";
+import { useReviewSession } from "@/lib/tab/review-session";
+import { shortAccountLabel, type RowView } from "@/lib/tab/views";
 import { FACES } from "@/components/people/people-picker";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
@@ -67,7 +67,7 @@ export function SpendCard({
   const order = tab.splitOrder;
   const orderKey = order.join(",");
   useEffect(() => session.keepFaces(order), [orderKey]); // eslint-disable-line react-hooks/exhaustive-deps -- once per order
-  const inOrder = inSplitOrder(people, sessionFaces(session.faces, order));
+  const inOrder = useFaceOrder(people);
   // How many faces the picker shows now (its own rule: See all, anyone ticked or kept): the number keys are theirs.
   const [faces, setFaces] = useState(() => Math.min(FACES, inOrder.length));
   const splitWith = [ME, ...selected];
@@ -157,7 +157,7 @@ export function SpendCard({
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount)}`}>
-        <CardHead name={row.name} title={view.knownAs ? `${displayName(row.name)} → ${view.knownAs}` : displayName(row.name)} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={view.knownAs ? `${row.name} → ${view.knownAs}` : row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         <div className="flex flex-col gap-3">
           <SplitFaces

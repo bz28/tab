@@ -132,11 +132,13 @@ export function RowGone({
   if (now && "gone" in now) {
     // Whether the write path would undo it: the server's answer, the same History's button reads.
     const undoable = read?.entries.find((e) => e.id === now.gone.id)?.undoable ?? false;
+    // A Delete (or its redo), never the undo of one ("undid" a change is a flag, not words).
+    const deleted = now.gone.what === "Deleted" && !now.gone.undid;
     return (
       <div className="flex flex-col gap-6">
         {header(now.last?.name ?? "Row")}
         <EmptyState
-          title={now.gone.what === "Deleted" ? "Deleted" : "Gone"}
+          title={deleted ? "Deleted" : "Gone"}
           action={
             <div className="flex flex-wrap justify-center gap-2">
               {/* What took it away, undone in one tap: the newest change, while it still can be. */}
@@ -146,9 +148,9 @@ export function RowGone({
           }
         >
           <p>
-            {now.gone.what === "Deleted" ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
+            {deleted ? "This payment you added is gone, with its split and links." : "You undid adding this payment."}
             {/* Undo is promised only while it works (`canUndo`, the write path's own answer). */}
-            {undoable ? (now.gone.what === "Deleted" ? " Undo brings all of it back." : " Undo brings it back.") : null}
+            {undoable ? (deleted ? " Undo brings all of it back." : " Undo brings it back.") : null}
           </p>
           {/* Something changed since (a payback's flag answered, someone on its split removed): say so plainly, and offer the
               way on that always works, adding it again with its amount, day, name and how you paid. */}

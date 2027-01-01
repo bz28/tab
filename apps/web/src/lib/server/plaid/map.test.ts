@@ -41,6 +41,13 @@ describe("E10 Plaid's signs", () => {
     expect(rowFromPlaid(t).needsAttention).toBeNull();
   });
 
+  test("X11 a row's name is Plaid's merchant name when it sends one (cased as the merchant writes it), else the bank's own text as sent", () => {
+    const t = plaidTxn({ id: "t-2", account: "acct-1", amount: 30, name: "AMC 0123 NEW YORK NY", date: "2026-12-05" });
+    expect(rowFromPlaid({ ...t, merchant_name: "AMC Theatres" }).merchant).toBe("AMC Theatres");
+    expect(rowFromPlaid({ ...t, merchant_name: null }).merchant).toBe("AMC 0123 NEW YORK NY");
+    expect(rowFromPlaid({ ...t, merchant_name: null, name: "CVS" }).merchant).toBe("CVS");
+  });
+
   test("I3 an account keeps only its last four digits", () => {
     const base = { account_id: "a", name: "Checking", official_name: null, type: "depository", subtype: "checking", balances: { iso_currency_code: "USD" } };
     expect(accountFromPlaid({ ...base, mask: "0193" } as never).mask).toBe("0193");

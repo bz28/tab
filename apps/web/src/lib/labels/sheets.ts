@@ -378,16 +378,20 @@ export interface MoneyIn extends RowLine {
   left: Cents;
   /** Theirs: sent by this person as Tab knows them (their own name, or a name you told it they go by), or already linked to them. Listed first. */
   theirs: boolean;
+  /** You said it's Income (a paycheck, interest, a gift): it can still pay someone back, but it's listed last. */
+  income: boolean;
 }
 
 /**
  * Every payment that could pay this person back (`moneyInRows`), theirs first, each part newest first. Theirs is the
  * one rule Tab knows who sent money by (`senderOf`: exactly their name, or a name you told it they go by, never a
  * guess from part of a name), or a payment already linked to them. The rest follow, so a friend's payment for them
- * can still be picked.
+ * can still be picked, and money you said is Income last (two years of paychecks never bury the paybacks).
  */
 export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
   const ledger = state.ledger;
+  // Theirs, then the rest, then Income (a stable sort: newest first within each).
+  const group = (m: MoneyIn) => (m.theirs ? 0 : m.income ? 2 : 1);
   const at = scanLedger(ledger);
   return moneyInRows(state)
     .map((m): MoneyIn => {
@@ -396,7 +400,7 @@ export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
       const linked = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === m.id && startingPerson(state, s.share) === person);
       return { ...m, theirs: sent || linked };
     })
-    .sort((a, b) => (a.theirs !== b.theirs ? (a.theirs ? -1 : 1) : 0));
+    .sort((a, b) => group(a) - group(b));
 }
 
 /**
@@ -409,7 +413,7 @@ export function moneyInRows(state: TabState): MoneyIn[] {
   const hidden = new Set(Object.keys(state.pairs));
   return ledger.rows
     .filter((row) => !hidden.has(row.id) && canPayBack(ledger, row))
-    .map((row): MoneyIn => ({ ...rowLine(state, row), left: leftOnPayment(ledger, row.id), theirs: false }))
+    .map((row): MoneyIn => ({ ...rowLine(state, row), left: leftOnPayment(ledger, row.id), theirs: false, income: effectiveLabels(ledger, row).type === "Income" }))
     .filter((m) => m.left > 0)
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
@@ -426,7 +430,7 @@ export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
   return withMoneyLeft(ledger)
     .flatMap(({ rowId, left }): MoneyIn[] => {
       const row = at.row(rowId) as SourceRow | undefined;
-      return row && senderOf(ledger, row) === person ? [{ ...rowLine(state, row), left, theirs: true }] : [];
+      return row && senderOf(ledger, row) === person ? [{ ...rowLine(state, row), left, theirs: true, income: false }] : [];
     })
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
@@ -555,8 +559,17 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
 export function splitSheetFor(state: TabState, rowId: RowId): { sheet: RowSheet; people: { id: PersonId; name: string }[] } | null {
   const sheet = rowSheet(state, rowId);
   if (!sheet) return null;
+  return { sheet, people: peopleInSplitOrder(state) };
+}
+
+/**
+ * Your people (everyone but you) in the faces' one order, most split with first (`splitOrder`, `inSplitOrder`): what
+ * a sheet the server reads lists them in (the Split sheet's faces, the Link sheet's "Who is this?"). On screen,
+ * `useFaceOrder` is the same rule with To review's sitting on top.
+ */
+export function peopleInSplitOrder(state: TabState): { id: PersonId; name: string }[] {
   const people = state.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
-  return { sheet, people: inSplitOrder(people, splitOrder(state.ledger, NEW_YORK)) };
+  return inSplitOrder(people, splitOrder(state.ledger, NEW_YORK));
 }
 
 /**

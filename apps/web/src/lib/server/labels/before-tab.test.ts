@@ -141,6 +141,23 @@ describe.skipIf(!serverUrl)("before your start date", () => {
     expect(filterRows(tab, { ...noFilters, view: "left" }).map((v) => v.row.id)).toContain(d.row("nov-zelle-sam"));
   });
 
+  test("N17 Paid me back's Link a transaction: their payments, then other money in, then Income last (paychecks never bury a payback)", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "notPayback", paymentRowId: d.row("venmo-jordan-gift") });
+    const list = moneyInFor(await d.state(), d.person("alex"));
+    const group = (m: (typeof list)[number]) => (m.theirs ? 0 : m.income ? 2 : 1);
+    expect(list.map(group)).toEqual([...list.map(group)].sort((a, b) => a - b));
+    expect(list.find((m) => m.id === d.row("nov-paycheck"))?.income).toBe(true);
+    expect(list.find((m) => m.id === d.row("venmo-jordan-gift"))?.income).toBe(true);
+    expect(list.some((m) => group(m) === 1)).toBe(true);
+    // Newest first within each group.
+    for (const g of [0, 1, 2]) {
+      const dates = list.filter((m) => group(m) === g).map((m) => m.date);
+      expect(dates).toEqual([...dates].sort().reverse());
+    }
+  });
+
   test("G17 G19 an old Venmo from Alex is offered to link by hand; linked, it's a Payback that pays his share", async () => {
     await fresh();
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });

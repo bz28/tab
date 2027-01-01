@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { confirmDrafts, expect, expectFitsWidth, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
+import { confirmDrafts, expect, expectFitsWidth, isPhone, runDecember, screenshot, test, type DecemberIds, openPaidBack } from "./december";
 
 /**
  * Money in from someone who owes nothing ("What did Sean pay you back for?"),
@@ -54,7 +54,7 @@ test("N1 N2 N4 X1 X4 X5 X8 money in from someone new: what did Sean pay you back
   await expect(whoIs(page).getByRole("searchbox", { name: "Find who sent it" })).toBeFocused();
   await expect(page.getByTestId("save-all")).toHaveCount(0);
   // N4 "Who is this?": Sean as the bank wrote him, one tap from being added.
-  await expect(whoIs(page)).toContainText("From Sean Diaz, as the bank wrote it. Who is this?");
+  await expect(whoIs(page)).toContainText("From Sean Diaz, as the bank names them. Who is this?");
   await expect(whoIs(page).getByRole("button", { name: "Add “Sean Diaz” as a new person" })).toBeVisible();
   await expect(card(page)).not.toContainText("Tap who sent it");
   await expect(card(page)).not.toContainText("No one owes you anything");
@@ -250,6 +250,7 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   await screenshot(page, testInfo, "person-paid-me-back", { fullPage: false });
   await dialog.getByRole("button", { name: "Record cash" }).click();
   await saved(page, "Paid in cash · $20.00");
+  await openPaidBack(page);
   const item = page.getByTestId("person-item").filter({ hasText: "Paid in cash" });
   await expect(item).toContainText("Paid in cash · $20.00 · Dec 29 · at the bar");
   await expect(page.getByTestId("card-owes-you")).toContainText("$30.00");
@@ -273,6 +274,7 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   await dialog.getByLabel("How they paid, in your words").fill("Apple Cash");
   await dialog.getByRole("button", { name: "Record it" }).click();
   await saved(page, "Paid by Apple Cash · $4.00");
+  await openPaidBack(page);
   await expect(page.getByTestId("person-item").filter({ hasText: "Paid by Apple Cash" })).toContainText("$4.00");
 
   // A transaction: money in, newest first; it pays the oldest shares.
@@ -326,7 +328,8 @@ test("N10 every way into Link (a row's Link, a person's history, a share's payme
 
   // From Alex's page: a payment in his history opens its Link the same way.
   await open(page, `/people/${december.people["alex"]}`);
-  await page.locator(`[data-testid="person-item"] a[href*="${december.rows["venmo-alex-150"]}/link"]`).first().click();
+  await openPaidBack(page);
+  await page.locator(`[data-testid="person-payment"] a[href*="${december.rows["venmo-alex-150"]}/link"]`).first().click();
   await page.waitForURL(/\/link/);
   await expect(whoIs(page)).toContainText("From Alex Chen");
   await nothingPicked();
@@ -451,6 +454,7 @@ test("N13 Paid me back another way: starts at what they owe, follows the shares 
   await screenshot(page, testInfo, "person-another-way", { fullPage: false });
   await dialog.getByRole("button", { name: "Record Zelle" }).click();
   await saved(page, "Paid by Zelle · $10.00");
+  await openPaidBack(page);
   const item = page.getByTestId("person-item").filter({ hasText: "Paid by Zelle" });
   await expect(item).toContainText("Paid by Zelle · $10.00");
   await item.getByRole("button", { name: "Edit" }).click();

@@ -59,7 +59,7 @@ import {
 } from "@tab/ledger";
 
 import { planAddedRow } from "./added-rows";
-import { linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
+import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
 import { pairChecks } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
@@ -69,6 +69,7 @@ import {
   clearLoose,
   editableRow,
   flagLoose,
+  archiveLandsIn,
   liveCategory,
   markReviewed,
   moveRowSlots,
@@ -176,7 +177,8 @@ export type Change =
   | { kind: "setColor"; id: CategoryId; color: CategoryColor }
   /**
    * Archive a category (and the ones under it), or bring it back (with them). Archiving moves the bank
-   * categories that land in it to `bankTo` (default: No category), so no new row ever lands in an archived one.
+   * categories that land in it to `bankTo` (default: the category it sits under, else No category: `archiveLandsIn`),
+   * so no new row ever lands in an archived one.
    */
   | { kind: "archiveCategory"; id: CategoryId; archived: boolean; bankTo?: CategoryId | null | undefined }
   | { kind: "mergeCategory"; from: CategoryId; into: CategoryId }
@@ -456,11 +458,12 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const taken = off.words;
       const loose = off.loose;
       const retyped = retypeRow(off.state, row.id, change.type);
+      const filed = change.type === "Income" ? fileAsIncome(retyped.state, row.id) : { state: retyped.state, words: "" };
       return {
-        next: markReviewed(retyped.state, row.id),
+        next: markReviewed(filed.state, row.id),
         what: "Type",
         before,
-        after: `${change.type}${unpaired}${taken}`,
+        after: `${change.type}${filed.words}${unpaired}${taken}`,
         entityId: row.id,
         rowId: row.id,
         loose: [...loose, ...retyped.loose],
@@ -618,7 +621,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const result = notPayback(ledger, row.id);
       if (!result.ok) return fail(result.error);
       const flagged = flagLoose(withLedger(clearLoose(state, row.id), result.value.ledger), result.value.loose);
-      return { next: markReviewed(flagged.state, row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: "Income", entityId: row.id, rowId: row.id, loose: flagged.loose };
+      const filed = fileAsIncome(flagged.state, row.id);
+      return { next: markReviewed(filed.state, row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: `Income${filed.words}`, entityId: row.id, rowId: row.id, loose: flagged.loose };
     }
     case "paidBackFor": {
       const payment = editableRow(state, change.paymentRowId);
@@ -988,7 +992,8 @@ function remapBank(state: TabState, bankMap: TabState["bankMap"]): TabState {
  * Archive a category, or bring it back. A top-level one goes with the
  * categories under it, both ways (a live category under an archived one
  * would be in no list to find). Archiving also moves every bank category
- * that lands in them to `bankTo` (No category unless you pick one), in the
+ * that lands in them to `bankTo` (unless you pick one, the category it sits
+ * under, else No category: `archiveLandsIn`), in the
  * same change, so new rows never land in an archived category; rows already
  * here keep theirs. Bringing it back leaves the bank map as it is.
  */
@@ -1001,7 +1006,7 @@ function planArchive(state: TabState, category: Category, change: Extract<Change
   const categories = state.categories.map((c) => (group.has(c.id) ? { ...c, archived: change.archived } : c));
   const what = change.archived ? "Archived" : "Brought back";
   if (!change.archived) return { next: { ...state, categories }, what, before: category.name, after: category.name, entityId: category.id, loose: [] };
-  const bankTo = change.bankTo ?? null;
+  const bankTo = change.bankTo === undefined ? archiveLandsIn(state, category) : change.bankTo;
   if (bankTo) {
     const target = liveCategory(state, bankTo);
     if (!target) return "That category isn't here";

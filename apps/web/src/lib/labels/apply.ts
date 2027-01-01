@@ -17,6 +17,10 @@ export interface Entry {
   what: string;
   before: string;
   after: string;
+  /** An undo's own: what putting the change back let go of, in words, kept apart from the change's words. */
+  letGo?: string;
+  /** It undid a change (shown "Undid: …"); a redo, the undo of an undo, doesn't. Never read out of `what`. */
+  undid?: boolean;
   entityId: string;
   rowId?: string;
   patches: Patch[];
@@ -402,7 +406,7 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
  * unpairing it by hand: the two rows are also kept apart, so the next sync
  * doesn't pair them again (D7).
  */
-export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches">, madeByTab = false): Outcome {
+export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false): Outcome {
   const cannot = undoProblem(state, entry.patches);
   if (cannot) return { ok: false, error: cannot };
   let next = state;
@@ -417,11 +421,24 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   next = withTies(withoutEmptyCashPayments(gone.state));
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
-  const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
+  // The undo keeps the change's own words, in their own order, whatever they hold (a category's name among them), and
+  // says it undid it by `undid`: "Undid: Merged: Bars → Restaurants", never swapped under the original verb, which
+  // reads as the opposite change. Undoing an undo is the change again, in the same words. What this undo lets go of is
+  // its own, in `letGo`. No words are ever read back out of others.
+  const lost = looseSaid(next, gone.loose).replace(/^, /, "");
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.after, after: entry.before + looseSaid(next, gone.loose), entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: {
+      what: entry.what,
+      before: entry.before,
+      after: entry.after,
+      ...(entry.undid ? {} : { undid: true }),
+      ...(lost ? { letGo: lost } : {}),
+      entityId: entry.entityId,
+      ...(entry.rowId ? { rowId: entry.rowId } : {}),
+      patches: diff(state, next),
+    },
     loose: gone.loose,
   };
 }

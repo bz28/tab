@@ -1,9 +1,9 @@
 import "server-only";
 
-import { findRow, ME, senderMatch } from "@tab/ledger";
+import { findRow, senderMatch } from "@tab/ledger";
 
 import { purchasesFor, refundChoices } from "@/lib/labels/lists";
-import { moneyInFor, openBalances, pairChoices, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
+import { moneyInFor, openBalances, pairChoices, peopleInSplitOrder, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -19,8 +19,6 @@ async function state() {
   return readState(ownerDb(), user.id);
 }
 
-const others = (s: Awaited<ReturnType<typeof state>>) => s.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
-
 export async function splitScreen(rowId: string) {
   return splitSheetFor(await state(), rowId);
 }
@@ -35,7 +33,7 @@ export async function linkScreen(rowId: string) {
   const sheet = rowSheet(s, rowId);
   const row = findRow(s.ledger, rowId);
   if (!sheet || !row) return null;
-  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), balances: openBalances(s), people: others(s), purchases: purchasesFor(s) };
+  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), balances: openBalances(s), people: peopleInSplitOrder(s), purchases: purchasesFor(s) };
 }
 
 export async function shareScreen(rowId: string, personId: string) {

@@ -7,6 +7,7 @@ import { categoryColorClass } from "@/components/category-dot";
 import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
+import { archiveLandsIn } from "@/lib/labels/plan-parts";
 import { categoryColors, type Category, type CategoryColor } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
 import { useTabStore, useTabView } from "@/lib/tab/store";
@@ -61,7 +62,8 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
   const [parentId, setParentId] = useState<string | null>(existing?.parentId ?? null);
   const [more, setMore] = useState(start === "more");
   const [mergeInto, setMergeInto] = useState("");
-  const [bankTo, setBankTo] = useState("");
+  // Where the bank's words go when you archive it, unless you pick: its parent (Bars → Food & drink), else No category.
+  const [bankTo, setBankTo] = useState(() => (existing ? (archiveLandsIn(state, existing) ?? "") : ""));
   const [error, setError] = useState<{ at: Where; words: string } | null>(null);
 
   const live = activeCategories(state).filter((c) => !c.archived);

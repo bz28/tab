@@ -200,3 +200,22 @@ test("U9 leaving with answers not saved yet never asks: they're kept on the serv
   expect(asked).toBe(false);
   await expect(page.getByTestId("unsaved-count")).toHaveText("1 answer");
 });
+
+test("U11 Save from Home's bar: Keep reviewing says how many are left after the save, the same number the To review tab shows", async ({ page, december }, testInfo) => {
+  const jordan = december.rows["venmo-to-jordan"] ?? "";
+  await open(page, "/");
+  const before = Number(await page.getByTestId(isPhone(testInfo) ? "tab-review-count" : "nav-review-count").innerText());
+  await splitJordanWithSam(page, jordan);
+  await page.getByRole("button", { name: /^Close/ }).click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("review-bar-save").click();
+  await expect(page.getByTestId("review-saved").getByRole("status")).toHaveText("1 saved");
+  // Every read after the save has landed (a read of the screen from before it would put the saved card back here).
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByTestId("keep-reviewing")).toHaveText(`Keep reviewing · ${before - 1} left`);
+  if (!isPhone(testInfo)) await expect(page.getByTestId("nav-review-count")).toHaveText(String(before - 1));
+  // And To review, opened fresh, counts the same.
+  await open(page, "/");
+  await expect(page.getByTestId(isPhone(testInfo) ? "tab-review-count" : "nav-review-count")).toHaveText(String(before - 1));
+});
