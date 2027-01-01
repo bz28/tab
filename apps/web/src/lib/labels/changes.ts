@@ -7,7 +7,6 @@
 import {
   droppedSettlements,
   applyRefund,
-  retype,
   carryOver,
   changedByYou,
   addPerson,
@@ -772,13 +771,15 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
-        if (!row || effectiveLabels(next.ledger, row).type !== "Transfer") continue;
-        // What it reads as with no labels of its own: a payee rule's answer, else as the bank labeled it.
         const { [id]: own, ...others } = next.ledger.labels;
-        const without = effectiveLabels({ ...next.ledger, labels: others }, row);
-        // Only the pair's Transfer on top of that: it comes off, and the row is untouched again (a rule answers it
-        // again, never frozen as yours). Anything else you set on it stays yours, at that type.
-        next = own && deepEqual(own, retype(without, "Transfer")) ? withLedger(next, { ...next.ledger, labels: others }) : retypeRow(next, id, without.type).state;
+        // A side with no labels of its own (a same-way pair's counted side) the pair never touched: it reads as it did.
+        if (!row || !own || own.type !== "Transfer") continue;
+        // A plain Transfer (just you, nothing refunded or linked) is what the pair put on it: it comes off, and the row is
+        // as it was before Tab touched it, answered by a payee rule or as the bank labeled it (never frozen as yours,
+        // whatever rule came, changed or went while it was paired). A split or anything else on it stays yours, at the
+        // type it reads as without labels of its own.
+        const plain = own.mode === "even" && own.shares.length === 1 && own.shares[0]?.person === ME && own.refundOf === undefined && !own.restIsIncome && !own.toConfirm;
+        next = plain ? withLedger(next, { ...next.ledger, labels: others }) : retypeRow(next, id, effectiveLabels({ ...next.ledger, labels: others }, row).type).state;
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }

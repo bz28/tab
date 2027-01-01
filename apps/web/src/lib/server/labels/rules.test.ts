@@ -251,4 +251,28 @@ describe.skipIf(!serverUrl)("payee rules", () => {
       expect(effectiveLabels(state.ledger, rowOf(state, id)).type, id).toBe("Transfer");
     }
   });
+
+  test("RU17 unpairing leaves a side the pair never labeled alone, and hands a paired side back whatever rule came or went while it was paired", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    // Same way: two Kalshi −$250.00 (the bank sent it twice). Only the hidden one takes the pair's Transfer.
+    const twice = await d.arrive({ amount: -25000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-29", account: "sapphire" });
+    const rule = await d.ok({ kind: "makeRule", rowId: k.out2, onlyAccount: false, sets: { type: "Transfer", category: null } });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: twice, countedRowId: k.out1 });
+    await d.ok({ kind: "unpair", hiddenRowId: twice });
+    let state = await d.state();
+    for (const id of [twice, k.out1]) {
+      expect(changedByYou(state.ledger, rowOf(state, id)), id).toBe(false);
+      expect(byRule(state.ledger, rowOf(state, id))?.rule.id, id).toBe(rule.entityId);
+    }
+    // Paired with the rule in place, the rule deleted and a new one (with a category) made while paired, then unpaired.
+    await d.ok({ kind: "pairTransfer", hiddenRowId: twice, countedRowId: k.out1 });
+    await d.ok({ kind: "deleteRule", id: rule.entityId });
+    const next = await d.ok({ kind: "makeRule", rowId: k.out2, onlyAccount: false, sets: { type: "Transfer", category: { id: d.category("gifts") } }, replace: true });
+    await d.ok({ kind: "unpair", hiddenRowId: twice });
+    state = await d.state();
+    expect(changedByYou(state.ledger, rowOf(state, twice))).toBe(false);
+    expect(byRule(state.ledger, rowOf(state, twice))?.rule.id).toBe(next.entityId);
+    expect(effectiveLabels(state.ledger, rowOf(state, twice)).categoryId).toBe(d.category("gifts"));
+  });
 });
