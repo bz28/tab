@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { findTransfers, indexLedger, NEW_YORK, paysThisCard, purchaseDate, type RowId } from "@tab/ledger";
+import { findTransfers, indexLedger, NEW_YORK, paysThisCard, purchaseDate, type Row, type RowId } from "@tab/ledger";
 
 import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
@@ -237,8 +237,9 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
   // own type again. Before the rules run, so a row they free can pair again in the same run (or raise a tie).
   // - A pair the bank took a row out of: dropped (removed) or no longer current (replaced by a version its labels
   //   didn't move to). Kept, it would hide the live side behind money that isn't there ($0 counted) or hold the live
-  //   side away from the row the bank sent again (counted twice). Any pair, whoever made it (D12), except one whose
-  //   hidden row is a dropped pending row, which waits for its posted row (below).
+  //   side away from the row the bank sent again (counted twice). Every pair Tab's rules made (they find the row
+  //   sent in its place); a pair you made by hand too, unless its dropped side was pending, where it waits for the
+  //   posted row as your other labels do (D12).
   // - Card payments Tab paired under an older, looser rule (a Zelle to a friend could pass) that the rule no longer
   //   allows (D9).
   const byRule = await tx
@@ -251,11 +252,14 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
   const stale = Object.entries(loaded.pairs).flatMap(([h, c]): SyncChange[] => {
     const hidden = at.row(h);
     const counted = at.row(c);
-    // A hidden row that was pending when the bank dropped it is waiting for the row it posts as: the counted side
-    // already counts the money once, and the sync moves the pair to the posted row when it arrives (by name, or by
-    // the pending rule), a sync or more later. Taking the pair apart now would lose a pair you made by hand.
-    const awaitingPost = hidden?.pending === true && hidden.removed === true && counted !== undefined && !counted.removed;
-    if (!awaitingPost && (!hidden || !counted || hidden.removed || counted.removed)) return [{ kind: "unpair", hiddenRowId: h }];
+    if (!hidden || !counted || hidden.removed || counted.removed) {
+      // A pair Tab's rules made comes apart: the rules find the row the bank sent in its place (or ask), whatever it is.
+      // A pair you made by hand stays on a pending row the bank dropped, like the rest of your labels on it: the sync
+      // moves it to the posted row (by name, or by the pending rule). Any other dropped or replaced side comes apart.
+      const waits = (r: Row) => !r.removed || r.pending;
+      const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waits(hidden) && waits(counted);
+      return handMadeOnPending ? [] : [{ kind: "unpair", hiddenRowId: h }];
+    }
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;
     return ruleMade.has(h) && cardShaped && !paysThisCard(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
   });

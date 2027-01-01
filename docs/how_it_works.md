@@ -327,7 +327,7 @@ Tab pairs two rows only when exactly one candidate fits:
 - a bank row whose name says Venmo, in the account Venmo names (when Venmo names one; "Venmo balance" means no bank row),
 - within 3 days.
 
-A pending row pairs the same way, so a Venmo whose bank side is still pending counts once from the start; the pair moves to the posted row. If the bank drops one side of a pair, the pair comes apart at that sync and the other side counts on its own (or pairs with the row the bank sent in its place); a dropped pending row keeps its pair until the row it posts as arrives.
+A pending row pairs the same way, so a Venmo whose bank side is still pending counts once from the start; the pair moves to the posted row. If the bank drops one side of a pair, the pair comes apart at that sync and the other side counts on its own (or pairs with the row the bank sent in its place); a pair you made by hand on a pending row stays, and moves to the row it posts as.
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
 

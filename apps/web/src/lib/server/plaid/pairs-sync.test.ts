@@ -268,16 +268,31 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
     });
 
-    test("D13 D12 the pending Chase side dropped: the pair waits on it for the posted row, and the Venmo counts once", async () => {
+    test("D13 D12 the pending Chase side dropped without posting: Tab's pair comes apart and the Venmo counts once", async () => {
       chase.add(chaseVenmo({ id: "c-82-p", pending: true }));
       venmo.add(venmoPay());
       await sync();
       chase.remove("c-82-p");
       await syncChase();
       const t = await tab();
-      expect(t.state.pairs).toEqual({ [await idOf("c-82-p")]: await idOf("v-82") });
+      expect(t.state.pairs).toEqual({});
       expect(t.totals.totalPaid).toBe(8200);
-      expect((await history(db, userId)).filter((e) => e.what === "Unpaired")).toEqual([]);
+    });
+
+    test("D13 D12 the pending Chase side re-sent as a new pending row, then posted naming it: the Venmo pairs with each, $82.00 once", async () => {
+      chase.add(chaseVenmo({ id: "c-82-p", pending: true }));
+      venmo.add(venmoPay());
+      await sync();
+      chase.remove("c-82-p").add(chaseVenmo({ id: "c-82-q", pending: true }));
+      await syncChase();
+      const resent = await tab();
+      expect(resent.state.pairs).toEqual({ [await idOf("c-82-q")]: await idOf("v-82") });
+      expect(resent.totals.totalPaid).toBe(8200);
+      chase.remove("c-82-q").add(chaseVenmo({ name: "VENMO PAYMENT 1023", pendingId: "c-82-q" }));
+      await syncChase();
+      const t = await tab();
+      expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
+      expect(t.totals.totalPaid).toBe(8200);
     });
 
     test("D13 D12 a pair you made by hand on a pending row the bank drops moves to its posted row a sync later", async () => {
@@ -290,6 +305,22 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       await syncChase();
       chase.add(chaseVenmo({ id: "c-82", name: "Online payment", pendingId: "c-82-p" }));
       await syncChase();
+      const t = await tab();
+      expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
+      expect(t.totals.totalPaid).toBe(8200);
+    });
+
+    test("D13 D12 a pair you made by hand whose counted side is the pending row the bank drops moves to its posted row", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      const made = await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") });
+      expect(made.ok).toBe(true);
+      venmo.remove("v-82-p");
+      await syncVenmo();
+      expect((await tab()).state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82-p") });
+      venmo.add(venmoPay({ id: "v-82", pendingId: "v-82-p" }));
+      await syncVenmo();
       const t = await tab();
       expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
       expect(t.totals.totalPaid).toBe(8200);
