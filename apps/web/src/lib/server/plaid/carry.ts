@@ -8,6 +8,7 @@ import { log } from "./log";
 
 /**
  * Whether anything you decided mentions row `id`: its label, shares or note,
+ * the category a remap kept it in (`landed`),
  * links from it, a refund of it, a transfer pair it's in, or rows kept apart
  * from it (kept on both rows, so its own labels row says so). A labels row the
  * write path emptied (labels that moved away leave it, all nulls) doesn't count.
@@ -15,7 +16,7 @@ import { log } from "./log";
  * nothing else).
  */
 export const labeled = (id: SQLWrapper | string) => sql`(exists (select 1 from labels l where l.transaction_id = ${id}
-    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null or l.apart is not null))
+    and (l.type is not null or l.category_id is not null or l.note is not null or l.reviewed or l.loose is not null or l.apart is not null or l.landed_kept))
   or exists (select 1 from labels r where r.refund_of_transaction_id = ${id})
   or exists (select 1 from shares sh where sh.transaction_id = ${id})
   or exists (select 1 from links k where k.incoming_transaction_id = ${id})

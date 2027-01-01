@@ -129,6 +129,16 @@ export function canPayBack(ledger: Ledger, row: Row): boolean {
 }
 
 /**
+ * Whether you changed this row yourself: it carries labels of its own (a type, a category, shares), set by you or on
+ * your word (a split, a pair you made, a payment you picked). False for a row as the bank labeled it, including one a
+ * remap, an archive or a merge kept in the category it landed in: those write no labels, so its type is still the
+ * one the bank's words give it (`asIsType`). The one definition: every "did you change this?" asks it.
+ */
+export function changedByYou(ledger: Pick<Ledger, "labels">, row: Pick<Row, "id">): boolean {
+  return ledger.labels[row.id] !== undefined;
+}
+
+/**
  * A row's labels, or the "as is" labels of a row you never touched: 100%
  * yours, in the bank's category, with its as-is type (`asIsType`). From your
  * start date on, money out is your Spending, and money in is unsorted: a
@@ -136,6 +146,7 @@ export function canPayBack(ledger: Ledger, row: Row): boolean {
  * counts as income until you label it Income. Before it, the bank's type.
  */
 export function effectiveLabels(ledger: Ledger, row: Row): Labels {
+  // Labels of its own (`changedByYou`), else as is.
   return (
     ledger.labels[row.id] ?? {
       type: asIsType(row),
