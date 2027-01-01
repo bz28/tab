@@ -168,7 +168,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
           onClick={() => {
             // Every filter this sheet shows goes; the order is how you're looking, and stays, and a Home number's own
             // rows (`counts`, `groups`), which the sheet doesn't show, stay what they were.
-            set({ view: "all", type: null, account: null, category: null, person: null, from: null, to: null, amount: null });
+            set({ view: "all", type: null, account: null, category: null, own: false, person: null, from: null, to: null, amount: null });
             setAmountText("");
             setAmountIs("atLeast");
             setTried(false);
