@@ -237,7 +237,8 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
   // own type again. Before the rules run, so a row they free can pair again in the same run (or raise a tie).
   // - A pair the bank took a row out of: dropped (removed) or no longer current (replaced by a version its labels
   //   didn't move to). Kept, it would hide the live side behind money that isn't there ($0 counted) or hold the live
-  //   side away from the row the bank sent again (counted twice). Any pair, whoever made it (D12).
+  //   side away from the row the bank sent again (counted twice). Any pair, whoever made it (D12), except one whose
+  //   hidden row is a dropped pending row, which waits for its posted row (below).
   // - Card payments Tab paired under an older, looser rule (a Zelle to a friend could pass) that the rule no longer
   //   allows (D9).
   const byRule = await tx
@@ -250,7 +251,11 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
   const stale = Object.entries(loaded.pairs).flatMap(([h, c]): SyncChange[] => {
     const hidden = at.row(h);
     const counted = at.row(c);
-    if (!hidden || !counted || hidden.removed || counted.removed) return [{ kind: "unpair", hiddenRowId: h }];
+    // A hidden row that was pending when the bank dropped it is waiting for the row it posts as: the counted side
+    // already counts the money once, and the sync moves the pair to the posted row when it arrives (by name, or by
+    // the pending rule), a sync or more later. Taking the pair apart now would lose a pair you made by hand.
+    const awaitingPost = hidden?.pending === true && hidden.removed === true && counted !== undefined && !counted.removed;
+    if (!awaitingPost && (!hidden || !counted || hidden.removed || counted.removed)) return [{ kind: "unpair", hiddenRowId: h }];
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;
     return ruleMade.has(h) && cardShaped && !paysThisCard(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
   });

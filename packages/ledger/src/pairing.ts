@@ -18,7 +18,9 @@
  * - own: money out of one of your bank or card accounts and money in to
  *   another of your bank accounts (not a card: a card's payment is the card
  *   rule's), the same amount, within 3 days, both filed by the bank as a
- *   transfer (TRANSFER_OUT_… on the way out, TRANSFER_IN_… on the way in), and
+ *   transfer of your own money (an account transfer, savings or investments:
+ *   TRANSFER_OUT_ACCOUNT_TRANSFER out, TRANSFER_IN_ACCOUNT_TRANSFER in; never
+ *   an ATM withdrawal or a check deposited), and
  *   neither naming a person's payment app (Zelle, Venmo, Cash App, PayPal):
  *   Chase to Citi, checking to savings. A Zelle to a friend looks the same to
  *   the bank, so its name is what keeps it out.
@@ -92,8 +94,13 @@ const toAPerson = (r: Row) => /zelle|venmo|cash ?app|paypal|apple cash/i.test(r.
 const paysACard = (r: Row) => r.bankDetail === "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" || /\b(card|credit|crd|autopay)\b/i.test(r.name);
 /** The last four a row names for the card it pays ("card ending in 8811", "ACCT XXXX8811"), if it names them. */
 const namedFour = (r: Row): string | null => /(?:ending(?:\s+in)?|card|acct|account|x{2,}|\*+|\.{2,}|··)\s*#?\s*(\d{4})\b/i.exec(r.name)?.[1] ?? null;
-/** What the bank files as money moving between accounts, on the way out or in (its finer words, TRANSFER_OUT_ACCOUNT_TRANSFER). */
-const filedAs = (r: Row, group: "TRANSFER_OUT" | "TRANSFER_IN") => r.bankDetail?.startsWith(`${group}_`) === true;
+/**
+ * What the bank files as your money moving between accounts, on the way out or in: an account transfer, savings, or
+ * investments (TRANSFER_OUT_ACCOUNT_TRANSFER…). Not the rest of the group: cash out of an ATM
+ * (TRANSFER_OUT_WITHDRAWAL), a check you deposit (TRANSFER_IN_DEPOSIT), a cash advance, or the bank's "other".
+ */
+const OWN_MOVE_WORDS = ["ACCOUNT_TRANSFER", "SAVINGS", "INVESTMENT_AND_RETIREMENT_FUNDS"];
+const filedAs = (r: Row, group: "TRANSFER_OUT" | "TRANSFER_IN") => OWN_MOVE_WORDS.some((w) => r.bankDetail === `${group}_${w}`);
 /** A Venmo row that moves your own money: a transfer to or from your bank, a cash out, money added. */
 const movesMoney = (r: Row) => /transfer|cash ?out|add(ed)? (money|funds)/i.test(r.name);
 

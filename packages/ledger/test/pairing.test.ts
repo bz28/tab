@@ -317,6 +317,14 @@ describe("D11 your own money between two of your bank accounts", () => {
     expect(own([unfiled, into()]).pairs).toEqual([]);
     expect(own([out({ bankDetail: "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE" }), into()]).pairs).toEqual([]);
     expect(own([out(), into({ bankDetail: "INCOME_WAGES" })]).pairs).toEqual([]);
+    // Cash out of an ATM and a check deposited are in the bank's transfer group, but aren't money between your accounts.
+    expect(own([out({ name: "ATM WITHDRAWAL", bankDetail: "TRANSFER_OUT_WITHDRAWAL" }), into({ name: "MOBILE DEPOSIT", bankDetail: "TRANSFER_IN_DEPOSIT" })]).pairs).toEqual([]);
+    expect(own([out(), into({ name: "MOBILE DEPOSIT", bankDetail: "TRANSFER_IN_DEPOSIT" })]).pairs).toEqual([]);
+    expect(own([out({ name: "ATM WITHDRAWAL", bankDetail: "TRANSFER_OUT_WITHDRAWAL" }), into()]).pairs).toEqual([]);
+    expect(own([out({ bankDetail: "TRANSFER_OUT_OTHER_TRANSFER_OUT" }), into({ bankDetail: "TRANSFER_IN_OTHER_TRANSFER_IN" })]).pairs).toEqual([]);
+    expect(own([out(), into({ bankDetail: "TRANSFER_IN_CASH_ADVANCES_AND_LOANS" })]).pairs).toEqual([]);
+    // Investments are your own money too.
+    expect(own([out({ bankDetail: "TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS" }), into({ bankDetail: "TRANSFER_IN_INVESTMENT_AND_RETIREMENT_FUNDS" })]).pairs).toHaveLength(1);
     expect(own([out(), into({ accountId: "checking" })]).pairs).toEqual([]);
     // Money in to a card is the card rule's (D3), with its own checks; Venmo is the Venmo rule's (D1, D2).
     expect(own([out(), into({ accountId: "sapphire" })]).pairs).toEqual([]);
