@@ -77,6 +77,11 @@ export function HistoryList({
                   </>
                 )}
               </p>
+              {entry.letGo && (
+                <p data-testid="history-let-go" className="text-caption text-muted-foreground">
+                  Undoing it, {entry.letGo}.
+                </p>
+              )}
               {!entry.undoable && entry.heldBack && (
                 <p data-testid="undo-held-back" className="text-caption text-muted-foreground">
                   {entry.heldBack}

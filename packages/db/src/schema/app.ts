@@ -490,6 +490,9 @@ export const labelEvents = pgTable(
     what: text("what").notNull().default(""),
     beforeWords: text("before_words").notNull().default(""),
     afterWords: text("after_words").notNull().default(""),
+    /** On an undo: what putting the change back let go of, in words ("Sam Park's $22.50 link came loose"), kept apart
+     * from the change's own words so neither is ever read back out of the other. */
+    letGoWords: text("let_go_words").notNull().default(""),
     /** Set on an undo: the event it put back. */
     undoesId: uuid("undoes_id"),
     createdAt: createdAt(),

@@ -41,6 +41,8 @@ export interface HistoryEntry {
   rows: string[];
   /** Set on an undo: the entry it put back. */
   undoes?: string;
+  /** On an undo: what putting the change back let go of ("Sam Park's $22.50 link came loose"). */
+  letGo?: string;
 }
 
 export type ChangeResult = { ok: true; entry: HistoryEntry | null; loose: Loose[] } | { ok: false; error: string };
@@ -71,6 +73,7 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
       ]),
     ],
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
+    ...(e.letGoWords ? { letGo: e.letGoWords } : {}),
   };
 }
 
@@ -98,6 +101,7 @@ async function recordAll(tx: UserTx, userId: string, who: Who, items: { entity: 
         what: entry.what,
         beforeWords: entry.before,
         afterWords: entry.after,
+        letGoWords: entry.letGo ?? "",
         undoesId: undoes ?? null,
         createdAt: new Date(at),
       })),

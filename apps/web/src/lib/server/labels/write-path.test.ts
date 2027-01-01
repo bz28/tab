@@ -316,6 +316,14 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(undoUnit.entry).toMatchObject({ what: `Undid: ${saved.entry.what}`, before: saved.entry.before, after: saved.entry.after });
       const redoUnit = undoEntry(undoUnit.state, undoUnit.entry);
       expect(redoUnit.ok && redoUnit.entry?.what).toBe(saved.entry.what);
+      // A category's own name is in its changes' words, whatever marks it holds: never cut by an undo.
+      const kids = await d.ok({ kind: "createCategory", name: "Kids — School · Fees", parentId: null, color: "blue" });
+      const moved = await d.ok({ kind: "setParent", id: kids.entityId, parentId: d.category("fees") });
+      const undoMoved = await d.undo(moved.id);
+      if (!undoMoved.ok || !undoMoved.entry) throw new Error("undo refused");
+      expect(undoMoved.entry.what).toBe(`Undid: ${moved.what}`);
+      const redoMoved = await d.undo(undoMoved.entry.id);
+      expect(redoMoved.ok && redoMoved.entry?.what).toBe(moved.what);
     });
 
     test("G5 archive a category: stays on old rows, gone from the picker", async () => {

@@ -17,6 +17,8 @@ export interface Entry {
   what: string;
   before: string;
   after: string;
+  /** An undo's own: what putting the change back let go of, in words, kept apart from the change's words. */
+  letGo?: string;
   entityId: string;
   rowId?: string;
   patches: Patch[];
@@ -397,14 +399,6 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
 
 
 /**
- * What an undo let go of goes after its "what" ("Undid: Split — Sam Park's $22.50 link came loose"), never into the
- * change's own words, which can hold anything you typed (a note, a name). A "what" is only ever Tab's words, a unit's
- * several joined with " · " ("Split · Category"), and never holds this mark, so an undo reads the change's "what" back
- * exactly: everything before it.
- */
-const LET_GO = " — ";
-
-/**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
  * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
  * unpairing it by hand: the two rows are also kept apart, so the next sync
@@ -427,17 +421,14 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   if (problem) return { ok: false, error: problem };
   // The undo says what it undid in that change's own words, in their own order ("Undid: Merged: Bars → Restaurants"),
   // never swapped under the original verb, which reads as the opposite change ("Merged: Restaurants → Bars"). Undoing
-  // an undo is the change again, in the same words. What this undo lets go of is its own, after its "what" (`LET_GO`);
-  // what an earlier undo let go of stays with that one.
-  const undid = entry.what.startsWith("Undid: ");
-  const own = entry.what.includes(LET_GO) ? entry.what.slice(0, entry.what.indexOf(LET_GO)) : entry.what;
-  const base = undid ? own.slice("Undid: ".length) : own;
+  // an undo is the change again, in the same words. What this undo lets go of is its own, in `letGo`: no words are
+  // ever read back out of others.
+  const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
   const lost = looseSaid(next, gone.loose).replace(/^, /, "");
-  const what = `${undid ? base : `Undid: ${base}`}${lost ? `${LET_GO}${lost}` : ""}`;
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.before, after: entry.after, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: { what, before: entry.before, after: entry.after, ...(lost ? { letGo: lost } : {}), entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
     loose: gone.loose,
   };
 }
