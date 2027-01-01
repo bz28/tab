@@ -82,15 +82,6 @@ describe("T2 date presets and Home's Week", () => {
     // Across a new year, and a leap February.
     expect(datePresets("2027-01-02").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2026-12-01", to: "2026-12-31" });
     expect(datePresets("2028-03-15").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2028-02-01", to: "2028-02-29" });
-    // T15 Last 30 days counts today as its last day, across a month and a year; the chip names it.
-    expect(datePresets("2027-01-10").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2026-12-12", to: "2027-01-10" });
-    expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });
-    expect(rangeWords("2026-12-02", "2026-12-31", "2026-12-31")).toBe("Last 30 days");
-    expect(rangeWords("2025-01-01", "2025-12-31", "2026-12-31")).toBe("Last year");
-    // On Nov 30, Last 30 days is all of November: it's named This month, as Home names it, and only that chip is on.
-    expect(rangeWords("2026-11-01", "2026-11-30", "2026-11-30")).toBe("This month");
-    expect(presetFor("2026-11-01", "2026-11-30", "2026-11-30")?.label).toBe("This month");
-    expect(presetFor("2026-11-02", "2026-12-01", "2026-12-01")?.label).toBe("Last 30 days");
     // A Sunday starts its own week; a Saturday ends it.
     expect(periodAround("week", "2026-12-27")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
     expect(periodAround("week", "2027-01-02")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
@@ -162,4 +153,16 @@ describe("R14 Activity and Home read dates from the address the same way", () =>
     expect(dayRange("2026-12-05", "2026-12-05")).toEqual({ from: "2026-12-05", to: "2026-12-05" });
     expect(dayRange("2024-02-29", "2026-12-31")).toEqual({ from: "2024-02-29", to: "2026-12-31" });
   });
+});
+
+test("T15 Last 30 days and Last year: today is the last of 30 days; a calendar period wins when the days are the same", () => {
+  // Last 30 days counts today as its last day, across a month and a year; the chip names it.
+  expect(datePresets("2027-01-10").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2026-12-12", to: "2027-01-10" });
+  expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });
+  expect(rangeWords("2026-12-02", "2026-12-31", "2026-12-31")).toBe("Last 30 days");
+  expect(rangeWords("2025-01-01", "2025-12-31", "2026-12-31")).toBe("Last year");
+  // On Nov 30, Last 30 days is all of November: it's named This month, as Home names it, and only that chip is on.
+  expect(rangeWords("2026-11-01", "2026-11-30", "2026-11-30")).toBe("This month");
+  expect(presetFor("2026-11-01", "2026-11-30", "2026-11-30")?.label).toBe("This month");
+  expect(presetFor("2026-11-02", "2026-12-01", "2026-12-01")?.label).toBe("Last 30 days");
 });
