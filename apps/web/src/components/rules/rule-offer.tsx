@@ -39,7 +39,7 @@ export function RuleOffer({
   back: string;
   onMake: (input: { onlyAccount: boolean; replace: boolean; preview: RulePreview }) => void;
   onJustThis: () => void;
-  /** No other payment would change: nothing to offer (it closes itself, and the screen's notice comes back). */
+  /** No other payment would change: nothing to offer (it closes itself). */
   onNothing: () => void;
 }) {
   const [onlyAccount, setOnlyAccount] = useState(false);
