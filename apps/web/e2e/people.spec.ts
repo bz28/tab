@@ -437,6 +437,8 @@ test("N13 Paid me back another way: starts at what they owe, follows the shares 
   await expect(dialog.getByLabel("Amount")).toHaveValue(owes);
   // Tick one share: the amount is what that share has open.
   const share = dialog.getByRole("checkbox").first();
+  // N14 his debt from before Tab, named as a label (the same words as To review's card), never "they".
+  await expect(share).toContainText("What Alex owed before Tab");
   const open1 = (await share.innerText()).match(/\$([\d,]+\.\d\d)/)?.[1]?.replace(/,/g, "") ?? "";
   await share.click();
   await expect(dialog.getByLabel("Amount")).toHaveValue(open1);

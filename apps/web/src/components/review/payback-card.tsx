@@ -14,7 +14,7 @@ import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
 import { onlyDrafted, plannedCharges, plannedPurchases, refundChoicesFrom } from "@/lib/labels/lists";
 import { openBalances, purchaseWords } from "@/lib/labels/sheets";
-import { OWED_BEFORE_TAB } from "@/lib/labels/words";
+import { OWED_BEFORE_TAB, owedBeforeTabLabel, sentence } from "@/lib/labels/words";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
@@ -115,11 +115,10 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const nameOf = (id: PersonId) => people.find((p) => p.id === id)?.name ?? "Someone";
   /** A share in a few words, and the day it dates from. */
   const describe = (share: ShareRef): { what: string; date: string | undefined } => {
-    if ("startingBalanceId" in share)
-      return {
-        what: OWED_BEFORE_TAB,
-        date: ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.date,
-      };
+    if ("startingBalanceId" in share) {
+      const balance = ledger.startingBalances.find((b) => b.id === share.startingBalanceId);
+      return { what: balance ? owedBeforeTabLabel(nameOf(balance.person)) : sentence(OWED_BEFORE_TAB), date: balance?.date };
+    }
     const r = ledger.rows.find((x) => x.id === share.rowId);
     return {
       what: r ? purchaseWords(state, r) : "A row",
@@ -265,7 +264,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                         {on && <Check className="size-4" strokeWidth={3} />}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : `What ${firstName(nameOf(person))} owed before Tab`}</span>
+                        <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : owedBeforeTabLabel(nameOf(person))}</span>
                         <span className="text-caption text-muted-foreground">
                           {date ? formatDay(date, thisYear, { weekday: true }) : ""}
                           {on && pick && pick.amount < s.open ? ` · ${formatCents(s.open - pick.amount)} stays open` : ""}

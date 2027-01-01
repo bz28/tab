@@ -136,6 +136,12 @@ export function gapWords(gap: Cents, short: boolean): string {
 export const owedBeforeTab = (who = "they") => `what ${who} owed before Tab`;
 export const OWED_BEFORE_TAB = owedBeforeTab();
 
+/**
+ * The same debt as a label on its own (a list line, Home's "for" under a name, a To review tick): named, with a
+ * capital, "What Alex owed before Tab", so a page about Alex never says "they" and every screen names it alike.
+ */
+export const owedBeforeTabLabel = (name: string) => sentence(owedBeforeTab(name.split(" ")[0] || name));
+
 /** A phrase as the start of a line: its first letter a capital ("What they owed before Tab"). */
 export const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 

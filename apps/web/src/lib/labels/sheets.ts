@@ -47,7 +47,7 @@ import type { Change } from "./changes";
 import { pairOf, typesFor } from "./retype";
 import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
-import { money, OWED_BEFORE_TAB } from "./words";
+import { money, OWED_BEFORE_TAB, owedBeforeTabLabel, sentence } from "./words";
 
 /** A row in one line: enough to name it on any screen. */
 export interface RowLine {
@@ -167,10 +167,14 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
     });
 }
 
-/** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or "what they owed before Tab". */
+/** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or "What Alex owed before Tab". */
 export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): string {
-  // What someone owed before Tab, the word list's one name for it, whether or not it's still here.
-  if ("startingBalanceId" in share) return OWED_BEFORE_TAB;
+  // What someone owed before Tab, the word list's one name for it, as a label ("What Alex owed before Tab").
+  if ("startingBalanceId" in share) {
+    const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
+    const p = b && state.ledger.people.find((x) => x.id === b.person);
+    return p ? owedBeforeTabLabel(p.name) : sentence(OWED_BEFORE_TAB);
+  }
   const row = at.row(share.rowId);
   // Not here any more: a payment you added that was deleted.
   return row ? purchaseWords(state, row) : "a payment that's gone";

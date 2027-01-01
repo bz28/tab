@@ -260,7 +260,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const result = await ask({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
     if (!result.ok) throw new Error(result.error);
     expect(result.pieces.map((p) => [p.what, p.amount, p.open])).toEqual([
-      ["what they owed before Tab", 4000, 0],
+      ["What Alex owed before Tab", 4000, 0],
       ["Los Tacos No. 1", 4000, 0],
     ]);
     expect(result.sheet?.left).toBe(7000);
@@ -396,7 +396,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
     const alex = openShares(await d.state()).find((p) => p.person === d.person("alex"));
     expect(alex?.shares.map((s) => [s.what, s.open])).toEqual([
-      ["what they owed before Tab", 4000],
+      ["What Alex owed before Tab", 4000],
       ["Los Tacos No. 1", 4000],
     ]);
     expect(alex?.owes).toBe(8000);

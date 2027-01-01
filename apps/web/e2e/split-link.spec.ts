@@ -445,7 +445,7 @@ test("C17 settling up says so: all square, $0.00, and what the payment covered; 
   await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
   await expect(square.getByLabel("$80.00 owed, now $0.00")).toBeVisible();
   await expect(page.getByText("The $150.00 from Alex Chen on Venmo covered:")).toBeVisible();
-  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/what they owed before Tab\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
+  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/What Alex owed before Tab\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
   await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
   await expect(page.getByTestId("venmo-request")).toHaveCount(0);
   await expectFitsWidth(page);

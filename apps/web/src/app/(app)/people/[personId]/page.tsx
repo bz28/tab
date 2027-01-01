@@ -15,7 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import { calendarNow } from "@/lib/server/clock";
 import type { PersonItem } from "@/lib/labels/sheets";
-import { OWED_BEFORE_TAB, paidHowWords, sentence } from "@/lib/labels/words";
+import { owedBeforeTabLabel, paidHowWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { EditPayment, GoesBy, PersonActions, PersonButtons, PersonUnlink } from "@/components/people/person-actions";
@@ -204,7 +204,7 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
     case "startingBalance":
       return line(
         null,
-        sentence(OWED_BEFORE_TAB),
+        owedBeforeTabLabel(name),
         `${formatDay(item.date, year)}${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
         <Money cents={item.amount} className="font-medium" />,
       );

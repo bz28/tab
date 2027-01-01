@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { linkedWords, owedBeforeTab, OWED_BEFORE_TAB, paidHow, paidHowWords, paidWay, sameMoneyWords, sentence } from "./words";
+import { linkedWords, owedBeforeTab, OWED_BEFORE_TAB, owedBeforeTabLabel, paidHow, paidHowWords, paidWay, sameMoneyWords, sentence } from "./words";
 
 test("N13 Another way's How is read back from the words a payment keeps: Cash, Zelle (case and spaces aside), else Other in those words", () => {
   expect(paidWay("Cash")).toEqual({ way: "Cash", words: "" });
@@ -21,6 +21,8 @@ test("N14 one word list: what they owed before Tab, a link from someone's page, 
   expect(OWED_BEFORE_TAB).toBe("what they owed before Tab");
   expect(owedBeforeTab("Sam Park")).toBe("what Sam Park owed before Tab");
   expect(sentence(OWED_BEFORE_TAB)).toBe("What they owed before Tab");
+  // On its own (a list line, Home), named by first name: "What Alex owed before Tab".
+  expect(owedBeforeTabLabel("Alex Chen")).toBe("What Alex owed before Tab");
   expect(linkedWords(8340, "Sam")).toBe("Linked $83.40 from Sam");
   expect(sameMoneyWords({ where: "Venmo", amount: -5630, counts: true })).toEqual({
     long: "Same money as Venmo −$56.30 · counted there",

@@ -44,7 +44,8 @@ export function PersonWaiting({ waiting, first, back }: { waiting: MoneyIn[]; fi
             <Link
               href={linkHref(tab, m.id, back)}
               aria-label={`Link the ${formatCents(m.left)} from ${first}, ${formatDay(m.date, thisYear)}`}
-              className="tap press inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-caption font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring"
+              // A quiet pill: one per payment, so none of them is the page's one main (ink) button.
+              className="tap press inline-flex h-9 shrink-0 items-center rounded-full border bg-card px-4 text-caption font-semibold text-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
             >
               Link
             </Link>
