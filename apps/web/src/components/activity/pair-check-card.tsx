@@ -54,7 +54,7 @@ export function PairCheckCard({ rowId, onAnswer, onChange }: PairCheckCardProps)
   );
 
   return (
-    <section aria-labelledby={`pair-check-${rowId}`} data-testid="pair-check-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
+    <section aria-labelledby={`pair-check-${rowId}`} data-testid="pair-check-card" tabIndex={-1} className="flex outline-none flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
       <div className="flex flex-col gap-1">
         <h2 id={`pair-check-${rowId}`} className="flex items-center gap-2 font-semibold">
           <Scale className="size-4 text-attention" aria-hidden />

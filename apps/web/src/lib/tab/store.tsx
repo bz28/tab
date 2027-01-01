@@ -109,6 +109,7 @@ export function overShell(view: TabView, shell: TabView): TabView {
     venmoHandles: shell.venmoHandles,
     owedToYou: shell.owedToYou,
     suggestions: { ...view.suggestions, ...shell.suggestions },
+    splitOrder: shell.splitOrder,
     likely: { ...view.likely, ...shell.likely },
     drafts: shell.drafts,
   };

@@ -5,9 +5,10 @@ const screens = [
   { path: "/activity", heading: "Activity", tab: "Activity", shot: "activity" },
   { path: "/insights", heading: "Insights", tab: "Insights", shot: "insights" },
   { path: "/people", heading: "People", tab: "People", shot: "people" },
-  { path: "/accounts", heading: "Accounts", tab: "Accounts", shot: "accounts" },
+  // On a phone, Accounts & settings is the gear in Home's header, so no tab is current there (W7); the sidebar has it.
+  { path: "/accounts", heading: "Accounts", tab: null, laptopTab: "Accounts", shot: "accounts" },
   // Under Accounts on a phone; a place of its own in the laptop's sidebar (Y11).
-  { path: "/accounts/categories", heading: "Categories", tab: "Accounts", laptopTab: "Categories", shot: "categories" },
+  { path: "/accounts/categories", heading: "Categories", tab: null, laptopTab: "Categories", shot: "categories" },
 ] as const;
 
 for (const screen of screens) {
@@ -18,13 +19,13 @@ for (const screen of screens) {
     // One navigation at a time: the bottom bar on a phone, the sidebar on a laptop.
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav).toHaveCount(1);
-    // To review is its own place in the laptop's sidebar (with the queue's count); on a phone it's Home's bar.
+    // W7: five places on a phone, To review with its count; the laptop's sidebar keeps every place.
     await expect(nav.getByRole("link")).toHaveText(
-      isPhone(testInfo) ? ["Home", "Activity", "Insights", "People", "Accounts"] : ["Home", "To review", "Activity", "Insights", "Categories", "People", "Accounts"],
+      isPhone(testInfo) ? [/^Home$/, /^Activity$/, /^To review\d*$/, /^People$/, /^Insights$/] : ["Home", "To review", "Activity", "Insights", "Categories", "People", "Accounts"],
     );
     const tab = !isPhone(testInfo) && "laptopTab" in screen ? screen.laptopTab : screen.tab;
-    await expect(nav.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+    if (tab) await expect(nav.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.locator('[aria-current="page"]')).toHaveCount(tab ? 1 : 0);
 
     const box = await nav.boundingBox();
     const viewport = page.viewportSize();
@@ -40,13 +41,26 @@ for (const screen of screens) {
   });
 }
 
-test("J8 every tab in the bar goes to its screen", async ({ page }) => {
+test("J8 W7 every tab in the bar goes to its screen; on a phone Accounts & settings is the gear in Home's header", async ({ page }, testInfo) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Activity", "Insights", "People", "Accounts", "Home"]) {
-    await nav.getByRole("link", { name }).click();
+  for (const name of isPhone(testInfo) ? ["Activity", "People", "Insights", "Home"] : ["Activity", "Insights", "People", "Accounts", "Home"]) {
+    await nav.getByRole("link", { name, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   }
+  if (isPhone(testInfo)) {
+    const gear = page.getByRole("link", { name: "Accounts & settings" });
+    await expect(gear).toBeVisible();
+    const box = await gear.boundingBox();
+    expect(box?.height ?? 0, "the gear is a 44px target").toBeGreaterThanOrEqual(44);
+    await gear.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
+  } else {
+    // A laptop has Accounts in the sidebar: no gear on Home.
+    await expect(page.getByRole("link", { name: "Accounts & settings" })).toBeHidden();
+  }
+  await nav.getByRole("link", { name: /^To review/ }).click();
+  await page.waitForURL((url) => url.pathname === "/review");
 });
 
 test("J8 every tap target in the main navigation is at least 40px tall", async ({ page }) => {

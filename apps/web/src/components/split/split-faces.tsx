@@ -35,6 +35,7 @@ export function SplitFaces({
   amountOf,
   onAmount,
   keys = false,
+  onFacesShown,
 }: {
   heading: React.ReactNode;
   people: readonly PickerPerson[];
@@ -44,6 +45,8 @@ export function SplitFaces({
   amountOf: (id: PersonId) => Cents;
   onAmount?: (() => void) | undefined;
   keys?: boolean;
+  /** How many faces show now (the picker's own rule): the card's keys line says exactly these. */
+  onFacesShown?: (count: number) => void;
 }) {
   const nameOf = (id: PersonId) => people.find((p) => p.id === id)?.name ?? "Someone";
   return (
@@ -56,6 +59,7 @@ export function SplitFaces({
       lead={<Face name="You" me selected detail={<FaceAmount me name="You" amount={amountOf(ME)} onAmount={onAmount} />} />}
       detail={(id) => (selected.includes(id) ? <FaceAmount name={nameOf(id)} amount={amountOf(id)} onAmount={onAmount} /> : undefined)}
       keys={keys}
+      {...(onFacesShown ? { onFacesShown } : {})}
     />
   );
 }

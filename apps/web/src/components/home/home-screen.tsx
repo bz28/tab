@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { AddRowButton } from "@/components/activity/added-row-sheet";
@@ -54,7 +54,10 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
   if (home.noAccounts) {
     return (
       <div className="flex flex-col gap-6">
-        <h1 className="text-heading font-semibold tracking-tight">Home</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-heading font-semibold tracking-tight">Home</h1>
+          <SettingsGear />
+        </div>
         <ConnectFirst title="Connect a bank to see your month">
           <p>
             Once your bank, card or Venmo syncs, <Term name="yourSpend" label="your spend" />,{" "}
@@ -72,7 +75,12 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
     <div className="grid gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <h1 className="sr-only">Home</h1>
       <div className="flex min-w-0 flex-col gap-7">
-        <PeriodBar period={period} today={today} label={label} />
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <PeriodBar period={period} today={today} label={label} />
+          </div>
+          <SettingsGear />
+        </div>
 
         {home.beforeTab !== "none" && (
           <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
@@ -385,5 +393,22 @@ function CategoryBar({ groups, other }: { groups: HomeGroup[]; other: number }) 
       ))}
       {other > 0 && <span className="h-full min-w-1 bg-cat-gray/60" style={{ flexGrow: other }} />}
     </div>
+  );
+}
+
+/**
+ * Accounts & settings on a phone (Categories inside it): a gear in Home's header, since the bottom bar holds five
+ * places and these aren't daily. A laptop has Accounts in its sidebar, so no gear there.
+ */
+function SettingsGear() {
+  return (
+    <Link
+      href="/accounts"
+      aria-label="Accounts & settings"
+      data-testid="settings-gear"
+      className="tap -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring md:hidden"
+    >
+      <Settings className="size-[22px]" strokeWidth={1.5} aria-hidden />
+    </Link>
   );
 }

@@ -29,39 +29,67 @@ export function currentOf(hrefs: readonly string[], pathname: string): string | 
   return hrefs.filter((href) => isCurrent(href, pathname)).sort((a, b) => b.length - a.length)[0] ?? null;
 }
 
-/** The laptop's sidebar lists Categories too, beside Insights (on a phone, Insights and Accounts lead there). */
+/** The laptop's sidebar lists Categories too, beside Insights (on a phone, Accounts & settings in Home's header leads there). */
 export const sidebarItems = [
   ...navItems.slice(0, 4),
   { href: "/accounts/categories", label: "Categories", icon: Tags },
   ...navItems.slice(4),
 ] as const;
 
-/** The phone's bottom bar. */
+/**
+ * The phone's five places, the most a bottom bar holds: Home, Activity, To review (with its count), People and Insights.
+ * Accounts & settings (Categories inside it) is the gear in Home's header on a phone; the laptop's sidebar keeps every place.
+ */
+export const phoneItems = [
+  { href: "/", label: "Home", icon: House },
+  { href: "/activity", label: "Activity", icon: List },
+  { href: "/review", label: "To review", icon: Inbox },
+  { href: "/people", label: "People", icon: Users },
+  { href: "/insights", label: "Insights", icon: ChartColumn },
+] as const;
+
+/**
+ * The phone's bottom bar: `phoneItems`, To review with the queue's count (the same number as the laptop's sidebar,
+ * Home and To review's header), so a half-done run is one tap away. Hidden on To review itself: one card at a time,
+ * full screen, Close takes you back.
+ */
 export function BottomBar() {
   const pathname = usePathname();
-  // To review is one card at a time, full screen: Close takes you back.
+  const reviewCount = queueCounts(reviewQueue(useTabView())).left;
   if (isCurrent("/review", pathname)) return null;
   return (
     <nav
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
-      {/* Five places; To review is Home's bar on a phone. */}
       <ul className="mx-auto grid max-w-md grid-cols-5">
-        {navItems.filter((i) => i.href !== "/review").map(({ href, label, icon: Icon }) => {
+        {phoneItems.map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href, pathname);
+          const count = href === "/review" ? reviewCount : 0;
           return (
             <li key={href}>
               <Link
                 href={href}
                 aria-current={current ? "page" : undefined}
+                aria-label={count > 0 ? `${label}, ${count.toLocaleString("en-US")} waiting` : undefined}
                 className={cn(
                   "flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] transition-colors",
                   current ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="size-[22px]" strokeWidth={current ? 2 : 1.5} aria-hidden />
-                {label}
+                <span className="relative">
+                  <Icon className="size-[22px]" strokeWidth={current ? 2 : 1.5} aria-hidden />
+                  {count > 0 && (
+                    <span
+                      data-testid="tab-review-count"
+                      aria-hidden
+                      className="absolute -top-1.5 left-3.5 min-w-5 rounded-full bg-attention-soft px-1.5 text-center text-[0.6875rem] leading-5 font-semibold text-attention tabular-nums"
+                    >
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </span>
+                <span className="max-w-full truncate px-0.5">{label}</span>
               </Link>
             </li>
           );

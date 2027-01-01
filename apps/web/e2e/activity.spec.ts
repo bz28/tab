@@ -42,7 +42,7 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   test.setTimeout(120_000);
   await open(page, "/review");
   const progress = page.getByTestId("review-progress");
-  const count = Number((await progress.innerText()).replace(/^.*of /s, ""));
+  const count = Number(await progress.getAttribute("data-left"));
   expect(count).toBeGreaterThan(5);
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "activity-review");
@@ -385,7 +385,7 @@ test("G14 To review opens with a one-time note on your start week; closed, it st
 test("G10 a tie on rows from before Tab isn't asked in To review, and is picked on its own row", async ({ page }) => {
   const cards = async () => {
     await open(page, "/review");
-    return Number((await page.getByTestId("review-progress").innerText()).replace(/^.*of /s, ""));
+    return Number(await page.getByTestId("review-progress").getAttribute("data-left"));
   };
   const before = await cards();
   // November: one $29 Venmo to Jordan, and two Chase VENMO PAYMENT rows that could each be it.

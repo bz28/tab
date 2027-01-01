@@ -13,13 +13,14 @@ import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { Draft } from "@/lib/labels/drafts";
 import { useThisYear } from "@/lib/tab/today";
-import { asksForCategory, cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, readyToSave, reviewQueue } from "@/lib/tab/review";
+import { asksForCategory, cardKind, draftLine, firstCard, nextCard, plannedState, backTarget, queueCounts, readyToSave, reviewQueue, skippedLast } from "@/lib/tab/review";
+import { useReviewSession } from "@/lib/tab/review-session";
 import { undoOfSave, useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 
-import { CategoryRow, DraftNote, Kbd, plainKey } from "./parts";
+import { CategoryRow, DraftNote, Kbd, KeyHints, plainKey } from "./parts";
 import { PaybackCard } from "./payback-card";
 import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
@@ -50,7 +51,10 @@ export function ReviewScreen() {
   // "Save them together" on a payment's screen opens the summary; every Save button elsewhere saves at once (`?save=1`).
   const askedSummary = params.get("summary") === "1";
   const askedSave = params.get("save") === "1";
-  const queue = useMemo(() => reviewQueue(tab), [tab]);
+  // Cards you skipped this sitting wait after the rest (`skippedLast`), so the one you can't answer never comes back first.
+  const session = useReviewSession();
+  const skipped = session.skipped;
+  const queue = useMemo(() => skippedLast(reviewQueue(tab), skipped), [tab, skipped]);
   const counts = queueCounts(queue);
   // How many one Save saves now: the same rule Save runs (`readyToSave`).
   const ready = readyToSave(tab, queue, thisYear).going.length;
@@ -58,11 +62,11 @@ export function ReviewScreen() {
   // Drafts on their way to the server: the screen says it's busy until they land.
   const sending = useSyncExternalStore(store.subscribe, store.getPending, store.getPending) > 0;
 
+  // Where you are; none yet: the first card still waiting, worked out as the queue is (skips are read after the first render).
   const [place, setPlace] = useState<Place | null>(() => {
     if (asked && queue.some((c) => c.rowId === asked)) return { card: asked };
     if (askedSummary && queue.some((c) => c.draft)) return "summary";
-    const first = firstCard(queue);
-    return first ? { card: first } : queue.length ? "summary" : null;
+    return null;
   });
   const [notice, setNotice] = useState<{ words: string; ok: boolean } | null>(null);
   // What the last Save saved, shown as its confirmation until you go on (with Undo: every answer back, not saved yet).
@@ -153,7 +157,11 @@ export function ReviewScreen() {
       if (next) send(current, next);
     }
   };
-  const go = (to: Place | null) => {
+  // The cards you left this visit, oldest first: Back goes to where you came from (`backTarget`).
+  const [trail, setTrail] = useState<string[]>([]);
+  const go = (to: Place | null, how: "forward" | "back" = "forward") => {
+    const from = current;
+    if (how === "forward" && from && to !== "summary" && to && to.card !== from) setTrail((t) => [...t, from]);
     working.current = null;
     setCategory(null);
     setNotice(null);
@@ -162,7 +170,9 @@ export function ReviewScreen() {
   };
   /** After a card: the next one still to do, or the summary once every card is drafted. */
   const after = (rowId: string) => {
-    const next = nextCard(reviewQueue(store.getView()), rowId);
+    const left = skipped.filter((id) => id !== rowId);
+    session.unskip(rowId);
+    const next = nextCard(skippedLast(reviewQueue(store.getView()), left), rowId);
     go(next ? { card: next } : "summary");
   };
 
@@ -173,22 +183,38 @@ export function ReviewScreen() {
     send(current, next);
     after(current);
   };
+  const backTo = backTarget(trail, queue, current);
   const back = () => {
-    const prev = previousCard(queue, current);
-    if (!prev) return;
+    if (!backTo) return;
     keep();
-    go({ card: prev });
+    setTrail((t) => t.slice(0, backTo.at));
+    go({ card: backTo.card }, "back");
   };
+  /** Skip: this card goes after the rest for the sitting, marked Skipped, and the next one waiting shows. */
   const skip = () => {
     if (!current) return;
-    const next = nextCard(queue, current);
+    session.skip(current);
+    const next = nextCard(skippedLast(reviewQueue(store.getView()), [...skipped.filter((id) => id !== current), current]), current);
     go(next ? { card: next } : "summary");
   };
+  /** A card picked from the list: it opens, and the keys go to it (↵ answers it, not the list item again). */
   const open = (rowId: string) => {
-    if (rowId === current && !showSummary) return;
+    if (rowId === current && !showSummary) return focusCard();
+    // Opened on purpose: it isn't skipped any more (skip it again and it goes last again).
+    session.unskip(rowId);
     keep();
     go({ card: rowId });
+    focusNext.current = true;
   };
+  const focusNext = useRef(false);
+  const slotRef = useRef<HTMLDivElement>(null);
+  const focusCard = () => slotRef.current?.querySelector<HTMLElement>('[data-testid="review-card"], [data-testid="tie-card"], [data-testid="pending-pick-card"], [data-testid="pair-check-card"]')?.focus({ preventScroll: true });
+  useEffect(() => {
+    if (!focusNext.current) return;
+    focusNext.current = false;
+    // After the frame the new card is drawn in (its own effects included), so nothing it mounts takes focus after.
+    window.requestAnimationFrame(focusCard);
+  });
   const clear = () => {
     if (!current) return;
     void store.clearDraft(current).then((r) => {
@@ -325,21 +351,11 @@ export function ReviewScreen() {
               Close
               <Kbd>Esc</Kbd>
             </button>
-            {/* On a phone the counter opens the queue as a sheet; on a laptop the queue is the column beside. */}
-            <button
-              type="button"
-              data-testid="review-progress"
-              onClick={() => setSheet(true)}
-              aria-label={`Card ${formatCount(index + 1)} of ${formatCount(queue.length)}. Show every card`}
-              className="tap inline-flex h-11 items-center gap-1 rounded-full bg-secondary px-3 text-caption font-medium tabular-nums md:pointer-events-none md:bg-transparent md:text-muted-foreground"
-            >
-              Card {formatCount(index + 1)} of {formatCount(queue.length)}
-            </button>
             <div className="-mr-2 flex items-center">
               <button
                 type="button"
                 onClick={back}
-                disabled={index <= 0}
+                disabled={!backTo}
                 className="tap inline-flex h-11 w-fit items-center gap-0.5 rounded-md px-2 text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
                 <ChevronLeft className="size-4" aria-hidden />
@@ -353,20 +369,19 @@ export function ReviewScreen() {
               </button>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div
-              role="progressbar"
-              aria-label="Answered"
-              aria-valuemin={0}
-              aria-valuemax={queue.length}
-              aria-valuenow={counts.drafted}
-              className="h-1 flex-1 overflow-hidden rounded-full bg-secondary"
+          <div className={cn("flex min-w-0 items-center justify-end gap-3", ready === 0 && "md:hidden")}>
+            {/* The one counter, on its own line on a phone (it opens the queue as a sheet); on a laptop the column beside says it. */}
+            <button
+              type="button"
+              data-testid="review-progress"
+              data-left={queue.length}
+              onClick={() => setSheet(true)}
+              aria-label={`${countWords(counts)}. Show every card`}
+              className="tap mr-auto inline-flex h-11 min-w-0 items-center rounded-full bg-secondary px-3 text-caption font-medium tabular-nums md:hidden"
             >
-              <div className="h-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out" style={{ transform: `scaleX(${queue.length ? counts.drafted / queue.length : 0})` }} />
-            </div>
-            <span data-testid="review-counts" className="text-caption text-muted-foreground tabular-nums md:hidden">
-              {countWords(counts)}
-            </span>
+              <span className="truncate">{countWords(counts)}</span>
+            </button>
+
             {ready > 0 && (
               // One tap: it saves every answer ready, then shows what it saved (the summary is for the end of a run).
               <Button data-testid="save-all" size="sm" className="tap h-9 rounded-full px-4" aria-busy={saving || undefined} onClick={() => void saveAll()}>
@@ -385,17 +400,12 @@ export function ReviewScreen() {
         )}
         <DraftNote draft={draft} what={line?.what ?? null} onClear={clear} />
 
-        <div data-testid="card-slot" data-row-id={view.row.id} data-state={card?.state} className="contents">
+        <div ref={slotRef} data-testid="card-slot" data-row-id={view.row.id} data-state={card?.state} className="contents">
           {cardFor()}
         </div>
 
-        <p className="hidden text-center text-caption text-muted-foreground md:block">
-          {view.tie || view.pendingPick || view.pairCheck
-            ? "← back · → skip · Esc close"
-            : view.row.amount > 0
-            ? "1–9 tick shares · ↵ next · N income or a gift · T transfer · ← back · → skip · Esc close"
-            : "1–9 pick people · / find someone · ↵ next · M just me · N not mine · T transfer · ← back · → skip · Esc close"}
-        </p>
+        {/* A money-out or money-in card says its own keys (only what it has); a match or a pair to check has just these. */}
+        {(view.tie || view.pendingPick || view.pairCheck) && <KeyHints keys={[]} />}
         <p className="text-center text-caption">
           <Link
             href={`/activity/${encodeURIComponent(view.row.id)}?back=${encodeURIComponent(`/review?row=${view.row.id}`)}`}

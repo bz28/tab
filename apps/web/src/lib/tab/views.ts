@@ -411,6 +411,22 @@ export const accountLabel = (view: Pick<RowView, "account" | "row">) => accountW
 /** Where a row's money was, as every list says it: its bank and last four ("Chase ··4821"), "Venmo", or "Added by you · Cash" (`accountWords`). */
 export const shortAccountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, "short");
 
+/**
+ * A name as a person would write it, where the bank shouts: "MORGAN DIAZ" → "Morgan Diaz", "VENMO PAYMENT" → "Venmo
+ * Payment". A name with any lowercase letter is left exactly as it is (its capitals are on purpose: "BofA", "IKEA
+ * Brooklyn"). For reading only: the row itself is never changed (rule 1).
+ */
+export function displayName(name: string): string {
+  if (/\p{Ll}/u.test(name) || !/\p{Lu}{2}/u.test(name)) return name;
+  // Each word's first letter, after a space, a dash, a slash, "&", ".", "(", a card reader's "*" or "#". After an
+  // apostrophe only in a name's own prefix, O', D' or L' before a word (O'Brien, D'Angelo, L'Occitane): one short
+  // list, never a guess, so a possessive or a contraction keeps its case (Joe's, I'll, We're, Dunkin').
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s\-/&.(*#])(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/(^|[\s\-/&.(*#])([ODL]['’])(\p{Ll})(?=\p{Ll})/gu, (_, edge: string, prefix: string, letter: string) => edge + prefix + letter.toUpperCase());
+}
+
 /** The person's name, or "You". */
 export const personName = (state: TabState, id: string) =>
   id === ME ? "You" : (state.ledger.people.find((p) => p.id === id)?.name ?? "Someone");
@@ -439,6 +455,20 @@ export function withoutNotice(params: URLSearchParams | { toString(): string }):
   kept.delete("done");
   kept.delete("said");
   return kept.toString();
+}
+
+/**
+ * Where a row's screen goes back to: To review, when it was opened from a card there ("More options for this
+ * payment": `?back=/review…`), labeled "To review"; else Activity, with the list's filters. Only To review's own
+ * address is followed, never another site or screen.
+ */
+export function rowBack(listQuery: string): { href: string; label: string } {
+  const params = new URLSearchParams(listQuery);
+  const back = params.get("back");
+  if (back && /^\/review(\?row=[\w-]+)?$/.test(back)) return { href: back, label: "To review" };
+  params.delete("back");
+  const rest = params.toString();
+  return { href: `/activity${rest ? `?${rest}` : ""}`, label: "Activity" };
 }
 
 /**

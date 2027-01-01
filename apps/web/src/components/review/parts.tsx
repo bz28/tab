@@ -138,9 +138,23 @@ export function CardHead({
 /** The card itself: raised paper, generous room. */
 export function Card({ children, label }: { children: React.ReactNode; label: string }) {
   return (
-    <section aria-label={label} data-testid="review-card" className="flex flex-col gap-5 rounded-[18px] border bg-card p-5 md:p-8">
+    // Focusable (not in the tab order): a card picked from the list takes the keys, so ↵ answers it.
+    <section aria-label={label} data-testid="review-card" tabIndex={-1} className="flex flex-col gap-5 rounded-[18px] border bg-card p-5 outline-none md:p-8">
       {children}
     </section>
+  );
+}
+
+/**
+ * The keys a laptop has on this card, said under it: only what this card offers (`keys`, in the order its buttons
+ * are), then the queue's own (← back · → skip · Esc close). Hidden on a phone.
+ */
+export function KeyHints({ keys }: { keys: readonly (string | false | null | undefined)[] }) {
+  const all = [...keys.filter((k): k is string => !!k), "← back", "→ skip", "Esc close"];
+  return (
+    <p data-testid="key-hints" className="hidden text-center text-caption text-muted-foreground md:block">
+      {all.join(" · ")}
+    </p>
   );
 }
 
