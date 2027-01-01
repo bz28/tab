@@ -319,13 +319,15 @@ You Venmo Sam $32 for sushi, paid from Chase. Two rows arrive:
 | Venmo to Sam, "from Chase" | -$32 | Counts |
 | Chase, VENMO PAYMENT | -$32 | Transfer, hidden |
 
-The $32 is counted once. The same applies to card payments and to Venmo transfers to your bank.
+The $32 is counted once. The same applies to card payments, to Venmo transfers to your bank, and to money you move between two of your own banks (Chase to Citi, checking to savings: both filed by the bank as transfers, neither a Zelle or another person's app).
 
 Tab pairs two rows only when exactly one candidate fits:
 
 - the same amount,
 - a bank row whose name says Venmo, in the account Venmo names (when Venmo names one; "Venmo balance" means no bank row),
 - within 3 days.
+
+A pending row pairs the same way, so a Venmo whose bank side is still pending counts once from the start; the pair moves to the posted row. If the bank drops one side of a pair, the pair comes apart at that sync and the other side counts on its own (or pairs with the row the bank sent in its place).
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
 
