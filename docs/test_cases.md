@@ -265,7 +265,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | P1 | Custom split (you $45.00, Alex $20.00, Jordan $0.00, Sam $15.01); remove Sam, from the saved split or while editing | His $15.01 spreads evenly over everyone left, the odd cent on you: you $50.01, Alex $25.00, Jordan $5.00; always adds up exactly |
-| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150 | You take the rest ($100.00, "the rest"); once you type yours, "$30.00 still to assign" (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost" |
+| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150; the review card's amounts the same way | You take the rest ($100.00, "the rest", as you type); once you type yours, "$30.00 left to place" under the amounts (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost"; the Split sheet and the review card use one model (`customSplit`) |
 | P3 | Los Tacos $80 split even, add Sam, tap Custom | The fields start at the even amounts ($26.67 / $26.67 / $26.66), Sam's line in it; editing Alex moves yours |
 | P4 | Pick Refund on money in; change the charge of Carbone refund | Refund is offered (the write path's own list, `typesFor`), asks "Refund of which charge?" from a plain list (purchases from before it with room for it, newest first), saves with Undo; the row shows Refund and "Money back from Carbone" |
 | P5 | Carbone −$100, split with Sam, refunded $40 | The charge says "Refunded $40.00 · Carbone refund"; Sam's share "$50.00 − $20.00 refund = owes $30.00", yours "= $30.00 your spend" |
@@ -296,6 +296,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | P37 | Phone and laptop: tap each of Home's numbers and Other | Activity's line names it with the same amount; Paid for others leaves out a row that's only yours; Clear filters shows the whole list |
 | P38 | Other on Home's by-category list | A link with a chevron, like every line |
 | P39 | Jordan owes you and has no Venmo username | "Add Venmo username" in Remind's place opens his page with the field open; a bad one is refused in the sheet; saved, Home shows Remind with a Venmo request to him; clearing it says so, with Undo |
+| P40 | Typed yours on a custom split, $30.00 left to place; tap Put it on me (Split sheet and review card) | You take the rest again: yours $130.00, "Adds up to $200.00 ✓", and it saves; for any amounts typed, what's left is exactly the row less the shares, and the shares save only when it's $0.00 (random cases) |
+| P41 | Remove Sam ($40.00) from a saved custom split, or ($26.66) while editing | Before you save: "Sam Park's $40.00 spreads to Alex Chen and you, $20.00 each.", read off the split the save leaves; the amounts shown while editing are exactly what `removePerson` saves on that split, for any amounts (random cases) |
 
 **Q. Rows you add** (cash and other money your bank won't show; [decision](decisions/2026-12-31_rows_you_add.md))
 
@@ -319,6 +321,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | Q16 | Delete it; Undo; delete again; a bank row | Asked once ("Delete Dinner at Lupa? You can undo it."), then Deleted under its name, with its history and Undo; Undo brings it back; gone from Activity; a bank row has no Change or Delete |
 | Q17 | + Add on Home (laptop), not on a phone; money in, Other, no words, then "Apple Cash" | Home's + Add only on a laptop; money in has no category and asks "How you got it"; Other without words says "Say how you got it"; saved, "Added by you · Apple Cash", Income or Payback to pick |
 | Q18 | Answer the Delete's flag ("It's handled"), then look at Undo; undo the sync's carry to a bank row's next version once the old one is superseded | Undo is offered only while it works (the button asks the write path's own `undoEntry`, also for an Add or a change split or linked since): "This changed again since: undo the newer change first"; "That version of this payment is gone, so there's nothing to put it back on"; the Deleted screen promises Undo only while it's there; otherwise it says "Something it was linked to, or someone on its split, changed since, so it can't come back as it was" (never an instruction it can't lead to) and offers Add it again, with its amount, day, name and how you paid filled in |
+| Q19 | + Add a $60 cash dinner, tick Alex and Sam under "Who was this for?" | The faces show $20.00 each as you type; "Cash came out of your bank earlier (an ATM), so this doesn't add to your spend again. Split it to track who owes you."; one change, "Added by you: … · split with Alex Chen, Sam Park"; owed to you +$40.00, your spend unchanged; one Undo takes both; money in has no faces and the write path refuses a split on it |
 
 **S. Finding anyone to split with, and who sent a payment** ([decision](decisions/2026-12-31_people_picker.md))
 

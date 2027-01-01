@@ -5,12 +5,12 @@
  * be edited or deleted; the bank's never are (rule 1). How they count is the
  * ledger's (`countsInSpend`, docs/decisions/2026-12-31_rows_you_add.md).
  */
-import { carryOver, effectiveLabels, findRow, isLocalDate, ME, type CategoryId, type Cents, type LocalDate, type RowId, type Settlement } from "@tab/ledger";
+import { carryOver, effectiveLabels, findRow, isLocalDate, ME, splitEven, type CategoryId, type Cents, type LocalDate, type RowId, type Settlement } from "@tab/ledger";
 
 import type { Change, PlanContext, Planned } from "./changes";
-import { categoryName, categoryProblem, flagLoose, markReviewed, moveRowSlots, withLedger } from "./plan-parts";
+import { categoryName, categoryProblem, flagLoose, markReviewed, moveRowSlots, personName, withLedger } from "./plan-parts";
 import { addedRowOf, deepEqual, writeSlot, type AddedRow, type SourceRow, type TabState } from "./state";
-import { signedMoney } from "./words";
+import { ledgerErrorWords, signedMoney } from "./words";
 import { formatDay } from "@/lib/dates";
 
 export type AddedRowChange = Extract<Change, { kind: "addRow" | "editRow" | "deleteRow" }>;
@@ -84,7 +84,16 @@ export function planAddedRow(state: TabState, change: AddedRowChange, ctx: PlanC
         if (!row) return "That row isn't here";
         next = withLedger(next, { ...next.ledger, labels: { ...next.ledger.labels, [id]: { ...effectiveLabels(next.ledger, row), categoryId } } });
       }
-      const after = `${addedRowWords(value)}${categoryId ? ` · ${categoryName(state, categoryId)}` : ""}`;
+      // Who it was for, from the Add form's faces: split evenly with you, in the same change, so one Undo takes both.
+      const people = change.people ?? [];
+      if (people.length) {
+        if (change.amount > 0) return "Money in isn't split: link it to what someone owes you";
+        const split = splitEven(next.ledger, id, [ME, ...people]);
+        if (!split.ok) return ledgerErrorWords(split.error);
+        next = withLedger(next, split.value.ledger);
+      }
+      const splitWith = people.length ? ` · split with ${people.map((p) => personName(state, p)).join(", ")}` : "";
+      const after = `${addedRowWords(value)}${categoryId ? ` · ${categoryName(state, categoryId)}` : ""}${splitWith}`;
       return { next, what: "Added by you", before: "none", after, entityId: id, rowId: id, loose: [] };
     }
     case "editRow": {

@@ -465,7 +465,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       .values({ userId: d.userId, hiddenTransactionId: d.row("chase-venmo-32"), countedTransactionId: d.row("venmo-alex-32"), pairedBy: "rule" });
     await d.ok({ kind: "review", rowId: d.row("venmo-fee") });
     // A change that adds a problem of its own is still refused.
-    expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/still to assign$/);
+    expect(await d.refused({ kind: "splitCustom", rowId: d.row("whole-foods"), shares: [{ person: ME, amount: -100 }] })).toMatch(/left to place$/);
   });
 
   describe("an undo can't bring back what the bank dropped", () => {
@@ -526,7 +526,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       await fresh();
       const before = await d.state();
       const error = await d.refused({ kind: "splitCustom", rowId: d.row("tickets"), shares: [{ person: ME, amount: -10000 }, { person: d.person("alex"), amount: -9000 }] });
-      expect(error).toBe("$10.00 still to assign");
+      expect(error).toBe("$10.00 left to place");
       expect(await d.state()).toEqual(before);
     });
 

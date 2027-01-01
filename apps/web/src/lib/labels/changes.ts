@@ -164,7 +164,7 @@ export type Change =
   | { kind: "removeStartingBalance"; id: string }
   // Rows you add yourself (added-rows.ts): money your bank won't show. Only these can be edited or deleted.
   /** A row of your own: `amount` signed (money out negative), what it was, the day, how it was paid ("Cash" or your words), and a category for money out. */
-  | { kind: "addRow"; amount: Cents; date: LocalDate; name: string; how: string; categoryId?: CategoryId | null | undefined }
+  | { kind: "addRow"; amount: Cents; date: LocalDate; name: string; how: string; categoryId?: CategoryId | null | undefined; people?: PersonId[] | undefined }
   /** A row you added, as you now say it was: its next version, with everything on it carried over. */
   | { kind: "editRow"; rowId: RowId; amount: Cents; date: LocalDate; name: string; how: string }
   /** A row you added, gone, with what was on it (its split, links to and from it): Undo brings it all back. */

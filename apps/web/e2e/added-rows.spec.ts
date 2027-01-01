@@ -37,7 +37,9 @@ async function addDinner(page: Page, testInfo?: Parameters<typeof screenshot>[1]
   await expect(sheet.getByRole("radio", { name: "Cash" })).toHaveAttribute("aria-checked", "true");
   await sheet.getByRole("button", { name: /No category/ }).click();
   await page.getByRole("option", { name: "Restaurants" }).click();
-  await expect(sheet.getByTestId("added-row-counts")).toContainText("Not in your spend");
+  await expect(sheet.getByTestId("added-row-counts")).toHaveText(
+    "Cash came out of your bank earlier (an ATM), so this doesn't add to your spend again. Split it to track who owes you.",
+  );
   if (testInfo) await screenshot(page, testInfo, "add-row", { fullPage: false });
   await sheet.getByRole("button", { name: "Add it" }).click();
   await page.waitForURL(/\/activity\/[0-9a-f-]{36}$/);
@@ -89,6 +91,39 @@ test("Q14 split it 3 ways, link Alex's Venmo to his share: Alex owes nothing, Sa
   await expect(page.getByTestId("share").filter({ hasText: "Alex Chen" })).toContainText("Paid back");
   await expect(page.getByTestId("share").filter({ hasText: "Sam Park" })).toContainText("Owes $20.00");
   expect(await yourSpend(page)).toBe(before);
+});
+
+test("Q19 + Add a cash dinner for you, Alex and Sam in one go: the faces show $20.00 each, it opens split, owed to you grows and your spend doesn't; one Undo takes both", async ({ page }) => {
+  const before = await yourSpend(page);
+  await open(page, "/activity");
+  await page.getByTestId("add-row").click();
+  const sheet = page.getByRole("dialog", { name: "Add a payment" });
+  await sheet.getByLabel("Amount").fill("60");
+  await sheet.getByLabel("Date").fill("2026-12-12");
+  await sheet.getByLabel("What it was").fill("Dinner at Lupa");
+  await expect(sheet.getByRole("heading", { name: "Who was this for?" })).toBeVisible();
+  await sheet.getByRole("checkbox", { name: "Alex Chen", exact: true }).click();
+  await sheet.getByRole("checkbox", { name: "Sam Park", exact: true }).click();
+  await expect(sheet.getByTestId("face-amount")).toHaveCount(3);
+  for (const who of ["You", "Alex", "Sam"]) await expect(sheet.getByTestId("face-amount").filter({ hasText: who })).toHaveText(`${who}$20.00`);
+  // Other: the same line, in words that fit any way you paid.
+  await sheet.getByRole("radio", { name: "Other" }).click();
+  await expect(sheet.getByTestId("added-row-counts")).toHaveText("This money counted when it left your bank, so this doesn't add to your spend again. Split it to track who owes you.");
+  await sheet.getByRole("radio", { name: "Cash" }).click();
+  // Money in has no faces: it's linked to what someone owes, not split.
+  await sheet.getByRole("radio", { name: "Money in" }).click();
+  await expect(sheet.getByRole("heading", { name: "Who was this for?" })).toHaveCount(0);
+  await sheet.getByRole("radio", { name: "Money out" }).click();
+  await sheet.getByRole("button", { name: "Add it" }).click();
+  await page.waitForURL(/\/activity\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("share")).toHaveCount(3);
+  await expect(page.getByTestId("share").filter({ hasText: "Sam Park" })).toContainText("Owes $20.00");
+  await expect(page.getByTestId("history-entry")).toHaveCount(1);
+  expect(await yourSpend(page)).toBe(before);
+  await page.goBack();
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("history-entry").filter({ hasText: "Added by you" }).getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("main").getByText("Gone", { exact: true })).toBeVisible();
 });
 
 test("Q15 change it to $66: its next version opens, Saved with Undo, the split is $22.00 each; Undo opens the first again at $20.00", async ({ page }, testInfo) => {
