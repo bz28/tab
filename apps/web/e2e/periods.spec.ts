@@ -42,6 +42,9 @@ test("T7 Week from this month is this week, and lists only this week's payments"
   // This week: Sunday to Saturday around today, never the month's first week.
   await expect(page).toHaveURL(new RegExp(`[?&]p=week&from=${week.from}$`));
   await screenshot(page, testInfo, "t7-home-this-week");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await screenshot(page, testInfo, "t7-home-this-week-dark");
+  await page.emulateMedia({ colorScheme: "light" });
   await expect(page.getByRole("list", { name: "Recent rows" })).toContainText("Joe Coffee");
   await expect(page.getByRole("list", { name: "Recent rows" })).not.toContainText("Old Bookshop");
 
@@ -52,6 +55,9 @@ test("T7 Week from this month is this week, and lists only this week's payments"
   await expect(page.getByTestId("activity-row").filter({ hasText: "Joe Coffee" })).toHaveCount(1);
   await expect(page.getByTestId("activity-row").filter({ hasText: "Old Bookshop" })).toHaveCount(0);
   await screenshot(page, testInfo, "t7-activity-this-week");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await screenshot(page, testInfo, "t7-activity-this-week-dark");
+  await page.emulateMedia({ colorScheme: "light" });
 
   // From this week, Month is this month (plain Home), and Quarter then Month comes back to this month too.
   await open(page, `/?p=week&from=${week.from}`);
@@ -93,6 +99,9 @@ test("T7 changing Activity's dates never shows the last list's payments under th
   await expect(page.getByTestId("finding-rows")).toBeVisible();
   await expect(page.getByTestId("list-your-spend")).toHaveText("…");
   await screenshot(page, testInfo, "t7-activity-finding");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await screenshot(page, testInfo, "t7-activity-finding-dark");
+  await page.emulateMedia({ colorScheme: "light" });
   release();
   await expect(page.getByTestId("activity-summary")).toHaveText(/^This week · \d+ payments?/);
   await expect(page.getByTestId("activity-row").filter({ hasText: "Joe Coffee" })).toHaveCount(1);
