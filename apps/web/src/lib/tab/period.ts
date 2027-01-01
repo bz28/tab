@@ -145,14 +145,22 @@ export function periodLabel(period: Period): string {
   }
 }
 
-/** Activity's quick date ranges, the same periods as Home's: this and last week, this and last month, this year. */
+/** How many days "Last 30 days" covers, today included. */
+const RECENT_DAYS = 30;
+
+/**
+ * Activity's quick date ranges: the same periods as Home's (this and last week, this and last month, this and last
+ * year), and the last 30 days, today included (Dec 2 – Dec 31 on Dec 31).
+ */
 export function datePresets(today: LocalDate): { label: string; period: Period }[] {
   return [
     { label: "This week", period: periodAround("week", today) },
     { label: "Last week", period: shiftPeriod(periodAround("week", today), -1) },
+    { label: "Last 30 days", period: { kind: "custom", from: addDays(today, -(RECENT_DAYS - 1)), to: today } },
     { label: "This month", period: periodAround("month", today) },
     { label: "Last month", period: shiftPeriod(periodAround("month", today), -1) },
     { label: "This year", period: periodAround("year", today) },
+    { label: "Last year", period: shiftPeriod(periodAround("year", today), -1) },
   ];
 }
 

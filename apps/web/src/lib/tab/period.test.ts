@@ -73,13 +73,20 @@ describe("T2 date presets and Home's Week", () => {
     expect(datePresets("2026-12-31").map((p) => [p.label, p.period.from, p.period.to])).toEqual([
       ["This week", "2026-12-27", "2027-01-02"],
       ["Last week", "2026-12-20", "2026-12-26"],
+      ["Last 30 days", "2026-12-02", "2026-12-31"],
       ["This month", "2026-12-01", "2026-12-31"],
       ["Last month", "2026-11-01", "2026-11-30"],
       ["This year", "2026-01-01", "2026-12-31"],
+      ["Last year", "2025-01-01", "2025-12-31"],
     ]);
     // Across a new year, and a leap February.
     expect(datePresets("2027-01-02").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2026-12-01", to: "2026-12-31" });
     expect(datePresets("2028-03-15").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2028-02-01", to: "2028-02-29" });
+    // T15 Last 30 days counts today as its last day, across a month and a year; the chip names it.
+    expect(datePresets("2027-01-10").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2026-12-12", to: "2027-01-10" });
+    expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });
+    expect(rangeWords("2026-12-02", "2026-12-31", "2026-12-31")).toBe("Last 30 days");
+    expect(rangeWords("2025-01-01", "2025-12-31", "2026-12-31")).toBe("Last year");
     // A Sunday starts its own week; a Saturday ends it.
     expect(periodAround("week", "2026-12-27")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
     expect(periodAround("week", "2027-01-02")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
