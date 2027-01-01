@@ -5,7 +5,7 @@
  * read; nothing about them is stored. Your place in the queue (cards done and
  * skipped this run) lives in the browser only (`useReviewRun`).
  */
-import { evenShares, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
+import { evenShares, leftOnPayment, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
 
 import type { Change } from "@/lib/labels/changes";
 import { draftedState, draftRows, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
@@ -286,8 +286,12 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
     case "splitCustom":
       return { group: "Splits", what: withCategory(`${splitWith(a.shares.filter((s) => s.amount !== 0).map((s) => s.person))} (${shareWords(a.shares)})`) };
     case "justMe":
-    case "review":
       return { group: "Just you", what: withCategory("just you") };
+    case "review":
+      // Money in left for later stays a payback, all of it still to link; money out, as it is, is just you.
+      return row.amount > 0
+        ? { group: "Paybacks", what: withCategory(`left unlinked · ${formatCents(leftOnPayment(state.ledger, row.id))} left`) }
+        : { group: "Just you", what: withCategory("just you") };
     case "setType":
       return { group: "Income, transfers and refunds", what: withCategory(a.type === "Transfer" ? "Transfer between my accounts" : a.type) };
     case "notPayback":
