@@ -13,6 +13,7 @@ import type { Place } from "@/lib/tab/views";
 
 import { activityPage, ACTIVITY_PAGE } from "./activity";
 import { homeView } from "./home";
+import { insightsView } from "./insights";
 
 /**
  * Each screen's view, worked out on the server from your whole state (`readTab`), so the browser gets only what the
@@ -52,7 +53,7 @@ export function categoryUse(state: TabState): { own: Record<string, number>; tot
 }
 
 /** The view a screen gets: `seeds` are the rows it shows, beyond To review's. */
-function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pick<TabView, "home" | "activity" | "categoryUse">, also: RowId[] = []): TabView {
+function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Partial<Pick<TabView, "home" | "insights" | "activity" | "categoryUse">>, also: RowId[] = []): TabView {
   const queue = queueRows(tab);
   const rows = sliceRows(tab.state, [...queue, ...seeds], tab.pendingPicks);
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
@@ -72,6 +73,7 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pi
     likely: likelyCategories(tab.state, rows),
     drafts: tab.drafts,
     home: screen.home ?? null,
+    insights: screen.insights ?? null,
     activity: screen.activity ?? null,
     categoryUse: screen.categoryUse ?? null,
   };
@@ -81,22 +83,26 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pi
 export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabView {
   switch (key.screen) {
     case "home":
-      return viewOf(tab, key, [], { home: homeView(tab, key.period, today), activity: null, categoryUse: null });
+      return viewOf(tab, key, [], { home: homeView(tab, key.period, today) });
     case "activity": {
       const activity = activityPage(tab, key.query, key.rows);
-      return viewOf(tab, key, [...activity.ids, ...(key.beside ? [key.beside] : [])], { home: null, activity, categoryUse: null });
+      return viewOf(tab, key, [...activity.ids, ...(key.beside ? [key.beside] : [])], { activity });
     }
+    case "insights":
+      // Numbers only: no payments come with it (each number opens Activity for its own).
+      // With how many payments each category holds, for its page's Rename, Color, Merge and Archive (the Categories sheet).
+      return viewOf(tab, key, [], { insights: insightsView(tab, key.period, key.category, today), categoryUse: categoryUse(tab.state) });
     case "row":
-      return viewOf(tab, key, [key.rowId], { home: null, activity: null, categoryUse: null });
+      return viewOf(tab, key, [key.rowId], {});
     case "review": {
       // The card asked for, even once it's left the queue, and every share someone owes on (a money-in card offers them).
       const asked = key.row ? [key.row] : [];
-      return viewOf(tab, key, [...asked, ...owedRows(tab.state)], { home: null, activity: null, categoryUse: null }, asked);
+      return viewOf(tab, key, [...asked, ...owedRows(tab.state)], {}, asked);
     }
     case "categories":
-      return viewOf(tab, key, [], { home: null, activity: null, categoryUse: categoryUse(tab.state) });
+      return viewOf(tab, key, [], { categoryUse: categoryUse(tab.state) });
     case "shell":
-      return viewOf(tab, key, [], { home: null, activity: null, categoryUse: null });
+      return viewOf(tab, key, [], {});
   }
 }
 

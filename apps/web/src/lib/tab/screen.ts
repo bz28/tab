@@ -19,6 +19,7 @@ import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import type { HomeView } from "./home";
+import type { InsightsView } from "./insights";
 import type { Period } from "./period";
 import type { Place } from "./views";
 
@@ -27,6 +28,8 @@ export type ScreenKey =
   /** Only what every screen shows (Accounts, People, a person's page, a sheet opened as a page). */
   | { screen: "shell" }
   | { screen: "home"; period: Period }
+  /** Insights for a month or a year, and the category opened (`c`), if one is. */
+  | { screen: "insights"; period: Period; category: CategoryId | null }
   /** Activity's list: its filters (the address's query), how many rows it has drawn, and the row beside it on a laptop. */
   | { screen: "activity"; query: string; rows: number; beside: RowId | null }
   | { screen: "row"; rowId: RowId }
@@ -50,6 +53,8 @@ export interface ActivityPage {
   months: { month: string; count: number; counted: Record<Counted, Cents> }[];
   /** Where the last row drawn sorts: the next page starts after it. */
   after: Place | null;
+  /** With a place filter: its name as its newest payment of all time writes it (`placeNameOf` over your whole history), the same name Insights shows. */
+  placeName: string | null;
 }
 
 export interface TabView {
@@ -81,6 +86,8 @@ export interface TabView {
   drafts: DraftView[];
   /** Home's numbers for its period. */
   home: HomeView | null;
+  /** Insights' numbers for its period. */
+  insights: InsightsView | null;
   /** Activity's list. */
   activity: ActivityPage | null;
   /** Categories: how many rows each category holds (your rows, all time), on its own and with its subcategories'. */

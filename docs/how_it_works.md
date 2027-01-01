@@ -413,8 +413,13 @@ On the page:
 ```mermaid
 flowchart TD
   Home --> Activity
+  Home --> Insights
   Home --> People
   Home --> Accounts
+  Insights --> Category["A category: its spend, Rename · Color · Merge · Archive"]
+  Insights --> Categories
+  Insights --> Activity
+  Category --> Activity
   Activity --> Transaction
   Activity --> Add["+ Add a payment"]
   Add --> Transaction
@@ -430,7 +435,13 @@ flowchart TD
 
 On a transaction, every edit (type, category, note, Paid in cash, On me, Unpair) says **Saved** with **Undo** for 5 seconds. Picking **Refund** as the type asks which charge it refunds, from a plain list of purchases from before it, newest first; the refund then says what it's money back from, and the charge says "Refunded $40.00 · Carbone refund", with each share as "$50.00 − $20.00 refund = owes $30.00".
 
-You can link from a transaction or from a person. Categories have their own screen under Accounts, opened too from "Edit categories" on Home's By category and at the bottom of the category picker. You can also pick or create a category right on any transaction: the picker shows the likely ones first (the bank's guess, then this merchant's last two), then every category A–Z; typing filters, ↑ ↓ move, and Enter picks the highlighted match. **Create “x”** is its own line, which Enter picks only when nothing matches, so "gift" with Gifts listed picks Gifts ([decision](decisions/2026-12-31_review_cards_faster.md)).
+You can link from a transaction or from a person. Each category has its page in Insights (tap it): its spend, and **Rename**, **Color**, **Merge** and **Archive** right there. All of them at once are on the Categories screen: **Edit categories** on Insights' By category, **Categories** in the laptop's sidebar, and from Accounts, Home's By category and the bottom of the category picker. You can also pick or create a category right on any transaction: the picker shows the likely ones first (the bank's guess, then this merchant's last two), then every category A–Z; typing filters, ↑ ↓ move, and Enter picks the highlighted match. **Create “x”** is its own line, which Enter picks only when nothing matches, so "gift" with Gifts listed picks Gifts ([decision](decisions/2026-12-31_review_cards_faster.md)).
+
+### Insights: where your money goes
+
+**Insights** (the fifth tab) shows a month or a year (Month · Year, ‹ ›): your spend, and how it moved from the period before in words ("$718.81 less than November ($4,565.58). Most of it: Travel, $486.20 less"); **By category**, this period against the last, each with its two bars and its change ("$112.45 less", "same", "new"; in a year, each one's percent of your spend); the year's months as columns with the average as a dashed line (tap a month to open it); and the **top places** with how many payments. Tap a category for its page: its number against last time, its months, its subcategories, its places, **See all N payments**, and Rename, Color, Merge and Archive. On a laptop it opens beside the table.
+
+Every number is your spend, the same as Home's, and each one opens Activity listing exactly the payments that add up to it, under a line naming it ("Coffee in December 2026: $96.88 · your spend", 15 payments). Months before your first payment have no bar and don't count in the average; a month before your start date is as the bank labeled it. No budgets, no goals, no forecasts ([decision](decisions/2026-12-31_insights.md)).
 
 ### Smaller flows
 

@@ -40,7 +40,8 @@ export interface Totals {
 /** The category key for rows with none. */
 export const UNCATEGORIZED = "uncategorized";
 
-function inRange(row: Row, range: Range): boolean {
+/** Whether a row is in a range: its purchase day between the ends, and among `rows` when given. The one test every total and breakdown uses. */
+export function inRange(row: Row, range: Range): boolean {
   if (range.rows && !range.rows.has(row.id)) return false;
   const day = purchaseDate(row, range.tz);
   return (range.from === undefined || day >= range.from) && (range.to === undefined || day <= range.to);

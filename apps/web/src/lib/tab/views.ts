@@ -39,10 +39,23 @@ export interface RowView extends SavedRow {
 
 // ---------------------------------------------------------------- categories
 
-/** Categories, opened from somewhere (`?back=` on its address): Home, the row or review card whose picker opened it, or Accounts. Only Tab's own paths, never another site. */
+/**
+ * Categories, opened from somewhere (`?back=` on its address): the way back names where you came from (Home, Insights,
+ * Activity, To review, People, Accounts) and keeps that screen's own query (the month it showed). Only Tab's own paths
+ * (letters, digits and `-` in the path, a plain query), never another site.
+ */
 export function categoriesBack(path: string | undefined): { href: string; label: string } {
-  if (path === "/") return { href: "/", label: "Home" };
-  if (path && /^\/(activity|review)(\/[\w-]+)?$/.test(path)) return { href: path, label: "Back" };
+  const places: [RegExp, string][] = [
+    [/^\/$/, "Home"],
+    [/^\/insights$/, "Insights"],
+    [/^\/activity$/, "Activity"],
+    [/^\/(activity|review)(\/[\w-]+)?$/, "Back"],
+    [/^\/people(\/[\w-]+)?$/, "People"],
+  ];
+  // A query as URLSearchParams writes it (`*` stays as it is: "SQ *BLUE BOTTLE"), never a `/` or `:` that could leave Tab.
+  const [, pathPart = ""] = /^([^?]*)(\?[\w=&%.,+*-]*)?$/.exec(path ?? "") ?? [];
+  const found = places.find(([re]) => re.test(pathPart));
+  if (path && found) return { href: path, label: found[1] };
   return { href: "/accounts", label: "Accounts" };
 }
 
@@ -148,6 +161,10 @@ export interface Filters {
   counts: Counted | null;
   /** Only rows whose your spend is in these of Home's category groups (`spendGroupOf`: a parent, or UNCATEGORIZED): Home's Other and No category. */
   groups: string[] | null;
+  /** With `category`: only the payments filed under the category itself, not under one of its subcategories (Insights' "Food & drink itself"). */
+  own: boolean;
+  /** Only payments at this place: a merchant's name as `nameKey` compares it (Insights' top places). */
+  place: string | null;
 }
 
 export const noFilters: Filters = {
@@ -161,6 +178,8 @@ export const noFilters: Filters = {
   to: null,
   counts: null,
   groups: null,
+  own: false,
+  place: null,
 };
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
@@ -182,6 +201,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
     to: isDay(params.get("to")),
     counts: COUNTED.find((c) => c === params.get("counts")) ?? null,
     groups: params.get("groups")?.split(",").filter(Boolean) ?? null,
+    own: params.get("own") === "1",
+    place: params.get("place") || null,
   };
 }
 
@@ -194,6 +215,8 @@ export function filtersToQuery(filters: Filters): string {
   }
   if (filters.counts) params.set("counts", filters.counts);
   if (filters.groups?.length) params.set("groups", filters.groups.join(","));
+  if (filters.own && filters.category) params.set("own", "1");
+  if (filters.place) params.set("place", filters.place);
   const query = params.toString();
   return query ? `?${query}` : "";
 }

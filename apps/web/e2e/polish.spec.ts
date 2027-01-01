@@ -25,6 +25,9 @@ const screens = (d: DecemberIds): [string, string][] => [
   ["a person", `/people/${d.people["alex"]}`],
   ["Accounts", "/accounts"],
   ["Categories", "/accounts/categories"],
+  ["Insights", "/insights?p=month&from=2026-12-01"],
+  ["Insights, a year", "/insights?p=year&from=2026-01-01"],
+  ["a category in Insights", `/insights?p=month&from=2026-12-01&c=${d.categories["entertainment"]}`],
 ];
 
 /** Every visible control whose tap area (its box, or a pseudo-element's) is under 44px either way. */
@@ -45,7 +48,8 @@ function smallTargets(page: Page) {
     const small: string[] = [];
     for (const el of Array.from(document.querySelectorAll('a, button, select, textarea, input:not([type="hidden"]), [role="radio"], [role="checkbox"]'))) {
       const box = el.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+      // Only what you can tap: not hidden, and taking taps (Insights' month columns take none on a touch screen).
+      if (box.width === 0 || box.height === 0 || getComputedStyle(el).visibility === "hidden" || getComputedStyle(el).pointerEvents === "none" || !el.checkVisibility()) continue;
       // A checkbox's label takes the tap.
       const target = el.closest("label") ?? el;
       const { w, h } = area(target);
@@ -80,7 +84,8 @@ function roomAboveBars(page: Page) {
     };
     let bottom = 0;
     for (const e of Array.from(document.querySelectorAll<HTMLElement>("main *"))) {
-      if (e.children.length > 0 || bars.some((b) => b.contains(e))) continue;
+      // Only what's drawn: a closed <details>' list still has boxes in Chromium, but nothing of it shows (Insights' months).
+      if (e.children.length > 0 || bars.some((b) => b.contains(e)) || !e.checkVisibility()) continue;
       const box = e.getBoundingClientRect();
       if (box.height > 0) bottom = Math.max(bottom, visibleBottom(e));
     }
