@@ -1,6 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import {
+  applyRefund,
   asIsLabels,
   byRule,
   changedByYou,
@@ -10,11 +11,10 @@ import {
   ME,
   payeeOf,
   payeeWords,
+  pinnedTypes,
   retype,
   ruleFor,
   splitEven,
-  totals,
-  UTC,
   type Ledger,
   type PayeeRule,
   type Row,
@@ -98,6 +98,23 @@ describe("RU. Payee rules", () => {
   });
 });
 
+describe("RU. A rule's answer stays when other money comes to hold the row", () => {
+  test("RU6 refunding a charge a rule answers, and linking money a rule answers: the rule's category stays on both sides", () => {
+    const l0 = withRules(ledgerOf([kalshi("c", -10000), kalshi("b", 3000), row({ id: "dinner", amount: -6000 })]), [rule({ id: "r", categoryId: "rent" })]);
+    const refunded = must(applyRefund(l0, "b", "c")).ledger;
+    expect(effectiveLabels(refunded, nth(refunded, 0)).categoryId).toBe("rent");
+    expect(effectiveLabels(refunded, nth(refunded, 1)).categoryId).toBe("rent");
+    expect(check(refunded)).toEqual([]);
+    const split = must(splitEven(l0, "dinner", [ME, "alex"])).ledger;
+    const linked = must(linkToShares(split, "b", [{ share: { rowId: "dinner", person: "alex" } }])).ledger;
+    expect(effectiveLabels(linked, nth(linked, 1))).toMatchObject({ type: "Payback", categoryId: "rent" });
+    // A Transfer rule never turns a refunded charge into a transfer: the refund holds it to Spending.
+    const transfer = withRules(refunded, [rule({ id: "t", type: "Transfer", categoryId: "rent" })]);
+    expect(effectiveLabels(transfer, nth(transfer, 0))).toMatchObject({ type: "Spending", categoryId: "rent" });
+    expect(check(transfer)).toEqual([]);
+  });
+});
+
 /** Row names random rows take, and the rules random ledgers get: payees, accounts, types, categories. */
 const NAMES = ["Kalshi", "Lilia", "Con Edison"];
 const ruleArb = fc.record({
@@ -115,21 +132,29 @@ const ruleOf = (r: RuleIn): PayeeRule => ({
   ...(r.type !== undefined ? { type: r.type } : {}),
   ...(r.categoryId !== undefined ? { categoryId: r.categoryId } : {}),
 });
-/** A random ledger (splits, links, refunds, drops), its rows named after a few payees, with random rules (one per payee and account). */
+/** One rule per payee and account, and per id, as the write path keeps them. */
+function oneEach(rules: readonly RuleIn[]): PayeeRule[] {
+  const seen = new Set<string>();
+  return rules.map(ruleOf).filter((r) => {
+    const keys = [`scope|${r.payee.name}|${r.accountId}`, `id|${r.id}`];
+    if (keys.some((k) => seen.has(k))) return false;
+    keys.forEach((k) => seen.add(k));
+    return true;
+  });
+}
+
+/**
+ * A random ledger, its rows named after a few payees, with random rules, and random splits, links, refunds, posts and
+ * drops made both before the rules and while they answer rows (`after`, kept apart so a test can step through them).
+ */
 const ruled = fc
-  .tuple(start, fc.array(op, { maxLength: 15 }), fc.array(pick(NAMES), { minLength: 10, maxLength: 10 }), fc.array(ruleArb, { maxLength: 4 }))
-  .map(([l0, ops, names, rules]) => {
-    const l = ops.reduce(apply, l0);
-    const named: Ledger = { ...l, rows: l.rows.map((r, i) => ({ ...r, name: names[i % names.length] ?? "Kalshi" })) };
-    // One rule per payee and account, and per id, as the write path keeps them.
-    const seen = new Set<string>();
-    const kept = rules.map(ruleOf).filter((r) => {
-      const keys = [`scope|${r.payee.name}|${r.accountId}`, `id|${r.id}`];
-      if (keys.some((k) => seen.has(k))) return false;
-      keys.forEach((k) => seen.add(k));
-      return true;
-    });
-    return { ledger: named, rules: kept };
+  .tuple(start, fc.array(op, { maxLength: 10 }), fc.array(pick(NAMES), { minLength: 10, maxLength: 10 }), fc.array(ruleArb, { maxLength: 4 }), fc.array(op, { maxLength: 10 }))
+  .map(([l0, before, names, rules, after]) => {
+    const named: Ledger = { ...l0, rows: l0.rows.map((r, i) => ({ ...r, name: names[i % names.length] ?? "Kalshi" })) };
+    const withThem = withRules(before.reduce(apply, named), oneEach(rules));
+    const ledger = after.reduce(apply, withThem);
+    const { rules: _, ...plain } = ledger;
+    return { start: withThem, after, ledger, rules: ledger.rules ?? [], plain: plain as Ledger };
   });
 
 describe("RU. Payee rules, on random ledgers", () => {
@@ -143,19 +168,26 @@ describe("RU. Payee rules, on random ledgers", () => {
     );
   });
 
-  test("RU8 2,000 random ledgers: deleting a rule puts every row back exactly as it was without it", async () => {
+  test("RU8 2,000 random ledgers: a change never moves what a rule made a row it doesn't label or hold (link, refund) differently; the category never moves", async () => {
     await fc.assert(
-      fc.property(ruled, fc.nat(), ({ ledger, rules }, which) => {
-        if (rules.length === 0) return;
-        const gone = rules[which % rules.length];
-        if (!gone) return;
-        const without = withRules(ledger, rules.filter((r) => r !== gone));
-        const before = without.rows.map((r) => effectiveLabels(without, r));
-        const made = withRules(ledger, rules);
-        // Deleting it: the ledger with it, taken off again.
-        const deleted = withRules(made, (made.rules ?? []).filter((r) => r.id !== gone.id));
-        expect(deleted.rows.map((r) => effectiveLabels(deleted, r))).toEqual(before);
-        expect(totals(deleted, { tz: UTC })).toEqual(totals(without, { tz: UTC }));
+      fc.property(ruled, ({ start: l0, after }) => {
+        let l = l0;
+        for (const o of after) {
+          const next = apply(l, o);
+          // A change that links money from a payment holds it to a Payback, and one that lets go of the last link or
+          // refund on a row lets go of its type: that's the change's own doing (its category stays whatever held it).
+          const held = (x: Ledger, id: string) => pinnedTypes(x).get(id);
+          for (const row of next.rows) {
+            const was = l.rows.find((r) => r.id === row.id);
+            // A row the change labeled, or dropped, is the change's own; every other row reads as it did.
+            if (!was || was.removed || row.removed || next.labels[row.id] !== l.labels[row.id]) continue;
+            const before = effectiveLabels(l, was);
+            const now = effectiveLabels(next, row);
+            const type = held(l, row.id) === held(next, row.id) ? before.type : now.type;
+            expect({ type: now.type, categoryId: now.categoryId }, `${o.k} on ${row.id}`).toEqual({ type, categoryId: before.categoryId });
+          }
+          l = next;
+        }
       }),
       { numRuns: 2_000 },
     );
@@ -163,8 +195,7 @@ describe("RU. Payee rules, on random ledgers", () => {
 
   test("RU9 2,000 random ledgers with rules keep every money invariant, and change only a row's type and category", async () => {
     await fc.assert(
-      fc.property(ruled, ({ ledger, rules }) => {
-        const l = withRules(ledger, rules);
+      fc.property(ruled, ({ ledger: l, plain: ledger }) => {
         invariants(l);
         for (const r of l.rows) {
           const ruledLabels = effectiveLabels(l, r);

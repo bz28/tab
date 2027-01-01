@@ -209,4 +209,21 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     expect(draft?.status).toBe("look");
     expect(draft?.why).toBe("Your Kalshi rule answers Kalshi now. Check your answer, then press Next to keep it.");
   });
+
+  test("RU16 remapping the bank's category, or archiving where it lands, never writes a rule's answer onto its payments", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    await d.ok({ kind: "makeRule", rowId: k.out1, onlyAccount: false, sets: { type: null, category: { id: d.category("gifts") } } });
+    await d.ok({ kind: "makeRule", rowId: k.card, onlyAccount: true, sets: { type: "Transfer", category: null } });
+    const remap = await d.ok({ kind: "mapBankCategory", name: "ENTERTAINMENT", categoryId: d.category("concerts") });
+    // Other untouched Entertainment rows keep theirs written down, as ever; no Kalshi payment gets a label.
+    const kalshiIds: string[] = Object.values(k);
+    expect(remap.patches.filter((p) => p.slot.k === "labels" && kalshiIds.includes(p.slot.rowId))).toEqual([]);
+    const state = await d.state();
+    for (const id of Object.values(k)) {
+      expect(changedByYou(state.ledger, rowOf(state, id)), id).toBe(false);
+      expect(byRule(state.ledger, rowOf(state, id)), id).not.toBeNull();
+    }
+    expect(effectiveLabels(state.ledger, rowOf(state, k.out2)).categoryId).toBe(d.category("gifts"));
+  });
 });

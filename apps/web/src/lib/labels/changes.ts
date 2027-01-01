@@ -59,7 +59,7 @@ import {
 } from "@tab/ledger";
 
 import { planAddedRow } from "./added-rows";
-import { typeFits } from "@tab/ledger";
+import { byRule, typeFits } from "@tab/ledger";
 import { planRule, type RuleChange } from "./rules";
 import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare } from "./retype";
 import { pairChecks } from "./pair-check";
@@ -985,14 +985,18 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
 /**
  * New rows take their category from the bank map; rows already here keep
  * theirs: an untouched row whose category the new map would move gets the
- * one it has written down, so remapping never rewrites the past.
+ * one it has written down, so remapping never rewrites the past. Never a row
+ * a payee rule answers: writing the rule's answer down would make it yours, and
+ * the rule would stop answering it for good (its category, where it sets one,
+ * doesn't come from the map at all).
  */
 function remapBank(state: TabState, bankMap: TabState["bankMap"]): TabState {
   const ledger = state.ledger;
   const mapped = withBankMap(state, bankMap);
   const labels = { ...ledger.labels };
   for (const [i, row] of ledger.rows.entries()) {
-    if (!labels[row.id] && mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
+    if (labels[row.id] || byRule(ledger, row)) continue;
+    if (mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
   }
   return withLedger(mapped, { ...ledger, labels });
 }

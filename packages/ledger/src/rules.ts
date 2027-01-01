@@ -92,32 +92,40 @@ export function ruleFor(rules: readonly PayeeRule[] | undefined, row: Row): Paye
   return first(mine.filter((r) => r.accountId !== null && r.accountId === row.accountId)) ?? first(mine.filter((r) => r.accountId === null));
 }
 
-/** What a rule does to a row's labels (`base`, the row's as-is labels): its type where it fits, its category. Null: nothing. */
-export function withRule(rule: PayeeRule, row: Row, base: Labels): Labels | null {
-  const type = rule.type !== undefined && rule.type !== "Refund" && typeFits(rule.type, row) ? rule.type : undefined;
+/**
+ * What a rule does to a row's labels (`base`, the row's as-is labels): its type where it fits the row's way and any type
+ * other money holds the row to (`pinnedTypes`), and its category. Null: nothing.
+ */
+export function withRule(rule: PayeeRule, row: Row, base: Labels, pinnedType?: RowType): Labels | null {
+  const fits = rule.type !== undefined && rule.type !== "Refund" && typeFits(rule.type, row) && (pinnedType === undefined || pinnedType === rule.type);
+  const type = fits ? rule.type : undefined;
   if (type === undefined && rule.categoryId === undefined) return null;
   return { ...base, ...(type ? { type } : {}), ...(rule.categoryId !== undefined ? { categoryId: rule.categoryId } : {}) };
 }
 
-const pointedAt = new WeakMap<object, WeakMap<object, Set<RowId>>>();
+const pinned = new WeakMap<object, WeakMap<object, WeakMap<object, ReadonlyMap<RowId, RowType>>>>();
 
 /**
- * Rows something else in the ledger points at: money linked from them or to their shares, or a refund of them. A
- * rule leaves these alone, whoever made them so: changing such a row's type would pull the link or refund out from
- * under it.
+ * The type other money holds a row to, whoever made it so: money linked from it is a Payback (only a Payback's money
+ * pays shares back), and a charge a refund is of is Spending (only a purchase is refunded): the same rules `check`
+ * holds. A rule's type reaches such a row only when it's that type; its category always does. So no write that links
+ * a payment or refunds a charge ever changes what a rule made the row, and a rule never pulls a link or a refund out
+ * from under it.
  */
-export function rowsPointedAt(ledger: Pick<Ledger, "labels" | "settlements">): ReadonlySet<RowId> {
-  let bySettlements = pointedAt.get(ledger.labels);
-  if (!bySettlements) pointedAt.set(ledger.labels, (bySettlements = new WeakMap()));
-  let set = bySettlements.get(ledger.settlements);
-  if (!set) {
-    set = new Set();
-    for (const l of Object.values(ledger.labels)) if (l.refundOf !== undefined) set.add(l.refundOf);
-    for (const s of ledger.settlements) {
-      if ("rowId" in s.share) set.add(s.share.rowId);
-      if (s.kind === "link") set.add(s.paymentRowId);
+export function pinnedTypes(ledger: Pick<Ledger, "rows" | "labels" | "settlements">): ReadonlyMap<RowId, RowType> {
+  let byLabels = pinned.get(ledger.rows);
+  if (!byLabels) pinned.set(ledger.rows, (byLabels = new WeakMap()));
+  let bySettlements = byLabels.get(ledger.labels);
+  if (!bySettlements) byLabels.set(ledger.labels, (bySettlements = new WeakMap()));
+  let map = bySettlements.get(ledger.settlements);
+  if (!map) {
+    const types = new Map<RowId, RowType>();
+    for (const row of ledger.rows) {
+      const l = ledger.labels[row.id];
+      if (!row.removed && l?.type === "Refund" && l.refundOf !== undefined) types.set(l.refundOf, "Spending");
     }
-    bySettlements.set(ledger.settlements, set);
+    for (const s of ledger.settlements) if (s.kind === "link") types.set(s.paymentRowId, "Payback");
+    bySettlements.set(ledger.settlements, (map = types));
   }
-  return set;
+  return map;
 }

@@ -1,5 +1,5 @@
 import { proportionalParts, sum } from "./money";
-import { rowsPointedAt, ruleFor, withRule } from "./rules";
+import { pinnedTypes, ruleFor, withRule } from "./rules";
 import { ME, type Cents, type Labels, type Ledger, type PayeeRule, type PersonId, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
 
 /**
@@ -147,14 +147,15 @@ export function asIsLabels(row: Row): Labels {
 
 /**
  * The payee rule that answers a row, and the labels it gives it: only on a row you haven't changed yourself
- * (`changedByYou`) that nothing else points at (a link or a refund: `rowsPointedAt`), and only where the rule
- * changes something (`withRule`). Null: no rule answers it.
+ * (`changedByYou`), and only where the rule changes something (`withRule`). Its type never reaches a row other money
+ * holds to another type (`pinnedTypes`: a payment linked to shares, a refunded charge); its category always does.
+ * Null: no rule answers it.
  */
 export function byRule(ledger: Ledger, row: Row): { rule: PayeeRule; labels: Labels } | null {
   if (!ledger.rules || ledger.rules.length === 0 || changedByYou(ledger, row)) return null;
   const rule = ruleFor(ledger.rules, row);
-  if (!rule || rowsPointedAt(ledger).has(row.id)) return null;
-  const labels = withRule(rule, row, asIsLabels(row));
+  if (!rule) return null;
+  const labels = withRule(rule, row, asIsLabels(row), pinnedTypes(ledger).get(row.id));
   return labels ? { rule, labels } : null;
 }
 
