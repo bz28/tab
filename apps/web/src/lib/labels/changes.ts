@@ -7,7 +7,7 @@
 import {
   droppedSettlements,
   applyRefund,
-  asIsType,
+  retype,
   carryOver,
   changedByYou,
   addPerson,
@@ -772,9 +772,13 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
-        if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
-          next = retypeRow(next, id, asIsType(row)).state;
-        }
+        if (!row || effectiveLabels(next.ledger, row).type !== "Transfer") continue;
+        // What it reads as with no labels of its own: a payee rule's answer, else as the bank labeled it.
+        const { [id]: own, ...others } = next.ledger.labels;
+        const without = effectiveLabels({ ...next.ledger, labels: others }, row);
+        // Only the pair's Transfer on top of that: it comes off, and the row is untouched again (a rule answers it
+        // again, never frozen as yours). Anything else you set on it stays yours, at that type.
+        next = own && deepEqual(own, retype(without, "Transfer")) ? withLedger(next, { ...next.ledger, labels: others }) : retypeRow(next, id, without.type).state;
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }

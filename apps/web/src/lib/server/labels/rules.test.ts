@@ -233,4 +233,22 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     }
     expect(effectiveLabels(state.ledger, rowOf(state, k.out2)).categoryId).toBe(d.category("gifts"));
   });
+
+  test("RU17 unpairing a payment a rule answers hands it back to the rule: never frozen as yours", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    const rule = await d.ok({ kind: "makeRule", rowId: k.out2, onlyAccount: false, sets: { type: "Transfer", category: null } });
+    // The −$250.00 and a +$250.00 Kalshi on the card, paired by hand as money between your accounts, then unpaired.
+    const back = await d.arrive({ amount: 25000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-29", account: "sapphire" });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: k.out1, countedRowId: back });
+    let state = await d.state();
+    expect(changedByYou(state.ledger, rowOf(state, k.out1))).toBe(true);
+    await d.ok({ kind: "unpair", hiddenRowId: k.out1 });
+    state = await d.state();
+    for (const id of [k.out1, back]) {
+      expect(changedByYou(state.ledger, rowOf(state, id)), id).toBe(false);
+      expect(byRule(state.ledger, rowOf(state, id))?.rule.id, id).toBe(rule.entityId);
+      expect(effectiveLabels(state.ledger, rowOf(state, id)).type, id).toBe("Transfer");
+    }
+  });
 });
