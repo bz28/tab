@@ -7,7 +7,7 @@ import { noFilters } from "@/lib/tab/views";
 
 import { filterRows } from "./activity";
 
-/** T7: Activity's person filter lists every payment linked to them, one linked only to their starting balance too. */
+/** T8: Activity's person filter lists every payment linked to them, one linked only to their starting balance too. */
 
 const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
 
@@ -16,7 +16,7 @@ describe.skipIf(!serverUrl)("Activity's person filter", () => {
   beforeAll(async () => (t = await createTestDatabase(serverUrl ?? "")));
   afterAll(async () => t?.drop());
 
-  test("T7 Alex's $40.00 Venmo linked only to his starting balance: Alex's filter lists it, as his page does", async () => {
+  test("T8 Alex's $40.00 Venmo linked only to his starting balance: Alex's filter lists it, as his page does", async () => {
     const d = await december(t.db);
     const alex = d.person("alex");
     const balance = (await d.state()).ledger.startingBalances.find((b) => b.person === alex)!;
