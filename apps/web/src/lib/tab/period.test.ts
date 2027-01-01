@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, datePresets, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, dayNearest, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
 
 const TODAY = "2026-12-29";
 const from = (query: string) => periodFrom(new URLSearchParams(query), TODAY);
@@ -31,8 +31,8 @@ describe("Home's period", () => {
   });
 
   test("switching kind keeps the days in view", () => {
-    expect(switchPeriod(from(""), "quarter")).toEqual({ kind: "quarter", from: "2026-10-01", to: "2026-12-31" });
-    expect(switchPeriod(from(""), "custom")).toEqual({ kind: "custom", from: "2026-12-01", to: "2026-12-31" });
+    expect(switchPeriod(from(""), "quarter", TODAY)).toEqual({ kind: "quarter", from: "2026-10-01", to: "2026-12-31" });
+    expect(switchPeriod(from(""), "custom", TODAY)).toEqual({ kind: "custom", from: "2026-12-01", to: "2026-12-31" });
   });
 
   test("its address round-trips, and this month is plain /", () => {
@@ -91,7 +91,6 @@ describe("T2 date presets and Home's Week", () => {
     expect(shiftPeriod(week, -1)).toEqual({ kind: "week", from: "2026-12-20", to: "2026-12-26" });
     expect(periodLabel(week)).toBe("Dec 27, 2026 – Jan 2, 2027");
     expect(periodLabel(shiftPeriod(week, -1))).toBe("Dec 20 – Dec 26, 2026");
-    expect(switchPeriod(from(""), "week")).toEqual({ kind: "week", from: "2026-11-29", to: "2026-12-05" });
     expect(periodHref(week, TODAY)).toBe("/?p=week&from=2026-12-27");
     expect(periodOf("2026-12-20", "2026-12-26")).toEqual({ kind: "week", from: "2026-12-20", to: "2026-12-26" });
   });
@@ -104,5 +103,26 @@ describe("T2 date presets and Home's Week", () => {
     expect(rangeWords("2025-11-03", null, "2026-12-31")).toBe("From Nov 3, 2025");
     expect(rangeWords(null, "2026-11-28", "2026-12-31")).toBe("Up to Nov 28");
     expect(rangeWords(null, null, "2026-12-31")).toBe("Any time");
+  });
+});
+
+describe("T7 switching kind lands around today", () => {
+  const december = { kind: "month", from: "2026-12-01", to: "2026-12-31" } as const;
+  test("T7 on Thu, Dec 31, 2026, Week from this month is this week (Sun Dec 27 – Sat Jan 2), never the month's first week", () => {
+    expect(switchPeriod(december, "week", "2026-12-31")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
+    expect(switchPeriod({ kind: "quarter", from: "2026-10-01", to: "2026-12-31" }, "month", "2026-12-31")).toEqual(december);
+    expect(switchPeriod({ kind: "year", from: "2026-01-01", to: "2026-12-31" }, "month", "2026-12-31")).toEqual(december);
+    // Across the new year: on Jan 1, this week's Month is January.
+    expect(switchPeriod({ kind: "week", from: "2026-12-27", to: "2027-01-02" }, "month", "2027-01-01")).toMatchObject({ from: "2027-01-01", to: "2027-01-31" });
+    expect(switchPeriod({ kind: "week", from: "2026-12-27", to: "2027-01-02" }, "month", "2026-12-31")).toEqual(december);
+  });
+
+  test("T7 a period gone by lands on its last part, one to come on its first; Custom keeps its days", () => {
+    expect(switchPeriod({ kind: "month", from: "2026-11-01", to: "2026-11-30" }, "week", "2026-12-31")).toEqual({ kind: "week", from: "2026-11-29", to: "2026-12-05" });
+    expect(switchPeriod({ kind: "month", from: "2027-02-01", to: "2027-02-28" }, "week", "2026-12-31")).toEqual({ kind: "week", from: "2027-01-31", to: "2027-02-06" });
+    expect(switchPeriod(december, "custom", "2026-12-31")).toEqual({ kind: "custom", from: "2026-12-01", to: "2026-12-31" });
+    expect(dayNearest(december, "2026-12-15")).toBe("2026-12-15");
+    expect(dayNearest(december, "2027-01-01")).toBe("2026-12-31");
+    expect(dayNearest(december, "2026-11-30")).toBe("2026-12-01");
   });
 });
