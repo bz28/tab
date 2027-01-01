@@ -166,6 +166,28 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     expect(check(state.ledger)).toEqual([]);
   });
 
+  test("G23 undoing a redo that let a link go says only what it did: the link comes back, and no 'came loose' words carry over", async () => {
+    d = await december(testDb.db);
+    const carota = await d.arrive({ amount: -4500, name: "Via Carota", bankCategory: "FOOD_AND_DRINK", date: "2026-12-20" });
+    const venmo = await d.arrive({ amount: 2250, name: "Sam Park", bankCategory: null, date: "2026-12-22", account: "venmo" });
+    await d.ok({ kind: "splitEven", rowId: carota, people: [ME, d.person("sam")] });
+    const justMe = await d.ok({ kind: "justMe", rowId: carota });
+    const undone = await d.undo(justMe.id);
+    if (!undone.ok || !undone.entry) throw new Error("undo refused");
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: carota, person: d.person("sam") } }] });
+    // The redo (just you again) lets Sam's link go, and says so.
+    const redo = await d.undo(undone.entry.id);
+    if (!redo.ok || !redo.entry) throw new Error("redo refused");
+    expect(redo.entry.what).toBe(justMe.what);
+    expect(redo.entry.after).toMatch(/; undoing it, Sam Park's \$22\.50 link came loose$/);
+    // Undoing the redo puts the link back: its words are the change's own, with nothing about a link coming loose.
+    const back = await d.undo(redo.entry.id);
+    if (!back.ok || !back.entry) throw new Error("undo of the redo refused");
+    expect(back.entry.after).not.toMatch(/undoing it/);
+    expect(back.entry.after).toBe(justMe.after);
+    expect((await d.state()).ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(true);
+  });
+
   test("O11 a linked payback made a Refund: its links come off by the same step as a new type's, and They weren't in these takes the share it made off too", async () => {
     const { pietros, venmo } = await samPaidForPietros();
     const charge = await d.arrive({ amount: -9000, name: "Ugg", bankCategory: null, date: "2026-12-15" });
