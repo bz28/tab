@@ -410,16 +410,18 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         from = planned.next;
         unpaired = `, unpaired from ${other?.name ?? "its pair"}`;
       }
-      // Its links come off (it's no longer a payback), by the one step refund takes too: flagged, and named in the history.
-      let off = { state: from, loose: [] as Loose[], words: "" };
+      // A new type answers the payment's old flags; then, if it's no longer a payback, its links come off by the one step
+      // refund takes too (`linksOff`): flagged to link again, and named in the history.
+      const cleared = clearLoose(from, row.id);
+      let off = { state: cleared, loose: [] as Loose[], words: "" };
       if (change.type !== "Payback") {
-        const out = linksOff(from, row.id, !!change.takeShares);
+        const out = linksOff(cleared, row.id, !!change.takeShares);
         if (typeof out === "string") return out;
         off = out;
       }
       const taken = off.words;
       const loose = off.loose;
-      const retyped = retypeRow(clearLoose(off.state, row.id), row.id, change.type);
+      const retyped = retypeRow(off.state, row.id, change.type);
       return {
         next: markReviewed(retyped.state, row.id),
         what: "Type",

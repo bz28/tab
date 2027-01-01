@@ -13,6 +13,8 @@ import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
 import { diff, rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
 
+import { formatDay } from "@/lib/dates";
+
 import { loadState } from "./load";
 import { persist } from "./persist";
 
@@ -331,6 +333,23 @@ export async function undoAllIn(
  * edited keeps what happened to it before the edit, and so does a bank row's new version).
  */
 export async function history(db: Db, userId: string, rowId?: string): Promise<HistoryEntry[]> {
+  return (await historyWithVersions(db, userId, rowId)).entries;
+}
+
+/**
+ * The row an entry was made on, for another row's history (a purchase retyped, on its payment's): by identity, never
+ * for any version of this row, and with its day when it shares this row's name (two Venmos from Sam).
+ */
+export function onOf(state: TabState, entry: HistoryEntry, rowId: string | undefined, versions: readonly string[]): { on?: string } {
+  if (!rowId || versions.includes(entry.entityId)) return {};
+  const other = state.ledger.rows.find((r) => r.id === entry.entityId);
+  if (!other) return {};
+  const here = state.ledger.rows.find((r) => r.id === rowId);
+  return { on: other.name === here?.name ? `${other.name} · ${formatDay(other.postedDate, null)}` : other.name };
+}
+
+/** The same, with every version id of `rowId` (a bank row's next versions, a payment you added and edited): the row, by identity. */
+export async function historyWithVersions(db: Db, userId: string, rowId?: string): Promise<{ entries: HistoryEntry[]; versions: string[] }> {
   const [events, versions] = await withUser(db, userId, async (tx) => {
     const all = await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id));
     if (!rowId || !UUID.test(rowId)) return [all, rowId ? [rowId] : []] as const;
@@ -340,9 +359,9 @@ export async function history(db: Db, userId: string, rowId?: string): Promise<H
     return [all, [rowId, ...same.map((r) => r.id)]] as const;
   });
   const entries = events.map(toEntry);
-  if (!rowId) return entries;
+  if (!rowId) return { entries, versions: [] };
   const ids = new Set(versions);
-  return entries.filter((e) => e.rows.some((id) => ids.has(id)));
+  return { entries: entries.filter((e) => e.rows.some((id) => ids.has(id))), versions: [...ids] };
 }
 
 /** The row a change is about, for its preview. */

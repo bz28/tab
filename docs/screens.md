@@ -501,3 +501,28 @@ The category search picks what you see: likely ones first, Enter on the highligh
 | "gift" in the category search | ![](design/before-review-cards-W1-picker-phone.png) | ![](design/W1-category-search-phone.png) | ![](design/W1-category-search-laptop.png) | ![](design/W1-category-search-dark-phone.png) |
 | The summary, Still no category | | ![](design/W3-still-no-category-phone.png) | ![](design/W3-still-no-category-laptop.png) | ![](design/W3-still-no-category-dark-phone.png) |
 | The queue, a tie first | | | ![](design/W5-tie-first-laptop.png) | |
+
+## Undoing a link
+
+Unlink sits on every link where it's listed, no sheet: a payment's **Linked to** (the purchase, whose share, how much), each share of a purchase ("Paid back by Sam Park · Venmo · Tue, Dec 22"), each payment on a person's page, and the Link and share sheets. A link whose payback put Sam on the purchase asks "Was Sam in it?" first ([decision](decisions/2026-12-31_undoing_a_link.md)). A type that takes shares or paybacks away says what, before saving.
+
+```mermaid
+flowchart LR
+  U["Unlink"] -->|"a plain link"| S["Saved · Undo"]
+  U -->|"this payback put Sam on it"| Q["Was Sam in it?"]
+  Q -->|"Sam wasn't in this"| S
+  Q -->|"Just unlink"| S
+  T["A new type"] -->|"takes shares or links away"| L["What goes, and what comes loose"] --> S
+```
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| A payment's Linked to | ![](design/unlink/phone-03-payment-linked-to.png) | |
+| Was Sam in it? | ![](design/unlink/phone-04-payment-question.png) | ![](design/unlink/laptop-04-payment-question.png) |
+| The same, Night | ![](design/unlink/phone-04-payment-question-night.png) | |
+| On a purchase's share | ![](design/unlink/phone-07-purchase-question.png) | ![](design/unlink/laptop-07-purchase-question.png) |
+| On a person's page | ![](design/unlink/phone-10-person-question.png) | ![](design/unlink/laptop-10-person-question-night.png) |
+| A new type says what comes off | ![](design/unlink/phone-11-retype-links-off.png) | ![](design/unlink/laptop-11-retype-links-off.png) |
+| The share sheet; beside Activity | | ![](design/unlink/laptop-13-share-sheet-question.png) ![](design/unlink/laptop-14-activity-beside.png) |
+
+Tests: Z5–Z11 in `apps/web/e2e/unlink.spec.ts` (phone and laptop); Z1–Z4, Z12 in `packages/ledger/test/unlink.test.ts`; Z1–Z3, Z10–Z12 in `apps/web/src/lib/server/labels/unlink.test.ts`.

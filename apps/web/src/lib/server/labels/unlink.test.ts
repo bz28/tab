@@ -170,9 +170,25 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
 
   test("Z12 a link that comes off any way but Unlink (Make it Income: they still owe) leaves Sam's share simply his: linked again, Unlink asks nothing", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
-    await d.ok({ kind: "setType", rowId: venmo, type: "Income" });
-    expect((await d.state()).ledger.labels[pietros]?.shares[1]).toEqual({ person: d.person("sam"), amount: -2000 });
+    const income = await d.ok({ kind: "setType", rowId: venmo, type: "Income" });
+    const after = await d.state();
+    expect(after.ledger.labels[pietros]?.shares[1]).toEqual({ person: d.person("sam"), amount: -2000 });
+    // What the history says came loose is flagged, to link again: the same as a refund's (round 2).
+    expect(income.after).toBe("Income, Sam Park's $20.00 link came loose");
+    expect(after.loose[venmo]).toEqual([{ kind: "link", share: sam, amount: 2000 }]);
     await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: sam }] });
     expect(await d.refused({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true })).toMatch(/wasn't added by this payment/);
+  });
+
+  test("Z10 on another payment's history, a change is named by which row it was made on, by identity, with its day when the names match", async () => {
+    const { pietros, venmo, sam } = await samPaidForPietros();
+    const second = await d.arrive({ amount: 500, name: "Sam Park", bankCategory: null, date: "2026-12-24", account: "venmo" });
+    await d.ok({ kind: "splitCustom", rowId: pietros, shares: [{ person: ME, amount: -3500 }, { person: d.person("sam"), amount: -2500 }] });
+    await d.ok({ kind: "link", paymentRowId: second, picks: [{ share: sam, amount: 500 }] });
+    const taken = await d.ok({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true });
+    const shown = await d.historyShown(second);
+    expect(shown.find((e) => e.id === taken.id)?.on).toBe("Sam Park · Dec 22, 2026");
+    // Its own history never names itself.
+    expect((await d.historyShown(venmo)).find((e) => e.id === taken.id)?.on).toBeUndefined();
   });
 });

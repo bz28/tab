@@ -24,7 +24,7 @@ import { filtersFrom, type Place } from "@/lib/tab/views";
 
 import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
 import { readState } from "./read";
-import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
+import { change, type ChangeResult, historyWithVersions, onOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -120,21 +120,14 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const rowId = typeof ask?.rowId === "string" ? ask.rowId : undefined;
   const limit = typeof ask?.limit === "number" && Number.isInteger(ask.limit) && ask.limit > 0 ? ask.limit : undefined;
   if (!rowId && ask?.about !== "categories") return { entries: [], here: [] };
-  const all = await historyOf(ownerDb(), user.id, rowId);
+  const { entries: all, versions } = await historyWithVersions(ownerDb(), user.id, rowId);
   const about = rowId ? all : all.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap"));
   const entries = limit ? about.slice(-limit) : about;
   const state = await readState(ownerDb(), user.id);
   const rows = new Set(state.ledger.rows.map((r) => r.id));
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
   return {
-    entries: entries.map((e) => {
-      // A change made on another row (a purchase whose payback came loose) names that row on this one's history.
-      // (Another version of this same row, a payment you added and edited, keeps its own name and isn't named.)
-      const here = state.ledger.rows.find((r) => r.id === rowId)?.name;
-      const other = rowId && e.entityId !== rowId ? state.ledger.rows.find((r) => r.id === e.entityId)?.name : undefined;
-      const on = other !== here ? other : undefined;
-      return { ...e, undoable: canUndo(state, e.patches), ...(on ? { on } : {}) };
-    }),
+    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches), ...onOf(state, e, rowId, versions) })),
     here: [...new Set(named)].filter((id) => rows.has(id)),
   };
 });

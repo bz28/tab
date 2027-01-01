@@ -11,7 +11,7 @@ import { screenOf } from "@/lib/server/screens/screens";
 import type { ScreenKey, TabView } from "@/lib/tab/screen";
 
 import { readTab, type TabRead } from "./read";
-import { change, runPairing, undo, type HistoryEntry } from "./write-path";
+import { change, historyWithVersions, onOf, runPairing, undo, type HistoryEntry } from "./write-path";
 
 /** A fresh fake user with the made-up December loaded, and short ways to change and read it. Tests only. */
 export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(0, 8)}`) {
@@ -43,6 +43,12 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
       return result.error;
     },
     change: (c: Change | unknown) => change(db, user.id, "user", c),
+    /** A row's history as its screen shows it: each entry with the row it was made on, when that's another row (`onOf`). */
+    async historyShown(rowId: string) {
+      const { entries, versions } = await historyWithVersions(db, user.id, rowId);
+      const state = (await readTab(db, user.id)).state;
+      return entries.map((e) => ({ ...e, ...onOf(state, e, rowId, versions) }));
+    },
     undo: (entryId: string) => undo(db, user.id, "user", entryId),
     view: (range: { from?: string; to?: string } = {}) => readTab(db, user.id, range),
     /** A screen as the browser gets it: only what it shows. */
