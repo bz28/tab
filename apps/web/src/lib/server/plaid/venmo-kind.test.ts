@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { readTab } from "@/lib/server/labels/read";
 import { history } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
-import { accountsFor } from "./accounts";
+import { loginsFor } from "./accounts";
 import { VENMO_INSTITUTION } from "./kind";
 import { type SyncDeps, syncItem } from "./sync";
 
@@ -182,7 +182,7 @@ describe.skipIf(!serverUrl)("Venmo known by its institution", () => {
   test("D10 Accounts and the ledger agree on which account is Venmo", async () => {
     await syncItem(deps(chase), chaseItem);
     await syncItem(deps(venmo), venmoItem);
-    const shown = await accountsFor(db, userId);
+    const shown = (await loginsFor(db, userId)).flatMap((l) => l.accounts);
     const ledger = (await december()).state.accounts;
     expect(shown.map((a) => [a.name, a.kind])).toEqual([
       ["TOTAL CHECKING", "checking"],
