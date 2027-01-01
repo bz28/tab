@@ -224,11 +224,11 @@ export function droppedLines(state: TabState, on?: (s: Settlement) => boolean): 
         const words = shareGone
           ? `The bank dropped ${what}: relink ${who}'s ${money(s.amount)}`
           : `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${money(s.amount)} on ${what} isn't paid back now`;
-        return { kind: "link", words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: { kind: "unlink", paymentRowId: s.paymentRowId, share: s.share } };
+        return { kind: "link", words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: takeOff(s) };
       }
       const rowId = "rowId" in s.share ? s.share.rowId : "";
       const words = `The bank dropped ${what}, so ${who}'s ${money(s.amount)} paid in cash isn't on anything now`;
-      return { kind: "cash", words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOffCash(state, s) };
+      return { kind: "cash", words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOff(s) };
     });
 }
 
@@ -248,20 +248,11 @@ export function rowLinks(state: TabState, rowId: RowId): { fromThis: LinkSettlem
 }
 type LinkSettlement = Extract<Settlement, { kind: "link" }>;
 
-/**
- * "It's handled" on cash through a row the bank dropped: it comes off. A mark of its own is unsettled; a piece of a
- * payment another way comes off that payment, which keeps covering what it still counts on (same day, how and note),
- * or goes when that was its last piece that counts.
- */
-function takeOffCash(state: TabState, s: Extract<Settlement, { kind: "cash" }>): Change {
-  const payment = s.cashPaymentId === undefined ? undefined : state.cashPayments.find((c) => c.id === s.cashPaymentId);
-  if (!payment) return { kind: "unsettle", settlement: "cash", share: s.share };
-  const still = state.ledger.settlements.filter(
-    (x): x is Extract<Settlement, { kind: "cash" }> => x.kind === "cash" && x.cashPaymentId === payment.id && settlementCounts(x, (id) => findRow(state.ledger, id)),
-  );
-  if (still.length === 0) return { kind: "removeCashPayment", id: payment.id };
-  const amount = still.reduce((total, x) => total + x.amount, 0);
-  return { kind: "paidAnotherWay", id: payment.id, person: payment.person, amount, date: payment.date, how: payment.how, ...(payment.note ? { note: payment.note } : {}), shares: still.map((x) => x.share) };
+/** "It's handled" on a payback through a row the bank dropped: exactly that settlement comes off (`takeOffDropped`). */
+function takeOff(s: Exclude<Settlement, { kind: "onMe" }>): Change {
+  return s.kind === "link"
+    ? { kind: "takeOffDropped", settlement: "link", share: s.share, paymentRowId: s.paymentRowId }
+    : { kind: "takeOffDropped", settlement: "cash", share: s.share, ...(s.cashPaymentId ? { cashPaymentId: s.cashPaymentId } : {}) };
 }
 
 /** Everything the Split and Link sheets show about one row. Null if it isn't yours (or isn't there). */

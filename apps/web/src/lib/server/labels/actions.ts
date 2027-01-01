@@ -63,6 +63,7 @@ export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
 export const pickTie = authedAction(act("pickTie"));
 export const dismissLoose = authedAction(act("dismissLoose"));
+export const takeOffDropped = authedAction(act("takeOffDropped"));
 /** Which dropped pending row a posted row replaced (E4): its labels move to the posted row, as you. */
 export const pickPending = authedAction((user, choice: { postedRowId: string; pendingRowId: string }) => {
   const { postedRowId, pendingRowId } = (typeof choice === "object" && choice !== null ? choice : {}) as Partial<typeof choice>;

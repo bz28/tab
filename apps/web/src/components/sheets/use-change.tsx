@@ -77,6 +77,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   deletePerson: actions.deletePerson,
   // "It's handled" on one loose flag.
   dismissLoose: actions.dismissLoose,
+  // "It's handled" on a payback through a row the bank dropped.
+  takeOffDropped: actions.takeOffDropped,
 };
 
 /**

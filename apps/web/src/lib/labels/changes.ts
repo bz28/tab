@@ -5,6 +5,7 @@
  * rule on the result and turns it into patches.
  */
 import {
+  droppedSettlements,
   ADDED_ROW_TYPES,
   applyRefund,
   asIsType,
@@ -143,6 +144,12 @@ export type Change =
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
   | { kind: "dismissLoose"; rowId: RowId; item: Loose }
+  /**
+   * "It's handled" on a payback through a row the bank dropped (`droppedSettlements`): that one settlement comes off,
+   * nothing else (a payment another way keeps its other pieces exactly, and goes when it was its last). No number
+   * moves: it already counts nowhere. Refused on a settlement that counts.
+   */
+  | { kind: "takeOffDropped"; settlement: "link" | "cash"; share: ShareRef; paymentRowId?: RowId | undefined; cashPaymentId?: string | undefined }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -755,6 +762,21 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       else delete loose[change.rowId];
       const what = change.item.kind === "refund" ? "a refund whose charge changed" : `${refWords(state, change.item.share)} ${money(change.item.amount)}`;
       return { next: { ...state, loose }, what: "Handled", before: `came loose: ${what}`, after: "handled", entityId: change.rowId, rowId: change.rowId, loose: [] };
+    }
+    case "takeOffDropped": {
+      const same = (x: Settlement) =>
+        x.kind === change.settlement &&
+        sameRef(x.share, change.share) &&
+        (x.kind !== "link" || x.paymentRowId === change.paymentRowId) &&
+        (x.kind !== "cash" || x.cashPaymentId === change.cashPaymentId);
+      const found = ledger.settlements.find(same);
+      if (!found) return "That's already handled";
+      if (!droppedSettlements(ledger).some((x) => x === found)) return "That still counts: unlink it instead";
+      const next = withLedger(state, { ...ledger, settlements: ledger.settlements.filter((x) => x !== found) });
+      // In the history of the row still here (the payment, or for cash the purchase): where the flag was.
+      const rowId = found.kind === "link" ? found.paymentRowId : "rowId" in found.share ? found.share.rowId : undefined;
+      const how = found.kind === "link" ? "payback" : "paid in cash";
+      return { next, what: "Handled", before: `the bank dropped a row: ${refWords(state, found.share, found.amount)} ${how}`, after: "taken off", entityId: rowId ?? "", ...(rowId ? { rowId } : {}), loose: [] };
     }
     case "pickTie": {
       const row = editableRow(state, change.rowId);

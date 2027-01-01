@@ -102,7 +102,7 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
     expect(await undo(db, x.userId, "user", handled!.id)).toEqual({ ok: false, error: "The bank dropped that purchase, so nothing can be paid back on it now" });
   });
 
-  test("E14 a payment another way on a dropped charge: It's handled takes that piece off the payment, which keeps covering the rest", async () => {
+  test("E14 a payment another way on a dropped charge: It's handled takes exactly that piece off; the payment's other pieces stay as they were", async () => {
     const x = await setup();
     const tacos = await withUser(db, x.userId, async (tx) => {
       const [r] = await tx.insert(s.transactions).values({ userId: x.userId, accountId: (await tx.select().from(s.accounts))[0]!.id, provider: "fixture", providerTransactionId: `t-${crypto.randomUUID()}`, amountCents: -4000, currency: "USD", postedDate: "2026-12-12", pending: false, merchant: "Made-up Tacos", bankCategory: "FOOD_AND_DRINK", raw: { fixture: true } }).returning({ id: s.transactions.id });
@@ -117,22 +117,25 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
     let tab = await readTab(db, x.userId);
     const [flag] = personSheet(tab.state, x.sam)!.dropped;
     expect(flag?.words).toBe("The bank dropped Made-up Bistro, so Sam Park's $30.00 paid in cash isn't on anything now");
-    expect(flag?.handled).toMatchObject({ kind: "paidAnotherWay", amount: 2000, shares: [{ rowId: tacos, person: x.sam }] });
+    expect(flag?.handled).toMatchObject({ kind: "takeOffDropped", settlement: "cash", share: { rowId: x.dinner, person: x.sam } });
+    const others = tab.state.ledger.settlements.filter((x2) => !("rowId" in x2.share && x2.share.rowId === x.dinner));
     await x.ok(flag!.handled);
     tab = await readTab(db, x.userId);
+    // Exactly that piece came off: every other settlement is as it was, the tacos' piece at its own $20.00.
+    expect(tab.state.ledger.settlements.filter((x2) => !("rowId" in x2.share && x2.share.rowId === x.dinner))).toEqual(others);
     expect(personSheet(tab.state, x.sam)!.dropped).toEqual([]);
     expect(personSheet(tab.state, x.sam)!.items.filter((i) => i.kind === "cashPayment").map((i) => i.amount)).toEqual([2000]);
     expect(check(tab.state.ledger)).toEqual([]);
   });
 
-  test("E14 a payment another way whose only piece is on a dropped charge: It's handled removes the payment", async () => {
+  test("E14 a payment another way whose only piece is on a dropped charge: It's handled takes it off, and the empty payment goes with it", async () => {
     const x = await setup();
     await x.ok({ kind: "unlink", paymentRowId: x.zelle, share: { rowId: x.dinner, person: x.sam } });
     await x.ok({ kind: "paidAnotherWay", person: x.sam, amount: 3000, date: "2026-12-13", how: "Cash" });
     x.bank.remove("pend-dinner");
     await x.sync();
     const [flag] = personSheet((await readTab(db, x.userId)).state, x.sam)!.dropped;
-    expect(flag?.handled?.kind).toBe("removeCashPayment");
+    expect(flag?.handled?.kind).toBe("takeOffDropped");
     await x.ok(flag!.handled);
     const tab = await readTab(db, x.userId);
     expect([personSheet(tab.state, x.sam)!.dropped, tab.state.cashPayments, check(tab.state.ledger)]).toEqual([[], [], []]);
@@ -158,5 +161,11 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
     await x.sync();
     expect(await show(x.userId, x.sam)).toEqual({ card: 0, home: 0, homeList: [], people: [0, [0]], notLinked: { cents: 0, payments: 0 }, problems: [] });
     expect(personSheet((await readTab(db, x.userId)).state, x.sam)!.dropped).toEqual([]);
+  });
+
+  test("E14 It's handled never takes off a payback that still counts", async () => {
+    const x = await setup();
+    const r = await change(db, x.userId, "user", { kind: "takeOffDropped", settlement: "link", share: { rowId: x.dinner, person: x.sam }, paymentRowId: x.zelle });
+    expect(r).toEqual({ ok: false, error: "That still counts: unlink it instead" });
   });
 });
