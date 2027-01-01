@@ -179,7 +179,7 @@ If Jordan had already paid you back, his payment comes loose. It waits for you t
 Split modes:
 
 - **Even**: split to the cent.
-- **Custom amounts**: start from the amounts on screen (switching from Even keeps the even amounts). You type everyone else's; **you take whatever is left**, so they always add up. Type your own and that stops: then the sheet says what's still to assign, or how far over the shares go.
+- **Custom amounts**: start from the amounts on screen (switching from Even keeps the even amounts). You type everyone else's; **you take whatever is left**, so they always add up. Type your own and that stops: then it says what's **left to place** ("$30.00 left to place"), with **Put it on me** to take it yourself in one tap, or how far over the shares go. The Split sheet and the review card's amounts are the same piece (`customSplit` in `lib/labels/custom-split.ts`, on the ledger's `restOnMe` and `leftToPlace`). Taking someone out says where their share goes before you save ("Sam Park's $40.00 spreads to Alex Chen and you, $20.00 each."), read off the split the save itself leaves (`sharesWithout`).
 - **Just me**: the whole row is yours.
 - **Not mine**: bought entirely for someone else. Your share is $0.
 
