@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { addRows } from "./seed-accounts";
-import { expect, expectFitsWidth, screenshot, test } from "./december";
+import { expect, expectFitsWidth, screenshot, test, openPaidBack } from "./december";
 
 /**
  * Undoing a link, from wherever it shows (O5–O9), at phone and laptop size on a fresh made-up December. Fake data:
@@ -109,6 +109,7 @@ test("O7 a person's page shows what each payment from them is linked to, with Un
   await samPaidForPietros(page);
   // Alex's $70 Venmo paid his Ticketmaster share: an ordinary link.
   await open(page, `/people/${december.people["alex"]}`);
+  await openPaidBack(page);
   const tickets = page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Ticketmaster" });
   await expect(tickets).toHaveCount(1);
   await expectFitsWidth(page);
@@ -118,6 +119,7 @@ test("O7 a person's page shows what each payment from them is linked to, with Un
   await expect(page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Ticketmaster" })).toHaveCount(0);
   // Sam's page: his Venmo, linked to Pietro's, asks.
   await open(page, `/people/${december.people["sam"]}`);
+  await openPaidBack(page);
   const line = page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Pietro's Pizzeria" });
   await line.getByRole("button", { name: /^Unlink/ }).click();
   await expect(question(page)).toBeVisible();
@@ -131,6 +133,8 @@ test("O7 a person's page shows what each payment from them is linked to, with Un
   await expect(page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Pietro's Pizzeria" })).toHaveCount(1);
   // The page's one notice goes after 5 seconds, as the row screen's does, so it never stays over the history's last line.
   await expect(page.getByTestId("row-notice")).not.toContainText("Undone", { timeout: 8000 });
+  // Taking Sam off Pietro's left him nothing settled, so the fold went; Undo brought it back, folded.
+  await openPaidBack(page);
   await page.locator('[data-testid="person-item"]').last().scrollIntoViewIfNeeded();
   await page.locator('[data-testid="person-item"]').last().getByRole("button").or(page.locator('[data-testid="person-item"]').last().getByRole("link")).first().click({ trial: true });
 });

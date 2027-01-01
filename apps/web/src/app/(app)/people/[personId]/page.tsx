@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { CircleCheck } from "lucide-react";
+import { ChevronDown, CircleCheck } from "lucide-react";
 
 import { Term } from "@/components/info-tip";
 import { AllSquare } from "@/components/people/all-square";
@@ -12,7 +12,9 @@ import { Avatar } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 
-import { formatDay, todayIn, yearIn } from "@/lib/dates";
+import { formatDay, formatMonth, todayIn, yearIn } from "@/lib/dates";
+import { formatCount } from "@/lib/counts";
+import { personSections, shareStatus, type HistoryLine } from "@/lib/labels/person-history";
 import { calendarNow } from "@/lib/server/clock";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { owedBeforeTabLabel, paidHowWords, sentence } from "@/lib/labels/words";
@@ -28,8 +30,9 @@ export const metadata: Metadata = { title: "Person · Tab" };
 
 /**
  * One person's card, all time. First, their money in that's waiting to link; then what they owe you today, and the
- * tiles: paid for them, paid back, on me (shown for interest, already your spend) and owes you today. Below: every
- * share and payback with them, newest first.
+ * tiles: paid for them, paid back, on me (shown for interest, already your spend) and owes you today. Below: Open,
+ * what they still owe you for (each share with where it stands), then the settled history folded under "Paid back ·
+ * N", by month, one line per payment with the pieces it paid under it (`personSections`).
  */
 export default async function PersonPage({
   params,
@@ -56,6 +59,7 @@ export default async function PersonPage({
   const closedBy = card.owesYou === 0 ? sheet.closedBy : null;
   const newest = closedBy?.kind === "link" ? sheet.items.find((i) => i.kind === "link" && i.payment.id === closedBy.paymentRowId) : undefined;
   const covered = newest?.kind === "link" ? sheet.items.filter((i) => i.kind === "link" && i.payment.id === newest.payment.id) : [];
+  const sections = personSections(sheet.items);
   const facts = {
     person: personId,
     name,
@@ -131,22 +135,60 @@ export default async function PersonPage({
             </Button>
           )}
 
-          <section aria-labelledby="history" className="flex flex-col gap-1">
-            <h2 id="history" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
-              Why: with {first}, newest first
-            </h2>
-            {sheet.items.length === 0 ? (
-              <p className="rounded-xl border bg-card p-4 text-muted-foreground">Nothing with {first} yet.</p>
-            ) : (
-              <ul className="divide-y border-y">
-                {sheet.items.map((item) => (
-                  <li key={item.key} data-testid="person-item" data-kind={item.kind}>
-                    <Item item={item} personId={personId} name={name} back={here} year={year} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {sheet.items.length === 0 ? (
+            <p className="rounded-xl border bg-card p-4 text-muted-foreground">Nothing with {first} yet.</p>
+          ) : (
+            <>
+              <section aria-labelledby="open" data-testid="person-open" className="flex flex-col gap-1">
+                <h2 id="open" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
+                  Open · what {first} still owes you for
+                </h2>
+                {sections.open.length === 0 ? (
+                  <p className="py-2 text-muted-foreground">Nothing open: every share with {first} is settled.</p>
+                ) : (
+                  <ul className="divide-y border-y">
+                    {sections.open.map((item) => (
+                      <li key={item.key} data-testid="person-item" data-kind={item.kind}>
+                        <Item item={item} personId={personId} name={name} back={here} year={year} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+              {sections.paidBackCount > 0 && (
+                // Folded: the settled history is there to look back on, not to scroll past to see what's open.
+                <details data-testid="person-paid-back" className="group/paid flex flex-col">
+                  <summary className="tap flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-md text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase marker:content-none">
+                    {/* Plain words: a button inside the summary (an ⓘ) would take the tap meant to open it. */}
+                    <span>Paid back · {formatCount(sections.paidBackCount)}</span>
+                    <ChevronDown aria-hidden className="size-4 transition-transform group-open/paid:rotate-180" />
+                  </summary>
+                  <div className="flex flex-col gap-4 pt-1">
+                    {sections.paidBack.map((group) => (
+                      <section key={group.month} aria-label={formatMonth(group.month)} className="flex flex-col gap-1">
+                        <h3 data-testid="paid-back-month" className="text-caption font-semibold text-muted-foreground">
+                          {formatMonth(group.month)}
+                        </h3>
+                        <ul className="divide-y border-y">
+                          {group.lines.map((line) =>
+                            line.kind === "payment" ? (
+                              <li key={line.key} data-testid="person-payment">
+                                <Payment line={line} personId={personId} name={name} back={here} year={year} />
+                              </li>
+                            ) : (
+                              <li key={line.key} data-testid="person-item" data-kind={line.kind}>
+                                <Item item={line} personId={personId} name={name} back={here} year={year} />
+                              </li>
+                            ),
+                          )}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </>
+          )}
         </PersonActions>
       </div>
     </Screen>
@@ -195,7 +237,7 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
       return line(
         `/activity/${item.row.id}/share/${personId}${q}`,
         item.row.name,
-        `${formatDay(item.date, year)} · their share${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
+        `${formatDay(item.date, year)} · their share · ${shareStatus(item)}`,
         <span className="flex flex-col items-end">
           <Money cents={item.amount} className="font-medium" />
           <span className="text-caption text-muted-foreground">paid for them</span>
@@ -205,24 +247,16 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
       return line(
         null,
         owedBeforeTabLabel(name),
-        `${formatDay(item.date, year)}${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
+        `${formatDay(item.date, year)} · ${shareStatus(item)}`,
         <Money cents={item.amount} className="font-medium" />,
       );
     case "link":
-      // The payment, what it's linked to, and Unlink right there (it asks first when this payback made the share).
+      // One piece of a payment (`Payment` draws them under it): what it paid, how much, and Unlink right there (it
+      // asks first when this payback made the share).
       return (
-        <div className="flex flex-wrap items-center gap-x-2">
-          <div className="min-w-0 flex-1">
-            {line(
-              `/activity/${item.payment.id}/link${q}`,
-              `${item.payment.name} · ${item.payment.account}`,
-              `${formatDay(item.date, year)} · linked to ${item.what}`,
-              <span className="flex flex-col items-end">
-                <Money cents={item.amount} className="font-medium text-positive" />
-                <span className="text-caption text-muted-foreground">paid back</span>
-              </span>,
-            )}
-          </div>
+        <div className="flex min-h-11 items-center gap-3 py-1 pl-5">
+          <span className="min-w-0 flex-1 truncate text-caption">linked to {item.what}</span>
+          <Money cents={item.amount} className="text-caption font-medium text-positive" />
           <PersonUnlink paymentRowId={item.payment.id} share={item.share} made={item.made} who={name} purchase={item.what} amount={formatCents(item.amount)} />
         </div>
       );
@@ -271,4 +305,33 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
         </span>,
       );
   }
+}
+
+/** One payment from them, one line: where it came from, the day, what it paid back in all, and each piece under it. */
+function Payment({ line, personId, name, back, year }: { line: Extract<HistoryLine, { kind: "payment" }>; personId: string; name: string; back: string; year: string }) {
+  const q = `?back=${encodeURIComponent(back)}`;
+  return (
+    <div className="flex flex-col pb-1">
+      <Link href={`/activity/${line.payment.id}/link${q}`} className="flex min-h-14 items-center gap-3 py-2 transition-colors hover:bg-accent">
+        <span aria-hidden className="size-2 shrink-0 rounded-full bg-positive" />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium">
+            {line.payment.name} · {line.payment.account}
+          </span>
+          <span className="text-caption text-muted-foreground">{formatDay(line.date, year)}</span>
+        </span>
+        <span className="flex flex-col items-end">
+          <Money cents={line.amount} className="font-medium text-positive" />
+          <span className="text-caption text-muted-foreground">paid back</span>
+        </span>
+      </Link>
+      <ul aria-label={`What the ${formatCents(line.amount)} paid`} className="flex flex-col">
+        {line.pieces.map((piece) => (
+          <li key={piece.key} data-testid="person-item" data-kind="link">
+            <Item item={piece} personId={personId} name={name} back={back} year={year} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }

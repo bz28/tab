@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, runDecember, screenshot, test } from "./december";
+import { expect, expectFitsWidth, runDecember, screenshot, test, openPaidBack } from "./december";
 
 const DECEMBER = "/?p=month&from=2026-12-01";
 
@@ -135,6 +135,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
     expect(owesYou, "the card's owes you is its People line").toBe(listed);
     expect(paidFor - paidBack, "paid for − paid back = owes you").toBe(owesYou);
     // Their history adds up to the card: shares and starting balances, less on me, are paid for them; links and cash are paid back.
+    await openPaidBack(page);
     const sum = async (kinds: string[]) => {
       let total = 0;
       for (const kind of kinds) for (const item of await page.locator(`[data-testid="person-item"][data-kind="${kind}"]`).all()) total += await cents(item.locator('[data-slot="money"]').first());

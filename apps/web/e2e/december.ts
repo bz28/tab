@@ -76,3 +76,13 @@ export async function confirmDrafts(page: import("@playwright/test").Page): Prom
   await expect(page.getByTestId("review-saved").or(page.getByTestId("review-notice"))).toBeVisible({ timeout: 15_000 });
   return lines;
 }
+
+/** A person's page folds what's settled under "Paid back · N": opens it (if it's there and closed) to reach those lines. */
+export async function openPaidBack(page: import("@playwright/test").Page) {
+  // The page is on screen first (a tap from People lands a moment later than the network goes quiet).
+  await page.getByTestId("person-card").waitFor();
+  await page.getByTestId("person-open").or(page.getByText(/^Nothing with .* yet\.$/)).first().waitFor();
+  const fold = page.getByTestId("person-paid-back");
+  if ((await fold.count()) === 0) return;
+  if ((await fold.getAttribute("open")) === null) await fold.locator("summary").click();
+}
