@@ -12,7 +12,8 @@ import {
   nameKey,
   NEW_YORK,
   purchaseDate,
-  shareTenths,
+  percentTenths,
+  placeNameOf,
   spendGroupOf,
   sum,
   totals,
@@ -35,7 +36,7 @@ import { findCategory, parentsOf } from "@/lib/tab/views";
  * What Insights shows for a month or a year, worked out on the server from your whole state. Every number is the
  * ledger's your spend: the period's is `totals` (Home's own number), and each breakdown is `yourSpendBy` over
  * `rowTotals`, the one definition both add up, so the parts add up to it exactly; `compareSpend`, `leadingChange`,
- * `averageCents` and `shareTenths` compare them. This only picks the parts and names them. The browser gets these
+ * `averageCents` and `percentTenths` compare them. This only picks the parts and names them. The browser gets these
  * numbers, never the payments behind them; each one opens Activity for exactly those payments (`lib/tab/insights.ts`).
  */
 
@@ -56,7 +57,7 @@ function lineOf(state: TabState, c: SpendChange, whole: number, own = false): In
     change: c.change,
     payments: c.payments,
     paymentsBefore: c.paymentsBefore,
-    share: shareTenths(c.now, whole),
+    percent: percentTenths(c.now, whole),
     ...(own ? { own: true } : {}),
   };
 }
@@ -98,21 +99,13 @@ function placesOf(state: TabState, range: Range, top: number, keep: Keep): Insig
   const keys = new Set(shown.map((p) => p.key));
   // Each place's categories, biggest first: the first is the one its sub-line names.
   const kinds = yourSpendBy(ledger, range, (row, categoryId) => (keep(categoryId) && keys.has(nameKey(row.name)) ? JSON.stringify([nameKey(row.name), categoryId]) : null));
-  // Its name as the newest payment there writes it ("Blue Bottle Coffee", not "BLUE BOTTLE COFFEE" from March).
-  const names = new Map<string, { name: string; day: string }>();
-  for (const row of ledger.rows) {
-    const key = nameKey(row.name);
-    if (row.removed || !keys.has(key)) continue;
-    const day = purchaseDate(row, NEW_YORK);
-    const seen = names.get(key);
-    if (!seen || day > seen.day) names.set(key, { name: row.name.trim(), day });
-  }
   return shown.map((p) => {
     const kind = kinds.map((k) => JSON.parse(k.key) as [string, CategoryId | null]).find(([place]) => place === p.key);
     const categoryId = kind?.[1] ?? null;
     return {
       key: p.key,
-      name: names.get(p.key)?.name ?? p.key,
+      // As its newest payment writes it: the same rule Activity's line names it by (`placeNameOf`).
+      name: placeNameOf(ledger.rows, p.key, NEW_YORK) ?? p.key,
       category: categoryId ? (findCategory(state, categoryId)?.name ?? null) : null,
       yourSpend: p.yourSpend,
       payments: p.payments,

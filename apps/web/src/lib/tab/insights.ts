@@ -38,8 +38,8 @@ export interface InsightsLine {
   /** Payments behind `now`, and behind `before`. */
   payments: number;
   paymentsBefore: number;
-  /** Share of the period's your spend, in tenths of a percent (the Year view); none when the period's your spend is $0 or less. */
-  share: number | null;
+  /** Its percent of the period's your spend, in tenths (the Year view); none when the period's your spend is $0 or less. ("Percent", never "share": a share is one person's part of a row.) */
+  percent: number | null;
   /** Only for the category's own payments (on the parent itself, not in a subcategory): Activity's `own`. */
   own?: boolean;
 }
@@ -163,8 +163,8 @@ export function changeWords(line: Pick<InsightsLine, "now" | "before" | "change"
   return moveWords(line.change);
 }
 
-/** A share in tenths of a percent, in words: 616 → "61.6%". */
-export function shareWords(tenths: number): string {
+/** A percent in tenths, in words: 616 → "61.6%". */
+export function percentWords(tenths: number): string {
   const sign = tenths < 0 ? "−" : "";
   const size = Math.abs(tenths);
   return `${sign}${Math.floor(size / 10)}.${size % 10}%`;

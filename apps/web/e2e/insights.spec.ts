@@ -50,6 +50,9 @@ test("Y8 Insights is a tab on both widths, and Home's By category opens it on th
   await page.getByRole("link", { name: "Year" }).click();
   await expect(page.getByTestId("insights-period")).toHaveText("2026");
   await expect(page.getByTestId("insights-change")).toContainText("a month");
+  // A category's part of the year is a percent, never "share" (one person's part of a payment, in Tab's words).
+  await expect(page.locator("#by-category").locator("..").locator("..")).not.toContainText(/\bshare\b/i);
+  await expect(page.locator("main")).toContainText("% of");
   await page.getByTestId("insights-previous").click();
   await expect(page.getByTestId("insights-period")).toHaveText("2025");
   await expectFitsWidth(page);
@@ -86,6 +89,19 @@ test("Y9 every number on Insights opens exactly its payments: your spend, the mo
 
   // The months as a list: December's amount is your spend, and opens the same payments.
   await page.getByText("Each month as a list").first().click();
+  if (isPhone(testInfo)) {
+    // On a touch screen a column is too narrow to tap, so it isn't a control; each month's name in the list is, 44px.
+    expect(await page.getByTestId("month-bar").first().evaluate((el) => getComputedStyle(el.closest("ol") ?? el).pointerEvents)).toBe("none");
+    for (const open of await page.getByTestId("month-open").all()) {
+      const box = await open.boundingBox();
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    await page.getByTestId("month-open").filter({ hasText: "Nov 2026" }).click();
+    await expect(page.getByTestId("insights-period")).toHaveText("November 2026");
+    await open(page, DECEMBER);
+    await page.getByText("Each month as a list").first().click();
+  }
   const decemberAmount = page.getByTestId("month-amount").last();
   expect(await cents(decemberAmount)).toBe(total);
   await opensItsPayments(page, decemberAmount, total, "December's bar");
@@ -140,9 +156,20 @@ test("Y10 a category opens (its own screen on a phone, beside the table on a lap
   expect(await cents(page.getByTestId("counted-amount"))).toBe(amount);
   await expect(page.getByTestId("activity-summary")).toContainText(`${payments} payments`);
   await screenshot(page, testInfo, "insights-category-payments", { fullPage: false });
-  // The category's chip takes the filter off.
-  await page.getByRole("button", { name: "Food & drink: take this filter off" }).click();
+  // The category's chip is in view as the list opens (never scrolled off on a phone), and takes the filter off.
+  const chip = page.getByRole("button", { name: "Food & drink: take this filter off" });
+  await expect(chip).toBeInViewport({ ratio: 1 });
+  await chip.click();
   await expect(page.getByTestId("counted-heading")).not.toContainText("Food & drink");
+  // A category with one payment reads "See the 1 payment", never "1 payments".
+  await open(page, DECEMBER);
+  const fees = isPhone(testInfo)
+    ? page.getByTestId("insights-line").filter({ hasText: "Fees" }).getByRole("link")
+    : page.getByTestId("insights-row").filter({ hasText: "Fees" }).getByRole("link").first();
+  await fees.click();
+  await page.waitForURL(/c=/);
+  await expect(page.getByTestId("category-your-spend")).toHaveAttribute("aria-label", /See the 1 payment$/);
+
 });
 
 test("Y12 finding and changing a category from Insights: Food & drink, then Rename (2 taps); Edit categories opens Categories and comes back", async ({ page }, testInfo) => {
@@ -183,7 +210,11 @@ test("Y12 finding and changing a category from Insights: Food & drink, then Rena
     // The laptop's sidebar leads there too, current there instead of Accounts.
     const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
     await nav.getByRole("link", { name: "Categories" }).click();
+    await page.waitForURL((url) => url.pathname === "/accounts/categories");
     await expect(nav.getByRole("link", { name: "Categories" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "Accounts" })).not.toHaveAttribute("aria-current", "page");
+    // Its way back names where you came from, not Accounts.
+    await page.locator("main header").getByRole("link", { name: "Insights" }).click();
+    await page.waitForURL((url) => url.pathname === "/insights");
   }
 });

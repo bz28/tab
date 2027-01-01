@@ -2,10 +2,11 @@
 
 import { ChartColumn, House, Inbox, Landmark, List, Tags, Users } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSelectedLayoutSegments } from "next/navigation";
+import { usePathname, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 
 import { notSaved, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
+import { categoriesHref } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 export const navItems = [
@@ -75,7 +76,11 @@ export function BottomBar() {
  */
 export function Sidebar() {
   const pathname = usePathname();
+  const search = useSearchParams().toString();
   const here = currentOf(sidebarItems.map((i) => i.href), pathname);
+  // Categories comes back to the screen you opened it from ("‹ Insights"); on Categories itself it keeps its own way back.
+  const hrefOf = (href: string) =>
+    href !== "/accounts/categories" ? href : here === href ? `${pathname}${search ? `?${search}` : ""}` : categoriesHref(`${pathname}${search ? `?${search}` : ""}`);
   const queue = reviewQueue(useTabView());
   const reviewCount = queueCounts(queue).left;
   // Of those, the answers not saved yet: said under To review, in amber, while any wait.
@@ -92,7 +97,7 @@ export function Sidebar() {
             return (
               <li key={href} className="relative">
                 <Link
-                  href={href}
+                  href={hrefOf(href)}
                   aria-current={current ? "page" : undefined}
                   className={cn(
                     "flex h-11 items-center gap-3 rounded-xl px-3 transition-colors",

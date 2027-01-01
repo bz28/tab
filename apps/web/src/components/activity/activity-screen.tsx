@@ -358,12 +358,7 @@ export function ActivityScreen() {
             <X className="size-3.5" aria-hidden />
           </button>
         )}
-        {views.map((v) => (
-          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
-            {v.label}
-          </Chip>
-        ))}
-        {/* The filters that are on, each one tap to take off. */}
+        {/* The filters that are on, each one tap to take off: first after the dates, so on a phone they're in view, never scrolled off. */}
         {onFilters.map((f) => (
           <button
             key={f.key}
@@ -373,9 +368,14 @@ export function ActivityScreen() {
             aria-label={`${f.label}: take this filter off`}
             className="tap inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-soft px-3 text-caption font-medium text-primary-soft-foreground"
           >
-            {f.label}
-            <X className="size-3.5" aria-hidden />
+            <span className="max-w-[13rem] truncate">{f.label}</span>
+            <X className="size-3.5 shrink-0" aria-hidden />
           </button>
+        ))}
+        {views.map((v) => (
+          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
+            {v.label}
+          </Chip>
         ))}
       </div>
 

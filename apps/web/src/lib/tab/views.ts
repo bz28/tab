@@ -6,8 +6,8 @@
 import {
   COUNTED,
   ME,
-  nameKey,
   NEW_YORK,
+  placeNameOf,
   purchaseDate,
   type Account,
   type CategoryId,
@@ -36,12 +36,22 @@ export interface RowView extends SavedRow {
 
 // ---------------------------------------------------------------- categories
 
-/** Categories, opened from somewhere (`?back=` on its address): Home, the row or review card whose picker opened it, or Accounts. Only Tab's own paths, never another site. */
+/**
+ * Categories, opened from somewhere (`?back=` on its address): the way back names where you came from (Home, Insights,
+ * Activity, To review, People, Accounts) and keeps that screen's own query (the month it showed). Only Tab's own paths
+ * (letters, digits and `-` in the path, a plain query), never another site.
+ */
 export function categoriesBack(path: string | undefined): { href: string; label: string } {
-  if (path === "/") return { href: "/", label: "Home" };
-  // Insights, on the month or year it showed (its own address's query, nothing else).
-  if (path && /^\/insights(\?[\w=&%.-]*)?$/.test(path)) return { href: path, label: "Insights" };
-  if (path && /^\/(activity|review)(\/[\w-]+)?$/.test(path)) return { href: path, label: "Back" };
+  const places: [RegExp, string][] = [
+    [/^\/$/, "Home"],
+    [/^\/insights$/, "Insights"],
+    [/^\/activity$/, "Activity"],
+    [/^\/(activity|review)(\/[\w-]+)?$/, "Back"],
+    [/^\/people(\/[\w-]+)?$/, "People"],
+  ];
+  const [, pathPart = ""] = /^([^?]*)(\?[\w=&%.,+-]*)?$/.exec(path ?? "") ?? [];
+  const found = places.find(([re]) => re.test(pathPart));
+  if (path && found) return { href: path, label: found[1] };
   return { href: "/accounts", label: "Accounts" };
 }
 
@@ -213,9 +223,9 @@ export function activityQuery(params: Record<string, string | string[] | undefin
  */
 export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
 
-/** A place (`Filters.place`, a `nameKey`) as its payments write it, from the rows a view holds; the key itself when none is here. */
+/** A place (`Filters.place`, a `nameKey`) as its newest payment writes it (`placeNameOf`, Insights' rule), from the rows a view holds; the key itself when none is here. */
 export function placeName(view: Pick<Rows, "rows">, place: string): string {
-  return view.rows.find((r) => nameKey(r.row.name) === place)?.row.name.trim() ?? place;
+  return placeNameOf(view.rows.map((r) => r.row), place, NEW_YORK) ?? place;
 }
 
 /** Everyone a row is about besides you, in the order they're on it: the people in its shares, and whose shares a payment pays back. */

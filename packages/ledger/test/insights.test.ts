@@ -13,8 +13,9 @@ import {
   ME,
   NEW_YORK,
   onMe,
+  placeNameOf,
   rowTotals,
-  shareTenths,
+  percentTenths,
   spendGroups,
   splitEven,
   sum,
@@ -200,17 +201,32 @@ describe("Y. Insights", () => {
     expect(UNCATEGORIZED).toBe("uncategorized");
   });
 
-  test("Y4 an average to the cent, halves away from zero, and a share in tenths of a percent", async () => {
+  test("Y14 a place is named as its newest payment writes it, whatever order the rows come in", async () => {
+    const rows = [
+      row({ id: "b", amount: -650, postedDate: "2026-03-02", name: "BLUE BOTTLE  COFFEE" }),
+      row({ id: "a", amount: -650, postedDate: "2026-12-11", name: " Blue Bottle Coffee " }),
+      row({ id: "c", amount: -650, postedDate: "2026-12-11", name: "Blue bottle coffee" }),
+      row({ id: "d", amount: -650, postedDate: "2026-12-30", name: "BLUE BOTTLE COFFEE", removed: true }),
+    ];
+    // December 11's two: the smaller id wins the tie; the removed one from the 30th never names it.
+    expect(placeNameOf(rows, "blue bottle coffee", NEW_YORK)).toBe("Blue Bottle Coffee");
+    await fc.assert(fc.property(fc.shuffledSubarray(rows, { minLength: rows.length }), (shuffled) => {
+      expect(placeNameOf(shuffled, "blue bottle coffee", NEW_YORK)).toBe("Blue Bottle Coffee");
+    }));
+    expect(placeNameOf(rows, "uber", NEW_YORK)).toBeNull();
+  });
+
+  test("Y4 an average to the cent, halves away from zero, and a percent in tenths", async () => {
     expect(averageCents([])).toBeNull();
     expect(averageCents([100, 200])).toBe(150);
     expect(averageCents([1, 2])).toBe(2); // 1.5 → 2
     expect(averageCents([-1, -2])).toBe(-2);
     expect(averageCents([1, 0, 0])).toBe(0);
     expect(averageCents([4_936_887, ...Array<number>(11).fill(0)])).toBe(411_407); // $49,368.87 over 12 months: $4,114.07
-    expect(shareTenths(3_041_240, 4_936_887)).toBe(616);
-    expect(shareTenths(1, 0)).toBeNull();
-    expect(shareTenths(1, -5)).toBeNull();
-    expect(shareTenths(-500, 1000)).toBe(-500);
+    expect(percentTenths(3_041_240, 4_936_887)).toBe(616);
+    expect(percentTenths(1, 0)).toBeNull();
+    expect(percentTenths(1, -5)).toBeNull();
+    expect(percentTenths(-500, 1000)).toBe(-500);
     await fc.assert(
       fc.property(fc.array(fc.integer({ min: -1_000_000, max: 1_000_000 }), { minLength: 1, maxLength: 24 }), (xs) => {
         const avg = averageCents(xs) ?? 0;

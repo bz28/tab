@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ConnectFirst } from "@/components/accounts/connect-first";
-import { CategorySheet } from "@/components/categories/category-sheet";
+import { CategorySheet, paymentsWord } from "@/components/categories/category-sheet";
 import { CategoryDot } from "@/components/category-dot";
 import { Term } from "@/components/info-tip";
 import { HeroMoney, Money } from "@/components/money";
@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { activityHref, changeWords, insightsHref, lineFilters, moveWords, shareWords, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
+import { activityHref, changeWords, insightsHref, lineFilters, moveWords, percentWords, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
 import { periodLabel, type Period } from "@/lib/tab/period";
 import { categoriesHref, type Filters } from "@/lib/tab/views";
 import { useTabView } from "@/lib/tab/store";
@@ -78,7 +78,7 @@ export function InsightsScreen({ period, today }: { period: Period; today: strin
               {months ? "By category" : "Where it went"}
             </SectionHeading>
             {/* Which bar is which (the laptop's table names its columns instead). */}
-            <div className="-mt-1 lg:hidden">{months ? <CompareKey period={period} previous={view.previous} color={null} /> : <span className="text-caption text-muted-foreground">Share of your spend</span>}</div>
+            <div className="-mt-1 lg:hidden">{months ? <CompareKey period={period} previous={view.previous} color={null} /> : <span className="text-caption text-muted-foreground">% of your spend</span>}</div>
             {view.lines.length === 0 ? (
               <p className="text-muted-foreground">Nothing spent in {periodLabel(period)}.</p>
             ) : (
@@ -133,7 +133,7 @@ function Headline({ view, period }: { view: InsightsView; period: Period }) {
       <Link
         href={activityHref(period)}
         data-testid="insights-your-spend"
-        aria-label={`Your spend in ${periodLabel(period)}: ${formatCents(view.yourSpend)}. See the ${view.payments} payments`}
+        aria-label={`Your spend in ${periodLabel(period)}: ${formatCents(view.yourSpend)}. See the ${paymentsWord(view.payments)}`}
         className="w-fit rounded-md text-[4rem] outline-none focus-visible:ring-[3px] focus-visible:ring-ring md:text-[5rem]"
       >
         <HeroMoney cents={view.yourSpend} />
@@ -187,7 +187,9 @@ function AverageWords({ view, period }: { view: InsightsView; period: Period }) 
   const v = view.year.vsAverage;
   return (
     <p className="text-caption text-muted-foreground">
-      Tap a month to open it.
+      {/* A mouse clicks a column; a thumb opens a month from the list (the columns are too narrow to tap). */}
+      <span className="pointer-coarse:hidden">Click a month to open it.</span>
+      <span className="hidden pointer-coarse:inline">Open a month from Each month as a list.</span>
       {period.kind === "month" && v !== null && (
         <>
           {" "}
@@ -213,7 +215,7 @@ function CategoryTable({ view, period, today }: { view: InsightsView; period: Pe
           <tr className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
             <th scope="col" className="py-2 font-normal">Category</th>
             <th scope="col" className="py-2 text-right font-normal">{periodName(period)}</th>
-            {!months && <th scope="col" className="py-2 text-right font-normal">Share</th>}
+            {!months && <th scope="col" className="py-2 text-right font-normal">% of spend</th>}
             <th scope="col" className="py-2 text-right font-normal">{periodName(view.previous)}</th>
             <th scope="col" className="py-2 text-right font-normal">Change</th>
             <th scope="col" className="w-6 py-2"><span className="sr-only">Open</span></th>
@@ -240,7 +242,7 @@ function CategoryTable({ view, period, today }: { view: InsightsView; period: Pe
                     <Money cents={line.now} />
                   </Link>
                 </td>
-                {!months && <td className="text-right text-caption text-muted-foreground tabular-nums">{line.share === null ? "" : shareWords(line.share)}</td>}
+                {!months && <td className="text-right text-caption text-muted-foreground tabular-nums">{line.percent === null ? "" : percentWords(line.percent)}</td>}
                 <td className="text-right">
                   <Link href={activityHref(view.previous, lineFilters(line))} data-testid="row-before" className="relative z-10 rounded-sm text-muted-foreground hover:text-foreground hover:underline">
                     <Money cents={line.before} />
@@ -328,7 +330,7 @@ function CategoryView({ category, view, period, today }: { category: InsightsCat
         <Link
           href={activityHref(period, filters)}
           data-testid="category-your-spend"
-          aria-label={`${line.name} in ${periodLabel(period)}: ${formatCents(line.now)}. See the ${line.payments} payments`}
+          aria-label={`${line.name} in ${periodLabel(period)}: ${formatCents(line.now)}. See the ${paymentsWord(line.payments)}`}
           className="w-fit rounded-md text-[3.25rem] outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
         >
           <HeroMoney cents={line.now} />
@@ -354,7 +356,7 @@ function CategoryView({ category, view, period, today }: { category: InsightsCat
 
       {subs.length > 0 && (
         <section aria-labelledby="subcategories" className="flex flex-col gap-3">
-          <SectionHeading id="subcategories" aside={months ? <CompareKey period={period} previous={view.previous} color={line.color} /> : `share of ${line.name}`}>
+          <SectionHeading id="subcategories" aside={months ? <CompareKey period={period} previous={view.previous} color={line.color} /> : `% of ${line.name}`}>
             In {line.name}
           </SectionHeading>
           {/* Each subcategory opens its own page; Other (its own payments, not in one) opens those payments. */}
@@ -380,7 +382,7 @@ function CategoryView({ category, view, period, today }: { category: InsightsCat
 
       <Button asChild size="lg" className="w-full">
         <Link href={activityHref(period, filters)} data-testid="category-see-all">
-          See all {line.payments} {line.payments === 1 ? "payment" : "payments"} · <Money cents={line.now} />
+          See all {paymentsWord(line.payments)} · <Money cents={line.now} />
         </Link>
       </Button>
     </div>

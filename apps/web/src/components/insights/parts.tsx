@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { monthName, shortMonth } from "@/lib/dates";
 import type { CategoryColor } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
-import { activityHref, changeWords, insightsHref, insightsKinds, shareWords, type InsightsLine, type InsightsPlace, type InsightsYear } from "@/lib/tab/insights";
+import { activityHref, changeWords, insightsHref, insightsKinds, percentWords, type InsightsLine, type InsightsPlace, type InsightsYear } from "@/lib/tab/insights";
 import { periodLabel, shiftPeriod, switchPeriod, type Period } from "@/lib/tab/period";
 import type { Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -121,7 +121,7 @@ export function LineList({
 }: {
   lines: InsightsLine[];
   hrefOf: (line: InsightsLine) => string;
-  /** Against the period before ("$112.45 less"), or, in a year, each one's share of the whole ("61.6%"). */
+  /** Against the period before ("$112.45 less"), or, in a year, each one's percent of the whole ("61.6%"). */
   compare: boolean;
   label: string;
   testId: string;
@@ -132,7 +132,7 @@ export function LineList({
   return (
     <ul aria-label={label} className="flex flex-col divide-y rounded-[18px] border bg-card px-4">
       {lines.map((line) => {
-        const aside = compare ? changeWords(line) : line.share !== null ? shareWords(line.share) : null;
+        const aside = compare ? changeWords(line) : line.percent !== null ? percentWords(line.percent) : null;
         return (
           <li key={`${line.key}${line.own ? ":own" : ""}`} data-testid={testId} data-line={line.name}>
             <Link href={hrefOf(line)} className="tap flex min-h-14 flex-col justify-center gap-2 py-3 outline-none focus-visible:bg-accent">
@@ -158,9 +158,10 @@ export function LineList({
 
 /**
  * The year's months as columns (a single series: no legend), the period's month picked out in ink (or the
- * category's color), and the average as a dashed line with its name and number. Each column is a link the height of
- * the chart, opening its month in Insights; hover or focus shows its amount. The month list under it is the same
- * numbers as text, each one opening its payments.
+ * category's color), and the average as a dashed line, named with its number in the key under the chart (beside the
+ * same dash). With a mouse each column is a link the height of the chart, opening its month in Insights; hover or
+ * focus shows its amount. The month list under it is the same numbers as text: each month's name opens it (the way
+ * in on a touch screen, where a column is too narrow to tap), each amount its payments.
  */
 export function MonthBars({
   year,
@@ -184,8 +185,9 @@ export function MonthBars({
   return (
     <figure className="flex flex-col gap-3">
       <div className="relative">
-        {/* The plot: twelve columns, bars grow up from one baseline. */}
-        <ol aria-label={`Your spend each month of ${year.year}`} className="relative grid h-40 grid-cols-12 items-end border-b border-border">
+        {/* The plot: twelve columns, bars grow up from one baseline. With a mouse each column opens its month; on a touch
+            screen a twelfth of a phone is too narrow to tap (DESIGN.md's 44px), so there the month list below is the way in. */}
+        <ol aria-label={`Your spend each month of ${year.year}`} className="relative grid h-40 grid-cols-12 items-end border-b border-border pointer-coarse:pointer-events-none">
           {year.months.map((m) => {
             const on = m.from === picked;
             const name = `${shortMonth(m.from)} ${year.year}`;
@@ -248,10 +250,19 @@ export function MonthBars({
       {/* The chart as text: every month's number, each opening its payments. */}
       <details className="group/table text-caption">
         <summary className="tap inline-flex h-8 cursor-pointer items-center rounded-md text-link marker:content-none">Each month as a list</summary>
+        {/* Each month's name opens it here in Insights; its amount opens its payments. Both 44px on a touch screen. */}
         <ul className="mt-1 flex flex-col divide-y">
           {year.months.map((m) => (
             <li key={m.month} className="flex min-h-11 items-center justify-between gap-3">
-              <span>{`${shortMonth(m.from)} ${year.year}`}</span>
+              <Link
+                href={insightsHref({ kind: "month", from: m.from, to: m.to }, today, category)}
+                data-testid="month-open"
+                className={cn("tap inline-flex items-center gap-0.5 rounded-md text-link", m.from === picked && "font-semibold text-foreground")}
+                aria-current={m.from === picked ? "true" : undefined}
+              >
+                {`${shortMonth(m.from)} ${year.year}`}
+                <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
               {m.yourSpend === null ? (
                 <span className="text-muted-foreground">Nothing yet</span>
               ) : (

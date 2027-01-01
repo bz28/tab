@@ -88,6 +88,22 @@ export interface SpendChange {
   paymentsBefore: number;
 }
 
+/**
+ * A place's name as its newest payment there writes it ("Blue Bottle Coffee", not March's "BLUE BOTTLE COFFEE"): the
+ * latest purchase day among `rows` with that `nameKey`, the smallest id on a tie so any order of the same rows gives
+ * the same name, trimmed. The one rule Insights' places and Activity's place filter name a place by. None when no
+ * row (the bank removed none of) is there.
+ */
+export function placeNameOf(rows: readonly Row[], key: string, tz: TimeZone): string | null {
+  let best: { row: Row; day: string } | null = null;
+  for (const row of rows) {
+    if (row.removed || nameKey(row.name) !== key) continue;
+    const day = purchaseDate(row, tz);
+    if (!best || day > best.day || (day === best.day && row.id < best.row.id)) best = { row, day };
+  }
+  return best ? best.row.name.trim() : null;
+}
+
 /** How much an amount moved from another: now − before (below $0: less). "December is $267.30 under your average." */
 export const changeOf = (now: Cents, before: Cents): Cents => now - before;
 
@@ -136,10 +152,10 @@ export function averageCents(amounts: readonly Cents[]): Cents | null {
 }
 
 /**
- * `part`'s share of `whole` in tenths of a percent (616 is 61.6%), to the
+ * `part` as a percent of `whole`, in tenths (616 is 61.6%), to the
  * nearest tenth: "61.6% of your spend". None when the whole is $0 or less
- * (refunds outweighed the spend), where a share means nothing.
+ * (refunds outweighed the spend), where a percent means nothing.
  */
-export function shareTenths(part: Cents, whole: Cents): number | null {
+export function percentTenths(part: Cents, whole: Cents): number | null {
   return whole <= 0 ? null : divideRounded(part * 1000, whole);
 }
