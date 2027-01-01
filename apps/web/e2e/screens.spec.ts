@@ -3,9 +3,11 @@ import { expect, expectFitsWidth, isPhone, screenshot, test, textContrast } from
 const screens = [
   { path: "/", heading: "Home", tab: "Home", shot: "home" },
   { path: "/activity", heading: "Activity", tab: "Activity", shot: "activity" },
+  { path: "/insights", heading: "Insights", tab: "Insights", shot: "insights" },
   { path: "/people", heading: "People", tab: "People", shot: "people" },
   { path: "/accounts", heading: "Accounts", tab: "Accounts", shot: "accounts" },
-  { path: "/accounts/categories", heading: "Categories", tab: "Accounts", shot: "categories" },
+  // Under Accounts on a phone; a place of its own in the laptop's sidebar (Y11).
+  { path: "/accounts/categories", heading: "Categories", tab: "Accounts", laptopTab: "Categories", shot: "categories" },
 ] as const;
 
 for (const screen of screens) {
@@ -17,8 +19,11 @@ for (const screen of screens) {
     const nav = page.getByRole("navigation", { name: "Main" });
     await expect(nav).toHaveCount(1);
     // To review is its own place in the laptop's sidebar (with the queue's count); on a phone it's Home's bar.
-    await expect(nav.getByRole("link")).toHaveText(isPhone(testInfo) ? ["Home", "Activity", "People", "Accounts"] : ["Home", "To review", "Activity", "People", "Accounts"]);
-    await expect(nav.getByRole("link", { name: screen.tab })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link")).toHaveText(
+      isPhone(testInfo) ? ["Home", "Activity", "Insights", "People", "Accounts"] : ["Home", "To review", "Activity", "Insights", "Categories", "People", "Accounts"],
+    );
+    const tab = !isPhone(testInfo) && "laptopTab" in screen ? screen.laptopTab : screen.tab;
+    await expect(nav.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
 
     const box = await nav.boundingBox();
@@ -38,7 +43,7 @@ for (const screen of screens) {
 test("J8 every tab in the bar goes to its screen", async ({ page }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
-  for (const name of ["Activity", "People", "Accounts", "Home"]) {
+  for (const name of ["Activity", "Insights", "People", "Accounts", "Home"]) {
     await nav.getByRole("link", { name }).click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   }

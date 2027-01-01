@@ -501,3 +501,24 @@ The category search picks what you see: likely ones first, Enter on the highligh
 | "gift" in the category search | ![](design/before-review-cards-W1-picker-phone.png) | ![](design/W1-category-search-phone.png) | ![](design/W1-category-search-laptop.png) | ![](design/W1-category-search-dark-phone.png) |
 | The summary, Still no category | | ![](design/W3-still-no-category-phone.png) | ![](design/W3-still-no-category-laptop.png) | ![](design/W3-still-no-category-dark-phone.png) |
 | The queue, a tie first | | | ![](design/W5-tie-first-laptop.png) | |
+
+## Insights
+
+A fifth tab: a month or a year against the one before, by category, month by month and by place, with one category opened (its own screen on a phone, beside the table on a laptop). Every number is your spend and opens Activity listing exactly its payments. Each category's page has Rename, Color, Merge and Archive, and By category has Edit categories ([decision](decisions/2026-12-31_insights.md), cases Y1–Y12).
+
+```mermaid
+flowchart LR
+  I["Insights<br/>December 2026"] -->|"a category"| C["Food & drink<br/>its months, subcategories, places"]
+  I -->|"any number, a place"| A["Activity: exactly those payments<br/>'Coffee in December 2026: $96.88'"]
+  C -->|"See all 32 payments · $612.40"| A
+  C -->|"a subcategory"| S["Coffee's page"]
+  C -->|"Rename · Color · Merge · Archive"| E["the Categories sheet"]
+  I -->|"Edit categories"| K["Categories"]
+```
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| December | ![](design/insights-month-phone.png) | ![](design/insights-month-laptop.png) |
+| Food & drink opened | ![](design/insights-category-phone.png) | ![](design/insights-category-laptop.png) |
+| See all: exactly its payments | ![](design/insights-category-payments-phone.png) | ![](design/insights-category-payments-laptop.png) |
+| Rename, 2 taps from Insights | ![](design/insights-rename-phone.png) | ![](design/insights-rename-laptop.png) |

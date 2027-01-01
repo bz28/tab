@@ -19,9 +19,11 @@
  * screen opens the Link sheet (a row still in To review opens its card).
  * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
+ * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
+ * has a category with subcategories to open (Y8–Y10).
  */
 import { createDb, schema as s } from "@tab/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
 import { change } from "@/lib/server/labels/write-path";
@@ -118,6 +120,16 @@ try {
         const made = await change(db, user.id, "user", { kind: "createPerson", name });
         if (!made.ok) throw new Error(`e2e-december: ${made.error}`);
       }
+    }
+    if (process.argv.includes("--food-group")) {
+      const made = await change(db, user.id, "user", { kind: "createCategory", name: "Food & drink", parentId: null, color: "amber" });
+      if (!made.ok) throw new Error(`e2e-december: ${made.error}`);
+      const [food] = await db.select({ id: s.categories.id }).from(s.categories).where(and(eq(s.categories.userId, user.id), eq(s.categories.name, "Food & drink")));
+      for (const sub of ["restaurants", "groceries", "bars"]) {
+        const moved = await change(db, user.id, "user", { kind: "setParent", id: ids.categories[sub] ?? "", parentId: food?.id ?? null });
+        if (!moved.ok) throw new Error(`e2e-december: ${moved.error}`);
+      }
+      ids.categories["food"] = food?.id ?? "";
     }
     const reviewed = process.argv.indexOf("--reviewed");
     if (reviewed !== -1) {
