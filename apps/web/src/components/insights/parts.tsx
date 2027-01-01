@@ -14,6 +14,7 @@ import { activityHref, changeWords, insightsHref, insightsKinds, percentWords, t
 import { periodLabel, shiftPeriod, switchPeriod, type Period } from "@/lib/tab/period";
 import type { Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
+import { countOf } from "@/lib/counts";
 
 /** A section's heading: small caps, with an optional note on the right. */
 export function SectionHeading({ id, children, aside }: { id: string; children: React.ReactNode; aside?: React.ReactNode }) {
@@ -243,7 +244,7 @@ export function MonthBars({
           <span aria-hidden className="inline-block w-4 border-t-[1.5px] border-dashed border-muted-foreground" />
           <span>
             Average <span data-testid="average"><Money cents={year.average} className="text-foreground" /></span> a month
-            {year.averageOver < 12 && ` over ${year.averageOver} ${year.averageOver === 1 ? "month" : "months"}`}
+            {year.averageOver < 12 && ` over ${countOf(year.averageOver, "month")}`}
           </span>
         </figcaption>
       )}
@@ -269,7 +270,7 @@ export function MonthBars({
                 <Link href={activityHref({ kind: "month", from: m.from, to: m.to }, filters)} data-testid="month-amount" className="tap inline-flex items-center gap-1">
                   <Money cents={m.yourSpend} className="font-medium" />
                   <span className="text-muted-foreground">
-                    · {m.payments} {m.payments === 1 ? "payment" : "payments"}
+                    · {countOf(m.payments, "payment")}
                   </span>
                 </Link>
               )}
@@ -293,7 +294,7 @@ export function PlaceList({ places, hrefOf, testId = "place" }: { places: Insigh
               <span className="truncate font-medium">{p.name}</span>
               {/* Wraps rather than cutting "115 payments" short on a phone. */}
               <span className="text-caption text-pretty text-muted-foreground">
-                {[p.category, `${p.payments} ${p.payments === 1 ? "payment" : "payments"}`].filter(Boolean).join(" · ")}
+                {[p.category, countOf(p.payments, "payment")].filter(Boolean).join(" · ")}
               </span>
             </span>
             <span data-testid="place-amount"><Money cents={p.yourSpend} className="font-medium" /></span>

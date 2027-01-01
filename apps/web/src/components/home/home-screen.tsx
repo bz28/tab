@@ -32,6 +32,7 @@ import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { cn } from "@/lib/utils";
+import { countOf } from "@/lib/counts";
 
 const unitOf: Record<PeriodKind, string> = { week: "week", month: "month", quarter: "quarter", year: "year", custom: "range" };
 
@@ -173,7 +174,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                   className="press flex min-h-12 items-center gap-3 rounded-[14px] bg-attention-soft px-3.5 py-3 transition-colors"
                 >
                   <span className="min-w-0 flex-1">
-                    {home.needCategory.payments} {home.needCategory.payments === 1 ? "payment" : "payments"} (
+                    {countOf(home.needCategory.payments, "payment")} (
                     <Money cents={home.needCategory.cents} />) {home.needCategory.payments === 1 ? "needs" : "need"} a category
                   </span>
                   <span className="text-caption font-semibold">Sort →</span>
@@ -267,7 +268,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                 <Money cents={home.moneyLeft.cents} />
                 <span data-testid="money-left-payments">
                   {" "}
-                  · {home.moneyLeft.payments} {home.moneyLeft.payments === 1 ? "payment" : "payments"}
+                  · {countOf(home.moneyLeft.payments, "payment")}
                 </span>
               </span>
               <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
