@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, screenshot, test } from "./december";
+import { expect, expectFitsWidth, runDecember, screenshot, test } from "./december";
 
 /**
  * Categories, end to end on the made-up December (section P of
@@ -81,4 +81,15 @@ test("P29 Categories counts payments in Tab's words, and lists categories by nam
   expect(texts.join(" ")).not.toMatch(/\brows?\b/);
   const names = texts.map((t) => t.split("\n")[0]!.trim());
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })));
+});
+
+test("P42 archiving Bars, which sits under Food & drink, starts Move it to on Food & drink", async ({ page, workerEmail }) => {
+  await runDecember(workerEmail, "--food-group");
+  await open(page, "/accounts/categories");
+  await categoryRow(page, "Bars").click();
+  await sheet(page).getByRole("button", { name: "Merge or archive" }).click();
+  const moveTo = sheet(page).getByLabel(/1 bank category lands here\. Move it to/);
+  await expect(moveTo.locator("option:checked")).toHaveText(/Food & drink/);
+  await sheet(page).getByRole("button", { name: "Archive Bars" }).click();
+  await expect(history(page).first()).toContainText("the bank's Bars now lands in Food & drink");
 });
