@@ -53,7 +53,8 @@ export function InsightsScreen({ period, today }: { period: Period; today: strin
     <div className={cn("grid gap-x-10 gap-y-7", opened && "lg:grid-cols-[minmax(0,1fr)_24rem]")}>
       {/* On a phone an opened category is its own screen; on a laptop it sits beside the rest. */}
       <div className={cn("min-w-0 flex-col gap-7", opened ? "hidden lg:flex" : "flex")}>
-        <PageHeader title="Insights" />
+        {/* With a category open, the category's name is the page's one h1. */}
+        <PageHeader title="Insights" level={opened ? 2 : 1} />
         <InsightsPeriodBar period={period} today={today} category={opened?.line.key ?? null} />
         {view.beforeTab !== "none" && (
           <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
