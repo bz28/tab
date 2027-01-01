@@ -114,7 +114,7 @@ export interface InsightsView {
 
 // ---------------------------------------------------------------- the address
 
-/** Insights' period and category from its address: this month when it names none; a week, quarter or range shows as the month it starts in. */
+/** Insights' period and category from its address: this month when it names none; a week, quarter or range shows as the month of its day nearest today (`switchPeriod`, as Home's switch lands). */
 export function insightsFrom(params: URLSearchParams, today: LocalDate): { period: Period; category: CategoryId | null } {
   const asked = periodFrom(params, today);
   const period = asked.kind === "year" || asked.kind === "month" ? asked : switchPeriod(asked, "month", today);
