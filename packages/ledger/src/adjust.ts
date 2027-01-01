@@ -73,10 +73,16 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
 
   const old = ledger.labels[pendingRowId];
   const rename = (id: RowId) => (id === pendingRowId ? postedRowId : id);
+  // Labels that name the pending row name the posted one: a refund of it, and a share a payback from it made.
+  const renamed = (l: Labels): Labels => {
+    const shares = l.shares.some((s) => s.madeBy === pendingRowId) ? l.shares.map((s) => (s.madeBy === pendingRowId ? { ...s, madeBy: postedRowId } : s)) : l.shares;
+    const moved = shares === l.shares ? l : { ...l, shares };
+    return l.refundOf === pendingRowId ? { ...moved, refundOf: postedRowId } : moved;
+  };
   const labels = Object.fromEntries(
     Object.entries(ledger.labels)
       .filter(([id]) => id !== pendingRowId)
-      .map(([id, l]) => [id, l.refundOf === pendingRowId ? { ...l, refundOf: postedRowId } : l]),
+      .map(([id, l]) => [id, renamed(l)]),
   );
   if (old) labels[postedRowId] = refit(old, pending.amount, posted.amount);
   const settlements = ledger.settlements.map(
@@ -103,12 +109,12 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
 function refit(labels: Labels, from: number, to: number): Labels {
   if (labels.mode === "even") {
     const parts = evenParts(to, labels.shares.length);
-    return { ...labels, shares: labels.shares.map((s, i) => ({ person: s.person, amount: parts[i] ?? 0 })) };
+    return { ...labels, shares: labels.shares.map((s, i) => ({ ...s, amount: parts[i] ?? 0 })) };
   }
   if (labels.refundOf !== undefined || from === to) return labels;
   const spread = proportionalParts(
     to - from,
     labels.shares.map((s) => s.amount),
   );
-  return { ...labels, shares: labels.shares.map((s, i) => ({ person: s.person, amount: s.amount + (spread[i] ?? 0) })), toConfirm: true };
+  return { ...labels, shares: labels.shares.map((s, i) => ({ ...s, amount: s.amount + (spread[i] ?? 0) })), toConfirm: true };
 }

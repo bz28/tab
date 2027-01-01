@@ -10,9 +10,10 @@ const withSean = (l: Ledger): Ledger => ({ ...l, people: [...l.people, { id: "se
 describe("N. Money in: what did they pay you back for", () => {
   test("N2 Island Grind −$173.65, Sean pays +$47: Sean's share is $47, linked; your spend on it $126.65, Sean settled", () => {
     const out = must(paidBackFor(withSean(islandGrind()), "sean-47", "sean", [{ rowId: "island", amount: 4700 }]));
+    // Sean wasn't on it: his share says this payback made it.
     expect(labelsOf(out.ledger, "island").shares).toEqual([
       { person: ME, amount: -12665 },
-      { person: "sean", amount: -4700 },
+      { person: "sean", amount: -4700, madeBy: "sean-47" },
     ]);
     expect(out.links).toEqual([{ kind: "link", paymentRowId: "sean-47", share: { rowId: "island", person: "sean" }, amount: 4700 }]);
     expect(totals(out.ledger, { tz: UTC }).yourSpend).toBe(12665);
@@ -26,7 +27,7 @@ describe("N. Money in: what did they pay you back for", () => {
     const l = withSean(ledgerOf([row({ id: "a", amount: -3000 }), row({ id: "b", amount: -5000 }), row({ id: "pay", amount: 4700 }), row({ id: "in", amount: 900 })]));
     const two = must(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 2000 }, { rowId: "b", amount: 2700 }]));
     expect(openOn(two.ledger, { rowId: "a", person: "sean" })).toBe(0);
-    expect(labelsOf(two.ledger, "b").shares).toEqual([{ person: ME, amount: -2300 }, { person: "sean", amount: -2700 }]);
+    expect(labelsOf(two.ledger, "b").shares).toEqual([{ person: ME, amount: -2300 }, { person: "sean", amount: -2700, madeBy: "pay" }]);
     expect(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 3001 }])).toMatchObject({ ok: false, error: { code: "more-than-yours", over: 1 } });
     expect(paidBackFor(l, "pay", "sean", [{ rowId: "a", amount: 3000 }, { rowId: "b", amount: 1701 }])).toMatchObject({ ok: false, error: { code: "payment-over", over: 1 } });
     expect(paidBackFor(l, "pay", "sean", [{ rowId: "in", amount: 100 }])).toMatchObject({ ok: false, error: { code: "not-a-purchase" } });

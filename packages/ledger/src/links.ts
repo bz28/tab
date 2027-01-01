@@ -151,14 +151,27 @@ export function onMe(ledger: Ledger, share: ShareRef, amount?: Cents): Result<Le
   return settleWithout(ledger, "onMe", share, amount);
 }
 
-/** Remove a link. Balances return exactly to what they were before it. */
+/** The payback of `paymentRowId` made this share (`Share.madeBy`): recorded on the share, never guessed. */
+export function madeShare(ledger: Ledger, paymentRowId: RowId, share: ShareRef): boolean {
+  if (!("rowId" in share)) return false;
+  return !!ledger.labels[share.rowId]?.shares.some((s) => s.person === share.person && s.madeBy === paymentRowId);
+}
+
+/**
+ * Remove a link. Balances return exactly to what they were before it. A share the payment made (`madeBy`) stays, and
+ * is now simply theirs: you said they were in it ("Just unlink"), so the mark goes. To take that share off too, `takeBack`.
+ */
 export function unlink(ledger: Ledger, paymentRowId: RowId, share: ShareRef): Ledger {
-  return {
-    ...ledger,
-    settlements: ledger.settlements.filter(
-      (s) => !(s.kind === "link" && s.paymentRowId === paymentRowId && sameRef(s.share, share)),
-    ),
-  };
+  const settlements = ledger.settlements.filter((s) => !(s.kind === "link" && s.paymentRowId === paymentRowId && sameRef(s.share, share)));
+  if (!("rowId" in share)) return { ...ledger, settlements };
+  const labels = ledger.labels[share.rowId];
+  if (!labels || !madeShare(ledger, paymentRowId, share)) return { ...ledger, settlements };
+  const shares = labels.shares.map((s) => {
+    if (s.person !== share.person) return s;
+    const { madeBy: _, ...plain } = s;
+    return plain;
+  });
+  return { ...ledger, settlements, labels: { ...ledger.labels, [share.rowId]: { ...labels, shares } } };
 }
 
 /** Undo "Paid in cash" or "On me" on a share. */
