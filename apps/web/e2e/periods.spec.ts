@@ -99,7 +99,7 @@ test("T7 changing Activity's dates never shows the last list's payments under th
   // The heading names This week: the list says it's finding them, and neither the old payment nor the last list's total shows.
   await expect(page.getByTestId("activity-summary")).toHaveText("This week · Finding…");
   await expect(oldRow).toHaveCount(0);
-  await expect(page.getByTestId("finding-rows")).toBeVisible();
+  await expect(page.getByTestId("finding-rows").getByRole("status", { name: "Finding payments" })).toBeVisible();
   await expect(page.getByTestId("list-your-spend")).toHaveText("…");
   await screenshot(page, testInfo, "t7-activity-finding");
   await page.emulateMedia({ colorScheme: "dark" });

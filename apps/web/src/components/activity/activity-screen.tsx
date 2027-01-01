@@ -14,7 +14,7 @@ import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
-import { EmptyState, ErrorState } from "@/components/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
@@ -451,11 +451,8 @@ export function ActivityScreen() {
         </div>
       ) : page && !drawnPage ? (
         // The list for new dates, a view or a filter is on its way: say so, never the last list's rows under the new heading.
-        <div data-testid="finding-rows" role="status" aria-busy="true" className="flex flex-col gap-2 py-2">
-          <span className="sr-only">Finding payments…</span>
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} aria-hidden className="h-14 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
-          ))}
+        <div data-testid="finding-rows">
+          <LoadingState rows={5} label="Finding payments" />
         </div>
       ) : !drawnPage || count === 0 ? (
         <EmptyState title="Nothing matches">
