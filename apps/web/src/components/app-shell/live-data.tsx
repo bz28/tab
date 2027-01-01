@@ -35,9 +35,9 @@ export function LiveData({ fresh }: { fresh: Freshness }) {
         if (stopped) return;
         if (now && now.stamp !== fresh.stamp && store.getPending() === 0) router.refresh();
       }
-      if (!stopped) timer = window.setTimeout(check, pulling ? POLL_MS.pulling : POLL_MS.idle);
+      if (!stopped) timer = window.setTimeout(() => void check(), pulling ? POLL_MS.pulling : POLL_MS.idle);
     };
-    timer = window.setTimeout(check, pulling ? POLL_MS.pulling : POLL_MS.idle);
+    timer = window.setTimeout(() => void check(), pulling ? POLL_MS.pulling : POLL_MS.idle);
     const onShow = () => {
       if (document.visibilityState === "visible") void check();
     };
