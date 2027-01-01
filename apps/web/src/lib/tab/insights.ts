@@ -151,11 +151,16 @@ export const activityHref = (period: Period, more: Partial<Filters> = {}) =>
 
 // ---------------------------------------------------------------- words
 
+/** A move in words, always as an amount: "$486.20 less", "$22.24 more" (the lead: "Most of it: Gifts, $42.18 more", never "new"). */
+export function moveWords(change: Cents): string {
+  return change === 0 ? "same" : `${formatCents(Math.abs(change))} ${change > 0 ? "more" : "less"}`;
+}
+
 /** A change in words: "$112.45 less", "$22.24 more", "same", or "new" for spend where there was none. Money stays ink, so the word carries the direction. */
 export function changeWords(line: Pick<InsightsLine, "now" | "before" | "change">): string {
   if (line.change === 0) return "same";
   if (line.before === 0 && line.now > 0) return "new";
-  return `${formatCents(Math.abs(line.change))} ${line.change > 0 ? "more" : "less"}`;
+  return moveWords(line.change);
 }
 
 /** A share in tenths of a percent, in words: 616 → "61.6%". */

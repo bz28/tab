@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { activityHref, changeWords, insightsHref, lineFilters, shareWords, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
+import { activityHref, changeWords, insightsHref, lineFilters, moveWords, shareWords, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
 import { periodLabel, type Period } from "@/lib/tab/period";
 import { categoriesHref, type Filters } from "@/lib/tab/views";
 import { useTabView } from "@/lib/tab/store";
@@ -148,7 +148,7 @@ function Headline({ view, period }: { view: InsightsView; period: Period }) {
         {lead && (
           <>
             {" "}
-            {lead.mostOf ? "Most of it" : "The biggest change"}: {lead.line.name}, {changeWords(lead.line)}.
+            {lead.mostOf ? "Most of it" : "The biggest change"}: {lead.line.name}, {moveWords(lead.line.change)}.
           </>
         )}
         {!months && (
