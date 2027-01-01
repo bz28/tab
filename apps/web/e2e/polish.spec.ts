@@ -170,7 +170,7 @@ async function expectSideBySide(page: Page, form: string, first: string, second:
   expect(a, `${form}: ${first} and ${second} line up`).toEqual(b);
 }
 
-test("J8 Amount and Date sit on one line, in Add a payment and in Paid me back's Cash", async ({ page, december }) => {
+test("J8 Amount and Date sit on one line, in Add a payment and in Paid me back's Another way (Cash)", async ({ page, december }) => {
   await page.goto("/activity");
   await page.getByTestId("add-row").click();
   await expect(page.getByRole("dialog", { name: "Add a payment" })).toBeVisible();
@@ -178,6 +178,8 @@ test("J8 Amount and Date sit on one line, in Add a payment and in Paid me back's
 
   await page.goto(`/people/${december.people["alex"]}`);
   await page.getByRole("button", { name: "Paid me back" }).click();
-  await page.getByRole("dialog").getByRole("radio", { name: "Cash" }).click();
+  // Another way, How Cash (its first choice).
+  await page.getByRole("dialog").getByRole("radio", { name: "Another way" }).click();
+  await expect(page.getByRole("dialog").getByRole("radio", { name: "Cash" })).toHaveAttribute("aria-checked", "true");
   await expectSideBySide(page, "Cash", "Amount", "Date");
 });
