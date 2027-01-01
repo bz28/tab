@@ -32,6 +32,11 @@ test("N14 one word list: what they owed before Tab, a link from someone's page, 
     long: "Same money as Venmo −$56.30 · counted there",
     short: "counted in Venmo",
   });
+  // The other side a pending charge the bank dropped (the pair kept until it posts): it counts nowhere yet.
+  expect(sameMoneyWords({ where: "Venmo", amount: -8200, counts: true, waiting: true })).toEqual({
+    long: "Same money as Venmo −$82.00 · waiting for it to post",
+    short: "waiting to post",
+  });
   // Two transfers: neither side counts, so it never says "counted there".
   expect(sameMoneyWords({ where: "Chase Checking", amount: -150000, counts: false })).toEqual({
     long: "Same money as Chase Checking −$1,500.00 · both between your accounts",

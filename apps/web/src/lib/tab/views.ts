@@ -40,7 +40,7 @@ export interface RowView extends SavedRow {
   /** Who the Venmo or Zelle name on it is, when you told Tab ("Sam P" is Sam Park): shown beside it, "Sam P → Sam Park". */
   knownAs: string | null;
   /** For a hidden row, the payment it's the same money as: its account, amount, and whether it counts (`sameMoneyWords`). */
-  sameAs: { where: string; amount: number; counts: boolean } | null;
+  sameAs: { where: string; amount: number; counts: boolean; waiting: boolean } | null;
 }
 
 // ---------------------------------------------------------------- categories
@@ -123,7 +123,9 @@ function sameAsOf(state: TabState, rowId: string): RowView["sameAs"] {
   const other = otherId ? findRow(state.ledger, otherId) : undefined;
   if (!other) return null;
   const where = accountWords(state.accounts.find((a) => a.id === other.accountId), other) || other.name;
-  return { where, amount: other.amount, counts: effectiveLabels(state.ledger, other).type !== "Transfer" };
+  // A side the bank dropped counts in no total (a kept pending pair waits for its posted row), whatever its type.
+  const waiting = other.removed === true;
+  return { where, amount: other.amount, counts: !waiting && effectiveLabels(state.ledger, other).type !== "Transfer", waiting };
 }
 
 export const rowById = (view: Rows, id: string): RowView | undefined => {

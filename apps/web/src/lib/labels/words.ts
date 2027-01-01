@@ -151,10 +151,13 @@ export const linkedWords = (cents: Cents, first: string) => `Linked ${money(cent
 /**
  * The hidden side of a pair, said one way: which payment it's the same money as, and where that money counts.
  * "Same money as Venmo −$56.30 · counted there" when the other side counts (a purchase, a payback); when both are
- * transfers, neither counts: "· both between your accounts". `short` is the list's badge ("counted in Venmo", or
- * "same money" for two transfers).
+ * transfers, neither counts: "· both between your accounts"; and while the other side is a pending charge the bank
+ * dropped (a pair kept until its posted row comes), it counts nowhere: "· waiting for it to post". `short` is the
+ * list's badge ("counted in Venmo", "same money" for two transfers, "waiting to post").
  */
-export function sameMoneyWords(other: { where: string; amount: Cents; counts: boolean }): { long: string; short: string } {
+export function sameMoneyWords(other: { where: string; amount: Cents; counts: boolean; waiting?: boolean }): { long: string; short: string } {
+  // The other side is a pending charge the bank dropped, kept paired until its posted row comes: it counts nowhere yet.
+  if (other.waiting) return { long: `Same money as ${other.where} ${signedMoney(other.amount)} · waiting for it to post`, short: "waiting to post" };
   return {
     long: `Same money as ${other.where} ${signedMoney(other.amount)} · ${other.counts ? "counted there" : "both between your accounts"}`,
     short: other.counts ? `counted in ${other.where}` : "same money",
