@@ -4,7 +4,7 @@
 
 ## Decision
 
-Every `fc.assert` is awaited inside an `async` test. fast-check 5 has no synchronous form (`assert`, `check`, `sample` and `statistics` all return promises, even for a synchronous property), so awaiting is the only way. Lint enforces it everywhere, source and tests, with type-aware `@typescript-eslint/no-floating-promises`, `no-misused-promises` and `await-thenable` (`floatingPromises` in the root `eslint.config.mjs`, used by the packages and the web app). The ledger's tests get a 60-second test timeout (`packages/ledger/vitest.config.ts`), since a test now waits for the thousands of cases it runs.
+Every `fc.assert` is awaited inside an `async` test. fast-check 5 has no synchronous form (`assert`, `check`, `sample` and `statistics` all return promises, even for a synchronous property), so awaiting is the only way. Lint enforces it everywhere, source and tests, with type-aware `@typescript-eslint/no-floating-promises`, `no-misused-promises` and `await-thenable` (`floatingPromises` in the root `eslint.config.mjs`, used by the packages and the web app). Every file is read through its nearest `tsconfig.json` (the ledger's tests have theirs in `packages/ledger/test/`, since they may use node and the ledger may not), so each file lints one way, the way a lint test sees it too. The ledger's tests get a 60-second test timeout (its `test` script), since a test now waits for the thousands of cases it runs.
 
 ## Why
 
