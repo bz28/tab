@@ -27,7 +27,7 @@ test("S9 S10 pick Sam Park for a payment from Sam P; the next payment from Sam P
   ]);
   // The first: Tab doesn't know "Sam P", so it asks.
   await open(page, `/activity/${first}/link`);
-  await expect(whoIs(page)).toContainText("From Sam P, as the bank wrote it. Who is this?");
+  await expect(whoIs(page)).toContainText("From Sam P, as the bank names them. Who is this?");
   await search(page).fill("sam");
   // After typing, so the page is hydrated before the screenshot hides the caret.
   await screenshot(page, testInfo, "who-is-this");

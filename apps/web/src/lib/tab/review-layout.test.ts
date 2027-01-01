@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { QueueCard } from "./review";
 import { backTarget, nextCard, skippedLast } from "./review";
 import { sessionFaces } from "./review-session";
-import { personName } from "@/lib/row-name";
+import { personCased } from "@/lib/row-name";
 import { rowBack, shortAccountLabel } from "./views";
 
 /** To review's card layout (W7–W12): fake people and rows only. */
@@ -79,27 +79,27 @@ describe("W8 W12 the card's head and list read at a glance", () => {
   });
 
   test("a person's name the bank shouts reads as written (the rule, letter by letter); one with any lowercase keeps its capitals", () => {
-    expect(personName("MORGAN DIAZ")).toBe("Morgan Diaz");
-    expect(personName("VENMO PAYMENT")).toBe("Venmo Payment");
-    expect(personName("O'BRIEN-SMITH CAFE")).toBe("O'Brien-Smith Cafe");
-    expect(personName("BofA Customized Cash")).toBe("BofA Customized Cash");
-    expect(personName("IKEA Brooklyn")).toBe("IKEA Brooklyn");
-    expect(personName("A")).toBe("A");
+    expect(personCased("MORGAN DIAZ")).toBe("Morgan Diaz");
+    expect(personCased("VENMO PAYMENT")).toBe("Venmo Payment");
+    expect(personCased("O'BRIEN-SMITH CAFE")).toBe("O'Brien-Smith Cafe");
+    expect(personCased("BofA Customized Cash")).toBe("BofA Customized Cash");
+    expect(personCased("IKEA Brooklyn")).toBe("IKEA Brooklyn");
+    expect(personCased("A")).toBe("A");
     // A possessive or a dropped letter isn't a new word; a card reader's "*" or "#" starts one.
-    expect(personName("TRADER JOE'S #552")).toBe("Trader Joe's #552");
-    expect(personName("DUNKIN' DONUTS")).toBe("Dunkin' Donuts");
-    expect(personName("SQ *BLUE BOTTLE")).toBe("Sq *Blue Bottle");
-    expect(personName("TST* JOE'S PIZZA")).toBe("Tst* Joe's Pizza");
+    expect(personCased("TRADER JOE'S #552")).toBe("Trader Joe's #552");
+    expect(personCased("DUNKIN' DONUTS")).toBe("Dunkin' Donuts");
+    expect(personCased("SQ *BLUE BOTTLE")).toBe("Sq *Blue Bottle");
+    expect(personCased("TST* JOE'S PIZZA")).toBe("Tst* Joe's Pizza");
     // A contraction isn't a new word either; a one-letter start is (D'Angelo).
-    expect(personName("WE'RE OPEN DELI")).toBe("We're Open Deli");
-    expect(personName("Y'ALL EAT")).toBe("Y'all Eat");
-    expect(personName("I'LL BE BACK")).toBe("I'll Be Back");
-    expect(personName("I'VE GOT")).toBe("I've Got");
-    expect(personName("L'OCCITANE")).toBe("L'Occitane");
-    expect(personName("O'BRIEN'S PUB")).toBe("O'Brien's Pub");
-    expect(personName("D'ANGELO BAKERY")).toBe("D'Angelo Bakery");
-    expect(personName("J'S DELI")).toBe("J's Deli");
-    expect(personName("I'M HUNGRY")).toBe("I'm Hungry");
+    expect(personCased("WE'RE OPEN DELI")).toBe("We're Open Deli");
+    expect(personCased("Y'ALL EAT")).toBe("Y'all Eat");
+    expect(personCased("I'LL BE BACK")).toBe("I'll Be Back");
+    expect(personCased("I'VE GOT")).toBe("I've Got");
+    expect(personCased("L'OCCITANE")).toBe("L'Occitane");
+    expect(personCased("O'BRIEN'S PUB")).toBe("O'Brien's Pub");
+    expect(personCased("D'ANGELO BAKERY")).toBe("D'Angelo Bakery");
+    expect(personCased("J'S DELI")).toBe("J's Deli");
+    expect(personCased("I'M HUNGRY")).toBe("I'm Hungry");
   });
 });
 

@@ -54,7 +54,7 @@ test("N1 N2 N4 X1 X4 X5 X8 money in from someone new: what did Sean pay you back
   await expect(whoIs(page).getByRole("searchbox", { name: "Find who sent it" })).toBeFocused();
   await expect(page.getByTestId("save-all")).toHaveCount(0);
   // N4 "Who is this?": Sean as the bank wrote him, one tap from being added.
-  await expect(whoIs(page)).toContainText("From Sean Diaz, as the bank wrote it. Who is this?");
+  await expect(whoIs(page)).toContainText("From Sean Diaz, as the bank names them. Who is this?");
   await expect(whoIs(page).getByRole("button", { name: "Add “Sean Diaz” as a new person" })).toBeVisible();
   await expect(card(page)).not.toContainText("Tap who sent it");
   await expect(card(page)).not.toContainText("No one owes you anything");

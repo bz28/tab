@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
-import { personName, readRowName } from "./row-name";
+import { personCased, readRowName } from "./row-name";
 
 const venmo = (name: string) => readRowName(name, "venmo");
 
@@ -26,8 +26,9 @@ describe("N1 a row's name: a Venmo row's person and note read apart, and who a Z
     const note = text.map((s) => s.trim()).filter((s) => s.length > 0);
     await fc.assert(
       fc.property(name, note, (n, t) => {
-        expect(venmo(`${n} "${t}"`)).toEqual({ name: personName(n), note: t, party: personName(n) });
-        expect(venmo(n)).toMatchObject({ name: personName(n), note: null });
+        expect(venmo(`${n} "${t}"`)).toEqual({ name: personCased(n), note: t, party: personCased(n) });
+        // Without a note, it may be a purchase: its words exactly as sent.
+        expect(venmo(n)).toMatchObject({ name: n, note: null });
       }),
     );
   });
@@ -55,6 +56,9 @@ describe("X11 one function reads a row's name: a person's name as a person write
     expect(readRowName("TOYOTA FINANCIAL", "checking").name).toBe("TOYOTA FINANCIAL");
     // Plaid's merchant name (stored as the row's merchant when it sends one) is read exactly as it's cased.
     expect(readRowName("AMC Theatres", "credit").name).toBe("AMC Theatres");
+    // On a Venmo account too (Venmo's card, paying a shop with Venmo): a merchant is never re-cased.
+    expect(readRowName("CVS", "venmo")).toMatchObject({ name: "CVS", party: "CVS" });
+    expect(readRowName("AMC", "venmo").name).toBe("AMC");
   });
 
   test("a Zelle or Venmo sender the bank shouts reads as a person writes it, in the card's title and in Add alike", () => {

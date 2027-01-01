@@ -97,7 +97,7 @@ export function WhoIsThis({
       <p className="text-pretty">
         {isName ? (
           <>
-            From <span className="font-semibold">{sentAs}</span>, as the bank wrote it.{" "}
+            From <span className="font-semibold">{sentAs}</span>, as the bank names them.{" "}
           </>
         ) : null}
         <span className="font-semibold">Who is this?</span>
