@@ -62,6 +62,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Screen tests run on one fixed today](2027-01-01_screen_tests_fixed_today.md) | Every screen test runs on Thu, Dec 31, 2026, 9pm New York: the server's calendar reads it only when `TAB_E2E=1` (never on Vercel), and the browser's clock is set to the same instant |
 | [Dropped rows and paybacks](2026-12-31_dropped_rows_and_paybacks.md) | A settlement counts only while every row it goes through is live; the bank dropping one flags it to relink; Undo lets go of (and flags) a payback its share no longer holds, and check() refuses leaving one on nothing; Home lists every balance under Owed to you |
 | [A pair whose amounts came to differ](2026-12-31_pair_amounts_differ.md) | Keep the pair and ask: Keep paired (at those amounts; asks again if either changes) or Not the same money |
+| [A pair whose pending side never went through](2027-01-01_dropped_pending_pairs.md) | A pair you made on a pending row the bank dropped waits 7 days from the drop, then asks: Keep paired (the side still here counts) or Not the same money |
 
 ## Adding a decision
 

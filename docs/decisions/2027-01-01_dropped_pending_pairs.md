@@ -1,0 +1,26 @@
+# A pair whose pending side never went through: wait a week, then ask (2027-01-01)
+
+**Decided by:** the orchestrator, 2027-01-01, with Ben's go-ahead; Ben (via the orchestrator, 2027-01-01) decided what Keep paired does when the dropped side is the one that counts. Built by the fix/dropped-pending-pair PR. Follows [transfer pairing](2026-12-29_transfer_pairing.md)'s "waits" rule (PR #38) and [a pair whose amounts came to differ](2026-12-31_pair_amounts_differ.md) (PR #48).
+
+## Decision
+
+- **A pair you made by hand on a pending row the bank dropped still waits** for its posted row, as before: the sync keeps it, and moves it to the posted row when it carries the pending row's labels there.
+- **After 7 days with nothing posted, Tab asks.** The sync records when the bank dropped a row (`transactions.removed_at`, set once with `removed`; migration 0015). Seven days after that, the side still here asks in To review and on its own screen: "Still the same money? Chase Checking ··0193's pending $21.00 never went through." Two answers, the same two as #48's card:
+  - **Keep paired**: it stays paired and Tab doesn't ask again (`labels.pair_kept` with `dropped: true`, through the write path with history and Undo). If it posts later after all, the pair moves to the posted row, counted once.
+  - **Not the same money**: Unpair, through the write path with history and Undo. Each counts on its own; nothing is kept apart (as with any pair whose side the bank dropped).
+- **Keep paired never leaves the money counted nowhere** (Ben, 2027-01-01). When the dropped side is the one that counts (a pending Venmo, with the Chase row that funded it hidden behind it), Keep paired turns the pair around in the same change: the dropped row is hidden (a Transfer, as pairing by hand makes a hidden row), and the row still here counts by the type it has as it is. One history entry, one Undo.
+- **Worked out on every read** (`pairQuestions`, `pairChecks` in `apps/web/src/lib/labels/pair-check.ts`), like ties and #48's question: nothing about the question is stored, only your answer. The wait reads Tab's calendar (`calendarNow`), so the screen tests' fixed today holds.
+- **Rows dropped before migration 0015** read as dropped when it runs (their drop time isn't known, only that it was by then), so a pair waiting on one asks 7 days after the deploy, never sooner than it would have.
+
+## Why
+
+- **The wait, from Plaid's own docs** ([Transaction states](https://plaid.com/docs/transactions/transactions-data/), read 2027-01-01): a pending transaction "typically takes about one to five business days" to post, "up to fourteen days in rare situations"; when it posts, `/transactions/sync` sends the pending id in `removed` and the posted one in `added`, "not guaranteed to be in the same page, but should happen within the same overall update"; and when Plaid can't match them, the posted row's `pending_transaction_id` is null (Tab's pending rule then carries by name, a sync later at most). So the drop *is* the posting moment: a posted row that's coming arrives with the drop or a sync or two after it. A week after the drop, measured from the drop rather than the purchase (a hold can sit pending up to 14 days before it drops), is several times that and still short enough that a charge that never went through is caught the same week Ben notices it. A pending row that drops with nothing after it is an authorization that was released (a hold, a cancelled payment).
+- **Why ask rather than unpair on its own:** only the person who paired it knows whether the two were the same payment; unpairing could count the money twice if the posted row turns up unnamed, and waiting silently (as before) left the pair hanging forever with nothing asking (the to-do #38 left open).
+- **Why turn the pair around on Keep paired:** while it waits, a pair whose counted side dropped counts nowhere (the live row is hidden behind a row the bank dropped). Keeping that as the answer would make rule 5's "once" into "never". The live row is the money that moved, so it's the one that counts.
+- **Why a drop time on the row, not the purchase date:** the wait is for the posted row after the drop. A hotel or gas hold can stay pending for days before it drops; counting from the purchase would ask the moment such a hold drops, before its posted row had a chance to arrive.
+
+## Worked example
+
+Dec 18, Jordan's Venmo −$21.00 for ramen; Chase shows VENMO PAYMENT −$21.00, pending. You pair them by hand (the Chase row hidden, the Venmo counts: Total paid $21.00). Dec 20 the bank drops the Chase row and nothing posts. Dec 20–26: nothing asks, Total paid stays $21.00. Dec 27 on: the Venmo's card in To review, "Still the same money? Chase Checking ··0193's pending $21.00 never went through." Keep paired: the card goes, Total paid $21.00, Undo brings it back. Not the same money: unpaired, the Venmo still counts $21.00 on its own.
+
+The other way round: a pending Venmo −$82.00 counts and Chase's posted "Online payment" −$82.00 is hidden behind it. Venmo drops its row: Total paid reads $0.00 while the pair waits. A week later Chase's row asks; Keep paired turns the pair around (the dropped Venmo hidden, the Chase row Spending): Total paid $82.00, in one entry that one Undo takes back.
