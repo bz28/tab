@@ -104,3 +104,30 @@ export function letGo(before: TabState, next: TabState): { state: TabState; loos
   if (trimmed.loose.length === 0) return { state: next, loose: [] };
   return flagLoose(withLedger(next, trimmed.ledger), trimmed.loose);
 }
+
+/**
+ * A purchase in a few words, the one way every screen names what a share is part of: the merchant
+ * ("Los Tacos No. 1"), or for money you sent a person on Venmo (a row that names one: `party`), "your $30.00 Venmo to Jordan Lee", so
+ * Alex's share of it never reads as if it were Jordan's.
+ */
+export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string | null; party?: string }): string {
+  const venmo = state.accounts.find((a) => a.id === row.accountId)?.kind === "venmo";
+  return venmo && row.amount < 0 && row.party ? `your ${formatCents(-row.amount)} Venmo to ${row.party}` : row.name;
+}
+
+/**
+ * A payback through a row the bank dropped, in words, naming what was dropped: the one wording its flag and its
+ * history ("It's handled") both use. "The bank dropped Made-up Bistro: relink Sam Park's $30.00".
+ */
+export function droppedWords(state: TabState, s: Exclude<Settlement, { kind: "onMe" }>): string {
+  const ledger = state.ledger;
+  const share = s.share;
+  const person = "rowId" in share ? share.person : ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
+  const who = personName(state, person ?? "");
+  const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
+  const what = shareRow ? purchaseWords(state, shareRow) : "a starting balance";
+  if (s.kind === "cash") return `The bank dropped ${what}, so ${who}'s ${formatCents(s.amount)} paid in cash isn't on anything now`;
+  if (shareRow?.removed) return `The bank dropped ${what}: relink ${who}'s ${formatCents(s.amount)}`;
+  const payment = findRow(ledger, s.paymentRowId);
+  return `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${formatCents(s.amount)} on ${what} isn't paid back now`;
+}

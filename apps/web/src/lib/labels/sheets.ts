@@ -42,7 +42,7 @@ import {
 import { inSplitOrder } from "../people";
 
 import { pairOf, typesFor, type Change } from "./changes";
-import { personName } from "./plan-parts";
+import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
 
@@ -169,15 +169,7 @@ export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = sc
   return row ? purchaseWords(state, row) : "a payment that's gone";
 }
 
-/**
- * A purchase in a few words, the one way every screen names what a share is part of: the merchant
- * ("Los Tacos No. 1"), or for money you sent a person on Venmo (a row that names one: `party`), "your $30.00 Venmo to Jordan Lee", so
- * Alex's share of it never reads as if it were Jordan's.
- */
-export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string | null; party?: string }): string {
-  const venmo = state.accounts.find((a) => a.id === row.accountId)?.kind === "venmo";
-  return venmo && row.amount < 0 && row.party ? `your ${money(-row.amount)} Venmo to ${row.party}` : row.name;
-}
+export { purchaseWords } from "./plan-parts";
 
 const LEFT_NOTE = "No total changes on its own: relink it, or say it's handled.";
 const DROPPED_NOTE = "It counts nowhere now: relink it, or say it's handled.";
@@ -209,25 +201,15 @@ export function droppedLines(state: TabState, on?: (s: Settlement) => boolean): 
   return droppedSettlements(ledger)
     .filter((s) => on?.(s) ?? true)
     .map((s): LooseLine => {
-      const who = personName(state, startingPerson(state, s.share) ?? "");
-      const what = shareWhat(state, s.share);
-      const live = (id: RowId) => {
-        const row = findRow(ledger, id);
-        return row !== undefined && !row.removed;
-      };
+      const words = droppedWords(state, s);
       const item: Loose = { kind: s.kind === "link" ? "link" : "cash", share: s.share, amount: s.amount };
       if (s.kind === "link") {
-        const payment = findRow(ledger, s.paymentRowId);
-        // Which side the bank dropped: the purchase (the payment's money is "$X left" again), or the payment (the share is open again).
-        const shareGone = "rowId" in s.share && !live(s.share.rowId);
-        const rowId = shareGone ? s.paymentRowId : "rowId" in s.share ? s.share.rowId : s.paymentRowId;
-        const words = shareGone
-          ? `The bank dropped ${what}: relink ${who}'s ${money(s.amount)}`
-          : `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${money(s.amount)} on ${what} isn't paid back now`;
+        // The flag sits on the side still here: the payment (the purchase was dropped), or else the purchase.
+        const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
+        const rowId = shareRow?.removed || !("rowId" in s.share) ? s.paymentRowId : s.share.rowId;
         return { kind: "link", words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: takeOff(s) };
       }
       const rowId = "rowId" in s.share ? s.share.rowId : "";
-      const words = `The bank dropped ${what}, so ${who}'s ${money(s.amount)} paid in cash isn't on anything now`;
       return { kind: "cash", words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOff(s) };
     });
 }
