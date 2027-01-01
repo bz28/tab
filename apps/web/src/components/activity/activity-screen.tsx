@@ -16,6 +16,7 @@ import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { countOf, formatCount } from "@/lib/counts";
 import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading, placeLabel } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
@@ -27,13 +28,16 @@ import {
   ACTIVITY_MOST,
   ACTIVITY_PAGE,
   activeFilterCount,
+  amountWords,
   categoryName,
   NO_CATEGORY,
   filtersFrom,
   filtersToQuery,
   noFilters,
+  orderOf,
   placeOf,
   rowById,
+  sorts,
   stepFrom,
   type Place,
   views,
@@ -124,6 +128,9 @@ export function ActivityScreen() {
   const typed = !!page && !current && filtersToQuery({ ...filtersFrom(new URLSearchParams(page.query)), q: filters.q }) === query;
   const drawnPage = current ?? (typed ? page : null);
   const rows = useMemo(() => (drawnPage ? drawnPage.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [drawnPage, tab]);
+  // The order of the list on screen is its page's own: while the list for a new order is on its way, the last one
+  // stays, drawn (months, or biggest first) and stepped through (J, K) the way its rows are sorted.
+  const listSort = drawnPage ? filtersFrom(new URLSearchParams(drawnPage.query)).sort : filters.sort;
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
@@ -204,7 +211,7 @@ export function ActivityScreen() {
       if (key === "j" || key === "k") {
         event.preventDefault();
         // One row on; nowhere to go (past either end, an empty list) moves nothing, so the row beside the list stays.
-        const next = list[stepFrom(list, picked?.place, key)];
+        const next = list[stepFrom(list, picked?.place, key, orderOf(listSort))];
         // Past the last row drawn: the next page, then the row after it.
         if (!next) {
           if (key === "j" && drawn.length < count) void store.more();
@@ -273,6 +280,9 @@ export function ActivityScreen() {
     ...(filters.place ? [{ key: "place", label: placeLabel(page, filters.place), off: { place: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
+    ...(filters.amount ? [{ key: "amount", label: amountWords(filters.amount), off: { amount: null } }] : []),
+    // Not a filter (it narrows nothing), but it's on, so it says so and one tap puts the list back in date order.
+    ...(filters.sort !== "date" ? [{ key: "sort", label: sorts.find((o) => o.value === filters.sort)?.label ?? "", off: { sort: "date" as const } }] : []),
   ];
   const viewLabel = views.find((v) => v.value === filters.view)?.label;
   // The header names what's shown: the search, the view, the dates and each filter, then how many and when.
@@ -280,10 +290,11 @@ export function ActivityScreen() {
     filters.q.trim() ? `“${filters.q.trim()}”` : null,
     filters.view !== "all" ? viewLabel : null,
     dated ? rangeWords(filters.from, filters.to, today) : null,
-    ...onFilters.map((f) => f.label),
+    // The order isn't named: it narrows nothing, and its own chip says it.
+    ...onFilters.filter((f) => f.key !== "sort").map((f) => f.label),
   ].filter(Boolean);
   // The list for other filters is on its way from the server, or couldn't be read: the header says which, never the last list's count.
-  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(page && !current ? [failed ? "Couldn't load" : "Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
+  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(page && !current ? [failed ? "Couldn't load" : "Finding…"] : [countOf(count, "payment"), span])].filter(Boolean).join(" · ");
   const beforeNote = (
     <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
       Before {formatDay(tab.state.startDate, thisYear)}, a week before you connected: shown as the bank labeled them. You can still open and change any of
@@ -292,7 +303,7 @@ export function ActivityScreen() {
   );
 
   return (
-    <div className="grid gap-x-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_26rem]">
+    <div className="grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start 2xl:grid-cols-[minmax(0,1fr)_26rem]">
     <div className="flex min-w-0 flex-col gap-5">
       <PageHeader
         title="Activity"
@@ -346,7 +357,8 @@ export function ActivityScreen() {
         </Button>
       </div>
 
-      <div role="group" aria-label="Show" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0">
+      {/* The chips wrap onto another line rather than scroll: none is ever cut at the edge or behind a scrollbar. */}
+      <div role="group" aria-label="Show" data-testid="chip-row" className="flex flex-wrap gap-2">
         {/* When: one tap opens This week, Last month… (the same periods as Home's) or any days. */}
         <Chip on={dated} onClick={() => setDatesOpen(true)} data-testid="dates-chip" aria-label={`Dates: ${rangeWords(filters.from, filters.to, today)}. Change`}>
           <CalendarDays className="size-4" aria-hidden />
@@ -406,7 +418,8 @@ export function ActivityScreen() {
             type="button"
             className="tap inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 font-medium text-link"
             onClick={() => {
-              go({ ...noFilters, view: latest.current.view });
+              // The filters go; the view and the order are how you're looking, and stay.
+              go({ ...noFilters, view: latest.current.view, sort: latest.current.sort });
             }}
           >
             <X className="size-3.5" aria-hidden />
@@ -423,7 +436,7 @@ export function ActivityScreen() {
         >
           <GitCompareArrows className="size-4 shrink-0 text-attention" aria-hidden />
           <span className="flex-1">
-            <span className="font-medium">{asks === 1 ? "1 payment needs" : `${asks} payments need`} you to pick what it matches</span>
+            <span className="font-medium">{asks === 1 ? "1 payment needs" : `${formatCount(asks)} payments need`} you to pick what it matches</span>
             <span className="block text-caption text-muted-foreground">Tab won&apos;t guess which payment is the same money. It waits in To review.</span>
           </span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
@@ -484,12 +497,13 @@ export function ActivityScreen() {
           unsaved={unsaved}
           startNote={beforeNote}
           listRef={listRef}
+          sort={listSort}
         />
         </div>
       )}
       {current && drawn.length < count && (
         <div ref={more} data-testid="more-rows" className="py-4 text-center text-caption text-muted-foreground">
-          Showing {drawn.length} of {count}…
+          Showing {formatCount(drawn.length)} of {formatCount(count)}…
         </div>
       )}
 
@@ -522,8 +536,8 @@ export function ActivityScreen() {
         tab={tab}
         onApply={(next) => {
           setSheetOpen(false);
-          // The sheet sets every filter but the view and the search, which stay as they are now.
-          const { view: _view, q: _q, ...rest } = next;
+          // The sheet sets every filter, the status (the view) and the order; the search stays as it is now.
+          const { q: _q, ...rest } = next;
           go(rest);
         }}
       />

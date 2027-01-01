@@ -12,11 +12,12 @@ import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { Sheet } from "@/components/sheet";
 import { formatDay, formatMonth, shortMonth } from "@/lib/dates";
-import { accountWords } from "@/lib/labels/state";
 import { isLaptop } from "@/lib/laptop";
 import type { ActivityPage, TabView } from "@/lib/tab/screen";
 import { useThisYear } from "@/lib/tab/today";
-import { badgesOf, byDay, byMonth, peopleOn, shortName, type RowView } from "@/lib/tab/views";
+import { RowFacts } from "@/components/activity/row-item";
+import { countOf, formatCount } from "@/lib/counts";
+import { byDay, byMonth, kindOf, listBadges, peopleOn, shortAccountLabel, shortName, type RowView, type Sort } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /** What a month's header adds up, in words: the number the list is about. */
@@ -24,13 +25,14 @@ const countedLabels: Record<Counted, string> = { yourSpend: "your spend", totalP
 
 /**
  * The columns: a phone's tile · who and what · amount; a laptop's table, Date · Name · Category · People ·
- * Amount, with Account too on a wide screen. One row of markup for both (the phone's inner boxes are `contents` on a laptop), so a
- * list never has two copies of a row.
+ * Amount, with Account too once the table itself is wide enough (44rem: a container query on the list, so it's
+ * the table's own width that decides, whatever the window and the panel beside it take). One row of markup for
+ * both (the phone's inner boxes are `contents` on a laptop), so a list never has two copies of a row.
  */
 const columns =
-  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 lg:grid-cols-[5.75rem_minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,0.9fr)_7.5rem] lg:gap-x-4 min-[90rem]:grid-cols-[5.75rem_minmax(0,1.8fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_7.5rem]";
+  "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 lg:grid-cols-[4.75rem_minmax(0,1.7fr)_minmax(0,1.1fr)_minmax(0,0.7fr)_7.5rem] lg:gap-x-3 lg:@min-[44rem]:grid-cols-[4.75rem_minmax(0,1.9fr)_minmax(0,0.75fr)_minmax(0,1.2fr)_minmax(0,0.6fr)_7.5rem]";
 /** The Account column, only where the table has room for it (the row beside the list names its account). */
-const accountColumn = "hidden min-[90rem]:block";
+const accountColumn = "hidden lg:@min-[44rem]:block";
 
 /**
  * Activity's list: a month at a time, each under a sticky header with the month and what it adds up to
@@ -51,6 +53,7 @@ export function ActivityList({
   unsaved,
   startNote,
   listRef,
+  sort,
 }: {
   tab: TabView;
   /** The list as the server worked it out: every month with a match, its count and what it adds up to. */
@@ -73,6 +76,8 @@ export function ActivityList({
   /** The note above the first row from before your start date. */
   startNote: React.ReactNode;
   listRef: React.RefObject<HTMLUListElement | null>;
+  /** By date, the list is in months and days; by amount, one list, biggest first, each row with its date. */
+  sort: Sort;
 }) {
   const thisYear = useThisYear();
   const months = page.months;
@@ -99,10 +104,27 @@ export function ActivityList({
   const drawnMonths = byMonth(drawn);
   // The note on rows from before your start date sits above the first day of them.
   const firstBeforeDay = drawn.find((v) => v.row.beforeTab)?.date;
+  const rowOf = (view: RowView, dated: boolean) => {
+    const i = position.get(view.row.id) ?? -1;
+    return (
+      <ActivityRow
+        key={view.row.id}
+        tab={tab}
+        view={view}
+        href={hrefOf(view.row.id)}
+        selected={i === selected}
+        beside={view.row.id === besideId}
+        onSelect={() => onSelect(i)}
+        person={person}
+        unsaved={unsaved.get(view.row.id) ?? null}
+        dated={dated}
+      />
+    );
+  };
 
   return (
     <>
-      <div className="flex flex-col">
+      <div className="@container flex flex-col">
         {/* The laptop table's column names, sticky over the list. */}
         <div aria-hidden className={cn(columns, "sticky top-0 z-20 hidden h-9 border-b bg-background text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase lg:grid")}>
           <span>Date</span>
@@ -112,6 +134,15 @@ export function ActivityList({
           <span>People</span>
           <span className="text-right">Amount</span>
         </div>
+        {sort === "amount" ? (
+          // By amount: no months or days to head it, so each row says its own date.
+          <>
+            {firstBeforeDay && <div className="py-2">{startNote}</div>}
+            <ul ref={listRef} aria-label="Rows" data-testid="by-amount" className="divide-y border-b lg:border-b-0">
+              {drawn.map((view) => rowOf(view, true))}
+            </ul>
+          </>
+        ) : (
         <ul ref={listRef} aria-label="Rows" className="flex flex-col gap-4 lg:gap-0">
           {drawnMonths.map((m) => {
             const all = months.find((x) => x.month === m.month);
@@ -124,7 +155,7 @@ export function ActivityList({
                     type="button"
                     data-testid="month-header"
                     onClick={() => setPicking(true)}
-                    aria-label={`${formatMonth(m.month)}, ${count === 1 ? "1 payment" : `${count} payments`}. Jump to another month`}
+                    aria-label={`${formatMonth(m.month)}, ${countOf(count, "payment")}. Jump to another month`}
                     className="tap -ml-2 inline-flex h-10 items-center gap-1 rounded-md px-2 font-semibold outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                   >
                     {formatMonth(m.month)}
@@ -146,24 +177,7 @@ export function ActivityList({
                         <h3 className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase lg:sr-only">
                           {formatDay(day.date, thisYear, { weekday: true })}
                         </h3>
-                        <ul className="divide-y border-b lg:border-b-0">
-                          {day.rows.map((view) => {
-                            const i = position.get(view.row.id) ?? -1;
-                            return (
-                              <ActivityRow
-                                key={view.row.id}
-                                tab={tab}
-                                view={view}
-                                href={hrefOf(view.row.id)}
-                                selected={i === selected}
-                                beside={view.row.id === besideId}
-                                onSelect={() => onSelect(i)}
-                                person={person}
-                                unsaved={unsaved.get(view.row.id) ?? null}
-                              />
-                            );
-                          })}
-                        </ul>
+                        <ul className="divide-y border-b lg:border-b-0">{day.rows.map((view) => rowOf(view, false))}</ul>
                       </li>
                     );
                   })}
@@ -172,6 +186,7 @@ export function ActivityList({
             );
           })}
         </ul>
+        )}
       </div>
 
       <Sheet
@@ -222,11 +237,11 @@ function MonthPicker({ months, onPick }: { months: { month: string; count: numbe
                       void onPick(m.month).finally(() => setGoing(null));
                     }}
                     aria-busy={going === m.month}
-                    aria-label={`${formatMonth(m.month)}, ${m.count === 1 ? "1 payment" : `${m.count} payments`}`}
+                    aria-label={`${formatMonth(m.month)}, ${countOf(m.count, "payment")}`}
                     className="tap press flex h-14 w-full flex-col items-center justify-center rounded-xl bg-secondary text-secondary-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
                   >
                     <span className="font-medium">{shortMonth(m.month)}</span>
-                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{going === m.month ? "Opening…" : m.count}</span>
+                    <span className="text-[0.75rem] text-muted-foreground tabular-nums">{going === m.month ? "Opening…" : formatCount(m.count)}</span>
                   </button>
                 </li>
               ))}
@@ -250,11 +265,14 @@ function ActivityRow({
   onSelect,
   person,
   unsaved,
+  dated,
 }: {
   tab: TabView;
   view: RowView;
   href: string;
   selected: boolean;
+  /** Not under a day's heading (sorted by amount): a phone's line starts with its date. */
+  dated: boolean;
   /** Shown beside the list on a laptop. */
   beside: boolean;
   onSelect: () => void;
@@ -263,15 +281,13 @@ function ActivityRow({
   unsaved: string | null;
 }) {
   const thisYear = useThisYear();
-  const { row, labels, category } = view;
+  const { row, labels } = view;
   const { state } = tab;
-  const counted = labels.type === "Spending" || labels.type === "Refund" || labels.type === "Income";
-  // "Added by you · Cash" for a row you added: it's on no account.
-  const accountName = accountWords(view.account, row) || "Unknown account";
-  const detail = [accountName, labels.type !== "Spending" ? labels.type : null].filter(Boolean).join(" · ");
-  const badges = badgesOf(view);
-  // A laptop's columns already say transfer, payback and who it's split with: there, only the badges they don't.
-  const inColumns = (kind: string) => kind === "transfer" || kind === "payback" || kind === "split";
+  // "Chase ··4821"; "Added by you · Cash" for a row you added: it's on no account.
+  const accountName = shortAccountLabel(view);
+  const kind = kindOf(view);
+  // Its line (a phone) and its columns (a laptop) say its type and who it's split with: only the badges they don't.
+  const badges = listBadges(view, { people: true });
   const people = peopleOn(state, view).map((id) => shortName(state, id));
   const split = (labels.type === "Spending" || labels.type === "Refund") && labels.shares.some((s) => s.person !== ME) && labels.shares.some((s) => s.person === ME);
   const share = person ? labels.shares.find((s) => s.person === person) : undefined;
@@ -299,27 +315,8 @@ function ActivityRow({
               {view.knownAs && <span className="font-normal text-muted-foreground"> → {view.knownAs}</span>}
               {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
             </span>
-            {/* A phone's second line: account, category and who it's split with. On a laptop each is a column. */}
-            <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground lg:hidden">
-              <span className="truncate">{detail}</span>
-              {counted && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span className="inline-flex min-w-0 items-center gap-1">
-                    <CategoryDot color={category?.color} />
-                    <span className="truncate">{category?.name ?? "No category"}</span>
-                  </span>
-                </>
-              )}
-              {split && people.length > 0 && (
-                <>
-                  <span aria-hidden>·</span>
-                  <span data-testid="row-people" className="min-w-0 shrink truncate">
-                    with {people.join(", ")}
-                  </span>
-                </>
-              )}
-            </span>
+            {/* A phone's second line: what it is, its account and who it's split with. On a laptop each is a column. */}
+            <RowFacts view={view} people={split ? people : []} date={dated ? formatDay(view.date, thisYear) : undefined} className="lg:hidden" />
             {/* Its answer from To review, not saved yet: under its name on both widths. */}
             {unsaved !== null && (
               <span data-testid="row-unsaved" className="flex min-w-0 items-center gap-1.5 text-caption font-medium text-attention">
@@ -329,22 +326,16 @@ function ActivityRow({
             )}
           </span>
         </span>
-        <span className={cn(accountColumn, "truncate text-caption text-muted-foreground")} title={accountName}>
+        <span data-testid="row-account-column" className={cn(accountColumn, "truncate text-caption text-muted-foreground")} title={accountName}>
           {accountName}
         </span>
-        {/* The category; a transfer or a payback has none, so its type stands there instead. */}
-        <span className="hidden min-w-0 items-center gap-1.5 text-caption lg:inline-flex">
-          {counted ? (
-            <>
-              <CategoryDot color={category?.color} />
-              <span className="truncate">
-                {labels.type !== "Spending" && <span className="text-muted-foreground">{labels.type} · </span>}
-                {category?.name ?? "No category"}
-              </span>
-            </>
-          ) : (
-            <span className="truncate text-muted-foreground">{labels.type}</span>
-          )}
+        {/* What it is (`kindOf`): the category, with the type where the category doesn't say it; a transfer or a payback has none, so its type stands there instead. */}
+        <span data-testid="row-kind-column" className="hidden min-w-0 items-center gap-1.5 text-caption lg:inline-flex">
+          {kind.category && <CategoryDot color={kind.category.color} />}
+          <span className="truncate">
+            {kind.type && <span className="text-muted-foreground">{kind.type}{kind.category ? " · " : ""}</span>}
+            {kind.category?.name}
+          </span>
         </span>
         <span data-testid="row-people-column" className="hidden truncate text-caption lg:block">
           {people.join(", ")}
@@ -360,7 +351,7 @@ function ActivityRow({
           {/* One set of badges for both widths, under the amount. */}
           <span className="flex flex-wrap justify-end gap-1">
             {badges.map((badge) => (
-              <RowBadge key={badge.kind} badge={badge} className={cn(inColumns(badge.kind) && "lg:hidden")} />
+              <RowBadge key={badge.kind} badge={badge} />
             ))}
           </span>
           {share && person && (

@@ -66,7 +66,7 @@ test("T2 Dates: This week, Last month and the rest are one tap, named on the chi
   await expect(page.getByTestId("dates-chip")).toHaveText("Any time");
   await page.getByTestId("dates-chip").click();
   const sheet = page.getByRole("dialog", { name: "Dates" });
-  for (const name of ["Any time", "This week", "Last week", "This month", "Last month", "This year"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  for (const name of ["Any time", "This week", "Last week", "Last 30 days", "This month", "Last month", "This year", "Last year"]) await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
   await screenshot(page, testInfo, "T2-dates-sheet");
   await sheet.getByRole("button", { name: "This month", exact: true }).click();
   await sheet.getByRole("button", { name: /^Show \d+ payments?$/ }).click();
@@ -99,8 +99,8 @@ test("T3 the header names what's shown: the search, then how many and when", asy
   await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ payments · Nov \d+, 2026 – Jan \d+, 2027$/);
   await page.getByRole("searchbox", { name: "Search payments" }).fill("whole foods");
   await expect(page.getByTestId("activity-summary")).toHaveText(/^“whole foods” · 2 payments · Nov 20 – Dec 8(, 2026)?$/);
-  await page.getByRole("button", { name: "Transfers", exact: true }).click();
-  await expect(page.getByTestId("activity-summary")).toHaveText("“whole foods” · Transfers · 0 payments");
+  await page.getByRole("button", { name: "Not linked", exact: true }).click();
+  await expect(page.getByTestId("activity-summary")).toHaveText("“whole foods” · Not linked · 0 payments");
 });
 
 test("T4 split rows say who they're split with, and a person filter shows their share", async ({ page, december }) => {

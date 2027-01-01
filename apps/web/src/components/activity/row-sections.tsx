@@ -19,7 +19,7 @@ import { formatCents } from "@/lib/money";
 import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
-import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
+import { linkOffer, personName, rowById, shortAccountLabel, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { owedBeforeTabLabel, sameMoneyWords } from "@/lib/labels/words";
 import { useThisYear } from "@/lib/tab/today";
@@ -211,7 +211,7 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
                           {/* The payment on one line (a long name truncates), its day on its own, so the day is never cut off. */}
                           <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit block min-w-0 text-caption font-medium text-link">
                             <span className="block truncate">
-                              {fromView.row.name} · {accountLabel(fromView)}
+                              {fromView.row.name} · {shortAccountLabel(fromView)}
                             </span>
                           </Link>
                           <span data-testid="paid-back-day" className="text-caption whitespace-nowrap text-muted-foreground">
@@ -376,7 +376,7 @@ export function PairSection({ view, tab, query, onChange, back }: { view: RowVie
         <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{other.name}</span>
           <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
-            {accountLabel(otherView)} · {formatDay(otherView.date, thisYear, { weekday: true })}
+            {shortAccountLabel(otherView)} · {formatDay(otherView.date, thisYear, { weekday: true })}
             {otherView.category && (
               <>
                 <span aria-hidden>·</span>
