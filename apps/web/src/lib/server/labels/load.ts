@@ -8,7 +8,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTies } from "@/lib/labels/changes";
 import { accountKind } from "@/lib/server/plaid/kind";
 import { readRowName } from "@/lib/row-name";
-import { ADDED_PROVIDER, addedSourceRow, bankCategoryFor, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
+import { ADDED_PROVIDER, addedSourceRow, bankCategoryFor, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type PairedOver, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
  * Reads one user's whole state from Postgres, as the write path and the
@@ -151,6 +151,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const loose: TabState["loose"] = {};
   const apart: TabState["apart"] = {};
   const pairKept: TabState["pairKept"] = {};
+  const pairedOver: TabState["pairedOver"] = {};
   const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   for (const l of labels) {
     if (!rowIds.has(l.transactionId)) continue;
@@ -171,6 +172,9 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     if (ids(l.apart).length > 0) apart[l.transactionId] = ids(l.apart);
     const kept = l.pairKept as { hidden?: unknown; counted?: unknown } | null;
     if (kept && Number.isInteger(kept.hidden) && Number.isInteger(kept.counted)) pairKept[l.transactionId] = { hidden: kept.hidden as number, counted: kept.counted as number };
+    // Written only by the write path, as the state held it (`PairedOver`).
+    const over = l.pairedOver as PairedOver | null;
+    if (over && typeof over === "object" && over.written) pairedOver[l.transactionId] = over;
   }
 
   const settlements: Settlement[] = [];
@@ -220,6 +224,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     pairs: Object.fromEntries(pairs.map((p) => [p.hiddenTransactionId, p.countedTransactionId])),
     apart,
     pairKept,
+    pairedOver,
     landed,
     ties: {},
     loose,

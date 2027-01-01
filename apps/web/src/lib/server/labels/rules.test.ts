@@ -275,4 +275,28 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     expect(byRule(state.ledger, rowOf(state, twice))?.rule.id).toBe(next.entityId);
     expect(effectiveLabels(state.ledger, rowOf(state, twice)).categoryId).toBe(d.category("gifts"));
   });
+
+  test("RU17 unpairing puts back exactly what a row had before the pair: a category you set, your own Transfer on a side the pair never touched", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    const back = await d.arrive({ amount: 25000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-29", account: "sapphire" });
+    const twice = await d.arrive({ amount: -25000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-29", account: "sapphire" });
+    // Your Gifts on the −$250.00, then paired opposite ways with the +$250.00 and unpaired: Gifts, Spending, yours.
+    await d.ok({ kind: "setCategory", rowId: k.out1, categoryId: d.category("gifts") });
+    const mine = (await d.state()).ledger.labels[k.out1];
+    await d.ok({ kind: "pairTransfer", hiddenRowId: k.out1, countedRowId: back });
+    await d.ok({ kind: "unpair", hiddenRowId: k.out1 });
+    let state = await d.state();
+    expect(state.ledger.labels[k.out1]).toEqual(mine);
+    expect(changedByYou(state.ledger, rowOf(state, back))).toBe(false);
+    // Same way: your own Transfer on the hidden side and your Gifts on the counted one (the pair never labels it) stay yours.
+    await d.ok({ kind: "setType", rowId: twice, type: "Transfer" });
+    const yours = (await d.state()).ledger.labels[twice];
+    await d.ok({ kind: "pairTransfer", hiddenRowId: twice, countedRowId: k.out1 });
+    await d.ok({ kind: "unpair", hiddenRowId: twice });
+    state = await d.state();
+    expect(state.ledger.labels[twice]).toEqual(yours);
+    expect(state.ledger.labels[k.out1]).toEqual(mine);
+    expect(state.pairedOver).toEqual({});
+  });
 });

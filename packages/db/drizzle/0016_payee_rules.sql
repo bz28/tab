@@ -18,6 +18,7 @@ CREATE TABLE "payee_rules" (
 	CONSTRAINT "payee_rules_person" CHECK (("payee_rules"."payee_via" is null) = ("payee_rules"."payee_direction" is null) and ("payee_rules"."payee_via" is null or "payee_rules"."payee_via" in ('Zelle', 'Venmo')) and ("payee_rules"."payee_direction" is null or "payee_rules"."payee_direction" in ('to', 'from')))
 );
 --> statement-breakpoint
+ALTER TABLE "labels" ADD COLUMN "paired_over" jsonb;--> statement-breakpoint
 ALTER TABLE "payee_rules" ADD CONSTRAINT "payee_rules_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payee_rules" ADD CONSTRAINT "payee_rules_user_id_account_id_accounts_user_id_id_fk" FOREIGN KEY ("user_id","account_id") REFERENCES "public"."accounts"("user_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "payee_rules" ADD CONSTRAINT "payee_rules_user_id_category_id_categories_user_id_id_fk" FOREIGN KEY ("user_id","category_id") REFERENCES "public"."categories"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

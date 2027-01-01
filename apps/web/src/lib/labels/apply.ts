@@ -112,7 +112,7 @@ export function invalid(state: TabState): Invalid[] {
   // that's gone for good), so a split, link, note or mark made since would be left on nothing: refused, newer first.
   const here = new Set(state.ledger.rows.map((r) => r.id));
   const onGone = (rowId: RowId) => problems.push({ key: `on-gone-row:${rowId}`, words: "Something was done to that payment since (a split, a link, a note): undo that first" });
-  for (const rowId of [...Object.keys(state.ledger.labels), ...Object.keys(state.reviewed), ...Object.keys(state.notes), ...Object.keys(state.loose)]) {
+  for (const rowId of [...Object.keys(state.ledger.labels), ...Object.keys(state.reviewed), ...Object.keys(state.notes), ...Object.keys(state.loose), ...Object.keys(state.pairedOver)]) {
     if (!here.has(rowId)) onGone(rowId);
   }
   for (const s of state.ledger.settlements) {

@@ -1,5 +1,5 @@
 {
-  "id": "fdd345c9-7b06-44ad-98b2-1482fc8e3cec",
+  "id": "a225d8a0-edd4-4e45-8dd2-145f163b54ee",
   "prevId": "78bef7b5-1b8b-42ad-bad0-1b98ee9bd17d",
   "version": "7",
   "dialect": "postgresql",
@@ -730,6 +730,12 @@
         },
         "pair_kept": {
           "name": "pair_kept",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "paired_over": {
+          "name": "paired_over",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

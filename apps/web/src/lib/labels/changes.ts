@@ -742,10 +742,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       }
       // Money moving between your accounts (opposite ways) is a transfer on both sides;
       // the same payment seen twice (a Venmo and the bank row that funded it) hides only the bank row.
-      let retyped = retypeRow(state, hidden.id, "Transfer");
+      // Each side the pair makes a Transfer remembers its labels from before (`pairedOver`), for unpairing to put back.
+      const overWith = (s: TabState, id: RowId): { state: TabState; loose: Loose[] } => {
+        const out = retypeRow(s, id, "Transfer");
+        const written = out.state.ledger.labels[id];
+        if (!written || s.pairedOver[id]) return out;
+        return { ...out, state: { ...out.state, pairedOver: { ...out.state.pairedOver, [id]: { before: s.ledger.labels[id] ?? null, written } } } };
+      };
+      let retyped = overWith(state, hidden.id);
       const loose = [...retyped.loose];
       if (hidden.amount * counted.amount < 0) {
-        retyped = retypeRow(retyped.state, counted.id, "Transfer");
+        retyped = overWith(retyped.state, counted.id);
         loose.push(...retyped.loose);
       }
       const next = { ...retyped.state, pairs: { ...retyped.state.pairs, [hidden.id]: counted.id } };
@@ -771,15 +778,22 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
-        const { [id]: own, ...others } = next.ledger.labels;
-        // A side with no labels of its own (a same-way pair's counted side) the pair never touched: it reads as it did.
-        if (!row || !own || own.type !== "Transfer") continue;
-        // A plain Transfer (just you, nothing refunded or linked) is what the pair put on it: it comes off, and the row is
-        // as it was before Tab touched it, answered by a payee rule or as the bank labeled it (never frozen as yours,
-        // whatever rule came, changed or went while it was paired). A split or anything else on it stays yours, at the
-        // type it reads as without labels of its own.
-        const plain = own.mode === "even" && own.shares.length === 1 && own.shares[0]?.person === ME && own.refundOf === undefined && !own.restIsIncome && !own.toConfirm;
-        next = plain ? withLedger(next, { ...next.ledger, labels: others }) : retypeRow(next, id, effectiveLabels({ ...next.ledger, labels: others }, row).type).state;
+        const own = next.ledger.labels[id];
+        const over = next.pairedOver[id];
+        if (over) next = { ...next, pairedOver: Object.fromEntries(Object.entries(next.pairedOver).filter(([k]) => k !== id)) };
+        if (!row || !own) continue;
+        // What the pair wrote, still as it wrote it: the labels from before the pair come back exactly (none: the row
+        // is as the bank sent it again, or as a payee rule answers it), never frozen as yours.
+        if (over && deepEqual(own, over.written)) {
+          const { [id]: _, ...others } = next.ledger.labels;
+          next = withLedger(next, { ...next.ledger, labels: over.before ? { ...others, [id]: over.before } : others });
+          continue;
+        }
+        // Changed since (or paired before Tab remembered what it wrote): yours, back to the type it reads as with no
+        // labels of its own, whatever else you set on it kept.
+        if (own.type !== "Transfer") continue;
+        const { [id]: _, ...others } = next.ledger.labels;
+        next = retypeRow(next, id, effectiveLabels({ ...next.ledger, labels: others }, row).type).state;
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }

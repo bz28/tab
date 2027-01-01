@@ -277,6 +277,8 @@ export const labels = pgTable(
     apart: jsonb("apart"),
     /** On a pair's hidden row: the two amounts you said are still the same money (Keep paired), as { hidden, counted } in cents. */
     pairKept: jsonb("pair_kept"),
+    /** On a row a pair made a Transfer: its labels before the pair (null: none) and the ones the pair wrote, so unpairing puts the first back. */
+    pairedOver: jsonb("paired_over"),
     /**
      * On a row you never labeled (no type): a remap, an archive or a merge moved the bank's map since it arrived, so it
      * stays in the category it landed in (`landed_category_id`, none: No category). Not a label: its type is still the

@@ -4,7 +4,7 @@ import { schema as s, type UserTx } from "@tab/db";
 import { ME, nameKey, type Labels, type PayeeRule, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairAmounts, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
+import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairAmounts, type PairedOver, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -45,6 +45,16 @@ async function writeLanded({ tx, userId }: Ctx, patches: Patch[]) {
       target: [s.labels.userId, s.labels.transactionId],
       set: { landedKept: sql`excluded.landed_kept`, landedCategoryId: sql`excluded.landed_category_id`, updatedAt: sql`excluded.updated_at` },
     });
+}
+
+/** What pairs put on their rows (`pairedOver`), every patch of a change at once (a sync pairs a year of Venmo): one upsert, that column only. */
+async function writePairedOver({ tx, userId }: Ctx, patches: Patch[]) {
+  const values = patches.flatMap((p) => (p.slot.k === "pairedOver" ? [{ userId, transactionId: p.slot.rowId, pairedOver: (p.after as PairedOver | undefined) ?? null, updatedAt: new Date() }] : []));
+  if (values.length === 0) return;
+  await tx
+    .insert(s.labels)
+    .values(values)
+    .onConflictDoUpdate({ target: [s.labels.userId, s.labels.transactionId], set: { pairedOver: sql`excluded.paired_over`, updatedAt: sql`excluded.updated_at` } });
 }
 
 /**
@@ -382,7 +392,8 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
   );
   await writePairs(ctx, rest.filter((p) => p.slot.k === "pair"));
   await writeLanded(ctx, rest.filter((p) => p.slot.k === "landed"));
-  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "landed") await writeOne(ctx, p);
+  await writePairedOver(ctx, rest.filter((p) => p.slot.k === "pairedOver"));
+  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "landed" && p.slot.k !== "pairedOver") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
   // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
   const removed = things.filter(removesThing);
