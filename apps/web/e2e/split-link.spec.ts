@@ -155,7 +155,7 @@ test("B6 nothing is called wrong before you try to save, and Save says what's mi
   await expect(page.getByTestId("odd-cent")).toHaveText("$200.00 doesn't split into three evenly, so Sam's share is a cent less.");
 });
 
-test("B6 Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
+test("B6 U10 Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByTestId("split-state")).toHaveCount(0);
   await bar(page).click();
@@ -195,7 +195,7 @@ test("B6 a Save tapped before the preview is back holds the sheet still, then sa
   await expect(line(page, "Alex Chen")).toHaveCount(0);
 });
 
-test("B2 P2 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80", async ({ page, december }) => {
+test("B2 P2 U10 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await expect(page.getByRole("radio", { name: "Custom" })).toHaveAttribute("aria-checked", "true");
   // You take whatever the others leave: it always adds up, nothing to work out.

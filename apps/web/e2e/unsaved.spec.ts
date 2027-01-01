@@ -24,7 +24,7 @@ async function splitJordanWithSam(page: Page, rowId: string) {
   await draftsLanded(page);
 }
 
-test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and the person, with numbers unchanged", async ({ page, december }, testInfo) => {
+test("U1 U2 U3 U4 U7 an answer not saved yet shows on Home, Activity, its row and the person, with numbers unchanged", async ({ page, december }, testInfo) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   const sam = december.people["sam"] ?? "";
   await open(page, "/");
@@ -58,10 +58,10 @@ test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and t
   }
   await screenshot(page, testInfo, "unsaved-activity", { fullPage: false });
 
-  // The row's own screen: what you answered, Save and Discard, instead of "until you say who it was for".
+  // The row's own screen: what you answered, Save and Discard, instead of what counts until you review it.
   await open(page, `/activity/${jordan}`);
   await expect(page.getByTestId("row-draft")).toContainText("You answered: split 2 with Sam (you $15.00 · Sam $15.00) · No category.");
-  await expect(page.getByText("until you say who it was for")).toHaveCount(0);
+  await expect(page.getByText("Until you review it, a payment counts as yours in the bank's category.")).toHaveCount(0);
   await screenshot(page, testInfo, "unsaved-row", { fullPage: false });
 
   // Sam's page: one answer about Sam, and what Sam owes is still what's saved.
@@ -85,7 +85,7 @@ test("U2 Discard on the row's screen takes the answer and its tag away, and Undo
   await page.getByTestId("row-draft-discard").click();
   await expect(page.getByTestId("row-draft")).toHaveCount(0);
   await expect(page.getByTestId("row-notice")).toContainText("Discarded");
-  await expect(page.getByText("until you say who it was for")).toBeVisible();
+  await expect(page.getByText("Until you review it, a payment counts as yours in the bank's category.")).toBeVisible();
   await expect(page.getByTestId("unsaved-bar")).toHaveCount(0);
   await page.getByTestId("row-notice").getByRole("button", { name: "Undo" }).click();
   await expect(page.getByTestId("row-draft")).toContainText("split 2 with Sam");
@@ -108,7 +108,7 @@ test("U2 Save on the row's screen saves just that answer: the split counts, and 
   await expect(page.getByTestId("history-entry").first()).toContainText("Split");
 });
 
-test("U6 the summary's Save says 'N saved' with Undo, which puts every answer back, not saved yet, and the numbers back", async ({ page, december }, testInfo) => {
+test("U6 U7 one tap on Save says 'N saved' with Undo, which puts every answer back, not saved yet, and the numbers back", async ({ page, december }, testInfo) => {
   const jordan = december.rows["venmo-to-jordan"] ?? "";
   await open(page, "/");
   const spend = await page.getByTestId("your-spend").innerText();
