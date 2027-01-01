@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { eq, getTableColumns, getTableName, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -257,6 +258,46 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     expect(await errorOf(withUser(db, userA, (tx) => tx.insert(s.transactions).values({ ...data, version: 2 })))).toMatch(/duplicate key/);
   });
 
+  test("D15 when the bank dropped a row is set once, with removed, on a bank row only, and never moves", async () => {
+    const [old] = await db.select().from(s.transactions).where(eq(s.transactions.id, a.ticketsId));
+    if (!old) throw new Error("fixture row missing");
+    const { id: _id, createdAt: _c, supersededById: _s, removed: _r, removedAt: _ra, ...data } = old;
+    const live = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-later" }).returning());
+    const set = (values: Partial<typeof s.transactions.$inferInsert>) => errorOf(db.update(s.transactions).set(values).where(eq(s.transactions.id, live.id)));
+    // Not on a row that's still here, and not on its own.
+    expect(await set({ removedAt: "2026-12-20T12:00:00.000Z" })).toMatch(/set once/);
+    const [dropped] = await withUser(db, userA, (tx) =>
+      tx.update(s.transactions).set({ removed: true, removedAt: "2026-12-20T12:00:00.000Z" }).where(eq(s.transactions.id, live.id)).returning({ removedAt: s.transactions.removedAt }),
+    );
+    expect(new Date(dropped?.removedAt ?? "").toISOString()).toBe("2026-12-20T12:00:00.000Z");
+    // Once set, it never moves or clears, by the app or the owner.
+    expect(await set({ removedAt: "2026-12-21T12:00:00.000Z" })).toMatch(/set once/);
+    expect(await set({ removedAt: null })).toMatch(/set once/);
+    // A row can't arrive with one unless it arrives dropped.
+    expect(await errorOf(db.insert(s.transactions).values({ ...data, providerTransactionId: "born-dropped", removedAt: "2026-12-20T12:00:00.000Z" }))).toMatch(/only on a removed bank row/);
+  });
+
+  test("D15 migration 0015 dates bank rows dropped before it at the migration, and nothing else", async () => {
+    const backfill = readFileSync(new URL("../drizzle/0015_removed_at.sql", import.meta.url), "utf8")
+      .split("--> statement-breakpoint")
+      .map((part) => part.trim())
+      .find((part) => /^(--.*\n)*UPDATE "transactions"/.test(part));
+    expect(backfill).toBeDefined();
+    const [old] = await db.select().from(s.transactions).where(eq(s.transactions.id, a.ticketsId));
+    if (!old) throw new Error("fixture row missing");
+    const { id: _id, createdAt: _c, supersededById: _s, removed: _r, removedAt: _ra, ...data } = old;
+    // Dropped before the column: removed, with no time.
+    const before = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-before-0015", removed: true }).returning());
+    const dated = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-dated", removed: true, removedAt: "2026-12-20T12:00:00.000Z" }).returning());
+    const live = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "still-here" }).returning());
+    const started = Date.now();
+    await db.execute(sql.raw(backfill ?? ""));
+    const read = async (id: string) => one(await db.select({ removedAt: s.transactions.removedAt }).from(s.transactions).where(eq(s.transactions.id, id))).removedAt;
+    expect(Date.parse((await read(before.id)) ?? "")).toBeGreaterThanOrEqual(started - 60_000);
+    expect(new Date((await read(dated.id)) ?? "").toISOString()).toBe("2026-12-20T12:00:00.000Z");
+    expect(await read(live.id)).toBeNull();
+  });
+
   test("every column of a stored row except removed and superseded_by_id refuses changes, even by the owner", async () => {
     const changes: Record<string, string> = {
       id: "gen_random_uuid()",
@@ -281,7 +322,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
       needs_attention: "'other'",
     };
     const columns = Object.values(getTableColumns(s.transactions)).map((c) => c.name);
-    expect(Object.keys(changes).sort()).toEqual(columns.filter((c) => c !== "removed" && c !== "superseded_by_id").sort());
+    expect(Object.keys(changes).sort()).toEqual(columns.filter((c) => c !== "removed" && c !== "superseded_by_id" && c !== "removed_at").sort());
     for (const [column, value] of Object.entries(changes)) {
       const msg = await errorOf(db.execute(sql.raw(`update transactions set ${column} = ${value} where id = '${a.ticketsId}'`)));
       expect(msg, column).toMatch(/stored as they came in/);

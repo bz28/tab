@@ -3,7 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 
 import { encryptToken, schema as s, withUser, type Db } from "@tab/db";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as december from "@tab/fixtures";
 import { ME, type Row } from "@tab/ledger";
 
@@ -190,5 +190,5 @@ export async function labelDecember(db: Db, userId: string, ids: DecemberIds): P
 export async function bankDrops(db: Db, userId: string, ids: DecemberIds): Promise<void> {
   const dropped = december.rows.flatMap((r) => (r.removed && ids.rows[r.id] ? [ids.rows[r.id] as string] : []));
   if (dropped.length === 0) return;
-  await withUser(db, userId, (tx) => tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, dropped)));
+  await withUser(db, userId, (tx) => tx.update(s.transactions).set({ removed: true, removedAt: sql`coalesce(${s.transactions.removedAt}, now())` }).where(inArray(s.transactions.id, dropped)));
 }
