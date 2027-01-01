@@ -10,7 +10,7 @@
  * and the store reads the same key again after a change, so a change refreshes
  * only what's on screen.
  */
-import type { Cents, CategoryId, Counted, RowId, SplitSuggestion } from "@tab/ledger";
+import type { Cents, CategoryId, Counted, PersonId, RowId, SplitSuggestion } from "@tab/ledger";
 
 import type { DraftView } from "@/lib/labels/drafts";
 import type { Charge, Purchase } from "@/lib/labels/lists";
@@ -80,6 +80,8 @@ export interface TabView {
   owedToYou: { total: Cents; byPerson: Record<string, Cents> };
   /** To review's split suggestion for each money-out card (the ledger's `suggestSplits`, over your whole history). */
   suggestions: Record<RowId, SplitSuggestion>;
+  /** Your friends, most split with first, the same for every card (the ledger's `splitOrder`, over your whole history). */
+  splitOrder: PersonId[];
   /** The categories each row it holds most likely is, for the top of the picker (`likelyCategories`, over your whole history). */
   likely: Record<RowId, CategoryId[]>;
   /** To review's drafts, with whether each still stands. Read only by To review and its counts: nothing that counts reads them. */

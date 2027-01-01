@@ -21,12 +21,12 @@ import { centsInput, formatCents } from "@/lib/money";
 import { back, firstView, go, knownSender, mainAnswer, namable, onScreen, type MoneyInView, type MoneyInViews, type ViewAnswer } from "@/lib/tab/money-in-views";
 import { draftedRows, firstName } from "@/lib/tab/review";
 import { useMoneyIn, useTabView } from "@/lib/tab/store";
-import { accountLabel, rowDate, type RowView } from "@/lib/tab/views";
+import { displayName, rowDate, shortAccountLabel, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
-import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
+import { Card, CardHead, enterSaves, KeyHints, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 const key = (share: ShareRef) => ("rowId" in share ? `${share.rowId}:${share.person}` : `balance:${share.startingBalanceId}`);
 
@@ -195,8 +195,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     const share = shown === "shares" ? shares[digit] : undefined;
     if (share) toggle(share.share);
     else if (event.key === "Enter" && enterSaves(event.target)) save();
-    else if (k === "n") notPayback();
-    else if (k === "t") transfer();
+    // Refund's view has no Income or Transfer buttons, so no keys for them either (the hints say the same).
+    else if (k === "n" && shown !== "refund") notPayback();
+    else if (k === "t" && shown !== "refund") transfer();
     else return;
     event.preventDefault();
   });
@@ -206,8 +207,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const showShares = shown === "shares";
 
   // Who the row says paid you, and how ("Alex Chen paid you · Zelle"); a bank's own words ("Mobile deposit") stay its name.
-  const title = row.party ? `${row.party} paid you${row.via ? ` · ${row.via}` : ""}` : row.name;
-  const meta = [accountLabel(view), formatDay(view.date, thisYear, { weekday: true })].join(" · ");
+  const title = row.party ? `${displayName(row.party)} paid you${row.via ? ` · ${row.via}` : ""}` : displayName(row.name);
+  // The day first: it says more about who sent it than the account does (the card's head truncates the end).
+  const meta = [formatDay(view.date, thisYear, { weekday: true }), shortAccountLabel(view)].join(" · ");
   const tile = person ? <Avatar name={nameOf(person)} size="lg" /> : undefined;
 
   return (
@@ -377,6 +379,15 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           </>
         )}
       </div>
+      {/* Only the keys this view has: 1–9 only over shares to tick, ↵ only with a main button. */}
+      <KeyHints
+        keys={[
+          showShares && shares.length > 0 && (shares.length === 1 ? "1 ticks the share" : `1–${Math.min(9, shares.length)} tick shares`),
+          shown !== "refund" && "↵ next",
+          shown !== "refund" && "N income or a gift",
+          shown !== "refund" && "T transfer",
+        ]}
+      />
     </div>
   );
 }

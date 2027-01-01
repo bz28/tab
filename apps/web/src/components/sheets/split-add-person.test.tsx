@@ -61,3 +61,17 @@ test("S7 a refused Add on the Split sheet says why once, under the search", asyn
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("W10 the Split sheet's faces sit where To review's sitting froze them, not where a Save since moved them", async () => {
+  window.sessionStorage.setItem("tab.review-session", JSON.stringify({ skipped: [], faces: ["sam", "alex"] }));
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // Today's order (the server's) has Alex first; the sitting froze Sam first.
+  await act(async () => root.render(<SplitSheet sheet={dinner} people={[{ id: "alex", name: "Alex Chen" }, { id: "sam", name: "Sam Park" }]} />));
+  const faces = [...el.querySelectorAll("[data-face]")].map((f) => f.getAttribute("aria-label"));
+  expect(faces).toEqual(["You", "Sam Park", "Alex Chen"]);
+  await act(async () => root.unmount());
+  el.remove();
+  window.sessionStorage.removeItem("tab.review-session");
+});

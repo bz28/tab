@@ -55,6 +55,8 @@ export interface QueueCard {
   rowId: string;
   state: CardState;
   draft: DraftView | null;
+  /** You skipped it this sitting: it waits after the rest (`skippedLast`), marked Skipped. */
+  skipped?: boolean;
 }
 
 /**
@@ -70,6 +72,23 @@ export function reviewQueue(tab: TabView): QueueCard[] {
     const draft = drafts.get(rowId) ?? null;
     return { rowId, draft, state: !draft ? "todo" : draft.status === "look" ? "look" : "drafted" };
   });
+}
+
+/**
+ * The queue with the cards you skipped this sitting after every other, in the order you skipped them, marked
+ * Skipped: the one card you can't answer yet never comes back on top. Only cards still to do move (an answered one
+ * is answered). Pure.
+ */
+export function skippedLast(queue: readonly QueueCard[], skipped: readonly string[]): QueueCard[] {
+  const at = new Map(skipped.map((id, i) => [id, i]));
+  const waits = (c: QueueCard) => c.state === "todo" && at.has(c.rowId);
+  return [
+    ...queue.filter((c) => !waits(c)),
+    ...queue
+      .filter(waits)
+      .sort((a, b) => (at.get(a.rowId) ?? 0) - (at.get(b.rowId) ?? 0))
+      .map((c) => ({ ...c, skipped: true })),
+  ];
 }
 
 /** Whether a row has a card in To review: Link on its screen opens that card, so its drafts compose in one place. */
@@ -173,6 +192,20 @@ export function nextCard(queue: readonly QueueCard[], current: string | null): s
 
 /** Where coming back starts: the first card still waiting for you; none when every card is drafted. */
 export const firstCard = (queue: readonly QueueCard[]): string | null => queue.find(waiting)?.rowId ?? null;
+
+/**
+ * Where Back goes: the last card you were on that's still in the queue (`trail`, the cards you left, oldest first),
+ * so ← right after → returns to the card you skipped, wherever it waits now; with none, the card before in the queue.
+ * `at`: how much of the trail stays once you're back there.
+ */
+export function backTarget(trail: readonly string[], queue: readonly QueueCard[], current: string | null): { card: string; at: number } | null {
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const id = trail[i];
+    if (id && id !== current && queue.some((c) => c.rowId === id)) return { card: id, at: i };
+  }
+  const prev = previousCard(queue, current);
+  return prev ? { card: prev, at: 0 } : null;
+}
 
 /** The card before `current` in the queue, drafted or not (Back). */
 export function previousCard(queue: readonly QueueCard[], current: string | null): string | null {

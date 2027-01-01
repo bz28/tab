@@ -42,7 +42,7 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   test.setTimeout(120_000);
   await open(page, "/review");
   const progress = page.getByTestId("review-progress");
-  const count = Number((await progress.innerText()).replace(/^.*of /s, ""));
+  const count = Number(await progress.getAttribute("data-left"));
   expect(count).toBeGreaterThan(5);
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "activity-review");
@@ -228,6 +228,11 @@ test("G1 a row changed to Transfer shows under the Transfer type, out of the tot
   await expect(page.getByText("Between my accounts. Not counted in any total.")).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Activity" }).click();
   await page.getByRole("button", { name: /^Filters/ }).click();
+  // W8: the Account picker names accounts the shared way: a card with its last four, Venmo as just "Venmo".
+  const accounts = await page.getByRole("dialog", { name: "Filters" }).getByLabel("Account").locator("option").allInnerTexts();
+  expect(accounts).toContain("Venmo");
+  expect(accounts.filter((a) => /Venmo ··/.test(a))).toEqual([]);
+  expect(accounts.some((a) => /··\d{4}$/.test(a))).toBe(true);
   await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: "Transfer", exact: true }).click();
   await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show [\d,]+ payments?$/ }).click();
   await expect(row(page, december.rows["venmo-to-jordan"])).toContainText("Transfer");
@@ -385,7 +390,7 @@ test("G14 To review opens with a one-time note on your start week; closed, it st
 test("G10 a tie on rows from before Tab isn't asked in To review, and is picked on its own row", async ({ page }) => {
   const cards = async () => {
     await open(page, "/review");
-    return Number((await page.getByTestId("review-progress").innerText()).replace(/^.*of /s, ""));
+    return Number(await page.getByTestId("review-progress").getAttribute("data-left"));
   };
   const before = await cards();
   // November: one $29 Venmo to Jordan, and two Chase VENMO PAYMENT rows that could each be it.

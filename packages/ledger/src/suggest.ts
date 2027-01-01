@@ -119,6 +119,27 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
   return out;
 }
 
+/**
+ * Your friends in one order for every card, row by row the same: by how many rows you split with them, then the
+ * latest of those, then as listed. Nothing about any one row (its merchant, a pre-tick) moves anyone, so the faces,
+ * and the number keys on them, stay put from card to card ("most split with first").
+ */
+export function splitOrder(ledger: Ledger, tz: TimeZone): PersonId[] {
+  const friends = ledger.people.filter((p) => p.id !== ME).map((p) => p.id);
+  const listed = new Map(friends.map((p, i) => [p, i]));
+  const times = new Map<PersonId, number>();
+  const latest = new Map<PersonId, LocalDate>();
+  for (const s of spending(ledger, tz)) {
+    for (const p of s.people) {
+      if (!listed.has(p)) continue;
+      times.set(p, (times.get(p) ?? 0) + 1);
+      if (s.date > (latest.get(p) ?? "")) latest.set(p, s.date);
+    }
+  }
+  const last = (p: PersonId) => latest.get(p) ?? "";
+  return [...friends].sort((a, b) => (times.get(b) ?? 0) - (times.get(a) ?? 0) || (last(a) === last(b) ? (listed.get(a) ?? 0) - (listed.get(b) ?? 0) : last(a) < last(b) ? 1 : -1));
+}
+
 /** Whether a row looks like a split: someone is pre-ticked on it (Home's "N look like splits" uses this same rule). */
 export const looksLikeSplit = (s: SplitSuggestion | undefined) => !!s && s.ticked.length > 0;
 

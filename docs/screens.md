@@ -250,7 +250,7 @@ Home's bar ("18 to review · About 2 minutes · 4 look like splits", Start, or R
 
 ```mermaid
 flowchart LR
-  H["Home<br/>N to review · Start / R"] --> Q["Card i of N<br/>Close · Skip"]
+  H["Home<br/>N to review · Start / R<br/>(phone: the To review tab, with its count)"] --> Q["One counter: N to do · M not saved yet<br/>Close · Back · Skip"]
   Q -->|tap faces · an amount| A["Custom amounts<br/>Adds up to $X ✓"]
   Q -->|main button| N["Next card<br/>bar: what changed · Undo / ⌘Z"]
   A -->|Save · Next| N

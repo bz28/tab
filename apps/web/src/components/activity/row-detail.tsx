@@ -24,7 +24,7 @@ import type { RowType } from "@tab/ledger";
 import { UNREVIEWED_COUNTS } from "@/lib/labels/words";
 import { pairBreaks } from "@/lib/labels/retype";
 import { useTabStore, useTabView } from "@/lib/tab/store";
-import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
+import { accountLabel, badgesOf, categoryName, isSaid, rowBack, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,9 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
   // A type that takes a payback's links off says what happens to them first (`LinksOff`).
   const [retypeFor, setRetypeFor] = useState<RowType | null>(null);
-  const backHref = `/activity${listQuery ? `?${listQuery}` : ""}`;
+  // Back to where it was opened from: To review's card ("More options for this payment"), else Activity's list.
+  const back = rowBack(listQuery);
+  const backHref = back.href;
   const view = rowById(tab, rowId);
 
   // Not here: a row you added that moved to another version (an edit, an Undo) opens there; one deleted says so, with Undo.
@@ -128,7 +130,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
           </Button>
         </header>
       ) : (
-        <PageHeader title={row.name} back={{ href: backHref, label: "Activity" }} leading={<MerchantTile name={row.name} logoUrl={row.logoUrl} size="lg" />} />
+        <PageHeader title={row.name} back={{ href: backHref, label: back.label }} leading={<MerchantTile name={row.name} logoUrl={row.logoUrl} size="lg" />} />
       )}
 
       <div className="-mt-2 flex flex-col gap-2">

@@ -7,7 +7,7 @@ import { moneyInFor, openBalances, pairChoices, personSheet, peopleList, rowShee
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
-import { readState, readTab } from "./read";
+import { readState } from "./read";
 
 /**
  * What the Split, Link, share and People screens read, as the signed-in user
@@ -22,10 +22,7 @@ async function state() {
 const others = (s: Awaited<ReturnType<typeof state>>) => s.ledger.people.filter((p) => p.id !== ME).map((p) => ({ id: p.id, name: p.name }));
 
 export async function splitScreen(rowId: string) {
-  // The card's To review, so the Split sheet's faces weigh past visits exactly as the card does.
-  const user = await requireUser();
-  const tab = await readTab(ownerDb(), user.id);
-  return splitSheetFor(tab.state, rowId, tab.toReview);
+  return splitSheetFor(await state(), rowId);
 }
 
 /**

@@ -8,7 +8,8 @@ import { Sheet } from "@/components/sheet";
 import { useThisYear } from "@/lib/tab/today";
 import { draftLine, type QueueCard } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
-import { rowById } from "@/lib/tab/views";
+import { formatDay } from "@/lib/dates";
+import { displayName, rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/counts";
 
@@ -51,7 +52,7 @@ function useLeaving(queue: readonly QueueCard[]): { card: QueueCard; leaving: bo
   return shown;
 }
 
-/** One card's mark: ○ to do, ● answered, not saved yet, ⚠ look again. */
+/** One card's mark: ○ to do, ● answered, not saved yet, ⚠ look again (a skipped card says so in words under its name). */
 function Mark({ state }: { state: QueueCard["state"] }) {
   if (state === "look") return <AlertTriangle className="size-3.5 shrink-0 text-attention" aria-label="Look again" />;
   if (state === "drafted") return <span role="img" aria-label="Not saved yet" className="mx-[3px] size-2 shrink-0 rounded-full bg-primary" />;
@@ -97,12 +98,15 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
               >
                 <Mark state={card.state} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate">{v.row.name}</span>
+                  <span className="truncate">{displayName(v.row.name)}</span>
                   {card.state === "look" ? (
                     <span className="truncate text-caption font-normal text-attention">Changed since you answered</span>
-                  ) : words ? (
-                    <span className="truncate text-caption font-normal text-muted-foreground">{words}</span>
-                  ) : null}
+                  ) : (
+                    // Its day first, as on the card; then what it will do, or that you skipped it.
+                    <span className="truncate text-caption font-normal text-muted-foreground">
+                      {[formatDay(v.date, thisYear, { weekday: true }), words ?? (card.skipped ? "Skipped" : null)].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </span>
                 <Money cents={v.row.amount} signed colorIn className="shrink-0 font-normal" />
               </button>

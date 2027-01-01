@@ -2,7 +2,7 @@
 
 import type { PersonId } from "@tab/ledger";
 import { Check, Plus, Search } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { Kbd, plainKey } from "@/components/review/parts";
@@ -46,6 +46,7 @@ export function PeoplePicker({
   lead,
   detail,
   keys = false,
+  onFacesShown,
 }: {
   /** The question over the faces ("Who was this for?"). */
   heading: React.ReactNode;
@@ -59,6 +60,8 @@ export function PeoplePicker({
   /** What shows under a face instead of their first name (the review card: a ticked face's share). */
   detail?: (id: PersonId) => React.ReactNode;
   keys?: boolean;
+  /** How many faces show now (their number keys): the card's keys line says exactly these. */
+  onFacesShown?: (count: number) => void;
 }) {
   const [all, setAll] = useState(false);
   // Anyone ticked here stays on the row, so taking them out again never makes their face vanish under your thumb.
@@ -66,6 +69,7 @@ export function PeoplePicker({
   const search = useRef<HTMLInputElement>(null);
 
   const shown = all ? people : people.filter((p, i) => i < FACES || selected.includes(p.id) || kept.has(p.id));
+  useEffect(() => onFacesShown?.(shown.length), [shown.length, onFacesShown]);
 
   const keep = (id: PersonId) => setKept((k) => (k.has(id) ? k : new Set([...k, id])));
   const toggle = (id: PersonId) => {

@@ -31,7 +31,8 @@ const main = (page: Page) => page.getByTestId("main-action");
 const progress = (page: Page) => page.getByTestId("review-progress");
 const summary = (page: Page) => page.getByTestId("review-summary");
 const lines = (page: Page) => page.getByTestId("summary-line");
-const total = async (page: Page) => Number((await progress(page).innerText()).replace(/^.*of /s, ""));
+/** Cards left in the queue: the one counter's own number (it says "N to do · …" on a phone; a laptop has the column). */
+const total = async (page: Page) => Number(await progress(page).getAttribute("data-left"));
 
 /** Answers every card still waiting with its plainest answer (a tie or pending pick: Neither; money in for nothing owed: Income or a gift), until the summary. */
 async function draftTheRest(page: Page) {
@@ -70,7 +71,7 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
   await page.waitForURL("**/review");
 
   // Los Tacos, Alex pre-ticked (split with him twice). Tap Sam: an even 3-way split; Next drafts it and saves nothing.
-  await expect(progress(page)).toContainText(`Card 1 of ${count}`);
+  await expect(progress(page)).toHaveAttribute("data-left", String(count));
   await expect(card(page)).toContainText("Los Tacos No. 1");
   await expect(page.getByRole("checkbox", { name: /^Alex Chen/ })).toHaveAttribute("aria-checked", "true");
   // W6: every face's name shows whole, the laptop's key beside it or under it (never "Jordan …").
@@ -89,7 +90,7 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
 
   // The next card at once, and the header says one is drafted.
   await expect(card(page)).toContainText("Jordan Lee");
-  await expect(progress(page)).toContainText(`Card 2 of ${count}`);
+  await expect(progress(page)).toHaveAttribute("data-left", String(count));
   await expect(page.getByTestId("save-all")).toHaveText("Save 1");
   // W3: money out with no category says so, right in its row.
   await expect(page.getByTestId("card-category")).toHaveAccessibleName("Category: No category, pick one");

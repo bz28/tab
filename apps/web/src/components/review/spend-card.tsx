@@ -17,10 +17,12 @@ import type { Change } from "@/lib/labels/changes";
 import { customSplit, putOnMe, type TypedSplit } from "@/lib/labels/custom-split";
 import { firstName, names } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
-import { accountLabel, type RowView } from "@/lib/tab/views";
+import { sessionFaces, useReviewSession } from "@/lib/tab/review-session";
+import { displayName, shortAccountLabel, type RowView } from "@/lib/tab/views";
+import { FACES } from "@/components/people/people-picker";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
-import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
+import { Card, CardHead, enterSaves, KeyHints, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 import { formatCount } from "@/lib/counts";
 
 /**
@@ -59,7 +61,15 @@ export function SpendCard({
 
   // The faces in the suggestion's order (the people you split with most first); anyone it doesn't know yet (someone
   // you just added) after them.
-  const inOrder = inSplitOrder(people, suggestion?.order ?? []);
+  // The faces in one order for the whole sitting (most split with first, frozen when you started, `sessionFaces`), so
+  // a face and its number key stay put from card to card; anyone it doesn't know yet (someone just added) after.
+  const session = useReviewSession();
+  const order = tab.splitOrder;
+  const orderKey = order.join(",");
+  useEffect(() => session.keepFaces(order), [orderKey]); // eslint-disable-line react-hooks/exhaustive-deps -- once per order
+  const inOrder = inSplitOrder(people, sessionFaces(session.faces, order));
+  // How many faces the picker shows now (its own rule: See all, anyone ticked or kept): the number keys are theirs.
+  const [faces, setFaces] = useState(() => Math.min(FACES, inOrder.length));
   const splitWith = [ME, ...selected];
   const even = evenShares(row.amount, splitWith);
   // Amounts you drafted by hand stand while the people are as you drafted them (and still add up to the row).
@@ -141,16 +151,24 @@ export function SpendCard({
         ? "Even split. Tap any amount to change it."
         : "Tap a face to split it evenly.";
 
-  const meta = [accountLabel(view), formatDay(view.date, thisYear, { weekday: true })].join(" · ");
+  // The day first: it says more about who it was for than the account does (the card's head truncates the end).
+  const meta = [formatDay(view.date, thisYear, { weekday: true }), shortAccountLabel(view)].join(" · ");
 
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount)}`}>
-        <CardHead name={row.name} title={view.knownAs ? `${row.name} → ${view.knownAs}` : row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={view.knownAs ? `${displayName(row.name)} → ${view.knownAs}` : displayName(row.name)} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         <div className="flex flex-col gap-3">
           <SplitFaces
-            heading={<h3 className="text-title font-semibold">Who was this for?</h3>}
+            heading={
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="text-title font-semibold">Who was this for?</h3>
+                <span data-testid="faces-order" className="shrink-0 text-caption text-muted-foreground">
+                  Most split with first
+                </span>
+              </div>
+            }
             people={inOrder}
             selected={selected}
             onToggle={toggle}
@@ -158,6 +176,7 @@ export function SpendCard({
             amountOf={evenOf}
             onAmount={openCustom}
             keys
+            onFacesShown={setFaces}
           />
           <p data-testid="split-why" className="text-caption text-muted-foreground">
             {why}
@@ -179,9 +198,13 @@ export function SpendCard({
           Transfer
         </SideButton>
       </div>
+      <KeyHints keys={[faceKeys(faces), "/ find someone", "↵ next", "M just me", "N not mine", "T transfer"]} />
     </div>
   );
 }
+
+/** The number keys a card's faces have, in words: "1–4 pick people", "1 picks a person" for one, none without faces. */
+const faceKeys = (n: number): string | null => (n <= 0 ? null : n === 1 ? "1 picks a person" : `1–${Math.min(9, n)} pick people`);
 
 /**
  * Amounts by hand: each person's share, yours the rest of the row until you

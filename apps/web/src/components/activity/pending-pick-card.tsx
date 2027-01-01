@@ -78,7 +78,7 @@ function PendingPickAsk({
   const move = useNow(() => (pick ? void save(pick) : setError("Pick one, or tap Neither.")));
 
   return (
-    <section aria-labelledby={`pending-pick-${rowId}`} data-testid="pending-pick-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
+    <section aria-labelledby={`pending-pick-${rowId}`} data-testid="pending-pick-card" tabIndex={-1} className="flex outline-none flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
       <div className="flex flex-col gap-1">
         <h2 id={`pending-pick-${rowId}`} className="flex items-center gap-2 font-semibold">
           <Clock className="size-4 text-attention" aria-hidden />

@@ -6,7 +6,7 @@ import { purchasesFor, purchasesWithDrafts, refundChoices } from "@/lib/labels/l
 import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
 
 import { december, whole, type December } from "./test-helpers";
-import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
+import { NEW_YORK, splitOrder, totals } from "@tab/ledger";
 
 import { draftedState } from "@/lib/labels/drafts";
 import { homeView } from "@/lib/server/screens/home";
@@ -91,9 +91,9 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     for (const row of ["dinner-tacos", "tickets", "nov-whole-foods"]) await d.ok({ kind: "splitEven", rowId: d.row(row), people: [ME, most] });
     const tab = await readTab(testDb.db, d.userId);
     const rowId = d.row("whole-foods");
-    const sheet = (splitSheetFor(tab.state, rowId, tab.toReview)?.people ?? []).map((p) => p.id);
-    // W4: weighed against the same To review as the card, so the card's order exactly.
-    expect(sheet).toEqual(suggestSplits(tab.state.ledger, [...tab.toReview, rowId], NEW_YORK, tab.toReview)[rowId]?.order);
+    const sheet = (splitSheetFor(tab.state, rowId)?.people ?? []).map((p) => p.id);
+    // W4 W10: the card's one order exactly (`splitOrder`), whatever the row: a pre-tick on this row moves no one.
+    expect(sheet).toEqual(splitOrder(tab.state.ledger, NEW_YORK));
     expect(sheet[0]).toBe(most);
     expect(sheet).not.toEqual(listed);
   });

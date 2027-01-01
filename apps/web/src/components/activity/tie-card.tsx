@@ -72,7 +72,7 @@ function TieAsk({
   const out = row.amount < 0;
 
   return (
-    <section aria-labelledby={`tie-${rowId}`} data-testid="tie-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
+    <section aria-labelledby={`tie-${rowId}`} data-testid="tie-card" tabIndex={-1} className="flex outline-none flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
       <div className="flex flex-col gap-1">
         <h2 id={`tie-${rowId}`} className="flex items-center gap-2 font-semibold">
           <GitCompareArrows className="size-4 text-attention" aria-hidden />

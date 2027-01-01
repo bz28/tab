@@ -86,7 +86,7 @@ test("J7 every number on Home matches what's behind it when tapped", async ({ pa
   const toReview = Number(await page.getByTestId("to-review").innerText());
   await page.getByTestId("review-bar").getByRole("link", { name: "Start" }).click();
   await page.waitForURL((url) => url.pathname === "/review");
-  await expect(page.getByTestId("review-progress")).toContainText(`1 of ${toReview}`);
+  await expect(page.getByTestId("review-progress")).toHaveAttribute("data-left", String(toReview));
   await open(page, DECEMBER);
 
   // "$X left": the amount is the "$X left" list's badges added up, on as many payments as the list has.
