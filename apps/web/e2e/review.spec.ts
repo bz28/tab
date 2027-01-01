@@ -242,7 +242,7 @@ test("P2 P40 the card's custom amounts add up by themselves: yours is the rest a
   await page.getByRole("button", { name: "Put it on me" }).click();
   await expect(yours).toHaveValue((before + 5).toFixed(2));
   await main(page).click();
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
 });
 
 test("R8 one count everywhere: the header, Home's bar and the laptop nav say the same", async ({ page, workerEmail }, testInfo) => {
