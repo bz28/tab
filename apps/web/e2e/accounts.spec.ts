@@ -80,7 +80,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
     const w = (window as unknown as { plaidWindow?: FakeWindow }).plaidWindow;
     return w ? { token: w.config.token, receivedRedirectUri: w.config.receivedRedirectUri ?? null, opened: w.opened } : null;
   });
-  const saved = (page: import("@playwright/test").Page) => page.evaluate(() => localStorage.getItem("tab.plaid-window"));
+  const saved = (page: import("@playwright/test").Page) => page.evaluate(() => localStorage.getItem("tab.plaid-login-window"));
 
   test.beforeEach(async ({ page }) => {
     await page.route("https://cdn.plaid.com/**", (route) => route.fulfill({ contentType: "application/javascript", body: FAKE_PLAID }));
@@ -126,7 +126,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
   });
 
   test("K3 back from reconnecting an account that's gone meanwhile says so, and never connects it as a new bank", async ({ page }) => {
-    await page.evaluate(() => localStorage.setItem("tab.plaid-window", JSON.stringify({ token: "link-sandbox-e2e-fake", itemId: "00000000-0000-4000-8000-00000000dead" })));
+    await page.evaluate(() => localStorage.setItem("tab.plaid-login-window", JSON.stringify({ token: "link-sandbox-e2e-fake", itemId: "00000000-0000-4000-8000-00000000dead" })));
     const exchanged: unknown[] = [];
     await page.route("/api/plaid/exchange", async (route) => {
       exchanged.push(route.request().postDataJSON());
@@ -137,6 +137,14 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
     expect(await plaidWindow(page)).toBeNull();
     expect(await saved(page)).toBeNull();
     expect(exchanged).toEqual([]);
+  });
+
+  test("K3 a reconnect left open from before windows named their login is lost, never finished as a new bank", async ({ page }) => {
+    // Saved the old way: under the old key, naming an account. Read as a window, it would go to /api/plaid/exchange as a new bank.
+    await page.evaluate(() => localStorage.setItem("tab.plaid-window", JSON.stringify({ token: "link-sandbox-e2e-fake", accountId: "00000000-0000-4000-8000-000000000001" })));
+    await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
+    await expect(page.getByRole("status")).toHaveText("Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.");
+    expect(await plaidWindow(page)).toBeNull();
   });
 
   test("K3 back from a bank with no window to pick up says so, and opens nothing", async ({ page }) => {

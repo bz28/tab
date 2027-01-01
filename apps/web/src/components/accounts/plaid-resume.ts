@@ -6,7 +6,12 @@
  * kept in this browser while the window is open, and dropped once it closes.
  * It's the one-time token for Plaid's window, never an access token (F2).
  */
-export const SAVED_KEY = "tab.plaid-window";
+/**
+ * Named for what it holds: a window and the login it signs in again to. A window
+ * saved under an older name (when it held an account) reads as missing, so it's
+ * lost, never finished as a new bank.
+ */
+export const SAVED_KEY = "tab.plaid-login-window";
 
 /** What the open window was for: a new bank, or signing in again to the login you tapped Reconnect on. */
 export type SavedWindow = { token: string; itemId?: string };

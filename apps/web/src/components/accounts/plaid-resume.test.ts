@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { oauthResume } from "./plaid-resume";
+import { oauthResume, SAVED_KEY } from "./plaid-resume";
 
 const BACK = "https://tab.example.com/accounts?oauth_state_id=fake-state-0000";
 const VENMO = "00000000-0000-4000-8000-000000000002";
@@ -34,5 +34,11 @@ describe("coming back from an OAuth bank", () => {
     for (const s of [null, "", "not json", saved(null), saved({}), saved({ token: "" }), saved({ token: 5 }), saved([])]) {
       expect(oauthResume(BACK, s, LOGINS), String(s)).toEqual({ kind: "lost" });
     }
+  });
+
+  test("K3 a reconnect saved before windows named their login (under the old key, with an account) is never read, so it's lost, not a new bank", () => {
+    // The old key isn't this one: what it holds is never read. Read under it anyway, the old shape would resume as a new bank.
+    expect(SAVED_KEY).not.toBe("tab.plaid-window");
+    expect(oauthResume(BACK, null, LOGINS)).toEqual({ kind: "lost" });
   });
 });
