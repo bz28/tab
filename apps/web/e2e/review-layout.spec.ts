@@ -24,12 +24,15 @@ test("W7 the phone's bar has To review with the queue's count, one tap from anyw
   const bar = page.getByRole("navigation", { name: "Main" });
   const count = await page.getByTestId("tab-review-count").innerText();
   // Five places, no more: Accounts & settings is the gear in Home's header.
-  await expect(bar.getByRole("link")).toHaveText([/^Home$/, /^Activity$/, new RegExp(`^${count}To review$`), /^People$/, /^Insights$/]);
+  // Five places, each named as it reads: To review with its count, "To review, 17 to do".
+  const names = await bar.getByRole("link").evaluateAll((links) => links.map((l) => l.getAttribute("aria-label") ?? l.textContent ?? ""));
+  expect(names).toEqual(["Home", "Activity", `To review, ${count} to do`, "People", "Insights"]);
+  await expect(bar.getByRole("link", { name: `To review, ${count} to do`, exact: true })).toBeVisible();
   await open(page, "/");
   await expect(page.getByTestId("tab-review-count")).toHaveText(await page.getByTestId("to-review").innerText());
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "review-tab", { fullPage: false });
-  await bar.getByRole("link", { name: /^To review/ }).click();
+  await bar.getByRole("link", { name: /^To review, \d+ to do$/ }).click();
   await page.waitForURL((url) => url.pathname === "/review");
   // On To review itself, one card at a time: no bar.
   await expect(bar).toHaveCount(0);

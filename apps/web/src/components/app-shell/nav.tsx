@@ -4,6 +4,7 @@ import { ChartColumn, House, Inbox, Landmark, List, Tags, Users } from "lucide-r
 import Link from "next/link";
 import { usePathname, useSearchParams, useSelectedLayoutSegments } from "next/navigation";
 
+import { countWords } from "@/components/review/queue";
 import { notSaved, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { categoriesHref } from "@/lib/tab/views";
@@ -55,7 +56,8 @@ export const phoneItems = [
  */
 export function BottomBar() {
   const pathname = usePathname();
-  const reviewCount = queueCounts(reviewQueue(useTabView())).left;
+  const counts = queueCounts(reviewQueue(useTabView()));
+  const reviewCount = counts.left;
   if (isCurrent("/review", pathname)) return null;
   return (
     <nav
@@ -71,7 +73,8 @@ export function BottomBar() {
               <Link
                 href={href}
                 aria-current={current ? "page" : undefined}
-                aria-label={count > 0 ? `${label}, ${count.toLocaleString("en-US")} waiting` : undefined}
+                // Said as "To review, 17 to do" (the queue's own words, `countWords`), never "17To review".
+                aria-label={count > 0 ? `${label}, ${countWords(counts)}` : undefined}
                 className={cn(
                   "flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] transition-colors",
                   current ? "font-semibold text-foreground" : "font-medium text-muted-foreground hover:text-foreground",
