@@ -49,6 +49,7 @@ import {
   type Person,
   type Pick,
   type Result,
+  type Row,
   type RowId,
   type RowType,
   type Settlement,
