@@ -337,8 +337,11 @@ flowchart LR
   H["Home: 18 to review<br/>Start · Resume · Save"] --> C["A card<br/>(category row, faces or shares)"]
   C -->|"Next"| C2["The next card still to do"]
   C2 -->|"Back, a card in the queue"| C
-  C2 -->|"every card drafted, or Save N"| S["Summary: what changes, each draft"]
-  S -->|"Save N"| E["The next card still to do,<br/>or All caught up"]
+  C2 -->|"every card drafted"| S["Ready to save: what changes, each answer"]
+  C2 -->|"Save N (header)"| N["N saved: what changed, every answer<br/>Undo · Keep reviewing"]
+  S -->|"Save N"| N
+  S -->|"tap a line: change or Discard"| C
+  N -->|"Keep reviewing"| E["The next card still to do,<br/>or All caught up"]
 ```
 
 | | Before | Now |
