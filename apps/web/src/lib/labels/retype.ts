@@ -96,7 +96,23 @@ export function retypeRow(state: TabState, rowId: RowId, type: RowType): { state
   }
   const trimmed = trimSettlements(next, [rowId]);
   looseSettlements.push(...trimmed.loose);
-  return flagLoose(withLedger(state, trimmed.ledger), looseSettlements, looseRefunds);
+  const flagged = flagLoose(withLedger(state, trimmed.ledger), looseSettlements, looseRefunds);
+  return type === "Income" ? { ...flagged, state: fileAsIncome(flagged.state, rowId) } : flagged;
+}
+
+/**
+ * Money in you say is income, with no category of its own yet, goes where your bank's income goes: the category your
+ * INCOME words are filed under (Income, unless you moved them), never "No category" because the bank called it
+ * "Transfer in". One rule for every way a row becomes Income (its type, "Not a payback"). A category it already has,
+ * or none to file it under (the bank's income words go nowhere, or that category is archived or merged), stays as is.
+ */
+export function fileAsIncome(state: TabState, rowId: RowId): TabState {
+  const row = findRow(state.ledger, rowId);
+  const labels = row ? effectiveLabels(state.ledger, row) : undefined;
+  const into = state.bankMap["INCOME"] ?? null;
+  const live = state.categories.some((c) => c.id === into && !c.archived && !c.mergedInto);
+  if (!row || !labels || labels.type !== "Income" || labels.categoryId !== null || into === null || !live) return state;
+  return withLedger(state, { ...state.ledger, labels: { ...state.ledger.labels, [rowId]: { ...labels, categoryId: into } } });
 }
 
 /**

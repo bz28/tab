@@ -420,12 +420,13 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             {rows.length === 0 ? (
               <p className="py-4 text-center text-muted-foreground">{facts.moneyIn.length === 0 ? "No money in to link." : `Nothing named “${q.trim()}”.`}</p>
             ) : (
-              // Theirs first (their own name, a name they go by, or already linked to them), then every other payment:
-              // one scroll, in date order within each, nothing ranked.
+              // Theirs first (their own name, a name they go by, or already linked to them), then every other payment,
+              // then money you said is Income (paychecks, interest), last: one scroll, in date order within each, nothing ranked.
               <div className="-mx-1 flex max-h-[24rem] flex-col gap-3 overflow-y-auto overscroll-contain px-1">
                 {[
                   { key: "theirs", title: `${first}'s payments`, list: rows.filter((m) => m.theirs) },
-                  { key: "other", title: rows.some((m) => m.theirs) ? "Other money in" : null, list: rows.filter((m) => !m.theirs) },
+                  { key: "other", title: rows.some((m) => m.theirs) ? "Other money in" : null, list: rows.filter((m) => !m.theirs && !m.income) },
+                  { key: "income", title: rows.some((m) => !m.income) ? "Income" : null, list: rows.filter((m) => !m.theirs && m.income) },
                 ]
                   .filter((g) => g.list.length > 0)
                   .map((g) => (

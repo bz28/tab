@@ -150,11 +150,12 @@ test("the bank's category words read like a person wrote them", () => {
 
 describe("what a row's links section offers for money in", () => {
   // Whether money in can pay shares back is the ledger's (`canPayBack`, read on the server); pairing is the row's.
-  const view = (fields: { removed?: boolean; canPayBack?: boolean; pairedWith?: string | null }) =>
+  const view = (fields: { removed?: boolean; canPayBack?: boolean; pairedWith?: string | null; type?: RowType }) =>
     ({
       row: { id: "r", amount: 2500, removed: fields.removed ?? false },
       canPayBack: fields.canPayBack ?? !fields.removed,
       pairedWith: fields.pairedWith ?? null,
+      labels: { type: fields.type ?? "Payback" },
     }) as unknown as Parameters<typeof linkOffer>[0];
 
   test("money in that can pay shares back can be linked", () => {
@@ -163,8 +164,8 @@ describe("what a row's links section offers for money in", () => {
   test("a payment the bank removed says so, and offers no link", () => {
     expect(linkOffer(view({ removed: true }))).toEqual({ linkable: false, left: "removed" });
   });
-  test("money that can't pay anyone back, or a paired row, can't take links", () => {
-    for (const v of [view({ canPayBack: false }), view({ pairedWith: "x" })]) {
+  test("C18 money that can't pay anyone back, a paired row, or money you said is Income, offers no Link", () => {
+    for (const v of [view({ canPayBack: false }), view({ pairedWith: "x" }), view({ type: "Income" })]) {
       expect(linkOffer(v)).toEqual({ linkable: false, left: "waiting" });
     }
   });
