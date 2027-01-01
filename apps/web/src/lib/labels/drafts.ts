@@ -7,7 +7,7 @@
  * (`rowVersion`) and never adjusted on its own: a row that changed underneath
  * asks you to look again, and one that's gone (paired, dropped) drops it.
  */
-import { effectiveLabels, findRow, NEW_YORK, owedToYou, purchaseDate, totals, type Cents, type CategoryId, type LocalDate, type RowId } from "@tab/ledger";
+import { byRule, effectiveLabels, findRow, payeeWords, NEW_YORK, owedToYou, purchaseDate, totals, type Cents, type CategoryId, type LocalDate, type RowId } from "@tab/ledger";
 import { z } from "zod";
 
 import { plan, type Change, type ChangeKind, type PlanContext } from "./changes";
@@ -192,12 +192,17 @@ function fingerprint(text: string): string {
 export function rowVersion(state: TabState, rowId: RowId): string {
   const counted = Object.entries(state.pairs).find(([, c]) => c === rowId)?.[0];
   const links = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === rowId);
+  // A payee rule answering it is a decision about it too (made, edited or deleted since, the answer moved). Only when
+  // one does, so every fingerprint made before rules existed still reads the same.
+  const row = findRow(state.ledger, rowId);
+  const rule = row ? byRule(state.ledger, row)?.rule : undefined;
   return fingerprint(
     stable({
       labels: state.ledger.labels[rowId] ?? null,
       reviewed: !!state.reviewed[rowId],
       pair: state.pairs[rowId] ?? counted ?? null,
       links: links.map(stable).sort(),
+      ...(rule ? { rule } : {}),
     }),
   );
 }
@@ -225,6 +230,8 @@ export function draftStatus(state: TabState, pendingPicks: Record<RowId, RowId[]
     return { status: "look", why: `${row.name} changed from ${money(Math.abs(stored.draftedAmount))} to ${money(Math.abs(row.amount))} after you answered. Check it, then press Next.` };
   }
   if (rowVersion(state, row.id) !== stored.rowVersion) {
+    const rule = byRule(state.ledger, row)?.rule;
+    if (rule) return { status: "look", why: `Your ${payeeWords(rule.payee)} rule answers ${row.name} now. Check your answer, then press Next to keep it.` };
     return { status: "look", why: `${row.name} was changed somewhere else after you answered. Check your answer, then press Next to keep it.` };
   }
   return { status: "ready", why: null };

@@ -5,6 +5,8 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { rulePreview, ruleLines } from "@/lib/labels/rules";
 import type { TabState } from "@/lib/labels/state";
 
+import { saveDraft } from "./drafts";
+import { rowVersion } from "@/lib/labels/drafts";
 import { december, type December } from "./test-helpers";
 
 /**
@@ -193,5 +195,18 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     expect(state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === linked)).toBe(true);
     expect(byRule(state.ledger, row)).toBeNull();
     expect(effectiveLabels(state.ledger, row).type).toBe("Payback");
+  });
+
+  test("RU11 an answer waiting in To review on a payment a rule then answers asks you to look again, naming the rule", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    const seen = { version: rowVersion(await d.state(), k.out2), amount: -12000 };
+    const saved = await saveDraft(testDb.db, d.userId, k.out2, { answer: { kind: "splitEven", rowId: k.out2, people: ["me", d.person("alex")] } }, seen);
+    expect(saved.ok).toBe(true);
+    expect((await d.view()).drafts.find((x) => x.rowId === k.out2)?.status).toBe("ready");
+    await d.ok({ kind: "makeRule", rowId: k.out1, onlyAccount: false, sets: { type: "Transfer", category: null } });
+    const draft = (await d.view()).drafts.find((x) => x.rowId === k.out2);
+    expect(draft?.status).toBe("look");
+    expect(draft?.why).toBe("Your Kalshi rule answers Kalshi now. Check your answer, then press Next to keep it.");
   });
 });
