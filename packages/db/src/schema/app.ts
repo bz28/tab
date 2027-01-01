@@ -275,6 +275,8 @@ export const labels = pgTable(
     loose: jsonb("loose"),
     /** Rows you said aren't the same money as this one (you unpaired them, or picked "neither"): Tab never pairs them on its own. */
     apart: jsonb("apart"),
+    /** On a pair's hidden row: the two amounts you said are still the same money (Keep paired), as { hidden, counted } in cents. */
+    pairKept: jsonb("pair_kept"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

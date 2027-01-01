@@ -60,6 +60,7 @@ import {
 
 import { planAddedRow } from "./added-rows";
 import { linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
+import { pairChecks } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
   activeCategories,
@@ -76,7 +77,7 @@ import {
   refWords,
   withLedger,
 } from "./plan-parts";
-import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
+import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
@@ -155,6 +156,8 @@ export type Change =
   // The same money in two places
   | { kind: "pairTransfer"; hiddenRowId: RowId; countedRowId: RowId }
   | { kind: "unpair"; hiddenRowId: RowId }
+  /** A pair whose amounts came to differ is still the same money, at the amounts you saw (`pairChecks`): it stays paired, and Tab asks again only if either changes. */
+  | { kind: "keepPair"; hiddenRowId: RowId; amounts: PairAmounts }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
@@ -711,6 +714,9 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (!countedId) return "That row isn't paired";
       const pairs = { ...state.pairs };
       delete pairs[change.hiddenRowId];
+      // Amounts you kept it at go with the pair.
+      const pairKept = { ...state.pairKept };
+      delete pairKept[change.hiddenRowId];
       // Both count by type again: a side the pair made a transfer goes back to what it was before Tab touched it.
       // And unpairing two live rows sticks: Tab never pairs these two again on its own (D7). A pair the bank took a
       // row out of (dropped, or replaced without its labels moving) says nothing about whether the rows were the same
@@ -720,7 +726,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         const row = findRow(ledger, id);
         return row !== undefined && !row.removed;
       };
-      let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs }, change.hiddenRowId, countedId) : { ...state, pairs };
+      let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
         if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
@@ -728,6 +734,19 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         }
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "keepPair": {
+      const counted = state.pairs[change.hiddenRowId];
+      if (!counted) return "That row isn't paired";
+      const amounts = pairChecks(state)[change.hiddenRowId];
+      if (!amounts) return "Those two are the same amount already";
+      // You kept it at the amounts you saw: if the bank changed one since, look again.
+      if (amounts.hidden !== change.amounts.hidden || amounts.counted !== change.amounts.counted) return "The amounts changed since you looked: check them again";
+      const hiddenRow = findRow(ledger, change.hiddenRowId);
+      const countedRow = findRow(ledger, counted);
+      const next = markReviewed({ ...state, pairKept: { ...state.pairKept, [change.hiddenRowId]: amounts } }, change.hiddenRowId);
+      const words = `${hiddenRow?.name ?? "this row"} ${signedMoney(amounts.hidden)}, ${countedRow?.name ?? "its pair"} ${signedMoney(amounts.counted)}`;
+      return { next, what: "Same money", before: `amounts differ: ${words}`, after: "kept paired", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
     case "dismissLoose": {
       const items = state.loose[change.rowId] ?? [];

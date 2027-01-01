@@ -35,6 +35,7 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
   removeCashPayment: actions.removeCashPayment,
   pairTransfer: actions.pairTransfer,
   unpair: actions.unpair,
+  keepPair: actions.keepPair,
   pickTie: actions.pickTie,
   dismissLoose: actions.dismissLoose,
   takeOffDropped: actions.takeOffDropped,

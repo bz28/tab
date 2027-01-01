@@ -1,0 +1,84 @@
+"use client";
+
+import { Scale } from "lucide-react";
+import { useState } from "react";
+
+import { Money } from "@/components/money";
+import { Button } from "@/components/ui/button";
+import type { RowChange } from "@/components/activity/row-sections";
+import type { Change } from "@/lib/labels/changes";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { accountLabel, rowById } from "@/lib/tab/views";
+
+/**
+ * Two payments paired as the same money came to differ in amount (the bank sent a new version of one, or a pending
+ * charge posted at another amount, D14). Tab keeps them paired, so the money never counts twice, and asks: Keep paired
+ * (at these two amounts; it asks again if either changes) or Not the same money (unpair: each counts on its own). In
+ * To review the answer is a draft (`onAnswer`); on a payment's own screen it saves at once through the screen's
+ * `onChange`, which says Saved with Undo.
+ */
+type PairCheckCardProps = {
+  /** The pair's hidden row, where the question sits. */
+  rowId: string;
+  onAnswer?: (answer: Change) => void;
+  onChange?: RowChange;
+};
+
+export function PairCheckCard({ rowId, onAnswer, onChange }: PairCheckCardProps) {
+  const tab = useTabView();
+  const store = useTabStore();
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const hidden = rowById(tab, rowId);
+  const check = hidden?.pairCheck;
+  const counted = hidden?.pairedWith ? rowById(tab, hidden.pairedWith) : undefined;
+  if (!hidden || !check || !counted) return null;
+
+  const save = async (answer: Change) => {
+    if (onAnswer) return onAnswer(answer);
+    setSaving(true);
+    setError("");
+    const outcome = await (onChange ?? store.change)(answer);
+    setSaving(false);
+    if (!outcome.ok) setError(outcome.error);
+  };
+  const side = (view: NonNullable<typeof hidden>, cents: number) => (
+    <>
+      <span className="font-medium text-foreground">{accountLabel(view)}</span> shows <Money cents={Math.abs(cents)} className="font-medium text-foreground" />
+    </>
+  );
+
+  return (
+    <section aria-labelledby={`pair-check-${rowId}`} data-testid="pair-check-card" className="flex flex-col gap-4 rounded-2xl bg-attention-soft/70 p-4">
+      <div className="flex flex-col gap-1">
+        <h2 id={`pair-check-${rowId}`} className="flex items-center gap-2 font-semibold">
+          <Scale className="size-4 text-attention" aria-hidden />
+          Still the same money?
+        </h2>
+        <p data-testid="pair-check-amounts">
+          {side(hidden, check.hidden)}, {side(counted, check.counted)}.
+        </p>
+        <p className="text-caption text-muted-foreground">
+          {hidden.row.name} and {counted.row.name} were paired as the same money, so it counts once. Their amounts differ now, so Tab
+          asks rather than guess. Keep paired and it still counts once; Not the same money and each counts on its own.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="text-caption font-medium text-attention">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button variant="ghost" disabled={saving} onClick={() => void save({ kind: "unpair", hiddenRowId: rowId })}>
+          Not the same money
+        </Button>
+        <Button
+          aria-busy={saving || undefined}
+          onClick={() => void save({ kind: "keepPair", hiddenRowId: rowId, amounts: check })}
+        >
+          {onAnswer ? "Keep paired · Next" : "Keep paired"}
+        </Button>
+      </div>
+    </section>
+  );
+}

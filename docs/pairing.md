@@ -19,7 +19,8 @@ flowchart LR
 | --- | --- | --- |
 | `findTransfers`, `possibleMatches`, `namedAccount` | `packages/ledger/src/pairing.ts` | The rules: every possible match, then pairs (one match each) and ties (more) |
 | `runPairingIn`, `runPairing` | `apps/web/src/lib/server/labels/write-path.ts` | The sync's run (`syncItem` calls `runPairingIn` in its own transaction, right after the rows): first the pairs that no longer hold come apart (a side the bank dropped or replaced, D12; a card pair an older rule made that the rule no longer allows, D9), then every pair the rules find, each through the write path in one batch (one entry each, the checks once); returns the ties left; running it twice changes nothing |
-| `pickTie`, `unpair`, `pairTransfer` | `apps/web/src/lib/labels/changes.ts` | Your side: pick a tie's match (or neither), unpair, pair by hand |
+| `pickTie`, `unpair`, `pairTransfer`, `keepPair` | `apps/web/src/lib/labels/changes.ts` | Your side: pick a tie's match (or neither), unpair, pair by hand, keep a pair whose amounts came to differ |
+| `pairChecks` | `apps/web/src/lib/labels/pair-check.ts` | Pairs whose two rows now differ in amount and that you haven't kept at these amounts: derived on every read, asked in To review and on the row (D14) |
 | `findPairs`, `pickTie` | `apps/web/src/lib/server/labels/actions.ts` | The server actions the screens call |
 | `transactions.named_account`, `labels.apart` | `packages/db` | The account a Venmo row names (as the provider sent it), rows kept apart |
 | `accountKind` | `apps/web/src/lib/server/plaid/kind.ts` | Which account is Venmo: by its login's Plaid institution (`ins_132083`), since Plaid sends Venmo as depository / checking. The ledger's loader and the Accounts screen both read it |

@@ -91,6 +91,7 @@ Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (i
 | --- | --- | --- |
 | To review | ![](design/activity-review-phone.png) | ![](design/activity-review-laptop.png) |
 | Pick the match | ![](design/transfer-tie-phone.png) | ![](design/transfer-tie-laptop.png) |
+| Still the same money? (D14) | ![](design/pair-check-review-phone.png) | ![](design/pair-check-row-laptop.png) |
 | A row | ![](design/row-split-phone.png) | ![](design/row-split-laptop.png) |
 | A row, after a change | ![](design/row-detail-phone.png) | ![](design/row-detail-laptop.png) |
 | Categories | ![](design/categories-mapping-phone.png) | ![](design/categories-mapping-laptop.png) |

@@ -74,10 +74,11 @@ export function reviewQueue(tab: TabView): QueueCard[] {
 /** Whether a row has a card in To review: Link on its screen opens that card, so its drafts compose in one place. */
 export const inReview = (tab: TabView, rowId: string): boolean => reviewQueue(tab).some((c) => c.rowId === rowId);
 
-/** Which card To review shows for a row: a match to pick, a pending pick, money in (who paid you back), or money out. */
-export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "row">): "tie" | "pendingPick" | "payback" | "spend" {
+/** Which card To review shows for a row: a match to pick, a pending pick, a pair whose amounts differ, money in (who paid you back), or money out. */
+export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "pairCheck" | "row">): "tie" | "pendingPick" | "pairCheck" | "payback" | "spend" {
   if (view.tie) return "tie";
   if (view.pendingPick) return "pendingPick";
+  if (view.pairCheck) return "pairCheck";
   return view.row.amount > 0 ? "payback" : "spend";
 }
 
@@ -242,7 +243,7 @@ const SPENDING_ANSWERS: ReadonlySet<Change["kind"]> = new Set(["justMe", "review
  * category": a money-out card (never a match or a pending pick, which have no category row) whose row is Spending
  * as answered (or, before an answer, as it is now).
  */
-export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick">, answer: Change | null | undefined): boolean {
+export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick" | "pairCheck">, answer: Change | null | undefined): boolean {
   // Only a money-out card has a category row: a match or a pending pick to settle asks no category, whatever it's answered.
   if (cardKind(view) !== "spend") return false;
   return answer ? SPENDING_ANSWERS.has(answer.kind) : view.labels.type === "Spending";
@@ -319,6 +320,12 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
     }
     case "pickTie":
       return { group: "Matches", what: a.pick ? `the same money as ${rowName(a.pick)}, counted once` : "counts on its own" };
+    case "keepPair": {
+      const counted = tab.state.pairs[row.id];
+      return { group: "Matches", what: `still the same money as ${counted ? rowName(counted) : "its pair"}, counted once` };
+    }
+    case "unpair":
+      return { group: "Matches", what: "not the same money: each counts on its own" };
     case "carryOver":
       return { group: "Matches", what: `the split from the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.fromRowId)?.row.amount ?? 0))} charge` };
     default:

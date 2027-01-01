@@ -62,6 +62,7 @@ export const removeCashPayment = authedAction(act("removeCashPayment"));
 // The same money in two places
 export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
+export const keepPair = authedAction(act("keepPair"));
 export const pickTie = authedAction(act("pickTie"));
 export const dismissLoose = authedAction(act("dismissLoose"));
 export const takeOffDropped = authedAction(act("takeOffDropped"));

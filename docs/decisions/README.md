@@ -84,3 +84,4 @@ The reason. If none was given, say so and state the evident reason briefly.
 
 Concrete fake numbers (Alex, Sam, Jordan), or for a process decision, a short concrete scenario.
 ```
+| [A pair whose amounts came to differ](2026-12-31_pair_amounts_differ.md) | Keep the pair and ask: Keep paired (at those amounts; asks again if either changes) or Not the same money |

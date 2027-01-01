@@ -132,6 +132,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const notes: TabState["notes"] = {};
   const loose: TabState["loose"] = {};
   const apart: TabState["apart"] = {};
+  const pairKept: TabState["pairKept"] = {};
   const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
   for (const l of labels) {
     if (!rowIds.has(l.transactionId)) continue;
@@ -150,6 +151,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     if (l.note) notes[l.transactionId] = l.note;
     if (Array.isArray(l.loose) && l.loose.length > 0) loose[l.transactionId] = l.loose as Loose[];
     if (ids(l.apart).length > 0) apart[l.transactionId] = ids(l.apart);
+    const kept = l.pairKept as { hidden?: unknown; counted?: unknown } | null;
+    if (kept && Number.isInteger(kept.hidden) && Number.isInteger(kept.counted)) pairKept[l.transactionId] = { hidden: kept.hidden as number, counted: kept.counted as number };
   }
 
   const settlements: Settlement[] = [];
@@ -197,6 +200,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     notes,
     pairs: Object.fromEntries(pairs.map((p) => [p.hiddenTransactionId, p.countedTransactionId])),
     apart,
+    pairKept,
     ties: {},
     loose,
     settledAt,

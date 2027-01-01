@@ -1,0 +1,1 @@
+ALTER TABLE "labels" ADD COLUMN "pair_kept" jsonb;
