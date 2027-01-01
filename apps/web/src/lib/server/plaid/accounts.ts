@@ -49,7 +49,8 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
     ]),
   );
   // Days and times in this year are written without it.
-  const thisYear = yearIn(calendarNow());
+  // The calendar read at the same moment as the states (in production that moment itself; screen tests pin it).
+  const thisYear = yearIn(calendarNow(process.env, () => now));
   const kind = (r: (typeof rows)[number]): AccountKind => {
     const k = accountKind(r);
     return k === "credit" ? "card" : k;

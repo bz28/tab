@@ -10,6 +10,7 @@ Every screen test (Playwright) runs on the same "today": **Thu, Dec 31, 2026 at 
 - **Never in production:** the pin is ignored whenever `VERCEL_ENV` is set (every Vercel deployment, preview or production), and whenever `TAB_E2E` isn't exactly `1`. A pin that isn't an ISO instant with its zone fails loudly. Test case I6 pins all of this.
 - **Browser:** each test's page gets the same instant (`page.clock.setFixedTime`). Timers still run.
 - **Only the calendar is pinned:** what day, month and year it is. How long a sync has run, when history was written and when a sign-in ticket expires stay on the real clock, so nothing gets written "in the past".
+  So a time written during the run (a failed sync, a history entry) is a real 2027 time, and the screen writes its year ("Jan 14, 2027, 10:00 AM"), as it would for any time outside this year. A test that checks such a time allows for the year. A sync or login read with a given moment reads the calendar at that same moment, so in production nothing changes.
 - The fake Plaid server dates its rows from the same day.
 
 ## Why

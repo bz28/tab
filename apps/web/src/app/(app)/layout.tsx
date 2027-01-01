@@ -14,7 +14,7 @@ import { TodayProvider } from "@/lib/tab/today";
 export default async function AppLayout({ children, sheet }: Readonly<{ children: React.ReactNode; sheet: React.ReactNode }>) {
   const user = await requireUser();
   // What's changed and what's still syncing, read before your state, so a change landing mid-render shows as a new
-  // stamp (L1); one moment for both: the stamp names today, so the day turning refreshes today on every screen (LiveData).
+  // stamp (L1); one moment for both: the stamp names that moment's day, so the day turning refreshes today on every screen (LiveData).
   // The page reads the same state (one read per request, `readWhole`) for its own screen.
   const { fresh, today } = await readWhole(user.id);
   // Today in New York (the calendar's one clock, `calendarNow`): every date on every screen says its year when it isn't this one.
