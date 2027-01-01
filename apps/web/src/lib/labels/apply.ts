@@ -9,6 +9,7 @@ import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, t
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { letGo, looseSaid } from "./plan-parts";
+import { ruleProblems } from "./rules";
 import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
 
@@ -75,6 +76,7 @@ export function invalid(state: TabState): Invalid[] {
       problems.push({ key: `bank-category-archived:${name}`, words: `The bank's ${bankWords(name)} lands in ${target.name}, which would be archived: move it to another category first` });
     }
   }
+  problems.push(...ruleProblems(state));
   const people = new Set(state.ledger.people.map((p) => p.id));
   for (const b of state.ledger.startingBalances) {
     if (!people.has(b.person)) problems.push({ key: `balance-person-gone:${b.id}`, words: "A starting balance belongs to someone who's gone" });

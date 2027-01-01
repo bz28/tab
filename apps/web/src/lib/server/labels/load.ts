@@ -1,7 +1,7 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Labels, type RowType, type Settlement, type Share, type ShareRef } from "@tab/ledger";
+import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Labels, type PayeeRule, type RowType, type Settlement, type Share, type ShareRef } from "@tab/ledger";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -22,9 +22,22 @@ export const fromRowType = (t: RowType) => t.toLowerCase() as (typeof s.rowType.
 
 const asColor = (c: string | null): CategoryColor => (categoryColors as readonly string[]).includes(c ?? "") ? (c as CategoryColor) : "gray";
 
+/** A stored payee rule as the ledger reads it (`PayeeRule`): a person's payee has how and which way; a merchant's neither. */
+function ruleFromRow(r: typeof s.payeeRules.$inferSelect): PayeeRule {
+  const via = r.payeeVia === "Zelle" || r.payeeVia === "Venmo" ? r.payeeVia : null;
+  const direction = r.payeeDirection === "to" || r.payeeDirection === "from" ? r.payeeDirection : null;
+  return {
+    id: r.id,
+    payee: { name: r.payeeName, via: via && direction ? via : null, direction: via && direction ? direction : null },
+    accountId: r.accountId,
+    ...(r.type ? { type: toRowType(r.type) } : {}),
+    ...(r.setsCategory ? { categoryId: r.categoryId } : {}),
+  };
+}
+
 export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const mine = (t: { userId: AnyPgColumn }) => eq(t.userId, userId);
-  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash, senderNames] = await Promise.all([
+  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash, senderNames, rules] = await Promise.all([
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
     // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
     tx
@@ -73,6 +86,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     tx.select().from(s.transferPairs).where(mine(s.transferPairs)),
     tx.select().from(s.cashPayments).where(mine(s.cashPayments)).orderBy(asc(s.cashPayments.createdAt), asc(s.cashPayments.id)),
     tx.select({ name: s.personNames.name, personId: s.personNames.personId }).from(s.personNames).where(mine(s.personNames)).orderBy(asc(s.personNames.createdAt), asc(s.personNames.id)),
+    tx.select().from(s.payeeRules).where(mine(s.payeeRules)).orderBy(asc(s.payeeRules.createdAt), asc(s.payeeRules.id)),
   ]);
 
   const bankMap: Record<string, string | null> = {};
@@ -183,6 +197,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       startingBalances: balances.map((b) => ({ id: b.id, person: b.personId, amount: b.amountCents, date: b.asOf })),
       settlements: sortSettlements(settlements, settledAt),
       senderNames: senderNames.map((n) => ({ name: n.name, person: n.personId })),
+      rules: rules.map(ruleFromRow),
     },
     accounts: accounts.map((a) => ({ id: a.id, name: a.name, mask: a.mask, kind: accountKind(a), bank: a.bank })),
     categories: categories.map(

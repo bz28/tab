@@ -3,6 +3,7 @@ import "server-only";
 import { findRow, senderMatch } from "@tab/ledger";
 
 import { purchasesFor, refundChoices } from "@/lib/labels/lists";
+import { rulePreview } from "@/lib/labels/rules";
 import { moneyInFor, openBalances, pairChoices, peopleInSplitOrder, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
@@ -64,4 +65,9 @@ export async function refundScreen(rowId: string) {
 /** "Same money as which row?" for a row that isn't paired. */
 export async function pairScreen(rowId: string) {
   return pairChoices(await state(), rowId);
+}
+
+/** A rule's preview (screen 2), as the signed-in user: every payment it changes, and the ones you changed yourself. */
+export async function ruleScreen(change: Parameters<typeof rulePreview>[1]) {
+  return rulePreview(await state(), change);
 }

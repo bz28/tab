@@ -44,7 +44,8 @@ import {
 import { inSplitOrder } from "../people";
 
 import type { Change } from "./changes";
-import { pairOf, typesFor } from "./retype";
+import { typesFor } from "@tab/ledger";
+import { pairOf } from "./retype";
 import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money, OWED_BEFORE_TAB, owedBeforeTab, sentence } from "./words";

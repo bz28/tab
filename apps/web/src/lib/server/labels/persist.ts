@@ -1,7 +1,7 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { ME, type Labels, type SenderName, type StartingBalance } from "@tab/ledger";
+import { ME, nameKey, type Labels, type PayeeRule, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairAmounts, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
@@ -204,6 +204,20 @@ async function writeCashPayment({ tx, userId }: Ctx, c: CashPayment) {
   await tx.insert(s.cashPayments).values({ id: c.id, userId, ...values }).onConflictDoUpdate({ target: s.cashPayments.id, set: values });
 }
 
+async function writeRule({ tx, userId }: Ctx, r: PayeeRule) {
+  const values = {
+    payeeName: r.payee.name,
+    payeeKey: nameKey(r.payee.name),
+    payeeVia: r.payee.via,
+    payeeDirection: r.payee.direction,
+    accountId: r.accountId,
+    type: r.type ? fromRowType(r.type) : null,
+    setsCategory: r.categoryId !== undefined,
+    categoryId: r.categoryId ?? null,
+  };
+  await tx.insert(s.payeeRules).values({ id: r.id, userId, ...values }).onConflictDoUpdate({ target: s.payeeRules.id, set: values });
+}
+
 async function writeStartingBalance({ tx, userId }: Ctx, b: StartingBalance) {
   const values = { personId: b.person, amountCents: b.amount, currency: "USD", asOf: b.date };
   await tx.insert(s.startingBalances).values({ id: b.id, userId, ...values }).onConflictDoUpdate({ target: s.startingBalances.id, set: values });
@@ -311,6 +325,9 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "cashPayment":
       if (p.after === undefined) return tx.delete(s.cashPayments).where(and(eq(s.cashPayments.userId, userId), eq(s.cashPayments.id, slot.id)));
       return writeCashPayment(ctx, p.after as CashPayment);
+    case "rule":
+      if (p.after === undefined) return tx.delete(s.payeeRules).where(and(eq(s.payeeRules.userId, userId), eq(s.payeeRules.id, slot.id)));
+      return writeRule(ctx, p.after as PayeeRule);
     case "settlement":
       if (p.after !== undefined) return putSettlement(ctx, slot, p.after as SettlementValue);
       return;

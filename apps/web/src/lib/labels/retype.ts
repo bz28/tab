@@ -1,10 +1,9 @@
 /**
- * A row's type, and the links that come off when money in stops being a payback: which types a row can have, the
+ * A row's type, and the links that come off when money in stops being a payback: the
  * pair a type would break, a row retyped (what no longer fits comes loose), and `linksOff`, the one step setType and
  * refund share for a payment's own links ("They weren't in these" included). Pure; planned by changes.ts.
  */
 import {
-  ADDED_ROW_TYPES,
   effectiveLabels,
   findRow,
   madeShare,
@@ -15,7 +14,6 @@ import {
   type Cents,
   type Ledger,
   type PersonId,
-  type Row,
   type RowId,
   type RowType,
   type Settlement,
@@ -48,19 +46,6 @@ export function pairOf(state: TabState, rowId: RowId): { hidden: RowId; other: R
   return hidden ? { hidden, other: hidden } : null;
 }
 
-/**
- * The types a row can have, by which way the money went: the one list the row
- * screen offers and the write path allows. Spending is money out; Income,
- * Payback and Refund are money in (a Refund is picked with its charge); a
- * Transfer either way.
- */
-export function typesFor(row: { amount: Cents; added?: Row["added"] }): RowType[] {
-  const types: RowType[] = row.amount < 0 ? ["Spending", "Transfer"] : ["Income", "Payback", "Refund", "Transfer"];
-  // A row you added is a purchase or money in, never a transfer or a refund (the ledger's ADDED_ROW_TYPES, which check() holds).
-  return row.added ? types.filter((t) => ADDED_ROW_TYPES.includes(t)) : types;
-}
-
-export const typeFits = (type: RowType, row: { amount: Cents; added?: Row["added"] }) => typesFor(row).includes(type);
 
 /**
  * A row gets a new type. What no longer fits comes loose and is flagged:

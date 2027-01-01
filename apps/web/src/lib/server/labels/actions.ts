@@ -15,6 +15,8 @@ import { authedAction, type SignedInUser } from "@/lib/server/session";
 import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
 import { canUndo, undoHeldBack } from "@/lib/labels/apply";
+import { rulePreview, type RulePreview } from "@/lib/labels/rules";
+import { parseChange } from "@/lib/labels/schema";
 import type { Draft } from "@/lib/labels/drafts";
 import { parseKey, parsePlace, readScreen as readScreenOf, readWhole } from "@/lib/server/screens/read";
 import { filterRows } from "@/lib/server/screens/activity";
@@ -94,6 +96,11 @@ export const removeStartingBalance = authedAction(act("removeStartingBalance"));
 export const addRow = authedAction(act("addRow"));
 export const editRow = authedAction(act("editRow"));
 export const deleteRow = authedAction(act("deleteRow"));
+// Payee rules: made from a payment, edited and deleted on Rules, and "Not this time" on one payment a rule answered.
+export const makeRule = authedAction(act("makeRule"));
+export const editRule = authedAction(act("editRule"));
+export const deleteRule = authedAction(act("deleteRule"));
+export const notThisTime = authedAction(act("notThisTime"));
 
 // To review's drafts: saved per row, never labels; Confirm sends the ones you keep through the write path as one batch.
 export const saveDraft = authedAction((user, input: { rowId: string; draft: Draft; seen: Seen }) => {
@@ -109,24 +116,34 @@ export const undoSave = authedAction((user, input: { entries: string[]; drafts: 
   undoSaveOf(ownerDb(), user.id, input?.entries, input?.drafts),
 );
 
+/** What a rule would do before it's saved: every payment that changes (from → to), and those you changed yourself, which stay. */
+export const previewRule = authedAction(async (user, input: unknown): Promise<{ ok: true; preview: RulePreview } | { ok: false; error: string }> => {
+  const parsed = parseChange(input);
+  if (!parsed || (parsed.kind !== "makeRule" && parsed.kind !== "editRule")) return { ok: false, error: "That isn't a rule Tab knows" };
+  const preview = rulePreview(await readState(ownerDb(), user.id), parsed);
+  return typeof preview === "string" ? { ok: false, error: preview } : { ok: true, preview };
+});
+
 // What a change would do, without saving it (the sheets' live amounts)
 export const preview = authedAction((user, input: Change) => previewOf(ownerDb(), user.id, input));
 
 // History
 export const undo = authedAction((user, entryId: string) => undoOf(ownerDb(), user.id, "user", entryId));
 /**
- * A row's history (every version's), or the recent changes to your categories: newest last, at most `limit`
+ * A row's history (every version's), or the recent changes to your categories or your rules: newest last, at most `limit`
  * (the newest), each with whether Undo would work on it now (the write path's own answer, over your whole state),
  * and which of the rows its added-row versions name are still here (where a row you added is now).
  */
 export const history = authedAction(async (user, ask?: HistoryAsk): Promise<ShownHistory> => {
   const rowId = typeof ask?.rowId === "string" ? ask.rowId : undefined;
   const limit = typeof ask?.limit === "number" && Number.isInteger(ask.limit) && ask.limit > 0 ? ask.limit : undefined;
-  if (!rowId && ask?.about !== "categories") return { entries: [], here: [] };
+  const about = ask?.about === "categories" || ask?.about === "rules" ? ask.about : null;
+  if (!rowId && !about) return { entries: [], here: [] };
   const { entries: all, versions, others } = await historyWithVersions(ownerDb(), user.id, rowId);
   const thisYear = yearIn(new Date());
-  const about = rowId ? all : all.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap"));
-  const entries = limit ? about.slice(-limit) : about;
+  const slots: readonly string[] = about === "rules" ? ["rule"] : ["category", "bankMap"];
+  const chosen = rowId ? all : all.filter((e) => e.patches.some((p) => slots.includes(p.slot.k)));
+  const entries = limit ? chosen.slice(-limit) : chosen;
   const state = await readState(ownerDb(), user.id);
   const rows = new Set(state.ledger.rows.map((r) => r.id));
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));

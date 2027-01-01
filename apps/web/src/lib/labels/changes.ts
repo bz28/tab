@@ -59,7 +59,9 @@ import {
 } from "@tab/ledger";
 
 import { planAddedRow } from "./added-rows";
-import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
+import { typeFits } from "@tab/ledger";
+import { planRule, type RuleChange } from "./rules";
+import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare } from "./retype";
 import { pairChecks } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
@@ -203,7 +205,9 @@ export type Change =
   /** A row you added, as you now say it was: its next version, with everything on it carried over. */
   | { kind: "editRow"; rowId: RowId; amount: Cents; date: LocalDate; name: string; how: string }
   /** A row you added, gone, with what was on it (its split, links to and from it): Undo brings it all back. */
-  | { kind: "deleteRow"; rowId: RowId };
+  | { kind: "deleteRow"; rowId: RowId }
+  // Payee rules (rules.ts): the type or category every payment with one payee gets, unless you changed it yourself.
+  | RuleChange;
 
 export type ChangeKind = Change["kind"];
 
@@ -914,6 +918,11 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const flagged = flagLoose(next, ledger.settlements.filter((s) => on(s) && s.kind === "link"));
       return { next: flagged.state, what: sentence(OWED_BEFORE_TAB), before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
     }
+    case "makeRule":
+    case "editRule":
+    case "deleteRule":
+    case "notThisTime":
+      return planRule(state, change, ctx.newId);
     case "addRow":
     case "editRow":
     case "deleteRow":
@@ -1085,7 +1094,9 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
     if (!c.mergedInto && c.parentId === from.id) return { ...c, parentId: newParent };
     return c;
   });
+  // A rule that sets the category sets the one it's merged into.
+  const rules = ledger.rules?.map((r) => (r.categoryId === from.id ? { ...r, categoryId: into.id } : r));
   const mapped = withBankMap({ ...state, categories }, bankMap);
-  const next = withLedger(mapped, { ...mapped.ledger, labels });
+  const next = withLedger(mapped, { ...mapped.ledger, labels, ...(rules ? { rules } : {}) });
   return { next, what: "Merged", before: from.name, after: into.name, entityId: from.id, loose: [] };
 }

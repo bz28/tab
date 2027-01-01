@@ -19,6 +19,7 @@ import type {
   Labels,
   Ledger,
   LocalDate,
+  PayeeRule,
   Person,
   PersonId,
   Row,
@@ -253,6 +254,8 @@ export type Slot =
   | { k: "senderName"; key: string }
   | { k: "startingBalance"; id: string }
   | { k: "cashPayment"; id: string }
+  /** One of your payee rules, by id (`PayeeRule`). */
+  | { k: "rule"; id: string }
   | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; cashPaymentId?: string; share: ShareRef };
 
 /** A settlement's value in its slot: how much, and when it was made. */
@@ -338,6 +341,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.ledger.startingBalances.find((b) => b.id === slot.id);
     case "cashPayment":
       return state.cashPayments.find((c) => c.id === slot.id);
+    case "rule":
+      return (state.ledger.rules ?? []).find((r) => r.id === slot.id);
     case "settlement": {
       const key = settlementKey(slot);
       const s = state.ledger.settlements.find((x) => settlementKey(x) === key);
@@ -385,6 +390,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       };
     case "cashPayment":
       return { ...state, cashPayments: upsertById(state.cashPayments, slot.id, value as CashPayment | undefined) };
+    case "rule":
+      return { ...state, ledger: { ...ledger, rules: upsertById(ledger.rules ?? [], slot.id, value as PayeeRule | undefined) } };
     case "settlement": {
       const key = settlementKey(slot);
       const v = value as SettlementValue | undefined;
@@ -435,6 +442,7 @@ function slotsOf(state: TabState): Slot[] {
     ...(state.ledger.senderNames ?? []).map((n): Slot => ({ k: "senderName", key: nameKey(n.name) })),
     ...state.ledger.startingBalances.map((b): Slot => ({ k: "startingBalance", id: b.id })),
     ...state.cashPayments.map((c): Slot => ({ k: "cashPayment", id: c.id })),
+    ...(state.ledger.rules ?? []).map((r): Slot => ({ k: "rule", id: r.id })),
     ...state.ledger.settlements.map(settlementSlot),
   ];
 }

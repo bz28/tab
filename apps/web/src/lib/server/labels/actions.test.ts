@@ -47,6 +47,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
   let cashPaymentId = "";
   let riley = "";
   let aAdded = "";
+  let ruleId = "";
 
   beforeAll(async () => {
     testDb = await createTestDatabase(serverUrl ?? "");
@@ -64,6 +65,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     await a.ok({ kind: "removePerson", rowId: a.row("dinner-tacos"), person: a.person("alex") });
     cashPaymentId = (await a.ok({ kind: "paidAnotherWay", person: a.person("alex"), amount: 500, date: "2026-12-30", how: "Cash" })).entityId;
     riley = (await a.ok({ kind: "createPerson", name: "Riley Kim" })).entityId;
+    // A rule of A's (B tries to edit, delete and preview it), and a payment it answers (B tries "Not this time").
+    ruleId = (await a.ok({ kind: "makeRule", rowId: a.row("lilia-posted"), onlyAccount: false, sets: { type: null, category: { id: a.category("bars") } } })).entityId;
     // A row A added themselves (B tries to edit and delete it).
     aAdded = (await a.ok({ kind: "addRow", amount: -6000, date: "2026-12-12", name: "Dinner at Lupa", how: "Cash" })).entityId;
     // A's $36 bar tab asks which dropped pending tab it replaced (E4).
@@ -130,6 +133,11 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     addRow: { amount: -1500, date: "2026-12-20", name: "Cab", how: "Cash" },
     editRow: { rowId: aAdded, amount: -1, date: "2026-12-12", name: "Taken over", how: "Cash" },
     deleteRow: { rowId: aAdded },
+    makeRule: { rowId: a.row("whole-foods"), onlyAccount: false, sets: { type: "Transfer", category: null } },
+    editRule: { id: ruleId, accountId: null, sets: { type: "Transfer", category: null } },
+    deleteRule: { id: ruleId },
+    notThisTime: { rowId: a.row("lilia-posted") },
+    previewRule: { kind: "editRule", id: ruleId, accountId: null, sets: { type: "Transfer", category: null } },
     preview: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] },
     saveDraft: { rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } }, seen: { version: "0000000000000000", amount: -8640 } },
     clearDraft: a.row("whole-foods"),
