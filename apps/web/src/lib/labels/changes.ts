@@ -775,8 +775,11 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const next = withLedger(state, { ...ledger, settlements: ledger.settlements.filter((x) => x !== found) });
       // In the history of the row still here (the payment, or for cash the purchase): where the flag was.
       const rowId = found.kind === "link" ? found.paymentRowId : "rowId" in found.share ? found.share.rowId : undefined;
-      const how = found.kind === "link" ? "payback" : "paid in cash";
-      return { next, what: "Handled", before: `the bank dropped a row: ${refWords(state, found.share, found.amount)} ${how}`, after: "taken off", entityId: rowId ?? "", ...(rowId ? { rowId } : {}), loose: [] };
+      // Named as its flag names it: what the bank dropped, the purchase or the payment.
+      const gone = (id: RowId | undefined) => (id === undefined ? undefined : ledger.rows.find((r) => r.id === id && r.removed));
+      const dropped = gone("rowId" in found.share ? found.share.rowId : undefined) ?? gone(found.kind === "link" ? found.paymentRowId : undefined);
+      const how = found.kind === "link" ? "paid back" : "paid in cash";
+      return { next, what: "Handled", before: `The bank dropped ${dropped?.name ?? "it"}: ${refWords(state, found.share, found.amount)} ${how}`, after: "taken off", entityId: rowId ?? "", ...(rowId ? { rowId } : {}), loose: [] };
     }
     case "pickTie": {
       const row = editableRow(state, change.rowId);

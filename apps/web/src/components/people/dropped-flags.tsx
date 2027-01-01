@@ -11,7 +11,7 @@ import type { LooseLine } from "@/lib/labels/sheets";
 export function DroppedFlags({ flags, back }: { flags: LooseLine[]; back: string }) {
   const { busy, notice, save, undo } = useSave();
   return (
-    <section aria-label="The bank dropped a row" className="flex flex-col gap-2">
+    <section aria-label="Paybacks through what the bank dropped" className="flex flex-col gap-2">
       <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-2">
         {flags.map((item) => (
           <LooseCard

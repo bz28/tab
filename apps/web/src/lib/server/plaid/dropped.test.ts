@@ -99,6 +99,7 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
     expect(personSheet((await readTab(db, x.userId)).state, x.sam)!.dropped).toEqual([]);
     // It can't be put back (a link through a dropped row is refused), so the screen offers no Undo; if asked, it says why.
     const [handled] = (await history(db, x.userId, x.zelle)).slice(-1);
+    expect(handled?.before).toBe("The bank dropped Made-up Bistro: Sam Park's $30.00 on Made-up Bistro paid back");
     expect(await undo(db, x.userId, "user", handled!.id)).toEqual({ ok: false, error: "The bank dropped that purchase, so nothing can be paid back on it now" });
   });
 
