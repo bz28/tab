@@ -23,7 +23,8 @@ test("W7 the phone's bar has To review with the queue's count, one tap from anyw
   await open(page, "/activity");
   const bar = page.getByRole("navigation", { name: "Main" });
   const count = await page.getByTestId("tab-review-count").innerText();
-  await expect(bar.getByRole("link")).toHaveText(["Home", `To review${count}`, "Activity", "People", "Accounts"].map((t) => new RegExp(t.replace(/\d+$/, "\\d*"))));
+  // Five places, no more: Accounts & settings is the gear in Home's header.
+  await expect(bar.getByRole("link")).toHaveText([/^Home$/, /^Activity$/, new RegExp(`^To review${count}$`), /^People$/, /^Insights$/]);
   await open(page, "/");
   await expect(page.getByTestId("tab-review-count")).toHaveText(await page.getByTestId("to-review").innerText());
   await expectFitsWidth(page);
