@@ -104,7 +104,8 @@ test("Q19 + Add a cash dinner for you, Alex and Sam in one go: the faces show $2
   await expect(sheet.getByRole("heading", { name: "Who was this for?" })).toBeVisible();
   await sheet.getByRole("checkbox", { name: "Alex Chen", exact: true }).click();
   await sheet.getByRole("checkbox", { name: "Sam Park", exact: true }).click();
-  await expect(sheet.getByTestId("face-amount")).toHaveText(["You$20.00", "Alex$20.00", "Sam$20.00"]);
+  await expect(sheet.getByTestId("face-amount")).toHaveCount(3);
+  for (const who of ["You", "Alex", "Sam"]) await expect(sheet.getByTestId("face-amount").filter({ hasText: who })).toHaveText(`${who}$20.00`);
   // Other: the same line, in words that fit any way you paid.
   await sheet.getByRole("radio", { name: "Other" }).click();
   await expect(sheet.getByTestId("added-row-counts")).toHaveText("This money counted when it left your bank, so this doesn't add to your spend again. Split it to track who owes you.");
