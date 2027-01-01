@@ -74,6 +74,11 @@ describe.skipIf(!serverUrl)("money in finds the right purchase", () => {
       what: "left unlinked · $47.00 left",
       words: expect.stringContaining("→ left unlinked · $47.00 left"),
     });
+    // Money in the bank calls income, checked as it is, says Income, never a payback left unlinked.
+    const pay = await d.arrive({ amount: 250000, name: "ACME PAYROLL", bankCategory: "INCOME", date: "2026-12-30", account: "checking" });
+    const after = whole(await d.view());
+    expect(after.rows.find((r) => r.row.id === pay)?.labels.type).toBe("Income");
+    expect(draftLine(after, pay, { answer: { kind: "review", rowId: pay } }, "2026")).toMatchObject({ group: "Income, transfers and refunds", what: "Income" });
     // Money out checked as it is is still just you.
     expect(draftLine(tab, d.row("tickets"), { answer: { kind: "review", rowId: d.row("tickets") } }, "2026")?.group).toBe("Just you");
   });
