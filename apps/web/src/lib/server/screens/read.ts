@@ -49,6 +49,12 @@ export function parseKey(input: unknown): ScreenKey | null {
       if (!kind || !text(p?.from, 10) || !text(p?.to, 10) || !isLocalDate(p.from) || !isLocalDate(p.to)) return null;
       return { screen: "home", period: { kind, from: p.from, to: p.to } };
     }
+    case "insights": {
+      const p = k.period as Partial<Period> | undefined;
+      if ((p?.kind !== "month" && p?.kind !== "year") || !text(p.from, 10) || !text(p.to, 10) || !isLocalDate(p.from) || !isLocalDate(p.to)) return null;
+      if (k.category !== null && !id(k.category)) return null;
+      return { screen: "insights", period: { kind: p.kind, from: p.from, to: p.to }, category: k.category ?? null };
+    }
     case "activity": {
       if (!text(k.query, 2_000) || typeof k.rows !== "number" || !Number.isInteger(k.rows) || k.rows < 1) return null;
       if (k.beside !== null && !id(k.beside)) return null;

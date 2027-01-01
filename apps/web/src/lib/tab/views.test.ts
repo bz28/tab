@@ -83,7 +83,10 @@ test("P28 Categories' back link goes where you came from, and only to Tab's own 
   expect(categoriesBack("/")).toEqual({ href: "/", label: "Home" });
   expect(categoriesBack("/activity/abc-123")).toEqual({ href: "/activity/abc-123", label: "Back" });
   expect(categoriesBack("/review")).toEqual({ href: "/review", label: "Back" });
-  for (const elsewhere of [undefined, "//evil.example", "https://evil.example", "/activity/../x", "/accounts"]) {
+  // Y12: Insights' Edit categories comes back to the month it showed.
+  expect(categoriesBack("/insights?p=month&from=2026-11-01")).toEqual({ href: "/insights?p=month&from=2026-11-01", label: "Insights" });
+  expect(categoriesBack("/insights")).toEqual({ href: "/insights", label: "Insights" });
+  for (const elsewhere of [undefined, "//evil.example", "https://evil.example", "/activity/../x", "/accounts", "/insights/../x", "/insights?x=//evil.example"]) {
     expect(categoriesBack(elsewhere)).toEqual({ href: "/accounts", label: "Accounts" });
   }
 });

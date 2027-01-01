@@ -22,6 +22,7 @@ const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
 const keys = (rowId: string): ScreenKey[] => [
   { screen: "shell" },
   { screen: "home", period: periodAround("month", "2026-12-15") },
+  { screen: "insights", period: periodAround("month", "2026-12-15"), category: null },
   { screen: "activity", query: "", rows: 150, beside: null },
   { screen: "row", rowId },
   { screen: "categories" },
@@ -34,7 +35,11 @@ async function sizes(days: number, start: string) {
     // A split purchase from December: on screen at both sizes.
     const row = tab.rows.find((r) => r.labels.shares.length > 1 && r.row.postedDate >= "2026-12-01")?.row.id ?? "";
     const screens = Object.fromEntries(keys(row).map((key) => [key.screen, wireBytes(screenOf(tab, key, TODAY))]));
-    return { rows: u.rows, whole: wireBytes(tab), screens, review: wireBytes(screenOf(tab, { screen: "review", row: null }, TODAY)) };
+    // Insights over a whole year with its biggest category opened: numbers only, however long the history.
+    const year = periodAround("year", "2026-06-01");
+    const biggest = screenOf(tab, { screen: "insights", period: year, category: null }, TODAY).insights?.lines[0]?.key ?? null;
+    const insightsYear = wireBytes(screenOf(tab, { screen: "insights", period: year, category: biggest }, TODAY));
+    return { rows: u.rows, whole: wireBytes(tab), screens, insightsYear, review: wireBytes(screenOf(tab, { screen: "review", row: null }, TODAY)) };
   } finally {
     await u.drop();
   }
@@ -53,6 +58,8 @@ describe.skipIf(!serverUrl)("V4 a screen's view doesn't grow with your history",
       expect(bytes / (year.screens[screen] ?? 1), screen).toBeLessThan(1.25);
     }
     expect(two.review).toBeLessThan(400_000);
+    expect(two.insightsYear).toBeLessThan(250_000);
+    expect(two.insightsYear / year.insightsYear).toBeLessThan(1.25);
     process.stderr.write(`V4 bytes: ${JSON.stringify({ year, two })}\n`);
   });
 });

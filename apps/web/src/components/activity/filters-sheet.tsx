@@ -75,7 +75,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
         </Field>
 
         <Field label="Category">
-          <select className={inputClass} value={draft.category ?? ""} onChange={(e) => set({ category: e.target.value || null })}>
+          <select className={inputClass} value={draft.category ?? ""} onChange={(e) => set({ category: e.target.value || null, own: false })}>
             <option value="">Any category</option>
             <option value={NO_CATEGORY}>No category</option>
             {tops.map((top) => {
@@ -113,7 +113,7 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button
           variant="ghost"
-          onClick={() => set({ account: null, type: null, category: null, person: null, from: null, to: null })}
+          onClick={() => set({ account: null, type: null, category: null, own: false, person: null, from: null, to: null })}
         >
           Clear
         </Button>

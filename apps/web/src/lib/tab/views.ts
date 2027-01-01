@@ -6,6 +6,7 @@
 import {
   COUNTED,
   ME,
+  nameKey,
   NEW_YORK,
   purchaseDate,
   type Account,
@@ -38,6 +39,8 @@ export interface RowView extends SavedRow {
 /** Categories, opened from somewhere (`?back=` on its address): Home, the row or review card whose picker opened it, or Accounts. Only Tab's own paths, never another site. */
 export function categoriesBack(path: string | undefined): { href: string; label: string } {
   if (path === "/") return { href: "/", label: "Home" };
+  // Insights, on the month or year it showed (its own address's query, nothing else).
+  if (path && /^\/insights(\?[\w=&%.-]*)?$/.test(path)) return { href: path, label: "Insights" };
   if (path && /^\/(activity|review)(\/[\w-]+)?$/.test(path)) return { href: path, label: "Back" };
   return { href: "/accounts", label: "Accounts" };
 }
@@ -132,6 +135,10 @@ export interface Filters {
   counts: Counted | null;
   /** Only rows whose your spend is in these of Home's category groups (`spendGroupOf`: a parent, or UNCATEGORIZED): Home's Other and No category. */
   groups: string[] | null;
+  /** With `category`: only the payments filed under the category itself, not under one of its subcategories (Insights' "Food & drink itself"). */
+  own: boolean;
+  /** Only payments at this place: a merchant's name as `nameKey` compares it (Insights' top places). */
+  place: string | null;
 }
 
 export const noFilters: Filters = {
@@ -145,6 +152,8 @@ export const noFilters: Filters = {
   to: null,
   counts: null,
   groups: null,
+  own: false,
+  place: null,
 };
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
@@ -166,6 +175,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
     to: isDay(params.get("to")),
     counts: COUNTED.find((c) => c === params.get("counts")) ?? null,
     groups: params.get("groups")?.split(",").filter(Boolean) ?? null,
+    own: params.get("own") === "1",
+    place: params.get("place") || null,
   };
 }
 
@@ -178,6 +189,8 @@ export function filtersToQuery(filters: Filters): string {
   }
   if (filters.counts) params.set("counts", filters.counts);
   if (filters.groups?.length) params.set("groups", filters.groups.join(","));
+  if (filters.own && filters.category) params.set("own", "1");
+  if (filters.place) params.set("place", filters.place);
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -199,6 +212,11 @@ export function activityQuery(params: Record<string, string | string[] | undefin
  * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
  */
 export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
+
+/** A place (`Filters.place`, a `nameKey`) as its payments write it, from the rows a view holds; the key itself when none is here. */
+export function placeName(view: Pick<Rows, "rows">, place: string): string {
+  return view.rows.find((r) => nameKey(r.row.name) === place)?.row.name.trim() ?? place;
+}
 
 /** Everyone a row is about besides you, in the order they're on it: the people in its shares, and whose shares a payment pays back. */
 export function peopleOn(state: TabState, view: Pick<RowView, "row" | "labels">): string[] {

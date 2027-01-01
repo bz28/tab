@@ -1,6 +1,6 @@
 import "server-only";
 
-import { addsTo, COUNTED, countedIn, indexLedger, NEW_YORK, rowTotals, spendGroupOf, totals, type Cents, type Counted } from "@tab/ledger";
+import { addsTo, COUNTED, countedIn, indexLedger, nameKey, NEW_YORK, rowTotals, spendGroupOf, totals, type Cents, type Counted } from "@tab/ledger";
 
 import { accountWords, type TabState } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
@@ -50,9 +50,11 @@ export function filterRows(tab: TabRead, filters: Filters): RowView[] {
       if (filters.category === NO_CATEGORY) {
         // Payments to sort: no category, not as the bank labeled them, and adding to your spend (as the nudge on Home counts them).
         if (v.category || v.asBankLabeled || counted?.yourSpend === 0) return false;
-      } else if (filters.category && !(v.category && (v.category.id === filters.category || v.category.parentId === filters.category))) {
+      } else if (filters.category && !(v.category && (v.category.id === filters.category || (!filters.own && v.category.parentId === filters.category)))) {
         return false;
       }
+      // A place is a merchant's name as `nameKey` compares it: the key Insights' places are added up by (`byPlace`).
+      if (filters.place && nameKey(v.row.name) !== filters.place) return false;
       if (filters.person && !peopleOn(state, v).includes(filters.person)) return false;
       if (filters.from && v.date < filters.from) return false;
       if (filters.to && v.date > filters.to) return false;

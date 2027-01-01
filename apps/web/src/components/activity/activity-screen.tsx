@@ -32,6 +32,7 @@ import {
   filtersFrom,
   filtersToQuery,
   noFilters,
+  placeName,
   placeOf,
   rowById,
   stepFrom,
@@ -241,7 +242,7 @@ export function ActivityScreen() {
   const filterCount = activeFilterCount(filters);
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
   // Narrowed at all (dates included: the badge leaves them out, the list's own line doesn't).
-  const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null;
+  const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null || filters.place !== null;
   const heading = countedHeading(tab, filters);
   // What every row that matches adds up to (the ledger's totals for exactly those rows, on the server), so a number on
   // Home matches its list.
@@ -253,7 +254,17 @@ export function ActivityScreen() {
   const dated = !!(filters.from || filters.to);
   const onFilters: { key: string; label: string; off: Partial<Filters> }[] = [
     ...(filters.account ? [{ key: "account", label: tab.state.accounts.find((a) => a.id === filters.account)?.name ?? "An account", off: { account: null } }] : []),
-    ...(filters.category ? [{ key: "category", label: filters.category === NO_CATEGORY ? "No category" : categoryName(tab.state, filters.category), off: { category: null } }] : []),
+    ...(filters.category
+      ? [
+          {
+            key: "category",
+            label: filters.category === NO_CATEGORY ? "No category" : `${categoryName(tab.state, filters.category)}${filters.own ? ", not in a subcategory" : ""}`,
+            off: { category: null, own: false },
+          },
+        ]
+      : []),
+    // A place Insights opened: one merchant, however the bank writes its name.
+    ...(filters.place ? [{ key: "place", label: placeName(tab, filters.place), off: { place: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
   ];
