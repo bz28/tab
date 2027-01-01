@@ -182,13 +182,21 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
 
   test("Z10 on another payment's history, a change is named by which row it was made on, by identity, with its day when the names match", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
-    const second = await d.arrive({ amount: 500, name: "Sam Park", bankCategory: null, date: "2026-12-24", account: "venmo" });
+    const second = await d.arrive({ amount: 500, name: "Sam Park", bankCategory: null, date: "2026-12-25", authorizedDate: "2026-12-24", account: "venmo" });
     await d.ok({ kind: "splitCustom", rowId: pietros, shares: [{ person: ME, amount: -3500 }, { person: d.person("sam"), amount: -2500 }] });
     await d.ok({ kind: "link", paymentRowId: second, picks: [{ share: sam, amount: 500 }] });
     const taken = await d.ok({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true });
     const shown = await d.historyShown(second);
-    expect(shown.find((e) => e.id === taken.id)?.on).toBe("Sam Park · Dec 22, 2026");
+    // The day every screen dates it by (the purchase day), as they write it.
+    expect(shown.find((e) => e.id === taken.id)?.on).toBe("Sam Park · Dec 22");
     // Its own history never names itself.
     expect((await d.historyShown(venmo)).find((e) => e.id === taken.id)?.on).toBeUndefined();
+  });
+
+  test("Z10 a change made on an older version of another row is still named on this one's history, at that row's current version", async () => {
+    const { pietros, venmo } = await samPaidForPietros();
+    const retype = await d.ok({ kind: "setType", rowId: pietros, type: "Transfer" });
+    await d.nextVersion(pietros);
+    expect((await d.historyShown(venmo)).find((e) => e.id === retype.id)?.on).toBe("Pietro's Pizzeria");
   });
 });

@@ -24,6 +24,7 @@ import { filtersFrom, type Place } from "@/lib/tab/views";
 
 import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
 import { readState } from "./read";
+import { yearIn } from "@/lib/dates";
 import { change, type ChangeResult, historyWithVersions, onOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
@@ -120,14 +121,15 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const rowId = typeof ask?.rowId === "string" ? ask.rowId : undefined;
   const limit = typeof ask?.limit === "number" && Number.isInteger(ask.limit) && ask.limit > 0 ? ask.limit : undefined;
   if (!rowId && ask?.about !== "categories") return { entries: [], here: [] };
-  const { entries: all, versions } = await historyWithVersions(ownerDb(), user.id, rowId);
+  const { entries: all, versions, others } = await historyWithVersions(ownerDb(), user.id, rowId);
+  const thisYear = yearIn(new Date());
   const about = rowId ? all : all.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap"));
   const entries = limit ? about.slice(-limit) : about;
   const state = await readState(ownerDb(), user.id);
   const rows = new Set(state.ledger.rows.map((r) => r.id));
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
   return {
-    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches), ...onOf(state, e, rowId, versions) })),
+    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches), ...onOf(state, e, rowId, versions, others, thisYear) })),
     here: [...new Set(named)].filter((id) => rows.has(id)),
   };
 });

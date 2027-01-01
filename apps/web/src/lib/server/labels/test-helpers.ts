@@ -1,7 +1,7 @@
 import { schema as s, withUser, type Db } from "@tab/db";
 import { beforeTabRows } from "@tab/fixtures";
 import { ME, openOn, type ShareRef } from "@tab/ledger";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
@@ -45,9 +45,9 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
     change: (c: Change | unknown) => change(db, user.id, "user", c),
     /** A row's history as its screen shows it: each entry with the row it was made on, when that's another row (`onOf`). */
     async historyShown(rowId: string) {
-      const { entries, versions } = await historyWithVersions(db, user.id, rowId);
+      const { entries, versions, others } = await historyWithVersions(db, user.id, rowId);
       const state = (await readTab(db, user.id)).state;
-      return entries.map((e) => ({ ...e, ...onOf(state, e, rowId, versions) }));
+      return entries.map((e) => ({ ...e, ...onOf(state, e, rowId, versions, others, TODAY.slice(0, 4)) }));
     },
     undo: (entryId: string) => undo(db, user.id, "user", entryId),
     view: (range: { from?: string; to?: string } = {}) => readTab(db, user.id, range),
@@ -74,10 +74,22 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
       await addRows(db, user.id, ids, beforeTabRows);
       await runPairing(db, user.id);
     },
+    /** The bank's next version of a row, as the sync stores it (the same provider id, the next version; the old one superseded). Its id. */
+    async nextVersion(rowId: string) {
+      return withUser(db, user.id, async (tx) => {
+        const [old] = await tx.select().from(s.transactions).where(eq(s.transactions.id, rowId));
+        if (!old) throw new Error("no row");
+        const { id: _, createdAt: _c, supersededById: _s, ...rest } = old;
+        const [next] = await tx.insert(s.transactions).values({ ...rest, version: old.version + 1 }).returning({ id: s.transactions.id });
+        if (!next) throw new Error("no next version");
+        await tx.update(s.transactions).set({ supersededById: next.id }).where(eq(s.transactions.id, rowId));
+        return next.id;
+      });
+    },
     /** Transfer pairing, as the sync runs it after rows arrive. */
     pair: () => runPairing(db, user.id),
     /** A new row arriving as the sync would store it (tests G6, G7, D5): on the card unless `account` says. */
-    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string; account?: string; namedAccount?: string; raw?: Record<string, unknown> }) {
+    async arrive(fields: { amount: number; name: string; bankCategory: string | null; date: string; authorizedDate?: string; account?: string; namedAccount?: string; raw?: Record<string, unknown> }) {
       return withUser(db, user.id, async (tx) => {
         const [r] = await tx
           .insert(s.transactions)
@@ -89,6 +101,7 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
             amountCents: fields.amount,
             currency: "USD",
             postedDate: fields.date,
+            ...(fields.authorizedDate ? { authorizedDate: fields.authorizedDate } : {}),
             pending: false,
             merchant: fields.name,
             bankCategory: fields.bankCategory,
