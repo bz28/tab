@@ -151,12 +151,13 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     expect(undone.ok).toBe(true);
     if (!undone.ok) return;
     // The split's own words, in their order; what undoing it let go of is the undo's own, in its own field (G23).
-    expect(undone.entry).toMatchObject({ what: "Undid: Split", before: split.before, after: split.after, letGo: "Sam Park's $22.50 link came loose" });
+    expect(undone.entry).toMatchObject({ what: "Split", undid: true, before: split.before, after: split.after, letGo: "Sam Park's $22.50 link came loose" });
     // Undoing the undo is the split again, in its own words: the link comes back, and nothing says it came loose.
     const redo = await d.undo(undone.entry?.id ?? "");
     if (!redo.ok || !redo.entry) throw new Error("redo refused");
     expect(redo.entry).toMatchObject({ what: "Split", before: split.before, after: split.after });
     expect(redo.entry.letGo).toBeUndefined();
+    expect(redo.entry.undid).toBeUndefined();
     expect((await d.state()).ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(true);
     await d.undo(redo.entry.id);
     const state = await d.state();
@@ -182,7 +183,7 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     // Undoing the redo puts the link back: its words are the change's own, with nothing about a link coming loose.
     const back = await d.undo(redo.entry.id);
     if (!back.ok || !back.entry) throw new Error("undo of the redo refused");
-    expect(back.entry).toMatchObject({ what: `Undid: ${justMe.what}`, before: justMe.before, after: justMe.after });
+    expect(back.entry).toMatchObject({ what: justMe.what, undid: true, before: justMe.before, after: justMe.after });
     expect(back.entry.letGo).toBeUndefined();
     expect((await d.state()).ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(true);
   });

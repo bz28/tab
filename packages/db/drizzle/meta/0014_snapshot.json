@@ -1,5 +1,5 @@
 {
-  "id": "bfb6deae-2be4-403e-b5e3-1a7161aaada1",
+  "id": "381b4da6-fbab-445b-9f71-97d50bee7055",
   "prevId": "0a4afd40-aaf6-48d0-8c1b-7e873bf7f394",
   "version": "7",
   "dialect": "postgresql",
@@ -521,6 +521,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "''"
+        },
+        "undid": {
+          "name": "undid",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "undoes_id": {
           "name": "undoes_id",

@@ -493,6 +493,9 @@ export const labelEvents = pgTable(
     /** On an undo: what putting the change back let go of, in words ("Sam Park's $22.50 link came loose"), kept apart
      * from the change's own words so neither is ever read back out of the other. */
     letGoWords: text("let_go_words").notNull().default(""),
+    /** This entry undid a change (shown "Undid: …"); a redo, the undo of an undo, is false. Kept apart from `what`,
+     * which holds the change's own words (a category's name among them) and is never read back. */
+    undid: boolean("undid").notNull().default(false),
     /** Set on an undo: the event it put back. */
     undoesId: uuid("undoes_id"),
     createdAt: createdAt(),

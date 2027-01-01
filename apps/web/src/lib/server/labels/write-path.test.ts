@@ -291,11 +291,12 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const undo = await d.undo(entry.id);
       if (!undo.ok || !undo.entry) throw new Error("undo refused");
       // "Undid: Merged: Entertainment → Concerts", never "Undid: Merged: Concerts → Entertainment" (a merge the other way).
-      expect(undo.entry).toMatchObject({ what: "Undid: Merged", before: "Entertainment", after: "Concerts" });
+      expect(undo.entry).toMatchObject({ what: "Merged", undid: true, before: "Entertainment", after: "Concerts" });
       // Undoing the undo is the merge again, in the same words.
       const redo = await d.undo(undo.entry.id);
       if (!redo.ok || !redo.entry) throw new Error("redo refused");
       expect(redo.entry).toMatchObject({ what: "Merged", before: "Entertainment", after: "Concerts" });
+      expect(redo.entry.undid).toBeUndefined();
       // A change's own words are never read back or cut, whatever you typed in them.
       const words = "lunch · Sam P; undoing it, see Sam";
       const note = await d.ok({ kind: "setNote", rowId: d.row("whole-foods"), note: words });
@@ -303,7 +304,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       if (!undoNote.ok || !undoNote.entry) throw new Error("undo refused");
       const redoNote = await d.undo(undoNote.entry.id);
       if (!redoNote.ok || !redoNote.entry) throw new Error("redo refused");
-      expect(undoNote.entry).toMatchObject({ what: "Undid: Note", after: words });
+      expect(undoNote.entry).toMatchObject({ what: "Note", undid: true, after: words });
       expect(redoNote.entry).toMatchObject({ what: "Note", before: note.before, after: words });
       // A card's answer and its category saved together are one entry, "Split · Category": its undo keeps the whole
       // "what", and undoing that is the same "what" again.
@@ -313,7 +314,7 @@ describe.skipIf(!serverUrl)("the write path", () => {
       expect(saved.entry.what).toContain(" · ");
       const undoUnit = undoEntry(saved.state, saved.entry);
       if (!undoUnit.ok || !undoUnit.entry) throw new Error("undo refused");
-      expect(undoUnit.entry).toMatchObject({ what: `Undid: ${saved.entry.what}`, before: saved.entry.before, after: saved.entry.after });
+      expect(undoUnit.entry).toMatchObject({ what: saved.entry.what, undid: true, before: saved.entry.before, after: saved.entry.after });
       const redoUnit = undoEntry(undoUnit.state, undoUnit.entry);
       expect(redoUnit.ok && redoUnit.entry?.what).toBe(saved.entry.what);
       // A category's own name is in its changes' words, whatever marks it holds: never cut by an undo.
@@ -321,9 +322,15 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const moved = await d.ok({ kind: "setParent", id: kids.entityId, parentId: d.category("fees") });
       const undoMoved = await d.undo(moved.id);
       if (!undoMoved.ok || !undoMoved.entry) throw new Error("undo refused");
-      expect(undoMoved.entry.what).toBe(`Undid: ${moved.what}`);
+      expect(undoMoved.entry).toMatchObject({ what: moved.what, undid: true });
       const redoMoved = await d.undo(undoMoved.entry.id);
-      expect(redoMoved.ok && redoMoved.entry?.what).toBe(moved.what);
+      expect(redoMoved.ok && redoMoved.entry).toMatchObject({ what: moved.what });
+      expect(redoMoved.ok && redoMoved.entry?.undid).toBeUndefined();
+      // Nor a name that starts like an undo's words: undid is a flag, never read out of "what".
+      const looks = await d.ok({ kind: "createCategory", name: "Undid: Kids", parentId: null, color: "blue" });
+      const movedLooks = await d.ok({ kind: "setParent", id: looks.entityId, parentId: d.category("fees") });
+      const undoLooks = await d.undo(movedLooks.id);
+      expect(undoLooks.ok && undoLooks.entry).toMatchObject({ what: "Undid: Kids sits under", undid: true });
     });
 
     test("G5 archive a category: stays on old rows, gone from the picker", async () => {
@@ -477,9 +484,10 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const undo = await d.undo(second.id);
       if (!undo.ok || !undo.entry) throw new Error("undo refused");
       // In the change's own words and order: it undid Restaurants → Bars.
-      expect(undo.entry).toMatchObject({ what: "Undid: Category", before: "Restaurants", after: "Bars", undoes: second.id });
+      expect(undo.entry).toMatchObject({ what: "Category", undid: true, before: "Restaurants", after: "Bars", undoes: second.id });
       const redo = await d.undo(undo.entry.id);
       expect(redo.ok && redo.entry?.what).toBe("Category");
+      expect(redo.ok && redo.entry?.undid).toBeUndefined();
       expect((await d.view()).rows.find((r) => r.row.id === d.row("whole-foods"))?.labels.categoryId).toBe(d.category("bars"));
     });
   });

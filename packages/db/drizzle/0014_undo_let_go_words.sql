@@ -1,1 +1,0 @@
-ALTER TABLE "label_events" ADD COLUMN "let_go_words" text DEFAULT '' NOT NULL;

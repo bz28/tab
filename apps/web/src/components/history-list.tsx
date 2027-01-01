@@ -10,6 +10,9 @@ import { isUndone } from "@/lib/tab/views";
 
 const whoWords: Record<Who, string> = { user: "You", rule: "Tab", sync: "Bank" };
 
+/** An entry's "what" as History says it: "Undid: Merged" for an undo (`undid`), the change's own words otherwise. */
+export const entryWhat = (entry: { what: string; undid?: boolean }) => (entry.undid ? `Undid: ${entry.what}` : entry.what);
+
 
 /**
  * A row's saved changes, or your categories', newest first: who, when, before → after, and Undo where it still
@@ -68,7 +71,7 @@ export function HistoryList({
               </p>
               <p className="text-body">
                 {entry.on && <span data-testid="history-on" className="font-medium">{entry.on} · </span>}
-                <span className="font-medium">{entry.what}:</span>{" "}
+                <span className="font-medium">{entryWhat(entry)}:</span>{" "}
                 {entry.before === entry.after ? (
                   entry.after
                 ) : (
@@ -91,7 +94,7 @@ export function HistoryList({
             {entry.undoable && (
               <button
                 type="button"
-                aria-label={`Undo ${entry.what.toLowerCase()}: ${entry.after}`}
+                aria-label={`Undo ${entryWhat(entry).toLowerCase()}: ${entry.after}`}
                 className="tap h-10 shrink-0 rounded-md px-3 text-caption font-medium text-link hover:bg-accent"
                 onClick={() => void store.undo(entry.id).then((outcome) => setError(outcome.ok ? "" : outcome.error))}
               >
