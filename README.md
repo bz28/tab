@@ -50,6 +50,8 @@ pnpm --filter @tab/web test:e2e
 UPDATE_DESIGN_SHOTS=1 pnpm --filter @tab/web test:e2e     # also refresh the screenshots in docs/design/
 ```
 
+They all run on one fixed "today", Thu, Dec 31, 2026 at 9pm in New York, whatever day it really is ([why](docs/decisions/2027-01-01_screen_tests_fixed_today.md)). A server you start yourself for them to reuse needs `TAB_E2E=1 TAB_E2E_NOW=2027-01-01T02:00:00.000Z` in its environment.
+
 Tests that need a database run when `DATABASE_URL` points at a Postgres; without it they're skipped. A throwaway one:
 
 ```bash

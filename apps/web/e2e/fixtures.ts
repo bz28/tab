@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { E2E_NOW } from "./clock";
 import { seedAccounts } from "./seed-accounts";
 import { addVirtualAuthenticator } from "./virtual-authenticator";
 
@@ -60,6 +61,8 @@ export const test = base.extend<{ page: Page; signedIn: boolean; expectedConsole
   ],
   storageState: async ({ signedIn, workerAccount }, provide) => provide(signedIn ? workerAccount : undefined),
   page: async ({ page, expectedConsoleError }, provide) => {
+    // The browser's clock reads the same "today" as the server (e2e/clock.ts); timers still run as usual.
+    await page.clock.setFixedTime(new Date(E2E_NOW));
     const errors: string[] = [];
     page.on("console", (message) => {
       const text = message.text();

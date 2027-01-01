@@ -16,6 +16,8 @@
 import { createServer } from "node:http";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 
+import { E2E_TODAY } from "./clock";
+
 const port = Number(process.argv[2] ?? 3199);
 const KID = "e2e-fake-key";
 const { publicKey, privateKey } = await generateKeyPair("ES256");
@@ -32,10 +34,9 @@ const DOWN_TOKEN = "access-sandbox-e2e-down";
 /** Each connection: whether its history is ready yet. */
 const ready = new Map<string, boolean>();
 
-/** Yesterday in New York, so the rows land in Home's "this month" whatever day the tests run (bar the 1st). */
+/** The day before the screen tests' today (e2e/clock.ts), so the rows land in Home's "this month". */
 function yesterday(): string {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
-  const day = new Date(`${today}T12:00:00Z`);
+  const day = new Date(`${E2E_TODAY}T12:00:00Z`);
   if (day.getUTCDate() > 1) day.setUTCDate(day.getUTCDate() - 1);
   return day.toISOString().slice(0, 10);
 }

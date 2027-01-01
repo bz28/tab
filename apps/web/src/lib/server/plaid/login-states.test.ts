@@ -104,6 +104,10 @@ describe.skipIf(!serverUrl)("login states", () => {
       { itemId: venmo, bank: "Venmo", kind: "pulling", accounts: [["Venmo", 0]] },
     ]);
     expect(await loginsFor(db, userId, new Date(), venmo)).toEqual([logins[1]]);
+    // Its year is the one at the moment it's read for: a sync in that same year is written without it, one from another year with it.
+    await withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ lastSyncedAt: new Date("2025-05-30T09:14:00-04:00") }).where(eq(s.plaidItems.id, venmo)));
+    expect((await loginsFor(db, userId, new Date("2025-06-01T12:00:00-04:00"), venmo))[0]?.lastSynced).toBe("May 30, 9:14 AM");
+    expect((await loginsFor(db, userId, new Date("2026-06-01T12:00:00-04:00"), venmo))[0]?.lastSynced).toBe("May 30, 2025, 9:14 AM");
     // Named by its bank; a second login at the same bank (even one that looks the same, Venmo) is numbered, so no two share a name.
     expect(logins.map((l) => l.name)).toEqual(["Chase", "Venmo"]);
     const more = async (institutionName: string, account: string, mask: string, day: number) =>

@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/states";
 import { AddPerson } from "@/components/people/add-person";
 import { peopleScreen } from "@/lib/server/labels/sheets";
 import { todayIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import { Suspense } from "react";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = { title: "People · Tab" };
 export default async function PeoplePage() {
   const { total, people, startDate } = await peopleScreen();
   // A debt from before Tab is dated your start date (before you connect anything: today).
-  const beforeTab = startDate || todayIn(new Date());
+  const beforeTab = startDate || todayIn(calendarNow());
   return (
     <Screen screen={{ screen: "shell" }}>
       <div className="flex flex-col gap-6">

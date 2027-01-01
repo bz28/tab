@@ -286,7 +286,7 @@ test.describe("a login's state stays until a sync works", () => {
     await expect(checking.getByTestId("sync-why")).toHaveCount(1);
     await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");
     await expect(checking.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
-    await expect(checking.getByTestId("sync-why")).toHaveText(/^Plaid had a problem on its side\. Tab tries again on its own\. Last tried [A-Z][a-z]{2} \d+, \d+:\d\d [AP]M\.$/);
+    await expect(checking.getByTestId("sync-why")).toHaveText(/^Plaid had a problem on its side\. Tab tries again on its own\. Last tried [A-Z][a-z]{2} \d+(, \d{4})?, \d+:\d\d [AP]M\.$/);
 
     await page.reload();
     await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");

@@ -56,6 +56,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Property tests are awaited](2026-12-31_property_tests_awaited.md) | Every `fc.assert` is awaited; type-aware lint refuses any floating promise, in source and tests |
 | [Periods around today](2026-12-31_periods_around_today.md) | Switching Week, Month, Quarter or Year lands around the day in view closest to today: Week from this month is this week |
 | [Accounts by bank login](2026-12-31_accounts_by_login.md) | Accounts shows each bank login once, under its bank's name, with one state and one action over its accounts; Sync now's words come from that same state |
+| [Screen tests run on one fixed today](2027-01-01_screen_tests_fixed_today.md) | Every screen test runs on Thu, Dec 31, 2026, 9pm New York: the server's calendar reads it only when `TAB_E2E=1` (never on Vercel), and the browser's clock is set to the same instant |
 
 ## Adding a decision
 
