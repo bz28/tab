@@ -6,8 +6,10 @@ import { describe, expect, test } from "vitest";
 // or floats). If someone loosens it, these fail.
 const eslint = new ESLint({ cwd: fileURLToPath(new URL("..", import.meta.url)) });
 
+// Linted as if it were a real file of the ledger: the lint is type-aware, so the file it
+// names must be one the ledger's tsconfig holds (its text is replaced, never read).
 async function ruleIds(code: string): Promise<string[]> {
-  const [result] = await eslint.lintText(code, { filePath: "src/sample.ts" });
+  const [result] = await eslint.lintText(code, { filePath: "src/index.ts" });
   return (result?.messages ?? []).map((m) => m.ruleId ?? "parse-error");
 }
 

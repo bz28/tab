@@ -156,9 +156,9 @@ describe("M1 who to suggest on a money-out card", () => {
     expect(out.in).toBeUndefined();
   });
 
-  test("M1 the same ledger always suggests the same people (random ledgers)", () => {
+  test("M1 the same ledger always suggests the same people (random ledgers)", async () => {
     const people = ["alex", "sam", "jordan"];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(fc.tuple(fc.constantFrom("Lilia", "Bar Goto", "Shell"), fc.integer({ min: 1, max: 28 }), fc.subarray(people, { minLength: 1 })), { maxLength: 12 }),
         (rows) => {
@@ -239,8 +239,8 @@ describe("M2 who's paying you back on a money-in card", () => {
     expect(fill.leftOver).toBe(4600);
   });
 
-  test("M2 a fill never links more than the payment or a share holds, and the ledger takes it (random)", () => {
-    fc.assert(
+  test("M2 a fill never links more than the payment or a share holds, and the ledger takes it (random)", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 50000 }), fc.array(fc.boolean(), { minLength: 3, maxLength: 3 }), (amount, ticks) => {
         const l = charges();
         const paid = { ...l, rows: l.rows.map((r) => (r.id === "pay" ? { ...r, amount } : r)) };

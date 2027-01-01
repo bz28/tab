@@ -18,9 +18,9 @@ test("cents are split with integer math, with thousands separators", () => {
   expect(formatCents(234005)).toBe("$2,340.05");
 });
 
-test("one money format: whole dollars still show their cents", () => {
+test("one money format: whole dollars still show their cents", async () => {
   expect(formatCents(20000)).toBe("$200.00");
-  fc.assert(fc.property(fc.integer({ min: -1e12, max: 1e12 }), (cents) => /\.\d{2}$/.test(formatCents(cents))));
+  await fc.assert(fc.property(fc.integer({ min: -1e12, max: 1e12 }), (cents) => /\.\d{2}$/.test(formatCents(cents))));
 });
 
 test("another currency shows its code", () => {
@@ -46,6 +46,6 @@ test("anything that isn't an amount reads as nothing", () => {
   for (const text of ["", " ", ".", "-5", "1.234", "abc", "1e3", "12.5.0"]) expect(parseCents(text), text).toBeNull();
 });
 
-test("an amount shown in a field reads back as the same cents", () => {
-  fc.assert(fc.property(fc.integer({ min: 0, max: 10_000_000_00 }), (cents) => parseCents(centsInput(cents)) === cents));
+test("an amount shown in a field reads back as the same cents", async () => {
+  await fc.assert(fc.property(fc.integer({ min: 0, max: 10_000_000_00 }), (cents) => parseCents(centsInput(cents)) === cents));
 });

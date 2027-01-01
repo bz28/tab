@@ -71,8 +71,8 @@ describe("N. Money in: what did they pay you back for", () => {
     expect(paidBackFor(l, "sean-47", "sean", [{ startingBalanceId: "sb", amount: 3001 }])).toMatchObject({ ok: false, error: { code: "share-over", over: 1 } });
   });
 
-  test("N11 rule 4, random cases: shares always add up to the row, and links never exceed the payment", () => {
-    fc.assert(
+  test("N11 rule 4, random cases: shares always add up to the row, and links never exceed the payment", async () => {
+    await fc.assert(
       fc.property(
         fc.array(fc.integer({ min: 1, max: 50_000 }), { minLength: 1, maxLength: 4 }),
         fc.integer({ min: 1, max: 60_000 }),

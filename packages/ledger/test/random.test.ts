@@ -175,8 +175,8 @@ function invariants(l: Ledger): void {
 }
 
 describe("A. Money math", () => {
-  test("A5 10,000 random splits, links and removals keep the four invariants", () => {
-    fc.assert(
+  test("A5 10,000 random splits, links and removals keep the four invariants", async () => {
+    await fc.assert(
       fc.property(start, fc.array(op, { maxLength: 20 }), (l0, ops) => {
         let l = l0;
         invariants(l);
@@ -189,8 +189,8 @@ describe("A. Money math", () => {
     );
   }, 120_000);
 
-  test("A5 unlinking right after linking restores the ledger exactly", () => {
-    fc.assert(
+  test("A5 unlinking right after linking restores the ledger exactly", async () => {
+    await fc.assert(
       fc.property(start, fc.array(op, { maxLength: 10 }), pick(PAYMENTS), ref, (l0, ops, pay, share) => {
         const l = ops.reduce(apply, l0);
         const linked = linkToShares(l, pay, [{ share }]);
@@ -207,8 +207,8 @@ describe("A. Money math", () => {
 });
 
 describe("P. Home's numbers open exactly their rows", () => {
-  test("P30 2,000 random ledgers: each of Home's numbers is exactly what its rows add (rowTotals), in any range", () => {
-    fc.assert(
+  test("P30 2,000 random ledgers: each of Home's numbers is exactly what its rows add (rowTotals), in any range", async () => {
+    await fc.assert(
       fc.property(start, fc.array(op, { maxLength: 15 }), (l0, ops) => {
         const l = ops.reduce(apply, l0);
         for (const range of [{ tz: UTC }, { from: "2026-12-10", to: "2026-12-20", tz: UTC }]) {
@@ -227,8 +227,8 @@ describe("P. Home's numbers open exactly their rows", () => {
 });
 
 describe("E11 the checks read one index of the ledger", () => {
-  test("E11 indexLedger answers exactly as findRow, refundsOf, settledOn, owedOn and leftOnPayment do by scanning", () => {
-    fc.assert(
+  test("E11 indexLedger answers exactly as findRow, refundsOf, settledOn, owedOn and leftOnPayment do by scanning", async () => {
+    await fc.assert(
       fc.property(start, fc.array(op, { maxLength: 20 }), (l0, ops) => {
         const l = ops.reduce(apply, l0);
         const at = indexLedger(l);
@@ -288,8 +288,8 @@ describe("G15 G16 G18 random rows from before your start date", () => {
     venmo: fc.boolean(),
   });
 
-  test("untouched, none waits to be linked; money out is main's; the start date changes only money that could be a person", () => {
-    fc.assert(
+  test("untouched, none waits to be linked; money out is main's; the start date changes only money that could be a person", async () => {
+    await fc.assert(
       fc.property(fc.array(oldRow, { minLength: 1, maxLength: 12 }), (specs) => {
         const rows = specs.map((x, i) =>
           row({ id: `r${i}`, amount: x.amount, beforeTab: x.beforeTab, ...(x.venmo ? { accountKind: "venmo" as const } : {}), ...(x.primary ? { bankCategory: x.primary } : {}), ...(x.detail ? { bankDetail: x.detail } : {}) }),
@@ -364,8 +364,8 @@ describe("Q. Rows you add (option A)", () => {
     pending: t.pending,
   });
 
-  test("Q2 2,000 random ledgers: adding a row (split, linked, paid in cash, on me, or paying shares back) never changes your spend or total paid", () => {
-    fc.assert(
+  test("Q2 2,000 random ledgers: adding a row (split, linked, paid in cash, on me, or paying shares back) never changes your spend or total paid", async () => {
+    await fc.assert(
       fc.property(
         start,
         fc.array(op, { maxLength: 12 }),

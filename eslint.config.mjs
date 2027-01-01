@@ -15,9 +15,24 @@ export const unusedVars = {
   ],
 };
 
+// A promise nobody awaits can fail without failing anything: fast-check 5's fc.assert
+// returns one, so an un-awaited property test passed whatever it found. Type-aware, so
+// each file is read with its nearest tsconfig.json (a package whose tests have their own
+// tsconfig points its test files at it).
+export const floatingPromises = {
+  files: ["**/*.{ts,tsx,mts,cts}"],
+  languageOptions: { parserOptions: { projectService: true } },
+  rules: {
+    "@typescript-eslint/no-floating-promises": "error",
+    "@typescript-eslint/no-misused-promises": "error",
+    "@typescript-eslint/await-thenable": "error",
+  },
+};
+
 export default tseslint.config(
   { ignores: ["**/dist/**", "**/node_modules/**", "**/.next/**", "**/drizzle/**"] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   { rules: unusedVars },
+  floatingPromises,
 );

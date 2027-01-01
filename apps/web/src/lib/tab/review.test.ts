@@ -93,10 +93,10 @@ describe("M3 the queue: oldest first, drafts stay until confirmed, Next goes to 
     expect(nextCard(all, "a")).toBeNull();
   });
 
-  test("M3 any drafts and moves: every card shows once, Next never lands on a drafted card or the one you're on (random)", () => {
+  test("M3 any drafts and moves: every card shows once, Next never lands on a drafted card or the one you're on (random)", async () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
     const rows = ids.map((id, i) => row(id, `2026-12-0${i + 1}`));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.subarray(ids), fc.constantFrom(...ids), (draftedIds, at) => {
         const queue = reviewQueue(tabOf(rows, ids, undefined, draftedIds.map((id) => drafted(id))));
         expect(queue.map((c) => c.rowId)).toEqual(ids);

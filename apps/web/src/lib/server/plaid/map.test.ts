@@ -16,8 +16,8 @@ describe("E10 Plaid's signs", () => {
     expect(Object.is(plaidAmountToCents(-0), 0)).toBe(true);
   });
 
-  test("E10 any amount in cents comes back as exactly its cents, sign flipped", () => {
-    fc.assert(
+  test("E10 any amount in cents comes back as exactly its cents, sign flipped", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: -10_000_000_00, max: 10_000_000_00 }), (cents) => {
         const size = Math.abs(cents);
         const dollars = Number(`${cents < 0 ? "-" : ""}${Math.floor(size / 100)}.${String(size % 100).padStart(2, "0")}`);

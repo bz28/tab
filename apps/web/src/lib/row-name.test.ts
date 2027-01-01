@@ -20,11 +20,11 @@ describe("N1 a row's name: a Venmo row's person and note read apart, and who a Z
     expect(venmo('Alex Chen "unclosed')).toEqual({ name: 'Alex Chen "unclosed', note: null, party: 'Alex Chen "unclosed' });
   });
 
-  test("N1 random Venmo names and notes: the name and note always come back exactly", () => {
+  test("N1 random Venmo names and notes: the name and note always come back exactly", async () => {
     const text = fc.string({ unit: fc.constantFrom("a", "B", " ", "é", "🍕", "🎟️", '"', "'", "-") });
     const name = text.map((s) => s.trim()).filter((s) => s.length > 0 && !s.includes(' "') && !s.startsWith('"'));
     const note = text.map((s) => s.trim()).filter((s) => s.length > 0);
-    fc.assert(
+    await fc.assert(
       fc.property(name, note, (n, t) => {
         expect(venmo(`${n} "${t}"`)).toEqual({ name: n, note: t, party: n });
         expect(venmo(n)).toMatchObject({ name: n, note: null });

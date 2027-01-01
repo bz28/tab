@@ -6,6 +6,11 @@ const banned = "The ledger is pure: pass the value in from the caller instead.";
 
 export default [
   ...base,
+  // The tests have their own tsconfig (they may use node; the ledger itself may not).
+  {
+    files: ["test/**/*.ts", "vitest.config.ts"],
+    languageOptions: { parserOptions: { projectService: false, project: "./tsconfig.test.json", tsconfigRootDir: import.meta.dirname } },
+  },
   {
     files: ["src/**/*.ts"],
     rules: {

@@ -26,8 +26,8 @@ describe("L12 every sync error is sorted once", () => {
     }
   });
 
-  test("L12 the words say what happened and what to do, never the code", () => {
-    fc.assert(
+  test("L12 the words say what happened and what to do, never the code", async () => {
+    await fc.assert(
       fc.property(fc.oneof(fc.constantFrom("ITEM_LOGIN_REQUIRED", "ITEM_LOCKED", TOKEN_UNREADABLE, "ITEM_NOT_FOUND", "RATE_LIMIT_EXCEEDED", "TIMEOUT", UNKNOWN), fc.stringMatching(/^[A-Z][A-Z_]{3,30}$/)), (code) => {
         const words = errorWords(code, "Chase");
         expect(words).not.toContain(code);
@@ -78,8 +78,8 @@ describe("L11 a login's state, from what's stored on it", () => {
     expect(loginState({ ...fine, syncError: "INTERNAL_SERVER_ERROR", syncErrorAt: at, syncingSince: ago(1000) }, now)).toEqual({ kind: "syncing" });
   });
 
-  test("L10 disconnected wins over everything", () => {
-    fc.assert(
+  test("L10 disconnected wins over everything", async () => {
+    await fc.assert(
       fc.property(fc.option(fc.constantFrom("ITEM_LOGIN_REQUIRED", TOKEN_UNREADABLE, "TIMEOUT")), fc.constantFrom("pulling", "recent", "complete"), fc.boolean(), (syncError, historyStatus, syncing) => {
         const login: StoredLogin = { disconnectedAt: ago(1), syncError, syncErrorAt: syncError ? ago(2) : null, syncingSince: syncing ? ago(3) : null, historyStatus, lastSyncedAt: ago(4) };
         expect(loginState(login, now)).toEqual({ kind: "disconnected" });
