@@ -40,8 +40,10 @@ async function draftTheRest(page: Page) {
     const rowId = await slot(page).getAttribute("data-row-id");
     const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
-    // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift.
-    else if ((await page.getByTestId("purchases").isVisible()) || /^(Link · Next|Who is this\?)/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift,
+    // or, on money partly linked already, Keep what's left as income (AA1: money left stays until linked or kept).
+    else if ((await page.getByTestId("purchases").isVisible()) || /^(Link · Next|Who is this\?)/.test(await main(page).innerText()))
+      await page.getByRole("button", { name: /^(Income or a gift|Keep \$[\d.,]+ as income)/ }).click();
     else await main(page).click();
     await expect.poll(async () => ((await summary(page).isVisible()) ? "summary" : await slot(page).getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
@@ -261,10 +263,13 @@ test("R8 one count everywhere: the header, Home's bar and the laptop nav say the
 
 test("R2 a draft changed underneath asks for another look, and Next keeps it", async ({ page, workerEmail }) => {
   const ids = await withSplitHistory(page, workerEmail);
-  await open(page, "/review");
+  // Los Tacos's own card (money left on payments is in To review too, so it isn't always the first).
+  await open(page, `/review?row=${ids.rows["tacos-new"]}`);
+  await expect(card(page)).toContainText("Los Tacos No. 1");
   await main(page).click();
   // The draft lands on the server before you go elsewhere.
-  await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0);
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
+  await draftsLanded(page);
   // Los Tacos gets a category on its own screen.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
   await page.getByRole("button", { name: /^Category:/ }).first().click();
@@ -357,7 +362,8 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       if ("do" in step) {
         if (step.do === "toggle last share") await lastShare().click();
         else if (step.do === "tick Whole Foods") await wholeFoods().click();
-        else if (step.do === "leave the rest") await page.getByText(/Leave the \$[\d.,]+ on the payment/).click();
+        // What the picks leave stays on the payment unless you say otherwise: Leave it, by the button, is already chosen.
+        else if (step.do === "leave the rest") await expect(page.getByRole("radio", { name: "Leave it" })).toHaveAttribute("aria-checked", "true");
         else if (step.do === "Something else") await page.getByRole("button", { name: "Something else" }).click();
         else if (step.do === "open shares") await page.getByRole("button", { name: "Alex's open shares" }).click();
         else if (step.do === "Refund") await page.getByRole("button", { name: "Refund", exact: true }).click();
@@ -440,10 +446,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { see: "shares" },
         { do: "Something else" },
         { see: "paidFor", whole: "ticked" },
-        // Whole Foods doesn't cover all $110.00: Enter gives this view's own answer, which says so, and drafts nothing.
-        { do: "Enter" },
-        { alert: /to go/ },
-        { drafted: null },
+        // Whole Foods doesn't cover all $110.00: the rest stays on the payment (Leave it, by the button), so Enter drafts it.
         { do: "leave the rest" },
         { do: "Enter" },
         { drafted: /Whole Foods/ },
@@ -456,12 +459,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { do: "toggle last share" },
         { do: "Something else" },
         { do: "tick Whole Foods" },
-        // Whole Foods alone doesn't cover it: this view has nothing to send yet, so leaving keeps nothing.
-        { do: "Close" },
-        { drafted: null },
-        { do: "toggle last share" },
-        { do: "Something else" },
-        { do: "tick Whole Foods" },
+        // Whole Foods alone doesn't cover it: the rest stays on the payment, so leaving keeps this view's answer.
         { do: "leave the rest" },
         { do: "Close" },
         { drafted: /Whole Foods/ },
@@ -547,16 +545,11 @@ for (const how of ["Enter", "the main button"] as const) {
   const answer = how === "Enter" ? "blur-enter" : "main";
   test(`R11 ${how} right after a tick, in the same moment, answers with that tick (money in): the card never reads a stale answer`, async ({ page, workerEmail }) => {
     const ids = await withSplitHistory(page, workerEmail);
-    // The made-up Mobile deposit (+$500.00): what did it pay back for? Tick Whole Foods, leave the rest, answer.
+    // The made-up Mobile deposit (+$500.00): what did it pay back for? Tick Whole Foods and answer, in one go.
     await open(page, `/review?row=${ids.rows["deposit"]}`);
-    await page.getByText(/Leave the \$[\d.,]+ on the payment/).waitFor({ state: "detached" }).catch(() => undefined);
     await someoneNew(page, "Riley Stone");
-    await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
     await page.evaluate((answer) => {
-      [...document.querySelectorAll("label")]
-        .find((l) => /Leave the \$[\d.,]+ on the payment/.test(l.textContent ?? ""))
-        ?.querySelector("input")
-        ?.click();
+      ([...document.querySelectorAll('[data-testid="purchase"]')].find((l) => /Whole Foods/.test(l.textContent ?? ""))?.querySelector('[role="checkbox"]') as HTMLElement | null)?.click();
       if (answer === "main") return (document.querySelector("[data-testid=main-action]") as HTMLElement | null)?.click();
       (document.activeElement as HTMLElement | null)?.blur();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

@@ -326,7 +326,8 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
                 {offer.left === "removed" ? (
                   <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
                 ) : offer.left === "link" ? (
-                  <span className="flex flex-wrap gap-x-4 gap-y-1">
+                  // Above the ⓘ term's taller tap area just over it, so each tap lands on what it shows.
+                  <span className="relative z-[1] flex flex-wrap gap-x-4 gap-y-1">
                     <Link href={linkTo} className="hit text-caption text-link">
                       Link it to what someone owes
                     </Link>

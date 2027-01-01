@@ -81,7 +81,8 @@ test("N1 N2 N4 X1 X4 X5 X8 money in from someone new: what did Sean pay you back
   await page.emulateMedia({ colorScheme: "light" });
   await purchase(page, "Island Grind").getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Island Grind")).toHaveValue("47.00");
-  await expect(page.getByTestId("adds-up")).toHaveText("Adds up to $47.00 ✓");
+  // The footer by the button says what Save does (AA6).
+  await expect(page.getByTestId("link-left")).toHaveText("Sean paid you back $47.00 for Island Grind");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "money-in-what-for");
   await main(page).click();
@@ -102,7 +103,7 @@ test("N1 N2 N4 X1 X4 X5 X8 money in from someone new: what did Sean pay you back
   await expect(page.getByTestId("person").filter({ hasText: "Sean Diaz" })).toHaveCount(0);
 });
 
-test("N3 several purchases: amounts change, Save waits until they add up, or you leave the rest on the payment", async ({ page, workerEmail }) => {
+test("N3 AA7 several purchases: amounts change; what they leave is said by the button, left on the payment unless you count it as income", async ({ page, workerEmail }) => {
   const ids = await withSean(workerEmail);
   await open(page, `/review?row=${ids.rows["venmo-sean-47"]}`);
   await sentBy(page, "Sean Diaz", { isNew: true });
@@ -114,13 +115,13 @@ test("N3 several purchases: amounts change, Save waits until they add up, or you
   // Whole Foods took the whole $47.00 first; Island Grind gets what's left: nothing yet.
   await page.getByLabel("Amount for Whole Foods").fill("20");
   await page.getByLabel("Amount for Island Grind").fill("20");
-  await expect(page.getByTestId("adds-up")).toHaveText("$40.00 of $47.00 · $7.00 to go");
-  await main(page).click();
-  await expect(page.getByTestId("main-problem")).toContainText("$7.00 to go");
+  await expect(page.getByTestId("rest-left")).toHaveText("$7.00 left on the payment");
+  await expect(page.getByRole("radio", { name: "Leave it" })).toHaveAttribute("aria-checked", "true");
   await page.getByLabel("Amount for Island Grind").fill("30");
-  await expect(page.getByTestId("adds-up")).toHaveText("$3.00 over");
+  await expect(page.getByTestId("link-problem")).toHaveText("$3.00 over: it can't cover more than came in");
   await page.getByLabel("Amount for Island Grind").fill("20");
-  await page.getByText(/Leave the \$7\.00 on the payment/).click();
+  await expect(page.getByTestId("rest-left")).toHaveText("$7.00 left on the payment");
+  // Leave it is already chosen: one tap saves.
   await main(page).click();
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/Sean Diaz \+\$47\.00 · \w+ \d+ → Whole Foods \$20\.00, Island Grind \$20\.00 · \$7\.00 left/)]);
 });
@@ -163,7 +164,7 @@ test("X2 a share of exactly the payment isn't ticked either: Alex's $40.00 Venmo
 
 test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
-  await expect(page.getByText("What did Alex pay you back for?")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "What was Alex's $150.00 for?" })).toBeVisible();
   await expect(whoIs(page)).toContainText("From Alex Chen");
   for (const box of await page.getByTestId("purchase").getByRole("checkbox").all()) await expect(box).toHaveAttribute("aria-checked", "false");
   // Save before picking anything saves nothing, and says what's missing.
@@ -174,9 +175,8 @@ test("N10 the Link sheet: the same flow, nothing picked for anyone until you tap
   await purchase(page, "Los Tacos No. 1").getByRole("checkbox").click();
   // What Alex owes on it, not more.
   await expect(page.getByLabel("Amount for Los Tacos No. 1")).toHaveValue("40.00");
-  await page.getByText(/Leave the \$110\.00 on the payment/).click();
   await page.getByRole("button", { name: "Save" }).click();
-  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1");
+  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $110.00 left on the payment");
   await expect(page.getByTestId("linked")).toContainText("$40.00");
 });
 
@@ -305,24 +305,25 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
 });
 
 test("N10 every way into Link (a row's Link, a person's history, a share's payment): nothing picked for anyone, and after a save nothing is picked again", async ({ page, workerEmail }) => {
-  // Alex's $150 Venmo, already reviewed: out of To review, its row's Link is the Link sheet (S17: in To review, its card).
+  // Alex's $150 Venmo, already reviewed: with money left it's still in To review (AA1), so its row's Link is its card
+  // (S17); the Link sheet is its own address, and a person's history opens it too.
   const december = JSON.parse((await runDecember(workerEmail, "--reviewed", "venmo-alex-150")).stdout) as DecemberIds;
   const nothingPicked = async () => {
     await expect(page.getByTestId("purchases")).toBeVisible();
     for (const box of await page.getByTestId("purchase").getByRole("checkbox").all()) await expect(box).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("link-problem")).toContainText("paid you back for");
   };
-  // From the row screen: Alex's $150 Venmo, its Link.
+  // From the row screen: Alex's $150 Venmo, its Link: its card in To review, where money left waits.
   await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
   await page.getByRole("link", { name: "Link", exact: true }).click();
-  await page.waitForURL(/\/link/);
+  await page.waitForURL(/\/review\?row=/);
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}/link`);
   await expect(whoIs(page)).toContainText("From Alex Chen");
   await nothingPicked();
   // Save one purchase; the sheet comes back with nothing picked and Save waiting.
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
-  await page.getByText(/Leave the \$110\.00 on the payment/).click();
   await page.getByRole("button", { name: "Save" }).click();
-  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $110.00 left");
+  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $110.00 left on the payment");
   await nothingPicked();
   await expect(whoIs(page)).toContainText("From Alex Chen");
 
@@ -368,7 +369,7 @@ test("N10 What's owed follows who sent it: another person shows their own shares
   await expect(tacos).toContainText("Alex owes $40.00");
   await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toContainText("$40.00");
   await sentBy(page, "Sam Park");
-  await expect(page.getByText("What did Sam pay you back for?")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Something Sam already owes you for" })).toBeVisible();
   await expect(tacos).not.toContainText("owes");
   await expect(page.getByTestId("purchase").filter({ hasText: "What Alex owed before Tab" })).toHaveCount(0);
   await expect(page.getByTestId("purchase").filter({ hasText: "Ticketmaster" })).toContainText("Sam owes $70.00");
