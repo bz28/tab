@@ -31,7 +31,7 @@ test("D14 To review asks whether a pair whose amounts differ is still the same m
     await expect(page.getByTestId("key-hints")).toHaveText("← back · → skip · Esc close");
     // W10: picked from the list, it takes the keys like any card.
     const column = page.getByRole("complementary", { name: "Queue" });
-    await column.locator('[data-testid="queue-card"]').filter({ hasNot: page.locator(`[data-row-id="${chase}"]`) }).first().getByRole("button").click();
+    await column.locator(`[data-testid="queue-card"]:not([data-row-id="${chase}"])`).first().getByRole("button").click();
     await expect(page.getByTestId("card-slot")).not.toHaveAttribute("data-row-id", chase);
     await column.locator(`[data-testid="queue-card"][data-row-id="${chase}"]`).getByRole("button").click();
     await expect(ask(page)).toBeFocused();
