@@ -15,12 +15,23 @@
  *   credit card payment. A payment to a person (Zelle, Venmo, Cash App,
  *   PayPal) never is. When it names the card's last four ("ending in 8811")
  *   they must be this card's, and it never names another of your cards.
+ * - own: money out of one of your bank or card accounts and money in to
+ *   another of your bank accounts (not a card: a card's payment is the card
+ *   rule's), the same amount, within 3 days, both filed by the bank as a
+ *   transfer of your own money (an account transfer, savings or investments:
+ *   TRANSFER_OUT_ACCOUNT_TRANSFER out, TRANSFER_IN_ACCOUNT_TRANSFER in; never
+ *   an ATM withdrawal or a check deposited), and
+ *   neither naming a person's payment app (Zelle, Venmo, Cash App, PayPal):
+ *   Chase to Citi, checking to savings. A Zelle to a friend looks the same to
+ *   the bank, so its name is what keeps it out.
  *
  * A pair is made only when each row has exactly one possible match. A row
- * with two or more is a tie: you pick. Rows already paired, pending, dropped
- * by the bank, kept apart by you, or that you decided about (a type other
- * than its own or Transfer, a split, a refund, a link from it, "the rest is
- * income"; on a side pairing would make a transfer) are left alone. A category alone doesn't stop a pair.
+ * with two or more is a tie: you pick. A pending row is a candidate like any
+ * other (it pairs only when the match is exact, and its pair moves to the row
+ * it posts as). Rows already paired, dropped by the bank, kept apart by you,
+ * or that you decided about (a type other than its own or Transfer, a split,
+ * a refund, a link from it, "the rest is income"; on a side pairing would make
+ * a transfer) are left alone. A category alone doesn't stop a pair.
  */
 import { daysBetween } from "./dates";
 import { asIsType } from "./ledger";
@@ -41,7 +52,7 @@ export interface PairingInput {
   apart: Record<RowId, RowId[]>;
 }
 
-export type PairRule = "venmo" | "card";
+export type PairRule = "venmo" | "card" | "own";
 
 /** Two rows that are the same money: `hidden` becomes a Transfer and leaves the totals; `counted` stays (a Transfer too when the money moved between your accounts). */
 export interface Match {
@@ -83,6 +94,13 @@ const toAPerson = (r: Row) => /zelle|venmo|cash ?app|paypal|apple cash/i.test(r.
 const paysACard = (r: Row) => r.bankDetail === "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" || /\b(card|credit|crd|autopay)\b/i.test(r.name);
 /** The last four a row names for the card it pays ("card ending in 8811", "ACCT XXXX8811"), if it names them. */
 const namedFour = (r: Row): string | null => /(?:ending(?:\s+in)?|card|acct|account|x{2,}|\*+|\.{2,}|··)\s*#?\s*(\d{4})\b/i.exec(r.name)?.[1] ?? null;
+/**
+ * What the bank files as your money moving between accounts, on the way out or in: an account transfer, savings, or
+ * investments (TRANSFER_OUT_ACCOUNT_TRANSFER…). Not the rest of the group: cash out of an ATM
+ * (TRANSFER_OUT_WITHDRAWAL), a check you deposit (TRANSFER_IN_DEPOSIT), a cash advance, or the bank's "other".
+ */
+const OWN_MOVE_WORDS = ["ACCOUNT_TRANSFER", "SAVINGS", "INVESTMENT_AND_RETIREMENT_FUNDS"];
+const filedAs = (r: Row, group: "TRANSFER_OUT" | "TRANSFER_IN") => OWN_MOVE_WORDS.some((w) => r.bankDetail === `${group}_${w}`);
 /** A Venmo row that moves your own money: a transfer to or from your bank, a cash out, money added. */
 const movesMoney = (r: Row) => /transfer|cash ?out|add(ed)? (money|funds)/i.test(r.name);
 
@@ -111,7 +129,8 @@ export function possibleMatches(input: PairingInput): Match[] {
   // A row you added is on no account (null): never one side of the same money.
   const kind = new Map<string | null, Account["kind"]>(input.accounts.map((a) => [a.id, a.kind]));
   const paired = new Set([...Object.keys(input.pairs), ...Object.values(input.pairs)]);
-  const free = (r: Row) => !r.pending && !r.removed && r.amount !== 0 && !paired.has(r.id) && r.added === undefined;
+  // A pending row is a candidate too: while it waits to post it's still the same money, and its pair moves to the posted row.
+  const free = (r: Row) => !r.removed && r.amount !== 0 && !paired.has(r.id) && r.added === undefined;
   // A row you decided about: a type other than the one it has as is (or Transfer), a split, a refund, a link from it,
   // or "the rest is income". A category alone isn't one.
   const linked = new Set(input.settlements.flatMap((s) => (s.kind === "link" ? [s.paymentRowId] : [])));
@@ -169,6 +188,15 @@ export function possibleMatches(input: PairingInput): Match[] {
     }
     if (kind.get(r.accountId) === "credit" && r.amount > 0) {
       for (const out of sameSize(r)) if (paysThisCard(out, r, input.accounts)) add(out, r, "card");
+    }
+    // Your own money between two of your accounts: hidden on the side it left (as `pairSides` hides one by hand).
+    const outKind = kind.get(r.accountId);
+    if (outKind && outKind !== "venmo" && r.amount < 0 && filedAs(r, "TRANSFER_OUT") && !toAPerson(r)) {
+      for (const into of sameSize(r)) {
+        if (into.accountId === r.accountId || kind.get(into.accountId) !== "checking") continue;
+        if (into.amount !== -r.amount || !filedAs(into, "TRANSFER_IN") || toAPerson(into)) continue;
+        add(r, into, "own");
+      }
     }
   }
   return matches;

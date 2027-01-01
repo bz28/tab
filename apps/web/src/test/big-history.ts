@@ -57,6 +57,7 @@ export function bigHistory(days = 730, start = "2025-01-01") {
   const id = (p: string) => `${p}-${(n++).toString().padStart(5, "0")}`;
   let venmoPairs = 0;
   let cardPairs = 0;
+  let ownPairs = 0;
 
   for (let i = 0; i < days; i++) {
     const date = day(start, i);
@@ -103,6 +104,7 @@ export function bigHistory(days = 730, start = "2025-01-01") {
       bank.push(plaidTxn({ id: id("b"), account: BIG.savings, amount: -dollars(0.5, 3), name: "Interest", date, category: "INCOME", detailed: "INCOME_INTEREST_EARNED" }));
       bank.push(plaidTxn({ id: id("b"), account: BIG.savings, amount: -200, name: "Online Transfer from CHK ...0193", date, category: "TRANSFER_IN", detailed: "TRANSFER_IN_SAVINGS" }));
       bank.push(plaidTxn({ id: id("b"), account: BIG.checking, amount: 200, name: "Online Transfer to SAV ...2201", date, category: "TRANSFER_OUT", detailed: "TRANSFER_OUT_SAVINGS" }));
+      ownPairs++;
     }
     // Each card's monthly payment out of checking.
     for (const [c, card] of BIG.cards.entries()) {
@@ -113,7 +115,7 @@ export function bigHistory(days = 730, start = "2025-01-01") {
       cardPairs++;
     }
   }
-  return { bank, venmo, venmoPairs, cardPairs };
+  return { bank, venmo, venmoPairs, cardPairs, ownPairs };
 }
 
 /** The two logins as fake Plaid banks, with `days` of history: the bank's five accounts, and Venmo's one, as Plaid sends Venmo. */

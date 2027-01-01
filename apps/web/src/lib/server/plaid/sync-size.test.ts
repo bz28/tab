@@ -100,7 +100,7 @@ describe.skipIf(!serverUrl)("the sync at a real user's size", () => {
       // Every Venmo pair the old reading missed is made, through the write path, one history entry each.
       expect(fullDaily.result).toMatchObject({ logins: 2, ok: 2, failed: 0, paired: full.made.venmoPairs });
       const sameMoney = (await history(full.db, full.userId)).filter((e) => e.what === "Same money");
-      expect(sameMoney).toHaveLength(full.made.venmoPairs + full.made.cardPairs);
+      expect(sameMoney).toHaveLength(full.made.venmoPairs + full.made.cardPairs + full.made.ownPairs);
       expect(new Set(sameMoney.map((e) => e.who))).toEqual(new Set(["sync"]));
       // Twice the history and twice the pairs: the same round trips.
       expect(halfDaily.result.paired).toBeLessThan(fullDaily.result.paired);

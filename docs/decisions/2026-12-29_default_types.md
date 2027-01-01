@@ -14,7 +14,7 @@ It's worked out on every read, like the category, so nothing is written and your
 
 ## Why
 
-Plaid files Zelle and Venmo to and from people under TRANSFER_*_ACCOUNT_TRANSFER, the same as moves between your own accounts. Calling those Transfers would hide what friends paid you back and what you paid them. Only the categories that can't be a person are safe to call your own money; for the rest, pairing (both sides in Tab) or you decide. A car payment is money gone, so it's spend; the loan's balance isn't Tab's business.
+Plaid files Zelle and Venmo to and from people under TRANSFER_*_ACCOUNT_TRANSFER, the same as moves between your own accounts. Calling those Transfers would hide what friends paid you back and what you paid them. Only the categories that can't be a person are safe to call your own money; for the rest, pairing (both sides in Tab: the own-accounts rule pairs a move between two of your banks, [transfer pairing](2026-12-29_transfer_pairing.md)) or you decide. A car payment is money gone, so it's spend; the loan's balance isn't Tab's business.
 
 ## Worked example
 

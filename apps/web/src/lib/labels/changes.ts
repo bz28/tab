@@ -712,8 +712,15 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const pairs = { ...state.pairs };
       delete pairs[change.hiddenRowId];
       // Both count by type again: a side the pair made a transfer goes back to what it was before Tab touched it.
-      // And unpairing by hand sticks: Tab never pairs these two again on its own (D7).
-      let next: TabState = keepApart({ ...state, pairs }, change.hiddenRowId, countedId);
+      // And unpairing two live rows sticks: Tab never pairs these two again on its own (D7). A pair the bank took a
+      // row out of (dropped, or replaced without its labels moving) says nothing about whether the rows were the same
+      // money, so nothing is kept apart: the live side pairs again with the row that replaces it, and a dropped pending
+      // row that posts later (its labels carried over) can pair again too (D12).
+      const live = (id: RowId) => {
+        const row = findRow(ledger, id);
+        return row !== undefined && !row.removed;
+      };
+      let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs }, change.hiddenRowId, countedId) : { ...state, pairs };
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
         if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
