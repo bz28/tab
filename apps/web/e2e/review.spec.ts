@@ -5,8 +5,10 @@ import { draftsLanded, expect, expectFitsWidth, expectOneMoneyFormat, isPhone, r
 
 /**
  * To review as drafts (M3–M6, R1–R10): answering a card drafts it and counts
- * nothing; Next, Back, Skip and jumping move freely; the summary lists every
- * draft with what it changes, and Confirm writes the ones you keep. Drafts
+ * nothing; Next, Back, Skip and jumping move freely; Ready to save lists every
+ * answer with what it changes; Save, in the header or the summary, writes every
+ * ready answer in one tap and shows what it saved, with Undo (U7). To hold one
+ * back, Discard it from its card. Drafts
  * live on the server, so another device carries on where you were.
  */
 test.describe.configure({ timeout: 150_000 });

@@ -104,11 +104,11 @@ test("U2 leaving the page while an answer is on its way to the server asks first
 });
 
 test("U2 a change the server has answered never asks before leaving, even while the screen is still read back after it", async () => {
-  const actions = (await import("@/lib/server/labels/actions")) as unknown as Record<string, ReturnType<typeof vi.fn>>;
+  const actions = (await import("@/lib/server/labels/actions")) as unknown as { setNote: ServerAction; readScreen: ServerAction };
   let answer: (v: unknown) => void = () => {};
-  actions.setNote?.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  actions.setNote.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
   // The read back after it takes as long as a long history does: it never comes here.
-  actions.readScreen?.mockImplementation(() => new Promise(() => {}));
+  actions.readScreen.mockImplementation(() => new Promise(() => {}));
   const got: { store: ReturnType<typeof useTabStore> | null } = { store: null };
   function Grab() {
     const store = useTabStore();

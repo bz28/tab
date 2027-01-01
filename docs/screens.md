@@ -341,7 +341,9 @@ flowchart LR
   C2 -->|"Save N (header)"| N["N saved: what changed, every answer<br/>Undo · Keep reviewing"]
   S -->|"Save N"| N
   S -->|"tap a line: change or Discard"| C
-  N -->|"Keep reviewing"| E["The next card still to do,<br/>or All caught up"]
+  N -->|"Keep reviewing · N left"| E["The next card still to do"]
+  N -->|"none left: Back to Home"| H
+  N -->|"Undo"| S
 ```
 
 | | Before | Now |
