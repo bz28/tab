@@ -86,6 +86,8 @@ export async function december(db: Db, name = `demo-${crypto.randomUUID().slice(
         return next.id;
       });
     },
+    /** The bank dropped a row (a pending one it swapped out), as the sync marks it: removed, never superseded. */
+    dropByBank: (rowId: string) => withUser(db, user.id, (tx) => tx.update(s.transactions).set({ removed: true }).where(eq(s.transactions.id, rowId))),
     /** Transfer pairing, as the sync runs it after rows arrive. */
     pair: () => runPairing(db, user.id),
     /** A new row arriving as the sync would store it (tests G6, G7, D5): on the card unless `account` says. */

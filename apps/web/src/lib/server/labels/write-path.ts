@@ -336,17 +336,18 @@ export async function history(db: Db, userId: string, rowId?: string): Promise<H
   return (await historyWithVersions(db, userId, rowId)).entries;
 }
 
-/** Another row an entry was made on, as its history shows it: its current version (the bank may have sent a newer one since), or the row as stored. */
+/** Another row an entry was made on: its name as stored, and every version of it (the bank's newer ones, your edits). */
 export interface OtherRow {
   name: string;
-  /** Its current version's id, when it's still here. */
-  current: string | null;
+  versions: string[];
 }
 
 /**
  * The row an entry was made on, for another row's history (a purchase retyped, on its payment's): by identity (never
- * any version of this row; the other row found at its current version, so a newer version the bank sent since is still
- * it), and with its day, the one every screen dates it by, when it shares this row's name (two Venmos from Sam).
+ * any version of this row), found in the state as it loads, whichever version of it that holds (so a newer version the
+ * bank sent, or a row it dropped, is still it, named and dated the way every screen does), and with its day when it
+ * shares this row's name (two Venmos from Sam). A row the state no longer holds (a payment you added and deleted) is
+ * named as stored.
  */
 export function onOf(
   state: TabState,
@@ -359,45 +360,42 @@ export function onOf(
   if (!rowId || versions.includes(entry.entityId)) return {};
   const other = others[entry.entityId];
   if (!other) return {};
-  // Named as its screens name it (its current version, read the way every screen reads a row), else as stored.
-  const row = state.ledger.rows.find((r) => r.id === other.current);
+  const row = state.ledger.rows.find((r) => other.versions.includes(r.id));
   const name = row?.name ?? other.name;
   const here = state.ledger.rows.find((r) => versions.includes(r.id));
-  if (name !== here?.name) return { on: name };
-  return { on: row ? `${name} · ${formatDay(purchaseDate(row, NEW_YORK), thisYear)}` : name };
+  if (!row || name !== here?.name) return { on: name };
+  return { on: `${name} · ${formatDay(purchaseDate(row, NEW_YORK), thisYear)}` };
 }
 
 /**
  * The same, with every version id of `rowId` (a bank row's next versions, a payment you added and edited): the row, by
- * identity; and each other row its entries were made on (`OtherRow`), read once.
+ * identity; and each other row those entries were made on (`OtherRow`), in one read.
  */
 export async function historyWithVersions(
   db: Db,
   userId: string,
   rowId?: string,
 ): Promise<{ entries: HistoryEntry[]; versions: string[]; others: Record<string, OtherRow> }> {
-  const [events, versions, others] = await withUser(db, userId, async (tx) => {
-    const all = await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id));
-    if (!rowId || !UUID.test(rowId)) return [all, rowId ? [rowId] : [], {}] as const;
+  return withUser(db, userId, async (tx) => {
+    const all = (await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id))).map(toEntry);
+    if (!rowId) return { entries: all, versions: [], others: {} };
+    if (!UUID.test(rowId)) return { entries: all.filter((e) => e.rows.includes(rowId)), versions: [rowId], others: {} };
     const same = await tx.execute<{ id: string }>(sql`select v.id::text as id from transactions t
       join transactions v on v.user_id = t.user_id and v.provider = t.provider and v.provider_transaction_id = t.provider_transaction_id
       where t.user_id = ${userId} and t.id = ${rowId}::uuid`);
     const mine = new Set([rowId, ...same.map((r) => r.id)]);
-    const ids = [...new Set(all.map((e) => e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
-    // Each other row, at its current version: the newest one the bank or you left that isn't replaced or gone.
+    const entries = all.filter((e) => e.rows.some((id) => mine.has(id)));
+    // Only the other rows this row's own entries were made on, every version of each, one array parameter.
+    const ids = [...new Set(entries.map((e) => e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
     const found = ids.length
-      ? await tx.execute<{ id: string; name: string | null; current: string | null }>(sql`select e.id::text as id, e.merchant as name,
-          (select v.id::text from transactions v where v.user_id = e.user_id and v.provider = e.provider
-             and v.provider_transaction_id = e.provider_transaction_id and v.superseded_by_id is null and v.removed = false
-           order by v.version desc limit 1) as current
-          from transactions e where e.user_id = ${userId} and e.id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`)
+      ? await tx.execute<{ id: string; name: string | null; versions: string[] }>(sql`select e.id::text as id, e.merchant as name, array_agg(v.id::text) as versions
+          from transactions e
+          join transactions v on v.user_id = e.user_id and v.provider = e.provider and v.provider_transaction_id = e.provider_transaction_id
+          where e.user_id = ${userId} and e.id = any(${`{${ids.join(",")}}`}::uuid[])
+          group by e.id, e.merchant`)
       : [];
-    return [all, [...mine], Object.fromEntries(found.map((r) => [r.id, { name: r.name ?? "a payment", current: r.current }]))] as const;
+    return { entries, versions: [...mine], others: Object.fromEntries(found.map((r) => [r.id, { name: r.name ?? "a payment", versions: r.versions }])) };
   });
-  const entries = events.map(toEntry);
-  if (!rowId) return { entries, versions: [], others: {} };
-  const ids = new Set(versions);
-  return { entries: entries.filter((e) => e.rows.some((id) => ids.has(id))), versions: [...ids], others };
 }
 
 /** The row a change is about, for its preview. */

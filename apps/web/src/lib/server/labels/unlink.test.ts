@@ -189,6 +189,9 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     const shown = await d.historyShown(second);
     // The day every screen dates it by (the purchase day), as they write it.
     expect(shown.find((e) => e.id === taken.id)?.on).toBe("Sam Park · Dec 22");
+    // The bank drops that Venmo (a pending one it swapped out): still found as the state holds it, named and dated (round 4).
+    await d.dropByBank(venmo);
+    expect((await d.historyShown(second)).find((e) => e.id === taken.id)?.on).toBe("Sam Park · Dec 22");
     // Its own history never names itself.
     expect((await d.historyShown(venmo)).find((e) => e.id === taken.id)?.on).toBeUndefined();
   });
