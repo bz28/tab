@@ -120,7 +120,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
           <div className="-mb-2 flex items-center justify-between">
             <h2 id="by-category" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
               {/* A preview: Insights compares it with the period before, month by month and by place. */}
-              <Link href={insightsHref(period.kind === "year" ? period : switchPeriod(period, "month"), today)} data-testid="home-insights" className="tap -ml-1 inline-flex h-8 items-center gap-0.5 rounded-md px-1 hover:text-foreground">
+              <Link href={insightsHref(period.kind === "year" ? period : switchPeriod(period, "month", today), today)} data-testid="home-insights" className="tap -ml-1 inline-flex h-8 items-center gap-0.5 rounded-md px-1 hover:text-foreground">
                 By category
                 <ChevronRight className="size-3.5" aria-hidden />
               </Link>
@@ -327,7 +327,7 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
             return (
               <Link
                 key={k.value}
-                href={periodHref(switchPeriod(period, k.value), today)}
+                href={periodHref(switchPeriod(period, k.value, today), today)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "tap flex h-9 items-center rounded-[9px] px-3 text-caption transition-colors",

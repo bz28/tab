@@ -53,7 +53,7 @@ export function InsightsPeriodBar({ period, today, category }: { period: Period;
           return (
             <Link
               key={k.value}
-              href={insightsHref(switchPeriod(period, k.value), today, category)}
+              href={insightsHref(switchPeriod(period, k.value, today), today, category)}
               aria-current={on ? "page" : undefined}
               className={cn(
                 "tap flex h-9 items-center rounded-[9px] px-4 text-caption transition-colors",

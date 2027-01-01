@@ -117,9 +117,11 @@ describe.skipIf(!serverUrl)("Y5–Y7 Insights' numbers and the payments they ope
     expect(november?.subs.at(-1)).toMatchObject({ own: true, name: "Other" });
   });
 
-  test("Y7 the address: this month by default, a week shows as its month, a category stays open in a month it has nothing in", () => {
+  test("Y7 the address: this month by default, a week shows as its month nearest today, a category stays open in a month it has nothing in", () => {
     expect(insightsFrom(new URLSearchParams(""), "2026-12-31").period).toEqual(periodAround("month", "2026-12-31"));
-    expect(insightsFrom(new URLSearchParams("p=week&from=2026-11-29"), "2026-12-31").period).toEqual(periodAround("month", "2026-11-29"));
+    // A week shows as the month of its day closest to today (`switchPeriod`, as Home's switch lands): Nov 29 – Dec 5 is December.
+    expect(insightsFrom(new URLSearchParams("p=week&from=2026-11-29"), "2026-12-31").period).toEqual(periodAround("month", "2026-12-05"));
+    expect(insightsFrom(new URLSearchParams("p=week&from=2026-11-29"), "2026-11-30").period).toEqual(periodAround("month", "2026-11-30"));
     expect(insightsFrom(new URLSearchParams("p=year&from=2025-03-01&c=abc"), "2026-12-31")).toEqual({ period: periodAround("year", "2025-03-01"), category: "abc" });
     const empty = insightsView(tab, periodAround("month", "2026-03-15"), food, TODAY);
     expect(empty.category?.line).toMatchObject({ now: 0, before: 0, name: "Food & drink" });

@@ -117,7 +117,7 @@ export interface InsightsView {
 /** Insights' period and category from its address: this month when it names none; a week, quarter or range shows as the month it starts in. */
 export function insightsFrom(params: URLSearchParams, today: LocalDate): { period: Period; category: CategoryId | null } {
   const asked = periodFrom(params, today);
-  const period = asked.kind === "year" || asked.kind === "month" ? asked : switchPeriod(asked, "month");
+  const period = asked.kind === "year" || asked.kind === "month" ? asked : switchPeriod(asked, "month", today);
   const category = params.get("c");
   return { period, category: category && category.length <= 64 ? category : null };
 }
