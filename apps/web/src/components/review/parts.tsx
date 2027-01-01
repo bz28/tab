@@ -180,7 +180,7 @@ export function SideButton({ children, keyName, onClick, testId }: { children: R
 export function MainButton({ children, onClick, busy = false, problem = "" }: { children: React.ReactNode; onClick: () => void; busy?: boolean; problem?: string }) {
   // Sticky at the bottom of the screen: however long the card, its one action stays in view, and so does why not.
   return (
-    <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 bg-background px-1 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 px-1 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:from-75% before:to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]">
     {problem && (
       <p role="alert" data-testid="main-problem" className="text-center text-caption font-medium text-attention">
         {problem}
