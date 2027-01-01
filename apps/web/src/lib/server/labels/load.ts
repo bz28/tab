@@ -8,7 +8,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { withTies } from "@/lib/labels/changes";
 import { accountKind } from "@/lib/server/plaid/kind";
 import { readRowName } from "@/lib/row-name";
-import { ADDED_PROVIDER, addedSourceRow, bankCategoryOf, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
+import { ADDED_PROVIDER, addedSourceRow, bankCategoryFor, categoryColors, settlementKey, sortSettlements, type Category, type CategoryColor, type Loose, type SourceRow, type TabState } from "@/lib/labels/state";
 
 /**
  * Reads one user's whole state from Postgres, as the write path and the
@@ -91,6 +91,9 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
 
   const bankMap: Record<string, string | null> = {};
   for (const m of mappings) bankMap[m.bankCategory] = m.categoryId;
+  // Where a row you never labeled landed, kept when the bank's map moved since (`landed`): it places the row, so it's read first.
+  const landed: TabState["landed"] = {};
+  for (const l of labels) if (l.landedKept) landed[l.transactionId] = l.landedCategoryId;
   const firstConnect = items.map((i) => i.connectedAt.toISOString()).sort()[0];
   const startDate = firstConnect ? startDateFor(firstConnect) : "";
 
@@ -127,9 +130,10 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       ...(t.namedAccount ? { namedAccount: t.namedAccount } : {}),
       ...(logoUrl(t.logoUrl) ? { logoUrl: logoUrl(t.logoUrl)! } : {}),
     };
-    return { ...row, bankCategoryId: bankCategoryOf(bankMap, row), beforeTab: startDate !== "" && purchaseDate(row, NEW_YORK) < startDate };
+    return { ...row, bankCategoryId: bankCategoryFor({ bankMap, landed }, row), beforeTab: startDate !== "" && purchaseDate(row, NEW_YORK) < startDate };
   });
   const rowIds = new Set(rows.map((r) => r.id));
+  for (const id of Object.keys(landed)) if (!rowIds.has(id)) delete landed[id];
 
   // Shares by row, in order; and each share's (row, person) by its id, for settlements.
   const shareRef = new Map<string, ShareRef>();
@@ -216,6 +220,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     pairs: Object.fromEntries(pairs.map((p) => [p.hiddenTransactionId, p.countedTransactionId])),
     apart,
     pairKept,
+    landed,
     ties: {},
     loose,
     settledAt,

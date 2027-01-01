@@ -9,6 +9,7 @@ import {
   applyRefund,
   asIsType,
   carryOver,
+  changedByYou,
   addPerson,
   effectiveLabels,
   findRow,
@@ -59,7 +60,7 @@ import {
 } from "@tab/ledger";
 
 import { planAddedRow } from "./added-rows";
-import { byRule, typeFits } from "@tab/ledger";
+import { typeFits } from "@tab/ledger";
 import { planRule, type RuleChange } from "./rules";
 import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare } from "./retype";
 import { pairChecks } from "./pair-check";
@@ -80,7 +81,7 @@ import {
   refWords,
   withLedger,
 } from "./plan-parts";
-import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
+import { bankCategoryOf, deepEqual, keepApart, withBankMap, withLanded, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
@@ -187,6 +188,12 @@ export type Change =
   | { kind: "mapBankCategory"; name: string; categoryId: CategoryId | null }
   /** The sync only, once per user: Tab's starting categories and where the bank's land, never over yours (default-categories.ts). */
   | { kind: "addDefaultCategories" }
+  /**
+   * The sync only: labels a remap, an archive or a merge wrote on rows you never labeled (before those stopped writing
+   * any), which your history shows no one else ever set (`remapOnly`), come off. Each row keeps its category where it
+   * landed (`landed`) and is as the bank labeled it again, its type the one the bank's words give it.
+   */
+  | { kind: "backToAsIs"; rowIds: RowId[] }
   // People, and debts from before Tab
   /** Someone new, and what they already owed you from before Tab when you say (a starting balance), in one change. */
   | { kind: "createPerson"; name: string; owes?: { amount: Cents; date: LocalDate } | undefined }
@@ -836,6 +843,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     }
     case "addDefaultCategories":
       return ctx.who === "sync" ? planDefaults(state, ctx) : "Only Tab adds its starting categories";
+    case "backToAsIs":
+      return ctx.who === "sync" ? planBackToAsIs(state, change.rowIds, ctx) : "Only Tab makes that change";
     case "createPerson": {
       if (change.owes) {
         const problem = balanceProblem(change.owes.amount, change.owes.date);
@@ -984,21 +993,56 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
 
 /**
  * New rows take their category from the bank map; rows already here keep
- * theirs: an untouched row whose category the new map would move gets the
- * one it has written down, so remapping never rewrites the past. Never a row
- * a payee rule answers: writing the rule's answer down would make it yours, and
- * the rule would stop answering it for good (its category, where it sets one,
- * doesn't come from the map at all).
+ * theirs: an untouched row whose category the new map would move keeps the
+ * one it landed in (`landed`), so remapping never rewrites the past. Nothing
+ * of yours is written on it: it stays as the bank labeled it, and its type
+ * is still the one the bank's words give it (`asIsType`), now and later.
  */
 function remapBank(state: TabState, bankMap: TabState["bankMap"]): TabState {
-  const ledger = state.ledger;
-  const mapped = withBankMap(state, bankMap);
-  const labels = { ...ledger.labels };
-  for (const [i, row] of ledger.rows.entries()) {
-    if (labels[row.id] || byRule(ledger, row)) continue;
-    if (mapped.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) labels[row.id] = effectiveLabels(ledger, row);
+  const moved = withBankMap(state, bankMap);
+  const landed = { ...state.landed };
+  for (const [i, row] of state.ledger.rows.entries()) {
+    if (!changedByYou(state.ledger, row) && moved.ledger.rows[i]?.bankCategoryId !== row.bankCategoryId) landed[row.id] = row.bankCategoryId;
   }
-  return withLedger(mapped, { ...ledger, labels });
+  return withLanded(moved, landed);
+}
+
+/**
+ * Rows whose only labels are the ones a remap wrote back when remaps wrote labels: each goes back to as is, in the
+ * category it's in (kept where it landed when the bank's map puts it elsewhere now). Only labels exactly as a remap
+ * wrote them come off (just you, even, nothing refunded, linked or settled on or through it); any other row is left
+ * as it is. Nothing of yours is on these rows (the server picks them from your history, `remapOnly`), so only what
+ * counted by a frozen type moves: the row's type is the bank's again.
+ */
+function planBackToAsIs(state: TabState, rowIds: readonly RowId[], ctx: PlanContext): Outcome {
+  const ledger = state.ledger;
+  const labels = { ...ledger.labels };
+  const landed = { ...state.landed };
+  const through = new Set(ledger.settlements.flatMap((s) => [...("rowId" in s.share ? [s.share.rowId] : []), ...(s.kind === "link" ? [s.paymentRowId] : [])]));
+  const refunded = new Set(Object.values(ledger.labels).flatMap((l) => (l.refundOf ? [l.refundOf] : [])));
+  const rowsById = new Map(ledger.rows.map((r) => [r.id, r]));
+  let moved = 0;
+  for (const id of new Set(rowIds)) {
+    const row = rowsById.get(id);
+    const l = labels[id];
+    if (!row || !l) continue;
+    const asWritten = l.mode === "even" && l.shares.length === 1 && l.shares[0]?.person === ME && l.shares[0].amount === row.amount && l.shares[0].madeBy === undefined;
+    if (!asWritten || l.refundOf !== undefined || l.restIsIncome || l.toConfirm || through.has(id) || refunded.has(id)) continue;
+    delete labels[id];
+    if (l.categoryId === bankCategoryOf(state.bankMap, row)) delete landed[id];
+    else landed[id] = l.categoryId;
+    moved++;
+  }
+  if (moved === 0) return "Nothing to put back as the bank labeled it";
+  const next = withLanded(withLedger(state, { ...ledger, labels }), landed);
+  return {
+    next,
+    what: "As the bank labeled it",
+    before: `${formatCount(moved)} ${moved === 1 ? "payment" : "payments"} with a type a category change wrote`,
+    after: "same categories; the type is the bank's",
+    entityId: ctx.newId(),
+    loose: [],
+  };
 }
 
 /**
@@ -1092,6 +1136,8 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
   // category is worked out from the map: `withBankMap`), so it stays as is: nothing of yours is written on it.
   const labels = Object.fromEntries(Object.entries(ledger.labels).map(([id, l]) => [id, l.categoryId === from.id ? { ...l, categoryId: into.id } : l]));
   const bankMap = Object.fromEntries(Object.entries(state.bankMap).map(([name, id]) => [name, id === from.id ? into.id : id]));
+  // A row kept where it landed (`landed`) moves the same way, still as is.
+  const landed = Object.fromEntries(Object.entries(state.landed).map(([rowId, id]) => [rowId, id === from.id ? into.id : id]));
   const newParent = into.parentId ? null : into.id;
   const categories = state.categories.map((c) => {
     if (c.id === from.id) return { ...c, mergedInto: into.id };
@@ -1100,7 +1146,7 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
   });
   // A rule that sets the category sets the one it's merged into.
   const rules = ledger.rules?.map((r) => (r.categoryId === from.id ? { ...r, categoryId: into.id } : r));
-  const mapped = withBankMap({ ...state, categories }, bankMap);
+  const mapped = withBankMap({ ...state, categories, landed }, bankMap);
   const next = withLedger(mapped, { ...mapped.ledger, labels, ...(rules ? { rules } : {}) });
   return { next, what: "Merged", before: from.name, after: into.name, entityId: from.id, loose: [] };
 }

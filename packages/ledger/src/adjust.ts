@@ -1,4 +1,4 @@
-import { asIsType, effectiveLabels, findRow, indexLedger, owedOn, reapplyRefunds, retype, settlementCounts, trimPayment, trimRefunds, trimSettlements } from "./ledger";
+import { asIsType, changedByYou, effectiveLabels, findRow, indexLedger, owedOn, reapplyRefunds, retype, settlementCounts, trimPayment, trimRefunds, trimSettlements } from "./ledger";
 import { evenParts, proportionalParts, sum } from "./money";
 import type { Changed } from "./split";
 import { fail, ok, type Labels, type Ledger, type Result, type RowId, type Settlement } from "./types";
@@ -44,7 +44,7 @@ export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: R
 /** True when nothing in the ledger mentions `rowId`: no labels, no settlement on its shares or from it, no refund of it. */
 function untouched(ledger: Ledger, rowId: RowId): boolean {
   return (
-    ledger.labels[rowId] === undefined &&
+    !changedByYou(ledger, { id: rowId }) &&
     !Object.values(ledger.labels).some((l) => l.refundOf === rowId) &&
     !ledger.settlements.some((s) => ("rowId" in s.share && s.share.rowId === rowId) || (s.kind === "link" && s.paymentRowId === rowId))
   );

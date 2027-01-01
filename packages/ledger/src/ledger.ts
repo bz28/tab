@@ -130,10 +130,12 @@ export function canPayBack(ledger: Ledger, row: Row): boolean {
 }
 
 /**
- * Whether you changed this row yourself: it carries labels of yours. The one answer every screen, rule and check
- * uses. False for a row as the bank sent it, and for one a payee rule answers (a rule writes nothing on its rows).
+ * Whether you changed this row yourself: it carries labels of its own (a type, a category, shares), set by you or on
+ * your word (a split, a pair you made, a payment you picked). False for a row as the bank labeled it, including one a
+ * remap, an archive or a merge kept in the category it landed in: those write no labels, so its type is still the
+ * one the bank's words give it (`asIsType`). The one definition: every "did you change this?" asks it.
  */
-export function changedByYou(ledger: Ledger, row: Pick<Row, "id">): boolean {
+export function changedByYou(ledger: Pick<Ledger, "labels">, row: Pick<Row, "id">): boolean {
   return ledger.labels[row.id] !== undefined;
 }
 
