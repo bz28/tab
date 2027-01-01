@@ -88,12 +88,15 @@ export function ReviewScreen() {
     setSaved({ lines: kept, run, undo: undoOfSave(store, run, kept) });
     window.scrollTo({ top: 0 });
   };
-  // Arrived from a Save button elsewhere: save once, and take it off the address so a reload doesn't ask again.
+  // Arrived from a Save button elsewhere: save once, and take it off the address so a reload doesn't ask again. Only
+  // the address changes (the browser's history, which the router follows): a router navigation would read the screen
+  // on the server while the save runs, and that read, from before the save, would land after the save's own read-back
+  // and put the saved cards back ("Keep reviewing · 34 left" with 33 to do).
   const savedOnArrival = useRef(false);
   useEffect(() => {
     if (!askedSave || savedOnArrival.current) return;
     savedOnArrival.current = true;
-    router.replace("/review");
+    window.history.replaceState(null, "", "/review");
     void saveAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
   }, [askedSave]);
@@ -258,7 +261,8 @@ export function ReviewScreen() {
   const column = <QueueColumn queue={queue} current={saved || showSummary ? null : current} counts={counts} onOpen={open} />;
 
   if (saved) {
-    const left = counts.toDo + counts.look + counts.drafted;
+    // The queue as read back after the save: the same count the To review tab shows (`queueCounts`).
+    const left = counts.left;
     return (
       <div data-testid="review-screen" className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
         {queue.length > 0 ? column : <div className="hidden md:block" />}
