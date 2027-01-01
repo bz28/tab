@@ -2,6 +2,7 @@
 
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
+import { formatCount } from "@/lib/counts";
 import { effectiveLabels, findRow, madeShare, ME, owedOn, refPerson, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
 import { applyChange } from "@/lib/labels/apply";
 import { linksOff } from "@/lib/labels/retype";
@@ -104,7 +105,7 @@ export function LinksOff({
       {own.length > 0 && (
         <>
           <p>
-            Making it {as} takes {own.length === 1 ? "its link" : `its ${own.length} links`} off. {own.length === 1 ? "That share is" : "Those shares are"} owed again:
+            Making it {as} takes {own.length === 1 ? "its link" : `its ${formatCount(own.length)} links`} off. {own.length === 1 ? "That share is" : "Those shares are"} owed again:
           </p>
           <ul className="flex flex-col gap-1.5">
             {own.map((s) => (
