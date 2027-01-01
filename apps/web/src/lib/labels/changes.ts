@@ -78,7 +78,7 @@ import {
   withLedger,
 } from "./plan-parts";
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
-import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, owedBeforeTab, paidHowWords, sentence, signedMoney } from "./words";
+import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
 

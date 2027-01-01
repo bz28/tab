@@ -73,10 +73,10 @@ describe.skipIf(!serverUrl)("undo after the share was settled", () => {
     const zelle = await d.arrive({ amount: 4000, name: "Zelle from Morgan Reyes", bankCategory: "TRANSFER_IN", date: "2026-12-20", account: "checking" });
     await d.ok({ kind: "link", paymentRowId: zelle, picks: [{ share: { startingBalanceId: balance.id } }] });
     const { result, unchanged, entry, after } = await tryUndo(d, made.id);
-    expect(result).toEqual({ ok: false, error: "Morgan Reyes's $40.00 starting balance is paid back: unlink it first" });
+    expect(result).toEqual({ ok: false, error: "$40.00 of what Morgan Reyes owed before Tab is paid back: unlink it first" });
     expect(unchanged).toBe(true);
     expect(canUndo(after, entry!.patches)).toBe(false);
-    expect(undoHeldBack(after, entry!.patches)).toBe("Morgan Reyes's $40.00 starting balance is paid back: unlink it first");
+    expect(undoHeldBack(after, entry!.patches)).toBe("$40.00 of what Morgan Reyes owed before Tab is paid back: unlink it first");
     // Morgan and the balance are still there in the database too.
     const stored = await withUser(testDb.db, d.userId, async (tx) => (await tx.select().from(s.startingBalances)).map((b) => b.id));
     expect(stored).toContain(balance.id);

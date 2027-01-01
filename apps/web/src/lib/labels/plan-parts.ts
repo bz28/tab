@@ -143,7 +143,7 @@ export function droppedWords(state: TabState, s: Exclude<Settlement, { kind: "on
   const person = "rowId" in share ? share.person : ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
   const who = personName(state, person ?? "");
   const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
-  const what = shareRow ? purchaseWords(state, shareRow) : "a starting balance";
+  const what = shareRow ? purchaseWords(state, shareRow) : owedBeforeTab(who);
   if (s.kind === "cash") return `The bank dropped ${what}, so ${who}'s ${formatCents(s.amount)} paid in cash isn't on anything now`;
   if (shareRow?.removed) return `The bank dropped ${what}: relink ${who}'s ${formatCents(s.amount)}`;
   const payment = findRow(ledger, s.paymentRowId);
