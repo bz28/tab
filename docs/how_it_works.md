@@ -139,10 +139,12 @@ flowchart LR
 flowchart LR
   C["A card"] -->|"Next"| D["Not saved yet<br/>(counts nowhere; said on every screen)"]
   D -->|"Back, jump"| C
-  D --> S["Summary<br/>each answer with amount and day, what changes"]
-  S -->|"Save N"| W["The write path, one batch<br/>one history entry per card<br/>N saved · Undo"]
-  W -->|"Undo (5 s)"| D
-  S -->|"untick"| D
+  D -->|"Save N (header, bar, Home, a person)"| W["The write path, one batch<br/>one history entry per card"]
+  D --> S["Ready to save<br/>each answer with amount and day, what changes"]
+  S -->|"Save N"| W
+  S -->|"tap a line: change or Discard"| C
+  W --> K["N saved: what changed, every answer<br/>Undo · Keep reviewing"]
+  K -->|"Undo"| D
   D -->|"row changed underneath"| L["Look again"]
   L -->|"Next"| D
 ```

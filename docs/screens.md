@@ -330,7 +330,7 @@ Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/edit
 
 ## To review as drafts, and one Save
 
-A card's answer is a draft: Next drafts it and shows the next card at once, and nothing counts until **Save** (it was called Confirm before; see [Answers not saved yet](#answers-not-saved-yet-wherever-you-look)). The category is a fixed row on every card. The queue (a column on a laptop, the counter's sheet on a phone) lists what's left: ○ to do, ● drafted (with what it'll do), ⚠ look again. The summary lists every draft by what it does and what it changes; untick any to keep it drafted. ([decision](decisions/2026-12-31_review_drafts.md))
+A card's answer is a draft: Next drafts it and shows the next card at once, and nothing counts until **Save** (it was called Confirm before; see [Answers not saved yet](#answers-not-saved-yet-wherever-you-look)). The category is a fixed row on every card. The queue (a column on a laptop, the counter's sheet on a phone) lists what's left: ○ to do, ● drafted (with what it'll do), ⚠ look again. The summary lists every draft by what it does and what it changes; Save saves them all in one tap (tap a line to change it or Discard it first), and what it saved is the confirmation, with Undo ([decision](decisions/2026-12-31_one_save.md)). ([decision](decisions/2026-12-31_review_drafts.md))
 
 ```mermaid
 flowchart LR
@@ -425,14 +425,13 @@ flowchart LR
 
 ## Answers not saved yet, wherever you look
 
-An answer on a card counts nowhere until **Save**, and every screen says so, with Save beside it: a bar above the tabs on a phone (at the top on a laptop), Home's review bar ("4 not saved yet · 13 to do", Save and Resume), "4 not saved" under To review in the laptop's sidebar, a tag on the payment in Activity, the payment's own screen (Save just this one, or Discard), and a person's page. Numbers stay what's saved. The summary's lines name each payment's amount and day; "N saved" has Undo for 5 seconds, which puts every answer back, not saved yet. ([decision](decisions/2026-12-31_unsaved_answers.md))
+An answer on a card counts nowhere until **Save**, and every screen says so, with Save beside it: a bar above the tabs on a phone (at the top on a laptop), Home's review bar ("4 not saved yet · 13 to do", Save and Resume), "4 not saved" under To review in the laptop's sidebar, a tag on the payment in Activity, the payment's own screen (Save just this one, or Discard), and a person's page. Numbers stay what's saved. Save is one tap wherever it is; the lines name each payment's amount and day, and "N saved" (what changed, every answer) has Undo until you go on, which puts every answer back, not saved yet. ([decision](decisions/2026-12-31_unsaved_answers.md))
 
 ```mermaid
 flowchart LR
   C["A card: Next"] --> D["Not saved yet"]
   D --> B["Every screen: N answers not saved yet · Save<br/>Activity tag · row: Save / Discard · person"]
-  B -->|"Save"| S["Summary: Save N"]
-  S --> N["N saved · Undo (5 s)"]
+  B -->|"Save, one tap"| N["N saved: what changed, every answer<br/>Undo · Keep reviewing"]
   N -->|"Undo"| D
 ```
 
