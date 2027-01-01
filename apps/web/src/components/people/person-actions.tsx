@@ -67,7 +67,7 @@ const ActionsContext = createContext<Actions | null>(null);
  * Remove (only for someone nothing in Tab mentions). Every one is one change
  * through the write path, says what it did, and has Undo. Wraps the page so a
  * payment in the history below can open its own edit. `opened`: a sheet open
- * on arrival (Home's "Add Venmo username" opens the Venmo one).
+ * on arrival (Home's line for Venmo usernames to add opens the Venmo one).
  */
 export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();

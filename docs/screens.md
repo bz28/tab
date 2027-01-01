@@ -117,7 +117,7 @@ flowchart LR
 - **The numbers:** your spend, large; total paid and paid for others beside it (total paid = your spend + paid for others), each with its ⓘ. Pending charges count and are said so ("Includes $20 pending").
 - **Each number opens exactly its rows (P30–P34):** your spend, total paid, paid for others and pending each open Activity listing exactly the period's rows that add to that number (`?counts=…`), under a line with its name, period and meaning and the same amount ("Your spend in December 2026: $545.15 · your share of these payments"). Each row adds to a number by the ledger's one definition (`rowTotals`), which the totals themselves add up.
 - **By category:** your spend by category in one bar, subcategories rolled into their parent, the top 5 and Other. Every line opens the rows of your spend in it for the period, Other too (the categories it groups, with a chevron like the rest); the line over the list has the same amount.
-- **Owed to you:** everyone who owes you has Remind (a Venmo request filled in for you to send), or **Add Venmo username** in its place, which opens that field on their page (P35, P36, P39).
+- **Owed to you:** everyone whose Venmo username you saved has Remind (a Venmo request filled in for you to send); for the rest, one quiet line under the list, "Add Venmo usernames to send reminders", opens the first of them's page with that field open (P35, P36, P39, N15).
 - **Tiles:** To review (its count), Owed to you · today (a balance as of today, the same whatever period you look at; opens People), and **Left to link** when any payment has money not linked yet: the amount, all time, and on how many payments ("$1,250 · on 8 payments"); it opens the "$X left" list, whose badges add up to it.
 - **Recent:** the period's newest rows with their badges; See all opens the period in Activity.
 - **Before Tab:** a period before you connected says it's as the bank labeled it; one that straddles the day says some of it is as is.
@@ -323,7 +323,7 @@ flowchart LR
 | Even → Custom, you take the rest | ![](design/editing/phone-light-09-split-even-to-custom.png) | |
 | Paid for others opens its rows | ![](design/editing/phone-light-12-activity-paid-for-others.png) | ![](design/editing/laptop-light-11-home.png) |
 | Archive asks where the bank's go | ![](design/editing/categories-archive-phone.png) | |
-| Remind or Add Venmo username | ![](design/editing/home-owed-phone.png) | |
+| Remind, and one line for usernames to add | ![](design/editing/home-owed-phone.png) | |
 | Jordan's Venmo username | ![](design/editing/venmo-username-phone.png) | |
 
 Tests: P1–P12 in `packages/ledger/test/`, `apps/web/src/lib/server/labels/editing.test.ts` and `apps/web/e2e/editing.spec.ts` (phone and laptop), with B2 and P2/P3 in `split-link.spec.ts`.

@@ -39,7 +39,7 @@ export default async function PersonPage({
   searchParams: Promise<{ venmo?: string | string[] }>;
 }) {
   const { personId } = await params;
-  // Home's "Add Venmo username" lands here with the field open.
+  // Home's line for Venmo usernames to add lands here with the field open.
   const { venmo } = await searchParams;
   const sheet = await personScreen(personId);
   if (!sheet) notFound();
