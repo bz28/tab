@@ -110,7 +110,8 @@ export const ADDED_BY_YOU = "Added by you";
 export function accountWords(account: TabAccount | undefined, row: { added?: { how: string } | undefined }, form: "name" | "withMask" | "short" = "name"): string {
   if (row.added) return `${ADDED_BY_YOU} · ${row.added.how}`;
   if (!account) return form === "name" ? "" : "Unknown account";
-  if (!account.mask || form === "name") return account.name;
+  // Venmo has no card number a person knows (Accounts blanks its mask too): it's "Venmo", in every form, never "Venmo ··4442".
+  if (!account.mask || form === "name" || account.kind === "venmo") return account.name;
   const bank = form === "short" ? account.bank?.trim() : null;
   return `${bank || account.name} ··${account.mask}`;
 }

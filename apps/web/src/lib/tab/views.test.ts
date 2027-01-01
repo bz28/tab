@@ -100,6 +100,11 @@ describe("T10 short account names", () => {
   });
   test("no last four: its name; no bank known: its name and last four", () => {
     expect(accountWords({ id: "v", name: "Venmo", mask: null, kind: "venmo", bank: "Venmo" }, row, "short")).toBe("Venmo");
+    // W8: Plaid sends Venmo a mask ("4442") no one recognizes: it reads "Venmo", with no digits, in every form.
+    const venmo = { id: "v", name: "Venmo", mask: "4442", kind: "venmo", bank: "Venmo" } as const;
+    expect(accountWords(venmo, row, "short")).toBe("Venmo");
+    expect(accountWords(venmo, row, "withMask")).toBe("Venmo");
+    expect(accountWords(venmo, row)).toBe("Venmo");
     expect(accountWords({ id: "a", name: "Chase Sapphire", mask: "4821", kind: "credit" }, row, "short")).toBe("Chase Sapphire ··4821");
     expect(accountWords({ id: "a", name: "Chase Sapphire", mask: "4821", kind: "credit", bank: "  " }, row, "short")).toBe("Chase Sapphire ··4821");
     expect(accountWords(undefined, row, "short")).toBe("Unknown account");

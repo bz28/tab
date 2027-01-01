@@ -42,7 +42,7 @@ test("W8 W12 the card says its day first and its account short; one counter; the
   await open(page, "/review");
   await expect(card(page)).toBeVisible();
   const meta = card(page).locator("h2 + p");
-  await expect(meta).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (Nov|Dec) \d+ · (Chase|Venmo)( ··\d{4})?$/);
+  await expect(meta).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), (Nov|Dec) \d+ · (Chase ··\d{4}|Venmo)$/);
   // One counter: no "Card 1 of", no progress bar.
   await expect(page.getByText(/^Card \d+ of \d+$/)).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
