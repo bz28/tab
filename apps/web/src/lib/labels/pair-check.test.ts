@@ -69,6 +69,7 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
       accounts: [],
       categories: [],
       bankMap: {},
+      landed: {},
       reviewed: { venmo: true },
       notes: {},
       pairs: { chase: "venmo" },

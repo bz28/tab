@@ -39,6 +39,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("unlink"), paymentRowId: id, share: shareRef, takeShare: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("paidInCash"), share: shareRef, amount: cents.optional() }),
   z.strictObject({ kind: z.literal("onMe"), share: shareRef, amount: cents.optional() }),
+  z.strictObject({ kind: z.literal("onMeFor"), person: id, amount: cents, shares: z.array(shareRef).min(1).max(100).optional() }),
   z.strictObject({ kind: z.literal("unsettle"), settlement: z.enum(["cash", "onMe"]), share: shareRef }),
   z.strictObject({ kind: z.literal("setRestIsIncome"), paymentRowId: id, restIsIncome: z.boolean() }),
   z.strictObject({ kind: z.literal("notPayback"), paymentRowId: id }),

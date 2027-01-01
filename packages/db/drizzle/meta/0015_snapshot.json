@@ -1,5 +1,5 @@
 {
-  "id": "b76b79cd-9870-4b77-ac0e-0b7a97179137",
+  "id": "78bef7b5-1b8b-42ad-bad0-1b98ee9bd17d",
   "prevId": "381b4da6-fbab-445b-9f71-97d50bee7055",
   "version": "7",
   "dialect": "postgresql",
@@ -734,6 +734,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "landed_kept": {
+          "name": "landed_kept",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "landed_category_id": {
+          "name": "landed_category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -808,6 +821,21 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "labels_user_id_landed_category_id_categories_user_id_id_fk": {
+          "name": "labels_user_id_landed_category_id_categories_user_id_id_fk",
+          "tableFrom": "labels",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "user_id",
+            "landed_category_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -823,6 +851,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "labels_landed_kept": {
+          "name": "labels_landed_kept",
+          "value": "\"labels\".\"landed_kept\" or \"labels\".\"landed_category_id\" is null"
+        },
         "labels_split_mode": {
           "name": "labels_split_mode",
           "value": "\"labels\".\"split_mode\" is null or \"labels\".\"split_mode\" in ('even', 'custom')"
@@ -1955,12 +1987,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "needs_attention": {
           "name": "needs_attention",

@@ -10,6 +10,7 @@ import { addRows, bankDrops, loadDecember, type DecemberIds } from "./december";
 import { screenOf } from "@/lib/server/screens/screens";
 import type { ScreenKey, TabView } from "@/lib/tab/screen";
 
+import { fromRowType } from "./load";
 import { readTab, type TabRead } from "./read";
 import { change, historyWithVersions, onOf, runPairing, undo, type HistoryEntry } from "./write-path";
 
@@ -139,4 +140,34 @@ export const screenFrom = (tab: TabRead, key: ScreenKey = { screen: "shell" }): 
  */
 export function whole(tab: TabRead, key: ScreenKey = { screen: "shell" }): TabView {
   return { ...screenOf(tab, key, TODAY), state: tab.state, rows: tab.rows, place: Object.fromEntries(tab.state.ledger.rows.map((r, i) => [r.id, i])) };
+}
+
+/**
+ * What a remap (or an archive, or a merge: `kind`) wrote on a row you never labeled before remaps stopped writing
+ * labels: the row's as-is labels then (a type, the category, just you), in one history entry of its own. Tests only:
+ * it's the old data `backToAsIs` puts back as is.
+ */
+export async function writeOldRemap(db: Db, userId: string, rowId: string, type: "Spending" | "Transfer", categoryId: string | null, kind = "mapBankCategory") {
+  await withUser(db, userId, async (tx) => {
+    const [row] = await tx.select({ amount: s.transactions.amountCents }).from(s.transactions).where(eq(s.transactions.id, rowId));
+    const amount = row?.amount ?? 0;
+    const labels = { type, categoryId, mode: "even", shares: [{ person: ME, amount }] };
+    const stored = fromRowType(type);
+    await tx
+      .insert(s.labels)
+      .values({ userId, transactionId: rowId, type: stored, categoryId, splitMode: "even" })
+      .onConflictDoUpdate({ target: [s.labels.userId, s.labels.transactionId], set: { type: stored, categoryId, splitMode: "even" } });
+    await tx.insert(s.shares).values({ userId, transactionId: rowId, personId: null, amountCents: amount, position: 0 });
+    await tx.insert(s.labelEvents).values({
+      userId,
+      actor: "user",
+      entity: kind,
+      entityId: crypto.randomUUID(),
+      before: [{ slot: { k: "labels", rowId } }],
+      after: [{ slot: { k: "labels", rowId }, value: labels }],
+      what: "Bank's category",
+      beforeWords: "No category",
+      afterWords: "a category",
+    });
+  });
 }

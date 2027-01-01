@@ -284,7 +284,7 @@ On a purchase's screen, each open share shows **Paid in cash** and **On me** as 
 
 - **Paid in cash**: the share is settled. There's nothing to link.
 - **Paid back another way**: on a person's page, Paid me back · **Another way**, with **How**: Cash, Zelle, or Other (in your words: Apple Cash, a check). An amount, a day and a note; the amount starts at what they owe you now, or at what the shares you tick have open. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
-- **On me**: their share becomes yours, so your spend goes up.
+- **On me**: their share becomes yours, so your spend goes up. From a person's page, **I covered it** does this for what they owe in one go: "You're covering Sam", an amount that starts at what they owe on purchases, over their oldest shares first or the ones you tick (the same rule as Another way), and "$50.00 moves into your spend · Sam owes you $50.00 after" before you save. One Save, one Undo. What they owed before Tab can't be on you (it has no purchase to count in your spend), so it stays.
 - **Leave it open**: it stays in what's owed to you.
 
 ### Paying someone back (phase 1 version)
@@ -441,6 +441,7 @@ Below the card, first **Open**: what Alex still owes you for, newest first, each
 On the page:
 
 - **Waiting to link**, at the top: their money in that isn't linked yet (a payment Tab knows is theirs, by their name or a name they go by, with "$X left"), newest first: "$83.40 from Sam, Dec 28 · Venmo" with **Link**. Nothing waiting, nothing shown.
+- **I covered it**, beside Paid me back: some or all of what they owe is on you (see "Other ways a share ends"). Shown while they owe something on a purchase.
 - **Paid me back**: Link a transaction, or Another way (see "Other ways a share ends"). Link a transaction lists their payments first, then other money in, then money you said is Income last (so two years of paychecks never bury a payback). Linking from here says what it linked: "Linked $83.40 from Sam".
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.
@@ -486,7 +487,7 @@ Every number is your spend, the same as Home's, and each one opens Activity list
 
 ### Smaller flows
 
-- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (the category it sits under, Food & drink for Bars, else No category, unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
+- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (the category it sits under, Food & drink for Bars, else No category, unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)), and one you never labeled stays as the bank labeled it: Tab keeps its category without writing a label on it, so its type is still the bank's and it doesn't count as changed by you ([decision](decisions/2027-01-01_remaps_keep_rows_as_is.md)).
 - **Unlink:** right where the link shows, and the balances go back (see "Undo a link").
 - **Login expired:** a Reconnect button shows on Accounts (and Home says so), and nothing is lost.
 - **Accounts, by bank login:** each login (one sign-in at a bank, such as Chase with its checking and its card) shows once, under the bank's name: its state, why, and its one action (Retry, Reconnect or Disconnect), then each account on it with its payments. Sync now's note is worded from the same state as the rows, so it never says "Up to date" next to a login still pulling its history ([decision](decisions/2026-12-31_accounts_by_login.md)).

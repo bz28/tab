@@ -461,3 +461,56 @@ test("N13 Paid me back another way: starts at what they owe, follows the shares 
   await expect(dialog.getByRole("radio", { name: "Zelle" })).toHaveAttribute("aria-checked", "true");
   await expect(dialog.getByLabel("Amount")).toHaveValue("10.00");
 });
+
+test("N18 I covered it from a person's page: a part covers their oldest share first, the card's On me shows it, one Undo; ticking follows the amount; before Tab stays", async ({ page, december }, testInfo) => {
+  // Sam owes $100.00: Ticketmaster (Dec 2) $70.00 and Carbone (Dec 6) $30.00.
+  await open(page, `/people/${december.people["sam"]}`);
+  await page.getByRole("button", { name: "I covered it" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "You're covering Sam" })).toBeVisible();
+  // Not a payback: the sheet never says they paid you.
+  await expect(dialog).not.toContainText(/paid you/i);
+  await expect(dialog.getByLabel("Amount")).toHaveValue("100.00");
+  await expect(dialog.getByTestId("cover-footer")).toHaveText("$100.00 moves into your spend · Sam owes you $0.00 after");
+  // Ticking a share starts the amount at what it has open.
+  await dialog.getByRole("checkbox", { name: /Carbone/ }).click();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("30.00");
+  await dialog.getByRole("checkbox", { name: /Carbone/ }).click();
+  // More than they owe on purchases says so before you save.
+  await dialog.getByLabel("Amount").fill("100.01");
+  await expect(dialog.getByTestId("cover-footer")).toHaveText("That's $0.01 more than their shares have open");
+  // A part: $50.00 of Ticketmaster, the oldest.
+  await dialog.getByLabel("Amount").fill("50");
+  await expect(dialog.getByTestId("cover-footer")).toHaveText("$50.00 moves into your spend · Sam owes you $50.00 after");
+  await screenshot(page, testInfo, "person-covered-it", { fullPage: false });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await saved(page, "You covered $50.00 for Sam");
+  await expect(page.getByTestId("card-on-me")).toContainText("$50.00");
+  await expect(page.getByTestId("card-owes-you")).toContainText("$50.00");
+  await expect(page.getByTestId("person-open").getByTestId("person-item").filter({ hasText: "Ticketmaster" })).toContainText("$20.00 of $70.00 open");
+  await expect(page.getByTestId("person-open").getByTestId("person-item").filter({ hasText: "Carbone" })).toContainText("$30.00 open");
+  // One Undo takes all of it back (the page's notice passes after 5 seconds, so it's tapped first).
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await saved(page, "Undone");
+  await expect(page.getByTestId("card-on-me")).toContainText("$0.00");
+  await expect(page.getByTestId("card-owes-you")).toContainText("$100.00");
+  // Covered again, it's On me in their history, never a payback.
+  await page.getByRole("button", { name: "I covered it" }).click();
+  await dialog.getByLabel("Amount").fill("50");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await saved(page, "You covered $50.00 for Sam");
+  await openPaidBack(page);
+  await expect(page.getByTestId("person-item").filter({ hasText: "On me" })).toContainText("for Ticketmaster");
+
+  // Alex owes $40.00 on Los Tacos and $40.00 from before Tab: only Los Tacos can be on you.
+  await open(page, `/people/${december.people["alex"]}`);
+  await page.getByRole("button", { name: "I covered it" }).click();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("40.00");
+  await expect(dialog).toContainText("What Alex owed before Tab ($40.00) stays");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await saved(page, "You covered $40.00 for Alex");
+  await expect(page.getByTestId("card-owes-you")).toContainText("$40.00");
+  // Nothing on a purchase left: the button goes.
+  await expect(page.getByRole("button", { name: "I covered it" })).toHaveCount(0);
+  await expectFitsWidth(page);
+});

@@ -283,6 +283,13 @@ export const labels = pgTable(
     apart: jsonb("apart"),
     /** On a pair's hidden row: the two amounts you said are still the same money (Keep paired), as { hidden, counted } in cents. */
     pairKept: jsonb("pair_kept"),
+    /**
+     * On a row you never labeled (no type): a remap, an archive or a merge moved the bank's map since it arrived, so it
+     * stays in the category it landed in (`landed_category_id`, none: No category). Not a label: its type is still the
+     * one the bank's words give it.
+     */
+    landedKept: boolean("landed_kept").notNull().default(false),
+    landedCategoryId: uuid("landed_category_id"),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -291,6 +298,8 @@ export const labels = pgTable(
     foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
     foreignKey({ columns: [t.userId, t.categoryId], foreignColumns: [categories.userId, categories.id] }),
     foreignKey({ columns: [t.userId, t.refundOfTransactionId], foreignColumns: [transactions.userId, transactions.id] }),
+    foreignKey({ columns: [t.userId, t.landedCategoryId], foreignColumns: [categories.userId, categories.id] }),
+    check("labels_landed_kept", sql`${t.landedKept} or ${t.landedCategoryId} is null`),
     check("labels_split_mode", sql`${t.splitMode} is null or ${t.splitMode} in ('even', 'custom')`),
     check("labels_typed_has_mode", sql`(${t.type} is null) = (${t.splitMode} is null)`),
   ],

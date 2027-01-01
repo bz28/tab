@@ -188,6 +188,13 @@ export interface TabState {
   categories: Category[];
   /** The bank's category words → yours (null: seen, not mapped). Untouched rows take their category from here. */
   bankMap: Record<string, CategoryId | null>;
+  /**
+   * Where the bank's words put a row you never labeled, kept when a remap or an archive moved the bank's map since
+   * (row → your category, null: No category), so the past stays where it was (`remapBank`). It isn't a label: the row
+   * is still as the bank labeled it (`changedByYou` is false), its type is still worked out from the bank's words
+   * (`asIsType`), and it moves with the row to its next version. Only its category comes from here (`bankCategoryFor`).
+   */
+  landed: Record<RowId, CategoryId | null>;
   /** Rows you've checked (a card in To review, or any edit). */
   reviewed: Record<RowId, true>;
   notes: Record<RowId, string>;
@@ -223,14 +230,45 @@ export function bankCategoryOf(bankMap: TabState["bankMap"], row: Pick<SourceRow
   return row.bankCategory ? (bankMap[row.bankCategory] ?? null) : null;
 }
 
-/** `state` with these bank mappings, every row's bank category worked out again from them (it's derived, never stored). */
-export function withBankMap(state: TabState, bankMap: TabState["bankMap"]): TabState {
-  const rows = state.ledger.rows.map((r) => {
-    const bankCategoryId = bankCategoryOf(bankMap, r);
-    return bankCategoryId === r.bankCategoryId ? r : { ...r, bankCategoryId };
-  });
-  return { ...state, bankMap, ledger: { ...state.ledger, rows } };
+/**
+ * The category an untouched row is in (`SourceRow.bankCategoryId`, which `effectiveLabels` reads): where it landed, when
+ * a remap since kept it there (`landed`), else where the bank's map puts its words now. The one definition: loading,
+ * every remap and every patch read it, so no path works it out another way.
+ */
+export function bankCategoryFor(state: Pick<TabState, "bankMap" | "landed">, row: Pick<SourceRow, "id" | "bankCategory" | "bankDetail">): CategoryId | null {
+  return row.id in state.landed ? (state.landed[row.id] ?? null) : bankCategoryOf(state.bankMap, row);
 }
+
+/** `state` with every row's bank category worked out again (`bankCategoryFor`: it's derived, never stored). */
+function withBankCategories(state: TabState): TabState {
+  let changed = false;
+  const rows = state.ledger.rows.map((r) => {
+    const bankCategoryId = bankCategoryFor(state, r);
+    if (bankCategoryId === r.bankCategoryId) return r;
+    changed = true;
+    return { ...r, bankCategoryId };
+  });
+  return changed ? { ...state, ledger: { ...state.ledger, rows } } : state;
+}
+
+/** `state` with these bank mappings, every row's bank category worked out again from them. */
+export const withBankMap = (state: TabState, bankMap: TabState["bankMap"]): TabState => withBankCategories({ ...state, bankMap });
+
+/**
+ * `state` with nothing kept (`landed`) on a row that has labels of its own: a row counts by its labels, so a kept
+ * category under them would only hide a pointer at a category (one that could later go). Every change keeps it so;
+ * undoing the labels puts what was kept back with them, from the same entry.
+ */
+export function withoutLandedUnderLabels(state: TabState): TabState {
+  const under = Object.keys(state.landed).filter((id) => state.ledger.labels[id] !== undefined);
+  if (under.length === 0) return state;
+  const landed = { ...state.landed };
+  for (const id of under) delete landed[id];
+  return withLanded(state, landed);
+}
+
+/** `state` with these kept categories (`landed`), every row's bank category worked out again from them. */
+export const withLanded = (state: TabState, landed: TabState["landed"]): TabState => withBankCategories({ ...state, landed });
 
 /** A pair's two amounts, in cents, as the rows say: the hidden row's and the counted row's. */
 export interface PairAmounts {
@@ -253,6 +291,8 @@ export type Slot =
   | { k: "pair"; rowId: RowId }
   | { k: "apart"; rowId: RowId }
   | { k: "pairKept"; rowId: RowId }
+  /** Where an untouched row landed, kept when the bank's map moved since (`landed`). */
+  | { k: "landed"; rowId: RowId }
   | { k: "loose"; rowId: RowId }
   | { k: "category"; id: CategoryId }
   | { k: "bankMap"; name: string }
@@ -332,6 +372,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.apart[slot.rowId];
     case "pairKept":
       return state.pairKept[slot.rowId];
+    case "landed":
+      return slot.rowId in state.landed ? state.landed[slot.rowId] : undefined;
     case "loose":
       return state.loose[slot.rowId];
     case "category":
@@ -374,6 +416,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       return { ...state, apart: setKey(state.apart, slot.rowId, value as RowId[] | undefined) };
     case "pairKept":
       return { ...state, pairKept: setKey(state.pairKept, slot.rowId, value as PairKept | undefined) };
+    case "landed":
+      return withLanded(state, setKey(state.landed, slot.rowId, value as CategoryId | null | undefined));
     case "loose":
       return { ...state, loose: setKey(state.loose, slot.rowId, value as Loose[] | undefined) };
     case "category":
@@ -436,6 +480,7 @@ function slotsOf(state: TabState): Slot[] {
     ...Object.keys(state.pairs).map((rowId): Slot => ({ k: "pair", rowId })),
     ...Object.keys(state.apart).map((rowId): Slot => ({ k: "apart", rowId })),
     ...Object.keys(state.pairKept).map((rowId): Slot => ({ k: "pairKept", rowId })),
+    ...Object.keys(state.landed).map((rowId): Slot => ({ k: "landed", rowId })),
     ...Object.keys(state.loose).map((rowId): Slot => ({ k: "loose", rowId })),
     ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
     ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
@@ -478,6 +523,7 @@ export function rowsOfSlot(slot: Slot): RowId[] {
     case "pair":
     case "apart":
     case "pairKept":
+    case "landed":
     case "loose":
       return [slot.rowId];
     case "settlement":
