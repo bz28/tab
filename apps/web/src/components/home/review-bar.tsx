@@ -10,6 +10,7 @@ import { WHAT_COUNTS } from "@/lib/labels/words";
 import { reviewBar } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /**
  * Home's review bar. With answers not saved yet it leads with them, "13 not saved yet · 17 to do", with Save (one
@@ -38,7 +39,7 @@ export function ReviewBar() {
   const unsaved = bar.drafted + bar.look;
   const waiting = bar.toDo + bar.look;
   const details = [
-    bar.look > 0 ? `${bar.look} to look at again` : null,
+    bar.look > 0 ? `${formatCount(bar.look)} to look at again` : null,
     waiting > 0 ? `About ${bar.minutes === 1 ? "1 minute" : `${bar.minutes} minutes`}` : null,
     bar.splits > 0 ? `${bar.splits} ${bar.splits === 1 ? "looks" : "look"} like ${bar.splits === 1 ? "a split" : "splits"}` : null,
   ].filter(Boolean);
@@ -50,11 +51,11 @@ export function ReviewBar() {
           {unsaved > 0 ? (
             <>
               <span data-testid="not-saved">{unsaved}</span> not saved yet
-              {bar.toDo > 0 && <span className="font-normal text-primary-foreground/80"> · {bar.toDo} to do</span>}
+              {bar.toDo > 0 && <span className="font-normal text-primary-foreground/80"> · {formatCount(bar.toDo)} to do</span>}
             </>
           ) : (
             <>
-              <span data-testid="to-review">{bar.left}</span> to review
+              <span data-testid="to-review">{formatCount(bar.left)}</span> to review
             </>
           )}
         </p>

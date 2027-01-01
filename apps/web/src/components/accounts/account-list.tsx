@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { countOf } from "@/lib/counts";
 
 const icons = { checking: Landmark, card: CreditCard, venmo: Wallet } satisfies Record<AccountKind, unknown>;
 
@@ -346,6 +347,5 @@ function Status({ login }: { login: LoginView }) {
   }
 }
 
-const count = new Intl.NumberFormat("en-US");
 /** "2,637 payments", "1 payment". */
-export const paymentsWord = (n: number) => `${count.format(n)} ${n === 1 ? "payment" : "payments"}`;
+const paymentsWord = (n: number) => countOf(n, "payment");

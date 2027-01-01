@@ -10,6 +10,7 @@ import { draftLine, type QueueCard } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /** How long a confirmed card takes to leave the list (DESIGN.md: small exits, 150–250 ms). */
 const LEAVE_MS = 200;
@@ -115,7 +116,7 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
 
 /** The counts above a list: how many to do, answered but not saved yet, and to look at again. */
 export function countWords(c: { toDo: number; drafted: number; look: number }): string {
-  return [`${c.toDo} to do`, ...(c.drafted ? [`${c.drafted} not saved yet`] : []), ...(c.look ? [`${c.look} to look at again`] : [])].join(" · ");
+  return [`${formatCount(c.toDo)} to do`, ...(c.drafted ? [`${formatCount(c.drafted)} not saved yet`] : []), ...(c.look ? [`${formatCount(c.look)} to look at again`] : [])].join(" · ");
 }
 
 /** The laptop's queue: its own column that scrolls on its own. */

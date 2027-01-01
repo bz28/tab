@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { countOf } from "@/lib/counts";
 import * as actions from "@/lib/server/labels/actions";
 import { filtersToQuery, type Filters } from "@/lib/tab/views";
 
@@ -32,4 +33,4 @@ export function useActivityCount(filters: Filters): number | null {
 }
 
 /** The sheets' button: "Show 12 payments", or "Show payments" while the count is on its way. */
-export const showWords = (count: number | null) => (count === null ? "Show payments" : count === 1 ? "Show 1 payment" : `Show ${count} payments`);
+export const showWords = (count: number | null) => (count === null ? "Show payments" : `Show ${countOf(count, "payment")}`);

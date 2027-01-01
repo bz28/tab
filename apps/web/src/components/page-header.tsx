@@ -1,5 +1,6 @@
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import { formatCount } from "@/lib/counts";
 
 /** A screen's title (Instrument Serif), with an optional action on the right and a way back for pages underneath. */
 export function PageHeader({
@@ -39,7 +40,7 @@ export function PageHeader({
         {leading}
         <Heading className="hero min-w-0 flex-1 text-[2.25rem] leading-[1.05] md:text-[2.5rem]">
           {title}
-          {count !== undefined && <span className="ml-2 text-[0.6em] text-muted-foreground">{count}</span>}
+          {count !== undefined && <span className="ml-2 text-[0.6em] text-muted-foreground">{formatCount(count)}</span>}
         </Heading>
         {action}
       </div>

@@ -6,9 +6,10 @@ import { usePathname } from "next/navigation";
 import { isCurrent } from "@/components/app-shell/nav";
 import { notSaved, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
+import { countOf } from "@/lib/counts";
 
 /** "1 answer", "13 answers". */
-export const answers = (n: number) => `${n} ${n === 1 ? "answer" : "answers"}`;
+export const answers = (n: number) => countOf(n, "answer");
 
 /**
  * The one fact To review's answers need wherever you look: they aren't saved yet. Shown on every screen while any
