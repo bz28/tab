@@ -71,8 +71,7 @@ describe("D1 a Venmo paid from a bank account and that bank's row", () => {
     expect(findTransfers(input([venmoSushi(), chaseVenmo({ amount: 3200, name: "VENMO CASHOUT" })]))).toEqual({ pairs: [], ties: {} });
   });
 
-  test("D1 pending rows, dropped rows and rows already paired wait or stay out", () => {
-    expect(findTransfers(input([venmoSushi(), chaseVenmo({ pending: true })])).pairs).toEqual([]);
+  test("D1 dropped rows and rows already paired stay out", () => {
     expect(findTransfers(input([venmoSushi(), chaseVenmo({ removed: true })])).pairs).toEqual([]);
     const other = venmoSushi({ id: "venmo-other" });
     expect(findTransfers(input([venmoSushi(), other, chaseVenmo()], { pairs: { "chase-venmo": "venmo-other" } }))).toEqual({ pairs: [], ties: {} });
@@ -274,6 +273,88 @@ describe("D5–D8", () => {
 
   test("D8 a Venmo paid from your Venmo balance expects no bank row, even one that looks like it", () => {
     expect(findTransfers(input([venmoSushi({ namedAccount: "Venmo balance" }), chaseVenmo()]))).toEqual({ pairs: [], ties: {} });
+  });
+});
+
+describe("D11 your own money between two of your bank accounts", () => {
+  // A second bank, Citi Checking ··3344, and a Chase savings account ··5512.
+  const banks: Account[] = [...accounts, { id: "citi", name: "Citi Checking", mask: "3344", kind: "checking" }, { id: "savings", name: "Chase Savings", mask: "5512", kind: "checking" }];
+  const own = (rows: Row[], more: Partial<PairingInput> = {}) => findTransfers(input(rows, { accounts: banks, ...more }));
+  const out = (more: Partial<Row> = {}) =>
+    row({ id: "to-citi", accountId: "checking", amount: -100000, name: "Online transfer to Citi", postedDate: "2026-12-10", bankDetail: "TRANSFER_OUT_ACCOUNT_TRANSFER", ...more });
+  const into = (more: Partial<Row> = {}) =>
+    row({ id: "from-chase", accountId: "citi", amount: 100000, name: "Online transfer from Chase", postedDate: "2026-12-10", bankDetail: "TRANSFER_IN_ACCOUNT_TRANSFER", ...more });
+
+  test("D11 $1,000.00 from Chase Checking to Citi Checking: paired, hidden on the side it left", () => {
+    expect(own([out(), into()])).toEqual({ pairs: [{ hidden: "to-citi", counted: "from-chase", rule: "own" }], ties: {} });
+    // The window and the way round are the same as every rule's.
+    expect(own([out(), into({ postedDate: "2026-12-13" })]).pairs).toHaveLength(1);
+    expect(own([out(), into({ postedDate: "2026-12-14" })]).pairs).toEqual([]);
+    expect(own([out(), into({ amount: -100000, bankDetail: "TRANSFER_OUT_ACCOUNT_TRANSFER" })]).pairs).toEqual([]);
+    expect(own([out(), into({ amount: 99999 })]).pairs).toEqual([]);
+  });
+
+  test("D11 checking to savings pairs by the same rule", () => {
+    const toSavings = out({ id: "to-savings", name: "Transfer to savings ··5512", bankDetail: "TRANSFER_OUT_SAVINGS", amount: -25000 });
+    const atSavings = into({ id: "at-savings", accountId: "savings", name: "Transfer from checking", bankDetail: "TRANSFER_IN_SAVINGS", amount: 25000 });
+    expect(own([toSavings, atSavings]).pairs).toEqual([{ hidden: "to-savings", counted: "at-savings", rule: "own" }]);
+  });
+
+  test("D11 two $1,000.00 arrivals for one move: a tie you pick, never a guess", () => {
+    const second = into({ id: "from-chase-2", accountId: "savings", postedDate: "2026-12-11" });
+    expect(own([out(), into(), second])).toEqual({ pairs: [], ties: { "to-citi": ["from-chase", "from-chase-2"] } });
+  });
+
+  test("D11 a Zelle (or another person's app) on either side never pairs, though the bank files it as a transfer", () => {
+    for (const name of ["Zelle payment to Alex Chen", "VENMO PAYMENT", "Cash App transfer", "PAYPAL INST XFER"]) {
+      expect(own([out({ name }), into()]).pairs, name).toEqual([]);
+      expect(own([out(), into({ name })]).pairs, name).toEqual([]);
+    }
+  });
+
+  test("D11 only rows the bank files as a transfer, out of one account and into another that isn't a card", () => {
+    const { bankDetail: _, ...unfiled } = out();
+    expect(own([unfiled, into()]).pairs).toEqual([]);
+    expect(own([out({ bankDetail: "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE" }), into()]).pairs).toEqual([]);
+    expect(own([out(), into({ bankDetail: "INCOME_WAGES" })]).pairs).toEqual([]);
+    expect(own([out(), into({ accountId: "checking" })]).pairs).toEqual([]);
+    // Money in to a card is the card rule's (D3), with its own checks; Venmo is the Venmo rule's (D1, D2).
+    expect(own([out(), into({ accountId: "sapphire" })]).pairs).toEqual([]);
+    expect(own([out(), into({ accountId: "venmo" })]).pairs).toEqual([]);
+    expect(own([out({ accountId: "venmo" }), into()]).pairs).toEqual([]);
+  });
+
+  test("D11 what the other rules leave alone, this one does too: a side you decided about, kept apart, or paired already", () => {
+    expect(own([out(), into()], { labels: { "from-chase": { ...spending("Income"), shares: [] } } }).pairs).toEqual([]);
+    expect(own([out(), into()], { apart: { "to-citi": ["from-chase"] } }).pairs).toEqual([]);
+    expect(own([out(), into(), into({ id: "other" })], { pairs: { other: "to-citi" } }).pairs).toEqual([]);
+  });
+
+  test("D11 a card payment shaped like a transfer is paired once, by the card rule", () => {
+    const pay = row({ id: "pay", accountId: "checking", amount: -50000, name: "CHASE CREDIT CRD AUTOPAY", postedDate: "2026-12-09", bankDetail: "TRANSFER_OUT_ACCOUNT_TRANSFER" });
+    const paid = row({ id: "paid", accountId: "sapphire", amount: 50000, name: "Payment Thank You-Mobile", postedDate: "2026-12-09", bankDetail: "TRANSFER_IN_ACCOUNT_TRANSFER" });
+    expect(possibleMatches(input([pay, paid], { accounts: banks }))).toEqual([{ hidden: "pay", counted: "paid", rule: "card" }]);
+  });
+});
+
+describe("D13 a pending row pairs when the match is exact", () => {
+  test("D13 the Chase row still pending: paired with its one Venmo, as a posted row would be", () => {
+    expect(findTransfers(input([venmoSushi(), chaseVenmo({ pending: true })]))).toEqual({ pairs: [{ hidden: "chase-venmo", counted: "venmo-sushi", rule: "venmo" }], ties: {} });
+  });
+
+  test("D13 a pending checking side of a card payment pairs too", () => {
+    const out = row({ id: "out", accountId: "checking", amount: -150000, name: "CHASE CREDIT CRD AUTOPAY", postedDate: "2026-12-09", pending: true });
+    const paid = row({ id: "paid", accountId: "sapphire", amount: 150000, name: "Payment Thank You-Mobile", postedDate: "2026-12-09" });
+    expect(findTransfers(input([out, paid])).pairs).toEqual([{ hidden: "out", counted: "paid", rule: "card" }]);
+  });
+
+  test("D13 a pending row with two possible matches is a tie, never a guess; a named account settles it", () => {
+    const sam = venmoSushi();
+    const alex = venmoSushi({ id: "venmo-alex", name: "Alex Chen", postedDate: "2026-12-14" });
+    const pending = chaseVenmo({ pending: true });
+    expect(findTransfers(input([sam, alex, pending]))).toEqual({ pairs: [], ties: { "chase-venmo": ["venmo-sushi", "venmo-alex"] } });
+    const named = findTransfers(input([sam, alex, pending].map((r) => (r.id === "venmo-sushi" ? { ...r, namedAccount: "Chase Checking ··0193" } : r.id === "venmo-alex" ? { ...r, namedAccount: "Venmo balance" } : r))));
+    expect(named).toEqual({ pairs: [{ hidden: "chase-venmo", counted: "venmo-sushi", rule: "venmo" }], ties: {} });
   });
 });
 
