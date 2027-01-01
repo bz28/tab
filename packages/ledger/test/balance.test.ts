@@ -18,8 +18,8 @@ const sign = fc.constantFrom(-1, 1);
 const typed = (max: number) => fc.integer({ min: 0, max: max * 2 });
 
 describe("P. Splits that add up", () => {
-  test("P2 you take the rest: for any amounts typed for the others, the shares add up exactly to the row, and nothing is left to place", () => {
-    fc.assert(
+  test("P2 you take the rest: for any amounts typed for the others, the shares add up exactly to the row, and nothing is left to place", async () => {
+    await fc.assert(
       fc.property(rowCents, sign, fc.subarray([...OTHERS], { minLength: 1 }), fc.array(fc.nat(), { minLength: 3, maxLength: 3 }), (cents, s, people, seeds) => {
         const amount = s * cents;
         const others: Share[] = people.map((person, i) => ({ person, amount: s * ((seeds[i] ?? 0) % (cents + 1)) }));
@@ -32,11 +32,11 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P40 what's left to place: above $0 short, below $0 over, in the row's own direction, and it's exactly what customShares refuses", () => {
+  test("P40 what's left to place: above $0 short, below $0 over, in the row's own direction, and it's exactly what customShares refuses", async () => {
     expect(leftToPlace(-20000, [{ person: ME, amount: -10000 }, { person: "alex", amount: -6000 }])).toBe(4000);
     expect(leftToPlace(-20000, [{ person: ME, amount: -10000 }, { person: "alex", amount: -12000 }])).toBe(-2000);
     expect(leftToPlace(5000, [{ person: "alex", amount: 2000 }])).toBe(3000);
-    fc.assert(
+    await fc.assert(
       fc.property(rowCents, sign, fc.array(typed(5_000_000), { minLength: 1, maxLength: 4 }), (cents, s, amounts) => {
         const amount = s * cents;
         const shares: Share[] = amounts.map((a, i) => ({ person: i === 0 ? ME : (OTHERS[i - 1] ?? "alex"), amount: s * a }));
@@ -52,8 +52,8 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P41 taking someone out: the Split sheet's preview (sharesWithout) is exactly what removePerson saves, and it always adds up", () => {
-    fc.assert(
+  test("P41 taking someone out: the Split sheet's preview (sharesWithout) is exactly what removePerson saves, and it always adds up", async () => {
+    await fc.assert(
       fc.property(
         rowCents,
         fc.subarray([...OTHERS], { minLength: 1 }),
@@ -80,7 +80,7 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P41 the last one left can't come out, and someone not in it isn't found", () => {
+  test("P41 the last one left can't come out, and someone not in it isn't found", async () => {
     expect(sharesWithout(-100, "even", [{ person: ME, amount: -100 }], ME)).toMatchObject({ ok: false, error: { code: "last-person" } });
     expect(sharesWithout(-100, "even", [{ person: ME, amount: -100 }], "sam")).toMatchObject({ ok: false, error: { code: "not-found" } });
   });

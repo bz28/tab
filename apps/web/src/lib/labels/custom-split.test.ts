@@ -23,7 +23,7 @@ const ledgerWith = (amount: number): Ledger => ({
 const typedFor = (amounts: Record<string, string>, pinned = false): TypedSplit => ({ members: [ME, ...Object.keys(amounts).filter((p) => p !== ME)], amounts, pinned });
 
 describe("custom amounts as typed", () => {
-  test("P2 yours is the rest as you type theirs: Alex $60 and Sam $40 on $200 leave you $100.00, adding up", () => {
+  test("P2 yours is the rest as you type theirs: Alex $60 and Sam $40 on $200 leave you $100.00, adding up", async () => {
     const split = customSplit(-20000, typedFor({ alex: "60", sam: "40" }));
     expect(split).toEqual({
       shares: [
@@ -37,7 +37,7 @@ describe("custom amounts as typed", () => {
     });
   });
 
-  test("P40 typed yours: what's left to place, and Put it on me takes it, so it adds up", () => {
+  test("P40 typed yours: what's left to place, and Put it on me takes it, so it adds up", async () => {
     // The audit's case: Priya's $40 typed over an even split that you pinned; $9.96 left, on you in one tap.
     const typed = typedFor({ [ME]: "50.04", alex: "40", sam: "30.04" }, true);
     const split = customSplit(-13004, typed);
@@ -48,20 +48,20 @@ describe("custom amounts as typed", () => {
     expect(fixed.shares.find((s) => s.person === ME)?.amount).toBe(-6000);
   });
 
-  test("P2 others past what it cost: yours shows $0.00 and the rest is how far over", () => {
+  test("P2 others past what it cost: yours shows $0.00 and the rest is how far over", async () => {
     const split = customSplit(-20000, typedFor({ alex: "150", sam: "70" }));
     expect(split.shares[0]).toEqual({ person: ME, amount: 0 });
     expect(split.left).toBe(-2000);
   });
 
-  test("P2 an amount that isn't dollars and cents is missing; yours never is while you're the rest", () => {
+  test("P2 an amount that isn't dollars and cents is missing; yours never is while you're the rest", async () => {
     expect(customSplit(-20000, typedFor({ [ME]: "", alex: "abc", sam: "" })).missing).toBe("alex");
     expect(customSplit(-20000, typedFor({ [ME]: "", alex: "60" })).missing).toBeNull();
     expect(customSplit(-20000, typedFor({ [ME]: "", alex: "60" }, true)).missing).toBe(ME);
   });
 
-  test("P2 P40 for any amounts typed: the shares, with you the rest or after Put it on me, add up exactly whenever nothing is left to place", () => {
-    fc.assert(
+  test("P2 P40 for any amounts typed: the shares, with you the rest or after Put it on me, add up exactly whenever nothing is left to place", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 10_000_000 }), fc.array(fc.integer({ min: 0, max: 10_000_000 }), { minLength: 3, maxLength: 3 }), fc.boolean(), (cents, typed, pinned) => {
         const amounts = { [ME]: centsInput(typed[0] ?? 0), alex: centsInput(typed[1] ?? 0), sam: centsInput(typed[2] ?? 0) };
         for (const t of [typedFor(amounts, pinned), putOnMe(typedFor(amounts, pinned))]) {
@@ -75,8 +75,8 @@ describe("custom amounts as typed", () => {
     );
   });
 
-  test("P41 taking someone out while typing shows exactly what removePerson saves on that split, for any amounts", () => {
-    fc.assert(
+  test("P41 taking someone out while typing shows exactly what removePerson saves on that split, for any amounts", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 3, max: 10_000_000 }), fc.array(fc.nat(), { minLength: 3, maxLength: 3 }), fc.constantFrom("alex", "sam", "jordan"), (cents, seeds, person) => {
         const part = Math.floor(cents / 4);
         const amounts = { alex: centsInput((seeds[0] ?? 0) % (part + 1)), sam: centsInput((seeds[1] ?? 0) % (part + 1)), jordan: centsInput((seeds[2] ?? 0) % (part + 1)) };
@@ -98,7 +98,7 @@ describe("custom amounts as typed", () => {
     );
   });
 
-  test("P41 amounts typed past the row: taking someone out says nothing it can't stand behind, and the words never differ from the amounts shown, for any amounts", () => {
+  test("P41 amounts typed past the row: taking someone out says nothing it can't stand behind, and the words never differ from the amounts shown, for any amounts", async () => {
     // Alex $80 and Sam $40 on $100, you the rest ($0.00, $20.00 over). Sam out: Alex $100.00, you $0.00, no sentence.
     const over = removeTyped(-10000, typedFor({ alex: "80", sam: "40" }), "sam");
     expect(over?.after).toEqual([
@@ -107,7 +107,7 @@ describe("custom amounts as typed", () => {
     ]);
     expect(customSplit(-10000, over?.typed ?? typedFor({})).shares).toEqual(over?.after);
     expect(spreadWords("sam", over?.before ?? [], over?.after ?? [], names)).toBeNull();
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 1_000_000 }), fc.array(fc.integer({ min: 0, max: 2_000_000 }), { minLength: 3, maxLength: 3 }), fc.boolean(), fc.constantFrom("alex", "sam", "jordan"), (cents, typed, pinned, person) => {
         const t = typedFor({ [ME]: centsInput(typed[0] ?? 0), alex: centsInput(typed[1] ?? 0), sam: centsInput(typed[2] ?? 0), jordan: "0" }, pinned);
         const out = removeTyped(-cents, t, person);
@@ -121,7 +121,7 @@ describe("custom amounts as typed", () => {
     );
   });
 
-  test("P41 who a removed share went to, in words, read off the shares before and after", () => {
+  test("P41 who a removed share went to, in words, read off the shares before and after", async () => {
     const before = [
       { person: ME, amount: -5004 },
       { person: "alex", amount: -4000 },
