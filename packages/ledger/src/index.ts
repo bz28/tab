@@ -16,3 +16,4 @@ export * from "./totals";
 export * from "./check";
 export * from "./pairing";
 export * from "./suggest";
+export * from "./insights";
