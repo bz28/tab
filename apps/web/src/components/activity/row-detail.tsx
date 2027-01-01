@@ -85,8 +85,11 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   // The list's filters, without the one-time notice.
   const listQuery = withoutNotice(params);
   useEffect(() => {
-    if (done && !embedded) router.replace(`/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`, { scroll: false });
-  }, [done, embedded, listQuery, rowId, router]);
+    // The one-time notice comes off the address in the browser's history alone (Next keeps its router in step): a
+    // router.replace would render the screen on the server again, and a render that started before an Undo here and
+    // landed after it would show the screen as it was before the Undo.
+    if (done && !embedded) window.history.replaceState(null, "", `/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`);
+  }, [done, embedded, listQuery, rowId]);
   // A type that would take a paired row out of its pair waits here until you say to unpair it.
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
   // A type that takes a payback's links off says what happens to them first (`LinksOff`).

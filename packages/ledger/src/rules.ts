@@ -93,11 +93,11 @@ export function ruleFor(rules: readonly PayeeRule[] | undefined, row: Row): Paye
 }
 
 /**
- * What a rule does to a row's labels (`base`, the row's as-is labels): its type where it fits the row's way and any type
- * other money holds the row to (`pinnedTypes`), and its category. Null: nothing.
+ * What a rule does to a row's labels (`base`, the row's as-is labels): its type where it fits the row's way and no other
+ * money holds the row (`held`: `pinnedTypes`), and its category. Null: nothing.
  */
-export function withRule(rule: PayeeRule, row: Row, base: Labels, pinnedType?: RowType): Labels | null {
-  const fits = rule.type !== undefined && rule.type !== "Refund" && typeFits(rule.type, row) && (pinnedType === undefined || pinnedType === rule.type);
+export function withRule(rule: PayeeRule, row: Row, base: Labels, held = false): Labels | null {
+  const fits = rule.type !== undefined && rule.type !== "Refund" && typeFits(rule.type, row) && !held;
   const type = fits ? rule.type : undefined;
   if (type === undefined && rule.categoryId === undefined) return null;
   return { ...base, ...(type ? { type } : {}), ...(rule.categoryId !== undefined ? { categoryId: rule.categoryId } : {}) };
@@ -108,9 +108,8 @@ const pinned = new WeakMap<object, WeakMap<object, WeakMap<object, ReadonlyMap<R
 /**
  * The type other money holds a row to, whoever made it so: money linked from it is a Payback (only a Payback's money
  * pays shares back), and a charge a refund is of is Spending (only a purchase is refunded): the same rules `check`
- * holds. A rule's type reaches such a row only when it's that type; its category always does. So no write that links
- * a payment or refunds a charge ever changes what a rule made the row, and a rule never pulls a link or a refund out
- * from under it.
+ * holds. A rule's type never reaches such a row (its category always does): a link or a refund never rests on a rule
+ * you can edit or delete, and linking a payment or refunding a charge never moves a rule's category.
  */
 export function pinnedTypes(ledger: Pick<Ledger, "rows" | "labels" | "settlements">): ReadonlyMap<RowId, RowType> {
   let byLabels = pinned.get(ledger.rows);

@@ -208,6 +208,13 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     const draft = (await d.view()).drafts.find((x) => x.rowId === k.out2);
     expect(draft?.status).toBe("look");
     expect(draft?.why).toBe("Your Kalshi rule answers Kalshi now. Check your answer, then press Next to keep it.");
+    // The rule and something else both moved (the card's Kalshi answered, then marked reviewed): the plain words.
+    const card = { version: rowVersion(await d.state(), k.card), amount: -8000 };
+    await d.ok({ kind: "deleteRule", id: (await d.state()).ledger.rules?.[0]?.id ?? "" });
+    expect((await saveDraft(testDb.db, d.userId, k.card, { answer: { kind: "justMe", rowId: k.card } }, card)).ok).toBe(true);
+    await d.ok({ kind: "makeRule", rowId: k.out2, onlyAccount: false, sets: { type: "Transfer", category: null } });
+    await d.ok({ kind: "review", rowId: k.card });
+    expect((await d.view()).drafts.find((x) => x.rowId === k.card)?.why).toBe("KALSHI was changed somewhere else after you answered. Check your answer, then press Next to keep it.");
   });
 
   test("RU16 remapping the bank's category, or archiving where it lands, never writes a rule's answer onto its payments", async () => {

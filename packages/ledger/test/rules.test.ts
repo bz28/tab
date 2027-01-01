@@ -20,7 +20,7 @@ import {
   type Row,
 } from "../src";
 import { ledgerOf, must, row } from "./helpers";
-import { apply, invariants, op, pick, start } from "./random-ledger";
+import { apply, invariants, op, pick, soundBesidesDropped, start } from "./random-ledger";
 
 const kalshi = (id: string, amount: number, more: Partial<Row> = {}): Row => row({ id, amount, name: "Kalshi", accountId: "college", bankCategoryId: "games", ...more });
 const rule = (r: Partial<PayeeRule> & Pick<PayeeRule, "id">): PayeeRule => ({ payee: { name: "Kalshi", via: null, direction: null }, accountId: null, ...r });
@@ -108,6 +108,20 @@ describe("RU. A rule's answer stays when other money comes to hold the row", () 
     const split = must(splitEven(l0, "dinner", [ME, "alex"])).ledger;
     const linked = must(linkToShares(split, "b", [{ share: { rowId: "dinner", person: "alex" } }])).ledger;
     expect(effectiveLabels(linked, nth(linked, 1))).toMatchObject({ type: "Payback", categoryId: "rent" });
+    // A link or a refund never rests on a rule: a payment only a Payback rule made a Payback (as is, from before your
+    // start date, a Transfer) and a charge only a Spending rule made Spending (the bank's savings words) become yours
+    // as they're linked or refunded, so deleting the rule leaves every link and refund sound.
+    const old = row({ id: "zelle", amount: 3000, name: "Kalshi", beforeTab: true });
+    const savings = row({ id: "save", amount: -9000, name: "Kalshi", bankDetail: "TRANSFER_OUT_SAVINGS" });
+    const held = withRules(ledgerOf([old, savings, kalshi("back", 2000), row({ id: "lunch", amount: -4000 })]), [rule({ id: "p", type: "Payback", accountId: "venmo" }), rule({ id: "s", type: "Spending", accountId: "sapphire" })]);
+    expect(effectiveLabels(held, nth(held, 0)).type).toBe("Payback");
+    expect(effectiveLabels(held, nth(held, 1)).type).toBe("Spending");
+    const lunch = must(splitEven(held, "lunch", [ME, "alex"])).ledger;
+    const paid = must(linkToShares(lunch, "zelle", [{ share: { rowId: "lunch", person: "alex" } }])).ledger;
+    const both = must(applyRefund(paid, "back", "save")).ledger;
+    expect(changedByYou(both, nth(both, 0))).toBe(true);
+    expect(changedByYou(both, nth(both, 1))).toBe(true);
+    expect(check({ ...both, rules: [] })).toEqual([]);
     // A Transfer rule never turns a refunded charge into a transfer: the refund holds it to Spending.
     const transfer = withRules(refunded, [rule({ id: "t", type: "Transfer", categoryId: "rent" })]);
     expect(effectiveLabels(transfer, nth(transfer, 0))).toMatchObject({ type: "Spending", categoryId: "rent" });
@@ -195,8 +209,12 @@ describe("RU. Payee rules, on random ledgers", () => {
 
   test("RU9 2,000 random ledgers with rules keep every money invariant, and change only a row's type and category", async () => {
     await fc.assert(
-      fc.property(ruled, ({ ledger: l, plain: ledger }) => {
+      fc.property(ruled, fc.nat(), ({ ledger: l, plain: ledger, rules }, which) => {
         invariants(l);
+        // Nothing rests on a rule: deleting one, or all of them, leaves every link, refund and pair as sound as it was.
+        const gone = rules[which % Math.max(1, rules.length)];
+        expect(soundBesidesDropped(withRules(l, rules.filter((r) => r !== gone)))).toEqual(soundBesidesDropped(l));
+        expect(soundBesidesDropped(ledger)).toEqual(soundBesidesDropped(l));
         for (const r of l.rows) {
           const ruledLabels = effectiveLabels(l, r);
           const plain = effectiveLabels(ledger, r);
