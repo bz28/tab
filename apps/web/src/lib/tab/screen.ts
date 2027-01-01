@@ -41,7 +41,7 @@ export type ScreenKey =
 export interface ActivityPage {
   /** The filters it's for (the address's query), so a reply for older filters is never shown. */
   query: string;
-  /** The first rows that match, newest first: as many as the list has drawn (each in the view's slice). */
+  /** The first rows that match, in the list's order (`orderOf`: newest first, or biggest first): as many as the list has drawn (each in the view's slice). */
   ids: RowId[];
   /** How many rows match in all. */
   count: number;
@@ -49,7 +49,7 @@ export interface ActivityPage {
   span: { first: string; last: string } | null;
   /** What every row that matches adds up to, by Home's numbers. */
   listed: Record<Counted, Cents>;
-  /** Each month that has a match, newest first: how many rows, and what they add up to. */
+  /** Each month that has a match, newest first: how many rows, and what they add up to. None when sorted by amount (the list isn't in months). */
   months: { month: string; count: number; counted: Record<Counted, Cents> }[];
   /** Where the last row drawn sorts: the next page starts after it. */
   after: Place | null;

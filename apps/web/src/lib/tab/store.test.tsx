@@ -476,10 +476,10 @@ test("V5 the same list with no more rows than it has drawn, or another row besid
 });
 
 test("V6 Activity's next page comes after the rows drawn: its rows join the slice in your history's order, and a change reads them all again", async () => {
-  const first = { query: "", ids: ["new"], count: 2, span: null, listed: {}, months: [], after: { date: "2026-12-20", row: { id: "new", postedDate: "2026-12-20", name: "new" } } };
+  const first = { query: "", ids: ["new"], count: 2, span: null, listed: {}, months: [], after: { date: "2026-12-20", row: { id: "new", postedDate: "2026-12-20", name: "new", amount: -100 } } };
   const list = screenView(activity(""), [{ id: "new", at: 5 }], { activity: first as never, likely: { new: ["coffee"] } });
   actions.moreActivity.mockResolvedValue({
-    page: { ...first, ids: ["old"], after: { date: "2026-12-01", row: { id: "old", postedDate: "2026-12-01", name: "old" } } },
+    page: { ...first, ids: ["old"], after: { date: "2026-12-01", row: { id: "old", postedDate: "2026-12-01", name: "old", amount: -100 } } },
     ...screenView(activity(""), [{ id: "old", at: 1 }], { likely: { old: ["gifts"] } }),
   });
   const store = createServerStore(view);

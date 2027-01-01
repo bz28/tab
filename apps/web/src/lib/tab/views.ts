@@ -13,7 +13,7 @@ import {
   purchaseDate,
   rememberedAs,
   sameName,
-  type Account,
+  type Cents,
   type CategoryId,
   type Counted,
   type Row,
@@ -21,15 +21,16 @@ import {
 } from "@tab/ledger";
 
 import type { RowBadgeKind } from "@/components/row-badge";
-import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
+import { accountWords, type AddedRow, type Category, type TabAccount, type TabState } from "@/lib/labels/state";
 import { bankWords, sameMoneyWords } from "@/lib/labels/words";
 import { dayRange } from "@/lib/tab/period";
+import { formatCents } from "@/lib/money";
 import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 export interface RowView extends SavedRow {
   date: string;
-  account: Account | undefined;
+  account: TabAccount | undefined;
   category: Category | undefined;
   /** The bank's own category words, shown as its guess. */
   bankGuess: string | null;
@@ -133,6 +134,34 @@ export const rowById = (view: Rows, id: string): RowView | undefined => {
   return saved ? rowView(view, saved) : undefined;
 };
 
+/** The types whose rows have a category (they count in your spend or as income); a transfer or a payback has none. */
+export const hasCategory = (type: RowType) => type === "Spending" || type === "Refund" || type === "Income";
+
+/**
+ * What a list says a row is, each thing once: its category, where its type has one ("No category" when it has none
+ * yet), and its type, unless it's Spending (the usual) or the category already says it (Income filed under
+ * Income). So "Bars", "Refund · Bars", "Income · Gifts", "Income", "Transfer", never "Income · Income". The one rule
+ * every list reads (Activity's phone line and laptop column, Home's rows).
+ */
+export function kindOf(view: Pick<RowView, "labels" | "category">): { type: RowType | null; category: { name: string; color: Category["color"] | undefined } | null } {
+  const { type } = view.labels;
+  const category = hasCategory(type) ? { name: view.category?.name ?? "No category", color: view.category?.color } : null;
+  const said = type === "Spending" || (category !== null && category.name.trim().toLowerCase() === type.toLowerCase());
+  return { type: said ? null : type, category };
+}
+
+/**
+ * The badges a list row shows: `badgesOf`, less what its own words already say. Its line (or the laptop's columns)
+ * names the type (`kindOf`), so no "transfer" or "payback" badge repeats it; where it names who it's split with
+ * (Activity), no "split" badge either.
+ */
+export function listBadges(view: RowView, { people }: { people: boolean }): RowBadgeKind[] {
+  return badgesOf(view).filter((b) => b.kind !== "transfer" && b.kind !== "payback" && !(people && b.kind === "split"));
+}
+
+/** Someone else has a share of it (it's paid for others, in part or all): the Split status. */
+export const isSplit = (labels: RowView["labels"]) => (labels.type === "Spending" || labels.type === "Refund") && labels.shares.some((s) => s.person !== ME);
+
 /** The badges on a row in a list, most important first. */
 export function badgesOf(view: RowView): RowBadgeKind[] {
   const badges: RowBadgeKind[] = [];
@@ -156,12 +185,34 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
 
 // ---------------------------------------------------------------- filters
 
-export type View = "all" | "transfers" | "left";
+/**
+ * What state the rows are in (Activity's quick chips, and Status in Filters: one choice, two places). To review:
+ * waiting for you in To review. Split: someone else has a share of it (it's paid for others). Not linked: money in
+ * with part of it not linked to anyone's share yet ("$X left"). Transfers are a type (Filters' Type).
+ */
+export type View = "all" | "review" | "split" | "left";
 export const views: { value: View; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "transfers", label: "Transfers" },
+  { value: "review", label: "To review" },
+  { value: "split", label: "Split" },
   { value: "left", label: "Not linked" },
 ];
+
+/** How the list is ordered: by date (newest first, in months and days), or by amount, biggest first, only when you pick it. */
+export type Sort = "date" | "amount";
+export const sorts: { value: Sort; label: string }[] = [
+  { value: "date", label: "Newest first" },
+  { value: "amount", label: "Biggest first" },
+];
+
+/** An amount to match, in whole cents, either way the money went: at least it ($50.00 or more), or exactly it. */
+export interface AmountFilter {
+  is: "atLeast" | "exactly";
+  cents: Cents;
+}
+export const amountWords = (a: AmountFilter) => `${a.is === "atLeast" ? "At least" : "Exactly"} ${formatCents(a.cents)}`;
+/** Whether a row's amount (out or in) matches. */
+export const amountMatches = (a: AmountFilter, amount: Cents) => (a.is === "atLeast" ? Math.abs(amount) >= a.cents : Math.abs(amount) === a.cents);
 
 /** The category filter for payments with no category that you'd sort (Home's "need a category" nudge): rows as the bank labeled them never ask. */
 export const NO_CATEGORY = "none";
@@ -183,6 +234,8 @@ export interface Filters {
   own: boolean;
   /** Only payments at this place: a merchant's name as `nameKey` compares it (Insights' top places). */
   place: string | null;
+  amount: AmountFilter | null;
+  sort: Sort;
 }
 
 export const noFilters: Filters = {
@@ -198,10 +251,14 @@ export const noFilters: Filters = {
   groups: null,
   own: false,
   place: null,
+  amount: null,
+  sort: "date",
 };
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
 const rowTypes: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
+/** Whole cents in the address ("5000"), up to a billion dollars; anything else isn't an amount. */
+const isCents = (v: string | null) => (v && /^\d{1,14}$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null);
 
 /** Filters from the address bar, so Back from a row lands on the same list. */
 export function filtersFrom(params: URLSearchParams): Filters {
@@ -209,6 +266,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
   const type = rowTypes.find((t) => t === params.get("type")) ?? null;
   // Home's reader: real days only, the earlier first.
   const days = dayRange(params.get("from"), params.get("to"));
+  const exactly = isCents(params.get("exactly"));
+  const atLeast = isCents(params.get("atLeast"));
   return {
     view,
     q: params.get("q") ?? "",
@@ -222,6 +281,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
     groups: params.get("groups")?.split(",").filter(Boolean) ?? null,
     own: params.get("own") === "1",
     place: params.get("place") || null,
+    amount: exactly !== null ? { is: "exactly", cents: exactly } : atLeast !== null ? { is: "atLeast", cents: atLeast } : null,
+    sort: sorts.find((x) => x.value === params.get("sort"))?.value ?? "date",
   };
 }
 
@@ -236,6 +297,8 @@ export function filtersToQuery(filters: Filters): string {
   if (filters.groups?.length) params.set("groups", filters.groups.join(","));
   if (filters.own && filters.category) params.set("own", "1");
   if (filters.place) params.set("place", filters.place);
+  if (filters.amount) params.set(filters.amount.is, String(filters.amount.cents));
+  if (filters.sort !== "date") params.set("sort", filters.sort);
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -256,7 +319,7 @@ export function activityQuery(params: Record<string, string | string[] | undefin
  * How many filters past the view are on, for the Filters button. The dates aren't counted: they're the list's
  * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
  */
-export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
+export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person, f.amount].filter(Boolean).length;
 
 /** Everyone a row is about besides you, in the order they're on it: the people in its shares, and whose shares a payment pays back. */
 export function peopleOn(state: TabState, view: Pick<RowView, "row" | "labels">): string[] {
@@ -282,16 +345,24 @@ export function shortName(state: TabState, id: string): string {
 /** Where a row sorts in Activity's list: what its one order reads. Kept for a picked row, which may since have gone. */
 export interface Place {
   date: string;
-  row: Pick<Row, "id" | "postedDate" | "name">;
+  row: Pick<Row, "id" | "postedDate" | "name" | "amount">;
 }
-export const placeOf = (view: Place): Place => ({ date: view.date, row: { id: view.row.id, postedDate: view.row.postedDate, name: view.row.name } });
+export const placeOf = (view: Place): Place => ({ date: view.date, row: { id: view.row.id, postedDate: view.row.postedDate, name: view.row.name, amount: view.row.amount } });
 
-/** The list's one order: newest day first, then latest posted, then by name, then id (so it never ties). */
+/** The list's order by date: newest day first, then latest posted, then by name, then id (so it never ties). */
 export function newestFirst(a: Place, b: Place): number {
   return a.date === b.date
     ? b.row.postedDate.localeCompare(a.row.postedDate) || a.row.name.localeCompare(b.row.name) || a.row.id.localeCompare(b.row.id)
     : b.date.localeCompare(a.date);
 }
+
+/** The list's order by amount: the biggest first, whichever way the money went, then by date (so it never ties). */
+export function biggestFirst(a: Place, b: Place): number {
+  return Math.abs(b.row.amount) - Math.abs(a.row.amount) || newestFirst(a, b);
+}
+
+/** The one order a list is in, for its sort: what the server sorts and pages by, and what J and K step through. */
+export const orderOf = (sort: Sort) => (sort === "amount" ? biggestFirst : newestFirst);
 
 /**
  * J or K from `picked` in `list` (the rows shown, newest first): the index of the row one on, or -1 when there's
@@ -299,12 +370,12 @@ export function newestFirst(a: Place, b: Place): number {
  * row you added and deleted) is placed where it would sort, from the list as it is now and the place kept when it
  * was picked, so J is the row after that place and K the row before. Nothing picked: J is the first row.
  */
-export function stepFrom(list: RowView[], picked: Place | undefined, key: "j" | "k"): number {
+export function stepFrom(list: RowView[], picked: Place | undefined, key: "j" | "k", order: (a: Place, b: Place) => number = newestFirst): number {
   const at = picked ? list.findIndex((v) => v.row.id === picked.row.id) : -1;
   if (at >= 0) return key === "j" ? (at + 1 < list.length ? at + 1 : -1) : at - 1;
   if (!picked) return key === "j" && list.length > 0 ? 0 : -1;
   // Where it was: the rows that sort before it are above its place.
-  const gap = list.filter((v) => newestFirst(v, picked) < 0).length;
+  const gap = list.filter((v) => order(v, picked) < 0).length;
   const next = key === "j" ? gap : gap - 1;
   return next >= 0 && next < list.length ? next : -1;
 }
@@ -334,9 +405,11 @@ export function byDay(rows: RowView[]): { date: string; rows: RowView[] }[] {
 
 
 
-/** "Chase Sapphire ··4821", or just "Venmo". */
-/** Where a row's money was: its account with its last four, or "Added by you · Cash" (`accountWords`). */
-export const accountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, true);
+/** Where a row's money was: its account with its last four ("Chase Sapphire ··4821", "Venmo"), or "Added by you · Cash" (`accountWords`). */
+export const accountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, "withMask");
+
+/** Where a row's money was, as every list says it: its bank and last four ("Chase ··4821"), "Venmo", or "Added by you · Cash" (`accountWords`). */
+export const shortAccountLabel = (view: Pick<RowView, "account" | "row">) => accountWords(view.account, view.row, "short");
 
 /** The person's name, or "You". */
 export const personName = (state: TabState, id: string) =>

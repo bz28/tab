@@ -76,7 +76,8 @@ export function parseKey(input: unknown): ScreenKey | null {
 /** A place in Activity's list from the browser (where its next page starts), checked for shape. */
 export function parsePlace(input: unknown): Place | null {
   if (!input || typeof input !== "object") return null;
-  const p = input as { date?: unknown; row?: { id?: unknown; postedDate?: unknown; name?: unknown } };
+  const p = input as { date?: unknown; row?: { id?: unknown; postedDate?: unknown; name?: unknown; amount?: unknown } };
   if (!text(p.date, 10) || !p.row || !id(p.row.id) || !text(p.row.postedDate, 10) || !text(p.row.name, 500)) return null;
-  return { date: p.date, row: { id: p.row.id, postedDate: p.row.postedDate, name: p.row.name } };
+  if (typeof p.row.amount !== "number" || !Number.isSafeInteger(p.row.amount)) return null;
+  return { date: p.date, row: { id: p.row.id, postedDate: p.row.postedDate, name: p.row.name, amount: p.row.amount } };
 }
