@@ -186,7 +186,7 @@ export function LinkSheet({
         <WhoIsThis sentAs={sentAs} isName={isName} people={people} sender={sender} how={how} onChange={setSender} />
         <PlannedPaidBackFor
           key={sheetKey}
-          payment={{ id: paymentRowId, name: sheet.row.name, left }}
+          payment={{ id: paymentRowId, name: sheet.row.name, left, date: sheet.row.date }}
           sender={sender}
           balances={balances}
           people={people}

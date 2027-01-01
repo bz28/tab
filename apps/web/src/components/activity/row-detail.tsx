@@ -126,6 +126,14 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
         <HeroMoney cents={row.amount} currency={row.currency} signed colorIn className={embedded ? "text-[3rem]" : "text-[4rem]"} />
         {row.venmoNote && <p data-testid="venmo-note" className="text-muted-foreground">“{row.venmoNote}”</p>}
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-muted-foreground">
+          {view.knownAs && (
+            <>
+              <span data-testid="known-as">
+                {row.party} is <span className="font-medium text-foreground">{view.knownAs}</span>
+              </span>
+              <span aria-hidden>·</span>
+            </>
+          )}
           <span>{accountLabel(view)}</span>
           <span aria-hidden>·</span>
           <span>{formatDay(view.date, thisYear, { weekday: true })}</span>

@@ -46,7 +46,10 @@ const change = z.discriminatedUnion("kind", [
     kind: z.literal("paidBackFor"),
     paymentRowId: id,
     from: z.union([z.strictObject({ person: id }), z.strictObject({ name })]),
-    picks: z.array(z.union([z.strictObject({ rowId: id, amount: cents }), z.strictObject({ startingBalanceId: id, amount: cents })])).min(1).max(50),
+    picks: z
+      .array(z.union([z.strictObject({ rowId: id, amount: cents }), z.strictObject({ startingBalanceId: id, amount: cents }), z.strictObject({ beforeTab: z.literal(true), amount: cents })]))
+      .min(1)
+      .max(50),
     leaveRest: z.boolean().optional(),
   }),
   z.strictObject({

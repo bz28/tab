@@ -24,7 +24,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
       <StrictMode>
         <TodayProvider today="2026-12-31">
         <PaidBackFor
-          payment={{ id: "p", name: "Alex Chen", left: 2000 }}
+          payment={{ id: "p", name: "Alex Chen", left: 2000, date: "2026-12-31" }}
           sender={{ person: "alex" }}
           purchases={[purchase("wf", "Whole Foods"), purchase("lt", "Los Tacos No. 1")]}
           balances={[]}
@@ -57,7 +57,7 @@ test("S15 filtering for a purchase that's in Sam's open shares says it's above, 
     root.render(
       <TodayProvider today="2026-12-31">
       <PaidBackFor
-        payment={{ id: "p", name: "Sam Park", left: 3000 }}
+        payment={{ id: "p", name: "Sam Park", left: 3000, date: "2026-12-31" }}
         sender={{ person: "sam" }}
         purchases={[dinner, purchase("wf", "Whole Foods")]}
         balances={[]}
@@ -89,7 +89,7 @@ test("X1 no one said yet: no purchase list at all, and nothing it could save; it
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Mobile deposit", left: 50000 }} sender={null} purchases={[purchase("wf", "Whole Foods")]} balances={[]} people={[]} onAsked={onAsked} inQueue />
+        <PaidBackFor payment={{ id: "p", name: "Mobile deposit", left: 50000, date: "2026-12-31" }} sender={null} purchases={[purchase("wf", "Whole Foods")]} balances={[]} people={[]} onAsked={onAsked} inQueue />
       </TodayProvider>,
     ),
   );
@@ -109,7 +109,7 @@ test("S16 outside To review a drafted share can't be ticked: nothing links to it
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 3000 }} sender={{ person: "sam" }} purchases={[dinner]} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={onAsked} inQueue={false} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 3000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={[dinner]} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={onAsked} inQueue={false} />
       </TodayProvider>,
     ),
   );
@@ -134,7 +134,7 @@ test("X2 a sender's open shares come newest first, none ticked; every purchase a
     root.render(
       <TodayProvider today="2026-12-31">
         <PaidBackFor
-          payment={{ id: "p", name: "Alex Chen", left: 4000 }}
+          payment={{ id: "p", name: "Alex Chen", left: 4000, date: "2026-12-31" }}
           sender={{ person: "alex" }}
           purchases={[tacos, ...more, old]}
           balances={[]}
@@ -175,7 +175,7 @@ test("S16 a drafted share's 'not saved yet' says so right under the line you tap
     root.render(
       <TodayProvider today="2026-12-31">
         <PaidBackFor
-          payment={{ id: "p", name: "Sam Park", left: 3000 }}
+          payment={{ id: "p", name: "Sam Park", left: 3000, date: "2026-12-31" }}
           sender={{ person: "sam" }}
           purchases={[bar, dinner]}
           balances={[]}
@@ -207,7 +207,7 @@ test("X2 Show N more says exactly what the next page adds: picks always show and
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }], leaveRest: false }} />
       </TodayProvider>,
     ),
   );
@@ -234,7 +234,7 @@ test("X2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 s
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked, leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked, leaveRest: false }} />
       </TodayProvider>,
     ),
   );
@@ -256,7 +256,7 @@ test("X2 a tick never moves what's on screen: no line appears or drops out at th
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 5000 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 5000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue />
       </TodayProvider>,
     ),
   );
@@ -284,7 +284,7 @@ test("X2 unticking a pick past the first page keeps its line, unticked, where it
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100 }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }], leaveRest: false }} />
       </TodayProvider>,
     ),
   );
@@ -298,6 +298,98 @@ test("X2 unticking a pick past the first page keeps its line, unticked, where it
   expect(names()).toEqual(before);
   expect(lines().at(-1)?.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")).toBe("false");
   expect(button()).toBe(label);
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("X5 purchases after the money came in fold under Later purchases, with their count; up to its day come first, newest first; a pick among the later ones keeps them open", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const dated = (id: string, name: string, date: string) => ({ ...purchase(id, name), date });
+  const all = [dated("pend", "Pending dinner", "2026-12-31"), dated("after", "Lilia", "2026-12-29"), dated("same", "Carbone", "2026-12-28"), dated("wf", "Whole Foods", "2026-12-08")];
+  const onAsked = vi.fn();
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sean Diaz", left: 4700, date: "2026-12-28" }} sender={{ name: "Sean Diaz" }} purchases={all} balances={[]} people={[]} onAsked={onAsked} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  const names = (sel: string) => [...el.querySelectorAll(`${sel} [data-testid="purchase"]`)].map((l) => l.querySelector(".font-medium")?.textContent);
+  // Up to the payment's own day (that day included), newest first.
+  expect(names('[data-testid="purchases"]')).toEqual(["Carbone", "Whole Foods"]);
+  const later = el.querySelector('[data-testid="later-purchases"]');
+  const toggle = later?.querySelector("button[aria-expanded]") as HTMLButtonElement;
+  expect(toggle.textContent).toContain("Later purchases · 2");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(names('[data-testid="later-purchases"]')).toEqual([]);
+  await act(async () => toggle.click());
+  expect(names('[data-testid="later-purchases"]')).toEqual(["Pending dinner", "Lilia"]);
+  // Tick one: it stays open, even when you tap the header again.
+  const lilia = [...el.querySelectorAll('[data-testid="later-purchases"] [data-testid="purchase"]')].find((l) => l.textContent?.includes("Lilia"));
+  await act(async () => (lilia?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  await act(async () => toggle.click());
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(onAsked).toHaveBeenLastCalledWith(expect.objectContaining({ change: expect.objectContaining({ picks: [{ rowId: "after", amount: 4700 }] }) }));
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("X5 a filter looks in the later purchases too, and says where a match is", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const all = [{ ...purchase("after", "Lilia"), date: "2026-12-29" }, { ...purchase("wf", "Whole Foods"), date: "2026-12-08" }];
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sean Diaz", left: 4700, date: "2026-12-28" }} sender={{ name: "Sean Diaz" }} purchases={all} balances={[]} people={[]} onAsked={vi.fn()} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  const input = el.querySelector('input[type="search"]') as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  await act(async () => {
+    setter?.call(input, "lil");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(el.textContent).toContain("None up to this day: see Later purchases, below.");
+  expect(el.querySelector('[data-testid="later-purchases"] button')?.textContent).toContain("Later purchases · 1");
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("X7 with nothing open from before Tab, 'What Sean owed before Tab' is a line: ticking it takes what's left, as owed before Tab; with a balance open it's that balance instead", async () => {
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  const onAsked = vi.fn();
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sean Diaz", left: 4700, date: "2026-12-28" }} sender={{ name: "Sean Diaz" }} purchases={[purchase("wf", "Whole Foods")]} balances={[]} people={[]} onAsked={onAsked} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  const line = el.querySelector('[data-testid="before-tab"] [data-testid="purchase"]');
+  expect(line?.textContent).toContain("What Sean owed before Tab");
+  expect(line?.textContent).toContain("Adds it to Sean's page");
+  await act(async () => (line?.querySelector('[role="checkbox"]') as HTMLElement).click());
+  expect(onAsked).toHaveBeenLastCalledWith({
+    change: { kind: "paidBackFor", paymentRowId: "p", from: { name: "Sean Diaz" }, picks: [{ beforeTab: true, amount: 4700 }] },
+    words: "Sean paid you back $47.00 for what Sean owed before Tab",
+  });
+  // Sam has $20.00 open from before Tab: that's the line, no second one.
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2000, date: "2026-12-28" }} sender={{ person: "sam" }} purchases={[]} balances={[{ id: "b1", person: "sam", date: "2026-10-01", open: 2000 }]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={onAsked} inQueue />
+      </TodayProvider>,
+    ),
+  );
+  expect(el.querySelector('[data-testid="before-tab"]')).toBeNull();
+  expect(el.querySelector('[data-testid="open-shares"]')?.textContent).toContain("What Sam owed before Tab");
   await act(async () => root.unmount());
   el.remove();
 });

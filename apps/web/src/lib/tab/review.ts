@@ -5,7 +5,7 @@
  * read; nothing about them is stored. Your place in the queue (cards done and
  * skipped this run) lives in the browser only (`useReviewRun`).
  */
-import { evenShares, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
+import { evenShares, leftOnPayment, looksLikeSplit, ME, type Cents, type Ledger, type PersonId, type RowId } from "@tab/ledger";
 
 import type { Change } from "@/lib/labels/changes";
 import { draftedState, draftRows, draftThatMakes, type Draft, type DraftView } from "@/lib/labels/drafts";
@@ -286,8 +286,15 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
     case "splitCustom":
       return { group: "Splits", what: withCategory(`${splitWith(a.shares.filter((s) => s.amount !== 0).map((s) => s.person))} (${shareWords(a.shares)})`) };
     case "justMe":
-    case "review":
       return { group: "Just you", what: withCategory("just you") };
+    case "review": {
+      // Checked as it is, so it says what it is: a payback left for later (all of it still to link), other money in
+      // as its type (a pending pick's "counts on its own" on a paycheck), money out just you.
+      const type = tab.rows.find((r) => r.row.id === row.id)?.labels.type;
+      if (type === "Payback") return { group: "Paybacks", what: withCategory(`left unlinked · ${formatCents(leftOnPayment(state.ledger, row.id))} left`) };
+      if (row.amount > 0) return { group: "Income, transfers and refunds", what: withCategory(type === "Transfer" ? "Transfer between my accounts" : (type ?? "Income")) };
+      return { group: "Just you", what: withCategory("just you") };
+    }
     case "setType":
       return { group: "Income, transfers and refunds", what: withCategory(a.type === "Transfer" ? "Transfer between my accounts" : a.type) };
     case "notPayback":
