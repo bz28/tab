@@ -6,7 +6,6 @@ import {
   byRule,
   changedByYou,
   canPayBack,
-  changedByYou,
   effectiveLabels,
   indexLedger,
   leftOnPayment,
