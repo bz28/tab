@@ -10,6 +10,7 @@ import { datePresets, presetFor } from "@/lib/tab/period";
 import { useToday } from "@/lib/tab/today";
 import { showWords, useActivityCount } from "@/components/activity/use-activity-count";
 import { AmountInput } from "@/components/sheets/parts";
+import { accountWords } from "@/lib/labels/state";
 import { centsInput, parseCents } from "@/lib/money";
 import { activeCategories, NO_CATEGORY, sorts, views, type AmountFilter, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -108,7 +109,8 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
             <option value="">All accounts</option>
             {state.accounts.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.mask ? `${a.name} ··${a.mask}` : a.name}
+                {/* The shared name: "Chase Sapphire ··4821", and Venmo as just "Venmo". */}
+                {accountWords(a, {}, "withMask")}
               </option>
             ))}
           </select>

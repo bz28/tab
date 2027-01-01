@@ -228,6 +228,11 @@ test("G1 a row changed to Transfer shows under the Transfer type, out of the tot
   await expect(page.getByText("Between my accounts. Not counted in any total.")).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Activity" }).click();
   await page.getByRole("button", { name: /^Filters/ }).click();
+  // W8: the Account picker names accounts the shared way: a card with its last four, Venmo as just "Venmo".
+  const accounts = await page.getByRole("dialog", { name: "Filters" }).getByLabel("Account").locator("option").allInnerTexts();
+  expect(accounts).toContain("Venmo");
+  expect(accounts.filter((a) => /Venmo ··/.test(a))).toEqual([]);
+  expect(accounts.some((a) => /··\d{4}$/.test(a))).toBe(true);
   await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: "Transfer", exact: true }).click();
   await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show [\d,]+ payments?$/ }).click();
   await expect(row(page, december.rows["venmo-to-jordan"])).toContainText("Transfer");
