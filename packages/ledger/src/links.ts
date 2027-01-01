@@ -237,13 +237,45 @@ export function withMoneyLeft(ledger: Ledger): { rowId: RowId; left: Cents }[] {
 }
 
 /**
+ * How `amount` spreads over a person's shares, the one rule every "cover what they owe" uses (paid another way, on me):
+ * over `targets` in order (their open shares oldest first, or the ones you picked, in the order picked), each share
+ * once, each up to what it has open, until the amount runs out. A share that isn't theirs, or a picked one with nothing
+ * open, is refused; `over` is what the amount is past what those shares have open, for the caller to refuse in its words.
+ */
+function spreadOver(
+  ledger: Ledger,
+  person: PersonId,
+  amount: Cents,
+  targets: readonly ShareRef[],
+  picked: boolean,
+): Result<{ pieces: { share: ShareRef; amount: Cents }[]; over: Cents }> {
+  let rest = amount;
+  const pieces: { share: ShareRef; amount: Cents }[] = [];
+  for (const share of targets) {
+    if (refPerson(ledger, share) !== person) return fail({ code: "not-owed", share });
+    if (pieces.some((p) => sameRef(p.share, share))) continue;
+    const open = openOn(ledger, share);
+    if (open <= 0) {
+      if (picked) return fail({ code: "not-owed", share });
+      continue;
+    }
+    if (rest === 0) break;
+    const piece = Math.min(rest, open);
+    pieces.push({ share, amount: piece });
+    rest -= piece;
+  }
+  return ok({ pieces, over: rest });
+}
+
+/**
  * Paid back another way (cash, a Zelle Tab doesn't see, anything off your
  * accounts): one payment of `amount` from `person`, spread over their open
- * shares oldest first, or over the shares you pick, in the order picked.
- * Each piece is a cash settlement tagged `cashPaymentId`, so the pieces read
- * as one payment and change together. Recording it again under the same id
- * (an edit) replaces its pieces. It can't cover more than those shares have
- * open ("paid-over"): a payment for nothing owed is income, not a payback.
+ * shares oldest first, or over the shares you pick, in the order picked
+ * (`spreadOver`). Each piece is a cash settlement tagged `cashPaymentId`, so
+ * the pieces read as one payment and change together. Recording it again
+ * under the same id (an edit) replaces its pieces. It can't cover more than
+ * those shares have open ("paid-over"): a payment for nothing owed is income,
+ * not a payback.
  */
 export function paidAnotherWay(
   ledger: Ledger,
@@ -255,25 +287,28 @@ export function paidAnotherWay(
 ): Result<{ ledger: Ledger; pieces: Settlement[] }> {
   if (!isCents(amount) || amount <= 0) return fail({ code: "not-cents", value: amount });
   const mine = (s: Settlement) => s.kind === "cash" && s.cashPaymentId === cashPaymentId;
-  let next: Ledger = { ...ledger, settlements: ledger.settlements.filter((s) => !mine(s)) };
-  const targets = shares ?? openSharesOf(next, person, tz);
-  let rest = amount;
-  const pieces: Settlement[] = [];
-  for (const share of targets) {
-    if (refPerson(next, share) !== person) return fail({ code: "not-owed", share });
-    if (pieces.some((p) => sameRef(p.share, share))) continue;
-    const open = openOn(next, share);
-    if (open <= 0) {
-      if (shares) return fail({ code: "not-owed", share });
-      continue;
-    }
-    if (rest === 0) break;
-    const piece = Math.min(rest, open);
-    const s: Settlement = { kind: "cash", share, amount: piece, cashPaymentId };
-    pieces.push(s);
-    next = addSettlement(next, s);
-    rest -= piece;
-  }
-  if (rest > 0) return fail({ code: "paid-over", over: rest, picked: shares !== undefined });
-  return ok({ ledger: next, pieces });
+  const without: Ledger = { ...ledger, settlements: ledger.settlements.filter((s) => !mine(s)) };
+  const spread = spreadOver(without, person, amount, shares ?? openSharesOf(without, person, tz), shares !== undefined);
+  if (!spread.ok) return spread;
+  if (spread.value.over > 0) return fail({ code: "paid-over", over: spread.value.over, picked: shares !== undefined });
+  const pieces = spread.value.pieces.map((p): Settlement => ({ kind: "cash", share: p.share, amount: p.amount, cashPaymentId }));
+  return ok({ ledger: pieces.reduce(addSettlement, without), pieces });
+}
+
+/**
+ * "I covered it": `amount` of what `person` owes is on you, spread over their open shares oldest first, or over the
+ * shares you pick in the order picked, by the same rule as a payment another way (`spreadOver`). Each piece is the
+ * one "On me" settlement on its share (`onMe`), so it moves out of paid for others into your spend, in the row's
+ * category. Only shares of a purchase can be on you: what they owed before Tab has no purchase to count in, so the
+ * oldest-first spread skips it and picking it is refused. More than those shares have open is "on-me-over".
+ */
+export function onMeFor(ledger: Ledger, person: PersonId, amount: Cents, tz: TimeZone, shares?: readonly ShareRef[]): Result<{ ledger: Ledger; pieces: Settlement[] }> {
+  if (!isCents(amount) || amount <= 0) return fail({ code: "not-cents", value: amount });
+  if (shares?.some((s) => "startingBalanceId" in s)) return fail({ code: "starting-balance-not-on-me" });
+  const targets = shares ?? openSharesOf(ledger, person, tz).filter((s) => "rowId" in s);
+  const spread = spreadOver(ledger, person, amount, targets, shares !== undefined);
+  if (!spread.ok) return spread;
+  if (spread.value.over > 0) return fail({ code: "on-me-over", over: spread.value.over, picked: shares !== undefined });
+  const pieces = spread.value.pieces.map((p): Settlement => ({ kind: "onMe", share: p.share, amount: p.amount }));
+  return ok({ ledger: pieces.reduce(addSettlement, ledger), pieces });
 }
