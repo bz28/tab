@@ -20,6 +20,7 @@ import { useThisYear } from "@/lib/tab/today";
 import { draftCardFor, plannedState } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { RowNotice } from "@/components/activity/row-sections";
+import { usePassingNotice } from "@/components/people/passing-notice";
 import { Unlink, type SaveUnlink } from "@/components/links/unlink";
 import { cn } from "@/lib/utils";
 
@@ -69,6 +70,7 @@ const ActionsContext = createContext<Actions | null>(null);
 export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();
   const { busy, notice, save, undo } = useSave();
+  const shown = usePassingNotice(notice, busy);
   const [open, setOpen] = useState<Opened | null>(opened);
   const [editing, setEditing] = useState<Editing>(null);
   // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
@@ -115,7 +117,7 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
       {children}
       {/* The page's one notice, for every change on it (its buttons, a payment's Edit, Unlink far down the history): above
           the tab bar, where it's seen wherever you are on the page, as on a row's screen. */}
-      <RowNotice notice={notice} onUndo={(id) => void undo(id)} />
+      <RowNotice notice={shown} onUndo={(id) => void undo(id)} />
 
       <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
         <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />

@@ -67,8 +67,6 @@ export function useSave() {
    * so the notice doesn't say it a second time.
    */
   const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult> => {
-    // Each save is the next change: what the last one said goes, so a refusal shown elsewhere never brings it back.
-    setNotice(null);
     setSaving(true);
     try {
       const result = await run();
@@ -93,15 +91,8 @@ export function useSave() {
   const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => send(() => sendChange(change), words, errorHere);
   const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 
-  // What a save did shows once the saved sheet is on screen, so it never describes a page still catching up; with Undo
-  // for 5 seconds from then (DESIGN.md's notice), a refusal until the next save.
-  const shown = saving || reading ? null : notice;
-  useEffect(() => {
-    if (!shown || shown.error) return;
-    const timer = setTimeout(() => setNotice((n) => (n === shown ? null : n)), 5000);
-    return () => clearTimeout(timer);
-  }, [shown]);
-  return { busy: saving || reading, notice: shown, save, undo };
+  // What a save did shows once the saved sheet is on screen, so it never describes a page still catching up.
+  return { busy: saving || reading, notice: saving || reading ? null : notice, save, undo };
 }
 
 /** What a save did, with Undo. Errors read as what to do next. */
