@@ -36,7 +36,7 @@ test("X6 nothing picked says so right at the button; Leave it unlinked · Next k
   await expect(why).toHaveText("Tap what Sean paid you back for");
   await expect(why).toBeInViewport();
   await expect(main(page)).toBeInViewport();
-  await expect(page.getByTestId("open-summary")).toHaveCount(0);
+  await expect(page.getByTestId("save-all")).toHaveCount(0);
   await screenshot(page, testInfo, "money-in-nothing-picked", { fullPage: false });
   // Not sure yet: leave it, and the next card shows; it waits with all $47.00 left.
   await page.getByTestId("leave-unlinked").click();

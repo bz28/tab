@@ -35,6 +35,7 @@ async function draftAndConfirmAll(page: Page) {
     await expect.poll(async () => ((await summary.isVisible()) ? "summary" : await slot.getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
   await page.getByTestId("confirm").click();
+  await expect(page.getByTestId("review-saved")).toBeVisible();
 }
 
 test("J3 clear To review, one card at a time: ties and pending picks are cards in the queue", async ({ page, december }, testInfo) => {
@@ -62,11 +63,13 @@ test("J3 clear To review, one card at a time: ties and pending picks are cards i
   // Every other card, then Confirm all of it.
   await open(page, "/review");
   await draftAndConfirmAll(page);
+  // What it saved, then Back to Home; To review is caught up.
+  await expect(page.getByTestId("review-saved").getByRole("status")).toHaveText(`${count} saved`);
+  await expect(page.getByTestId("keep-reviewing")).toHaveCount(0);
   const done = page.getByTestId("all-caught-up");
-  await expect(done).toContainText("All caught up");
-  await expect(done).toContainText(`${count} saved`);
   // Saved: nothing waits, and the sidebar's count is gone.
   await open(page, "/review");
+  await expect(done).toContainText("All caught up");
   await expect(done).toContainText("Nothing waits for you");
   await expect(page.getByTestId("nav-review-count")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to Home" }).click();

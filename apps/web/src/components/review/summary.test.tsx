@@ -15,7 +15,7 @@ const view = { rows: [], toReview: [], ties: {}, drafts: [], owedToYou: { total:
 test("M7 All caught up still says when Tab didn't hear back from Confirm, as an alert", () => {
   const html = renderToStaticMarkup(
     <TabProvider initial={view}>
-      <AllCaughtUp confirmed={null} note="Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." />
+      <AllCaughtUp note="Tab didn't hear back from Confirm, and can't check right now. Reload to see what was saved." />
     </TabProvider>,
   );
   expect(html).toContain('role="alert"');
