@@ -17,10 +17,11 @@
  * `party` is who the money went to or came from, when the name says: the
  * money-in card matches it to your people by exact name, never by a guess.
  *
- * Both are read as a person would write them (`displayName`: "SAM P PARK" is
- * "Sam P Park"), here and only here, so every screen, list and offer says a
- * name one way ("Add 'Sam P Park' as a new person" under "Sam P Park paid
- * you"). Matching a name never depends on its case (`sameName`).
+ * A person's name is read as a person writes it (`personName`: a sender the bank shouts, "SAM P PARK", is "Sam P
+ * Park"), here and only here, so every screen and offer says it one way ("Add 'Sam P Park' as a new person" under
+ * "Sam P Park paid you"). A merchant's name is never changed: it's Plaid's merchant name when it sends one (cased
+ * as the merchant writes it, stored as the row's merchant at sync), else the bank's own text, as sent ("AMC",
+ * "CVS", "MTA*NYCT PAYGO"). Matching a name never depends on its case (`sameName`).
  */
 export interface RowName {
   /** What the row is called on every screen. */
@@ -41,7 +42,10 @@ const VENMO_OWN = /\b(?:transfer|fee|cash ?out|add(?:ed)? (?:money|funds))\b/i;
 
 export function readRowName(name: string, account: "venmo" | "checking" | "credit"): RowName {
   const read = readName(name.trim(), account);
-  return { ...read, name: displayName(read.name), party: read.party === null ? null : displayName(read.party) };
+  if (read.party === null) return read;
+  const party = personName(read.party);
+  // A Venmo row with a person reads as the person; a bank row keeps the bank's words ("Zelle from SAM P PARK").
+  return { ...read, party, ...(account === "venmo" ? { name: party } : {}) };
 }
 
 function readName(trimmed: string, account: "venmo" | "checking" | "credit"): RowName {
@@ -58,17 +62,18 @@ function readName(trimmed: string, account: "venmo" | "checking" | "credit"): Ro
 }
 
 /**
- * A name as a person would write it, where the bank shouts: "MORGAN DIAZ" → "Morgan Diaz", "VENMO PAYMENT" → "Venmo
- * Payment". A name with any lowercase letter is left exactly as it is (its capitals are on purpose: "BofA", "IKEA
- * Brooklyn"). For reading only: the row itself is never changed (rule 1).
+ * A person's name as a person would write it, where the bank shouts: "MORGAN DIAZ" → "Morgan Diaz", "SAM P PARK" →
+ * "Sam P Park". A name with any lowercase letter is left exactly as it is (its capitals are on purpose: "McKenzie",
+ * "DeShawn"). Only ever a person's name (a Zelle or Venmo sender): a merchant's capitals can be its name ("AMC",
+ * "CVS"), so a merchant is never run through this. For reading only: the row itself is never changed (rule 1).
  */
-export function displayName(name: string): string {
+export function personName(name: string): string {
   if (/\p{Ll}/u.test(name) || !/\p{Lu}{2}/u.test(name)) return name;
-  // Each word's first letter, after a space, a dash, a slash, "&", ".", "(", a quote, a card reader's "*" or "#". After an
+  // Each word's first letter, after a space, a dash, a slash, "&", ".", "(", a card reader's "*" or "#". After an
   // apostrophe only in a name's own prefix, O', D' or L' before a word (O'Brien, D'Angelo, L'Occitane): one short
   // list, never a guess, so a possessive or a contraction keeps its case (Joe's, I'll, We're, Dunkin').
   return name
     .toLowerCase()
-    .replace(/(^|[\s\-/&.(*#"])(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/(^|[\s\-/&.(*#])(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
     .replace(/(^|[\s\-/&.(*#])([ODL]['’])(\p{Ll})(?=\p{Ll})/gu, (_, edge: string, prefix: string, letter: string) => edge + prefix + letter.toUpperCase());
 }

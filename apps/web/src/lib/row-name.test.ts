@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
-import { displayName, readRowName } from "./row-name";
+import { personName, readRowName } from "./row-name";
 
 const venmo = (name: string) => readRowName(name, "venmo");
 
@@ -26,8 +26,8 @@ describe("N1 a row's name: a Venmo row's person and note read apart, and who a Z
     const note = text.map((s) => s.trim()).filter((s) => s.length > 0);
     await fc.assert(
       fc.property(name, note, (n, t) => {
-        expect(venmo(`${n} "${t}"`)).toEqual({ name: displayName(n), note: t, party: displayName(n) });
-        expect(venmo(n)).toMatchObject({ name: displayName(n), note: null });
+        expect(venmo(`${n} "${t}"`)).toEqual({ name: personName(n), note: t, party: personName(n) });
+        expect(venmo(n)).toMatchObject({ name: personName(n), note: null });
       }),
     );
   });
@@ -39,21 +39,32 @@ describe("N1 a row's name: a Venmo row's person and note read apart, and who a Z
 
   test("N1 X3 a bank's Zelle row keeps its name, and says who it's with (and that it's Zelle); other bank rows name no one, quotes and all", () => {
     expect(readRowName("Zelle from Alex Chen", "checking")).toEqual({ name: "Zelle from Alex Chen", note: null, party: "Alex Chen", via: "Zelle" });
-    expect(readRowName("Zelle payment from ALEX CHEN WFCT0Q2K3ZX9", "checking")).toMatchObject({ party: "Alex Chen" });
+    expect(readRowName("Zelle payment from ALEX CHEN WFCT0Q2K3ZX9", "checking")).toMatchObject({ name: "Zelle payment from ALEX CHEN WFCT0Q2K3ZX9", party: "Alex Chen" });
     expect(readRowName("Zelle payment to Sam Park Conf# 7ab3c", "checking")).toMatchObject({ party: "Sam Park" });
     expect(readRowName("Zelle to Jordan Lee", "checking")).toMatchObject({ party: "Jordan Lee" });
-    expect(readRowName('JOE "THE ART OF" COFFEE', "credit")).toEqual({ name: 'Joe "The Art Of" Coffee', note: null, party: null });
+    expect(readRowName('JOE "THE ART OF" COFFEE', "credit")).toEqual({ name: 'JOE "THE ART OF" COFFEE', note: null, party: null });
     expect(readRowName("Mobile deposit", "checking")).toMatchObject({ party: null });
   });
 });
 
-describe("X11 one name, one spelling: a row's name and who it's with are read as a person writes them, once, where the row is read", () => {
-  test("a shouted bank name and its Zelle sender read the same on every screen (MTA*NYCT PAYGO is Mta*Nyct Paygo everywhere)", () => {
-    expect(readRowName("MTA*NYCT PAYGO", "credit").name).toBe("Mta*Nyct Paygo");
-    // The money-in card's title and its "Add … as a new person" both read the sender from here: one spelling.
+describe("X11 one function reads a row's name: a person's name as a person writes it, a merchant's exactly as sent", () => {
+  test("a merchant's capitals are its name: AMC stays AMC, CVS stays CVS, MTA*NYCT PAYGO stays as the bank sent it", () => {
+    expect(readRowName("AMC", "credit")).toEqual({ name: "AMC", note: null, party: null });
+    expect(readRowName("CVS", "credit").name).toBe("CVS");
+    expect(readRowName("MTA*NYCT PAYGO", "credit").name).toBe("MTA*NYCT PAYGO");
+    expect(readRowName("TOYOTA FINANCIAL", "checking").name).toBe("TOYOTA FINANCIAL");
+    // Plaid's merchant name (stored as the row's merchant when it sends one) is read exactly as it's cased.
+    expect(readRowName("AMC Theatres", "credit").name).toBe("AMC Theatres");
+  });
+
+  test("a Zelle or Venmo sender the bank shouts reads as a person writes it, in the card's title and in Add alike", () => {
+    // The bank row keeps the bank's words; the person read out of them is title-cased.
     expect(readRowName("Zelle from SAM P PARK", "checking")).toEqual({ name: "Zelle from SAM P PARK", note: null, party: "Sam P Park", via: "Zelle" });
+    // A Venmo row reads as its person.
     expect(readRowName('SAM P PARK "rent"', "venmo")).toMatchObject({ name: "Sam P Park", party: "Sam P Park", note: "rent" });
+    // Venmo's own words name no one and stay as sent.
+    expect(readRowName("STANDARD TRANSFER", "venmo")).toEqual({ name: "STANDARD TRANSFER", note: null, party: null });
     // A name with its own lowercase keeps its capitals.
-    expect(readRowName("IKEA Brooklyn", "credit").name).toBe("IKEA Brooklyn");
+    expect(readRowName("Zelle from DeShawn McKenzie", "checking").party).toBe("DeShawn McKenzie");
   });
 });

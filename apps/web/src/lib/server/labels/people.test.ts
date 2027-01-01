@@ -33,8 +33,7 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     const v = view.rows.find((r) => r.row.id === venmo)?.row;
     expect(v?.name).toBe("Sam Park");
     expect(v?.venmoNote).toBe("pizza night 🍕");
-    // Its quotes stay in its name (read as a person writes it, X11).
-    expect(view.rows.find((r) => r.row.id === bank)?.row).toMatchObject({ name: 'Joe "The Art Of" Coffee' });
+    expect(view.rows.find((r) => r.row.id === bank)?.row).toMatchObject({ name: 'JOE "THE ART OF" COFFEE' });
     expect(view.rows.find((r) => r.row.id === bank)?.row.venmoNote).toBeUndefined();
     expect(suggestPayback(view.state.ledger, venmo, NEW_YORK)?.person).toBe(d.person("sam"));
     // A bank's "Zelle from Alex Chen" is matched to Alex, by the same reader.
