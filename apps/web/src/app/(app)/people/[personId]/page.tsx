@@ -15,7 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import { calendarNow } from "@/lib/server/clock";
 import type { PersonItem } from "@/lib/labels/sheets";
-import { owedBeforeTabLabel, paidHowWords } from "@/lib/labels/words";
+import { owedBeforeTabLabel, paidHowWords, sentence } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { EditPayment, GoesBy, PersonActions, PersonButtons, PersonUnlink } from "@/components/people/person-actions";
@@ -87,7 +87,7 @@ export default async function PersonPage({
                   item.kind === "link" ? (
                     <li key={item.key} className="flex items-center gap-3">
                       <CircleCheck className="size-4.5 shrink-0 text-positive" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{item.what}</span>
+                      <span className="min-w-0 flex-1 truncate">{sentence(item.what)}</span>
                       <Money cents={item.amount} />
                     </li>
                   ) : null,

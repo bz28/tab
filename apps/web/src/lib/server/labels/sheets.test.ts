@@ -264,6 +264,10 @@ describe.skipIf(!serverUrl)("the sheets", () => {
       ["Los Tacos No. 1", 4000, 0],
     ]);
     expect(result.sheet?.left).toBe(7000);
+    // N14 on his page, the same debt inside a line: "for what Alex owed before Tab", never a capital mid-line.
+    await d.ok({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
+    const lines = personSheet(await d.state(), d.person("alex"))?.items.filter((i) => i.kind === "link").map((i) => (i.kind === "link" ? i.what : ""));
+    expect(lines).toContain("what Alex owed before Tab");
   });
 
   test("C15 picks without amounts fill in tick order; one you typed stays as typed", async () => {

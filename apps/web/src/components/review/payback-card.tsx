@@ -264,7 +264,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
                         {on && <Check className="size-4" strokeWidth={3} />}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : owedBeforeTabLabel(nameOf(person))}</span>
+                        <span className="truncate">{"rowId" in s.share ? `${firstName(nameOf(person))}'s share of ${what}` : what}</span>
                         <span className="text-caption text-muted-foreground">
                           {date ? formatDay(date, thisYear, { weekday: true }) : ""}
                           {on && pick && pick.amount < s.open ? ` · ${formatCents(s.open - pick.amount)} stays open` : ""}
