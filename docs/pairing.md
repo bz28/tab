@@ -11,7 +11,7 @@ flowchart LR
   T --> C["Tie card (PR 8):<br/>pickTie(row, pick or neither)"]
   P --> V["hidden row: Transfer, out of totals<br/>and out of To review (G9)"]
   U["Unpair, neither,<br/>or undo of Tab's pair"] --> A["kept apart:<br/>never paired again on its own (D7)"]
-  R -->|"first: a side the bank dropped<br/>or replaced (D12), an old card rule (D9)"| X["unpair, who: sync<br/>(nothing kept apart for a dropped side)"]
+  R -->|"first: a side the bank dropped<br/>or replaced (D12), an old card rule (D9)"| X["unpair, who: sync<br/>(nothing kept apart for a dropped side;<br/>a pair you made on a pending side waits,<br/>turned around if that side counted, D15)"]
   X --> F
 ```
 
@@ -21,6 +21,7 @@ flowchart LR
 | `runPairingIn`, `runPairing` | `apps/web/src/lib/server/labels/write-path.ts` | The sync's run (`syncItem` calls `runPairingIn` in its own transaction, right after the rows): first the pairs that no longer hold come apart (a side the bank dropped or replaced, D12; a card pair an older rule made that the rule no longer allows, D9), then every pair the rules find, each through the write path in one batch (one entry each, the checks once); returns the ties left; running it twice changes nothing |
 | `pickTie`, `unpair`, `pairTransfer`, `keepPair` | `apps/web/src/lib/labels/changes.ts` | Your side: pick a tie's match (or neither), unpair, pair by hand, keep a pair whose amounts came to differ |
 | `pairQuestions`, `pairChecks` | `apps/web/src/lib/labels/pair-check.ts` | Pairs Tab asks about, derived on every read: two rows that now differ in amount and that you haven't kept at these amounts (D14, on the hidden row, at once), and a pair you made whose pending side the bank dropped and never posted (D15, on the side still here, 7 days after the drop, `transactions.removed_at`); `pairChecks` is what's asked now, `pairQuestions` every open one (an answer to it stands) |
+| `turnPair` | `apps/web/src/lib/labels/changes.ts` | The sync's, in `runPairingIn`: a pair you made whose counted side the bank dropped while pending turns around at once, the dropped row hidden and its type, category and split carried to the side still here (`carryOver`), so the money counts once while it waits (D15) |
 | `waitsForPosted` | `apps/web/src/lib/labels/pair-check.ts` | A pair with a pending side the bank dropped and no posted side taken back: the sync keeps it when you made it, the write path's checks let it be, and D15 asks about it |
 | `findPairs`, `pickTie` | `apps/web/src/lib/server/labels/actions.ts` | The server actions the screens call |
 | `transactions.named_account`, `labels.apart` | `packages/db` | The account a Venmo row names (as the provider sent it), rows kept apart |
