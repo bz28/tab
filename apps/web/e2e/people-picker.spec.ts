@@ -126,7 +126,7 @@ test("S6 the Split sheet finds anyone with the same picker, and Save keeps its o
   await expect(page.getByTestId("split-line").filter({ hasText: "Priya Shah" })).toBeVisible();
 });
 
-test("W13 the faces are in one order on every screen that picks people: To review's card, Add's Who was this for?, and Who is this? on money in", async ({ page, workerEmail }) => {
+test("W14 the faces are in one order on every screen that picks people: To review's card, Add's Who was this for?, and Who is this? on money in", async ({ page, workerEmail }) => {
   await openReview(page, workerEmail);
   const names = async () => (await faces(page).getByRole("checkbox").all()).map((f) => f.getAttribute("aria-label"));
   const onCard = await Promise.all(await names());

@@ -27,7 +27,7 @@ test("X3 a card's tile is drawn from the row's name, the same as on every other 
   expect(head).not.toBe(await render(<MerchantTile name="Riley Stone paid you · Zelle" size="lg" />));
 });
 
-test("W14 the sticky button bar paints its backdrop on a layer of its own, never its own background: no seam at its edges at any zoom", async () => {
+test("W15 the sticky button bar paints its backdrop on a layer of its own, never its own background: no seam at its edges at any zoom", async () => {
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);
