@@ -3,7 +3,7 @@ import "server-only";
 import { findRow, ME, senderMatch } from "@tab/ledger";
 
 import { purchasesFor, refundChoices } from "@/lib/labels/lists";
-import { moneyInRows, openBalances, pairChoices, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInFor, openBalances, pairChoices, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -53,7 +53,7 @@ export async function personScreen(personId: string) {
   const sheet = personSheet(state, personId);
   if (!sheet) return null;
   const venmoHandle = state.ledger.people.find((p) => p.id === personId)?.venmoHandle ?? null;
-  return { ...sheet, venmoHandle, moneyIn: moneyInRows(state), startDate: state.startDate };
+  return { ...sheet, venmoHandle, moneyIn: moneyInFor(state, personId), startDate: state.startDate };
 }
 
 export async function peopleScreen() {

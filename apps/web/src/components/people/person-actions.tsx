@@ -389,36 +389,50 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             {rows.length === 0 ? (
               <p className="py-4 text-center text-muted-foreground">{facts.moneyIn.length === 0 ? "No money in to link." : `Nothing named “${q.trim()}”.`}</p>
             ) : (
-              <ul aria-label="Money in" className="-mx-1 flex max-h-[20rem] flex-col divide-y overflow-y-auto overscroll-contain px-1">
-                {rows.map((m) => (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void run(
-                          {
-                            kind: "linkToPerson",
-                            paymentRowId: m.id,
-                            person: facts.person,
-                          },
-                          `Linked ${m.name} to ${first}`,
-                        )
-                      }
-                      className="tap flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate font-medium">{m.name}</span>
-                        <span className="truncate text-caption text-muted-foreground">
-                          {formatDay(m.date, thisYear, { weekday: true })} · {m.account}
-                          {m.left < m.amount ? ` · ${formatCents(m.left)} left` : ""}
-                        </span>
-                      </span>
-                      <Money cents={m.left} className="text-positive tabular-nums" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              // Theirs first (their own name, a name they go by, or already linked to them), then every other payment:
+              // one scroll, in date order within each, nothing ranked.
+              <div className="-mx-1 flex max-h-[24rem] flex-col gap-3 overflow-y-auto overscroll-contain px-1">
+                {[
+                  { key: "theirs", title: `${first}'s payments`, list: rows.filter((m) => m.theirs) },
+                  { key: "other", title: rows.some((m) => m.theirs) ? "Other money in" : null, list: rows.filter((m) => !m.theirs) },
+                ]
+                  .filter((g) => g.list.length > 0)
+                  .map((g) => (
+                    <section key={g.key} aria-label={g.title ?? "Money in"} data-testid={`money-in-${g.key}`} className="flex flex-col">
+                      {g.title && <h3 className="pt-1 text-caption font-semibold text-muted-foreground">{g.title}</h3>}
+                      <ul aria-label={g.title ?? "Money in"} className="flex flex-col divide-y">
+                        {g.list.map((m) => (
+                          <li key={m.id}>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(
+                                  {
+                                    kind: "linkToPerson",
+                                    paymentRowId: m.id,
+                                    person: facts.person,
+                                  },
+                                  `Linked ${m.name} to ${first}`,
+                                )
+                              }
+                              className="tap flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
+                            >
+                              <span className="flex min-w-0 flex-1 flex-col">
+                                <span className="truncate font-medium">{m.name}</span>
+                                <span className="truncate text-caption text-muted-foreground">
+                                  {formatDay(m.date, thisYear, { weekday: true })} · {m.account}
+                                  {m.left < m.amount ? ` · ${formatCents(m.left)} left` : ""}
+                                </span>
+                              </span>
+                              <Money cents={m.left} className="text-positive tabular-nums" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+              </div>
             )}
           </>
         )

@@ -22,6 +22,7 @@ import {
   purchaseDate,
   sameRef,
   scanLedger,
+  senderOf,
   suggestSplits,
   indexLedger,
   type LedgerIndex,
@@ -286,28 +287,28 @@ function refDate(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(
   return row ? purchaseDate(row, NEW_YORK) : "";
 }
 
-/** A payment the share sheet can link from, with what's left on it. */
+/** A payment the share sheet and a person's Paid me back can link from, with what's left on it. */
 export interface MoneyIn extends RowLine {
   left: Cents;
-  /** Sent by (or already linked to) this person: listed first. */
+  /** Theirs: sent by this person as Tab knows them (their own name, or a name you told it they go by), or already linked to them. Listed first. */
   theirs: boolean;
 }
 
 /**
- * Money in from any account that could pay a share back (`canPayBack`: a
- * payback or income, or a transfer from before your start date, linked by
- * hand), not paired as the same money, and with something left. Newest first,
- * with the person's own first (named on the row, or already linked to them).
+ * Every payment that could pay this person back (`moneyInRows`), theirs first, each part newest first. Theirs is the
+ * one rule Tab knows who sent money by (`senderOf`: exactly their name, or a name you told it they go by, never a
+ * guess from part of a name), or a payment already linked to them. The rest follow, so a friend's payment for them
+ * can still be picked.
  */
 export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
   const ledger = state.ledger;
-  const p = ledger.people.find((x) => x.id === person);
-  const names = p ? [p.name.toLowerCase(), ...p.name.toLowerCase().split(/\s+/).filter((w) => w.length > 2)] : [];
+  const at = scanLedger(ledger);
   return moneyInRows(state)
     .map((m): MoneyIn => {
-      const named = names.some((n) => m.name.toLowerCase().includes(n));
+      const row = at.row(m.id);
+      const sent = !!row && senderOf(ledger, row) === person;
       const linked = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === m.id && startingPerson(state, s.share) === person);
-      return { ...m, theirs: named || linked };
+      return { ...m, theirs: sent || linked };
     })
     .sort((a, b) => (a.theirs !== b.theirs ? (a.theirs ? -1 : 1) : 0));
 }
@@ -316,7 +317,6 @@ export function moneyInFor(state: TabState, person: PersonId): MoneyIn[] {
  * Every payment that could still pay someone back, newest first and nothing
  * else: money in that's a payback or income, not a transfer or refund, not
  * the hidden side of a pair, not dropped by the bank, with something left.
- * A person's "Paid me back · Link a transaction" lists exactly these.
  */
 export function moneyInRows(state: TabState): MoneyIn[] {
   const ledger = state.ledger;
