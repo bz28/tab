@@ -188,9 +188,10 @@ test("J8 cancelling a disconnect changes nothing, and the next one starts from K
 });
 
 test("J8 Categories opens from Accounts and leads back", async ({ page }) => {
-  await page.getByRole("link", { name: /Categories/ }).click();
+  // Accounts' own link (the laptop's sidebar lists Categories too, Y11).
+  await page.locator("main").getByRole("link", { name: /Categories/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
-  await page.getByRole("link", { name: "Accounts", exact: true }).first().click();
+  await page.locator("main header").getByRole("link", { name: "Accounts", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Accounts" })).toBeVisible();
 });
 
