@@ -10,6 +10,7 @@ import { categoryColorClass, CategoryDot } from "@/components/category-dot";
 import { Term } from "@/components/info-tip";
 import { Avatar } from "@/components/avatar";
 import { ReviewBar } from "@/components/home/review-bar";
+import { VenmoNudge } from "@/components/home/venmo-nudge";
 import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
@@ -228,28 +229,18 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                       <Link href={`/people/${encodeURIComponent(p.person)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">
                         <Avatar name={p.name} size="md" />
                         <span className="flex min-w-0 flex-col gap-0.5">
-                          <span className="truncate font-semibold">{p.name}</span>
+                          <span className="font-semibold break-words">{p.name}</span>
                           <span className="text-caption text-muted-foreground">{p.what}</span>
                         </span>
                       </Link>
                       <span className="flex shrink-0 flex-col items-end gap-1.5">
                         <Money cents={p.owes} className="font-semibold text-attention" />
-                        {/* Remind for everyone who owes you; without a Venmo username, a way to add one in its place. */}
-                        {remind ? (
+                        {/* Remind for everyone whose Venmo username you saved; the rest share one line under the list. */}
+                        {remind && (
                           <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-[0.75rem]">
                             <a href={remind} target="_blank" rel="noopener noreferrer" aria-label={`Remind ${p.name}: request ${formatCents(p.owes)} on Venmo`}>
                               Remind
                             </a>
-                          </Button>
-                        ) : (
-                          <Button asChild variant="outline" size="sm" className="h-8 px-3.5 text-[0.75rem]">
-                            <Link
-                              href={`/people/${encodeURIComponent(p.person)}?venmo=1`}
-                              data-testid="add-venmo"
-                              aria-label={`Add ${p.name}'s Venmo username, to remind them on Venmo`}
-                            >
-                              Add Venmo username
-                            </Link>
                           </Button>
                         )}
                       </span>
@@ -257,6 +248,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                   );
                 })}
               </ul>
+              <VenmoNudge owing={home.owing} />
               {home.oldest && (
                 <p data-testid="owed-oldest" className="text-caption text-muted-foreground">
                   Oldest: {home.oldest.what}, {formatDay(home.oldest.date, thisYear, { weekday: true })} ·{" "}
