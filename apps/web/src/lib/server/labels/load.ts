@@ -28,7 +28,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
     // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
     tx
-      .select({ id: s.accounts.id, name: s.accounts.name, mask: s.accounts.mask, type: s.accounts.type, institutionId: s.plaidItems.institutionId })
+      .select({ id: s.accounts.id, name: s.accounts.name, mask: s.accounts.mask, type: s.accounts.type, institutionId: s.plaidItems.institutionId, bank: s.plaidItems.institutionName })
       .from(s.accounts)
       .innerJoin(s.plaidItems, eq(s.plaidItems.id, s.accounts.plaidItemId))
       .where(mine(s.accounts))
@@ -184,7 +184,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       settlements: sortSettlements(settlements, settledAt),
       senderNames: senderNames.map((n) => ({ name: n.name, person: n.personId })),
     },
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name, mask: a.mask, kind: accountKind(a) })),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, mask: a.mask, kind: accountKind(a), bank: a.bank })),
     categories: categories.map(
       (c): Category => ({
         id: c.id,

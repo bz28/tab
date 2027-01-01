@@ -174,6 +174,11 @@
   }
   html {
     -webkit-tap-highlight-color: transparent;
+    /* The browser's own parts (scrollbars, date and select controls) follow the theme: at night they're dark too, never a white track. */
+    color-scheme: light;
+    @media (prefers-color-scheme: dark) {
+      color-scheme: dark;
+    }
   }
   body {
     @apply bg-background text-foreground text-body antialiased;

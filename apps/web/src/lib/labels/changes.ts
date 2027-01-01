@@ -81,6 +81,7 @@ import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, t
 import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
+import { formatCount } from "@/lib/counts";
 
 /** What a payback paid for: a purchase, a starting balance, or what they owed before Tab that isn't in Tab yet (`beforeTab`). */
 export type PaidBackPick = PaidFor | { beforeTab: true; amount: Cents };
@@ -787,7 +788,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         // Neither: it counts on its own, and Tab won't offer these matches again.
         const apart = candidates.reduce((s, other) => keepApart(s, row.id, other), state);
         const next = markReviewed(apart, row.id);
-        return { next, what: "Same money", before: `${candidates.length} possible matches`, after: "neither: counts on its own", entityId: row.id, rowId: row.id, loose: [] };
+        return { next, what: "Same money", before: `${formatCount(candidates.length)} possible matches`, after: "neither: counts on its own", entityId: row.id, rowId: row.id, loose: [] };
       }
       const pick = change.pick;
       if (!candidates.includes(pick)) return "That isn't one of the matches";
@@ -797,7 +798,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       if (typeof paired === "string") return paired;
       const picked = findRow(ledger, pick);
       const after = picked ? `paired with ${picked.name} ${signedMoney(picked.amount)}` : paired.after;
-      return { ...paired, next: markReviewed(paired.next, row.id), before: `${candidates.length} possible matches`, after, entityId: row.id, rowId: row.id };
+      return { ...paired, next: markReviewed(paired.next, row.id), before: `${formatCount(candidates.length)} possible matches`, after, entityId: row.id, rowId: row.id };
     }
     case "createCategory": {
       const problem = nameProblem(change.name, activeCategories(state).map((c) => c.name));
@@ -1011,7 +1012,7 @@ function planArchive(state: TabState, category: Category, change: Extract<Change
   if (moving.length === 0) return { next: { ...state, categories }, what, before: category.name, after: category.name, entityId: category.id, loose: [] };
   const bankMap = { ...state.bankMap, ...Object.fromEntries(moving.map(([name]) => [name, bankTo])) };
   const next = remapBank({ ...state, categories }, bankMap);
-  const after = `${category.name}; the bank's ${moving.length === 1 ? bankWords(moving[0]![0]) : `${moving.length} categories`} now ${moving.length === 1 ? "lands" : "land"} in ${categoryName(state, bankTo)}`;
+  const after = `${category.name}; the bank's ${moving.length === 1 ? bankWords(moving[0]![0]) : `${formatCount(moving.length)} categories`} now ${moving.length === 1 ? "lands" : "land"} in ${categoryName(state, bankTo)}`;
   return { next, what, before: category.name, after, entityId: category.id, loose: [] };
 }
 
@@ -1057,7 +1058,7 @@ function planDefaults(state: TabState, ctx: PlanContext): Outcome {
     mapped++;
   }
   const next = withBankMap({ ...state, categories }, bankMap);
-  return { next, what: "Starting categories", before: "none", after: `${made} categories, ${mapped} from your bank`, entityId: ctx.newId(), loose: [] };
+  return { next, what: "Starting categories", before: "none", after: `${formatCount(made)} categories, ${formatCount(mapped)} from your bank`, entityId: ctx.newId(), loose: [] };
 }
 
 /** Merge one category into another: its rows, bank mappings and children move; it's gone from every list. */

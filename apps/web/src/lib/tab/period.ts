@@ -2,7 +2,7 @@
  * The period Home shows: a week, a month, a quarter, a year or a custom range,
  * kept in the address (`?p=quarter&from=2026-10-01`) so Back and a shared link
  * land on the same numbers, and the date presets Activity offers (This week,
- * Last month…), which are these same periods. Calendar days only
+ * Last month…): these same periods, and the last 30 days. Calendar days only
  * (`YYYY-MM-DD`, New York time); no money here. A week runs Sunday to Saturday.
  */
 import { daysBetween, isLocalDate, type LocalDate } from "@tab/ledger";
@@ -145,21 +145,38 @@ export function periodLabel(period: Period): string {
   }
 }
 
-/** Activity's quick date ranges, the same periods as Home's: this and last week, this and last month, this year. */
+/** How many days "Last 30 days" covers, today included. */
+const RECENT_DAYS = 30;
+
+/**
+ * Activity's quick date ranges: the same periods as Home's (this and last week, this and last month, this and last
+ * year), and the last 30 days, today included (Dec 2 – Dec 31 on Dec 31).
+ */
 export function datePresets(today: LocalDate): { label: string; period: Period }[] {
   return [
     { label: "This week", period: periodAround("week", today) },
     { label: "Last week", period: shiftPeriod(periodAround("week", today), -1) },
+    { label: "Last 30 days", period: { kind: "custom", from: addDays(today, -(RECENT_DAYS - 1)), to: today } },
     { label: "This month", period: periodAround("month", today) },
     { label: "Last month", period: shiftPeriod(periodAround("month", today), -1) },
     { label: "This year", period: periodAround("year", today) },
+    { label: "Last year", period: shiftPeriod(periodAround("year", today), -1) },
   ];
+}
+
+/**
+ * The preset these days are, if any. A calendar period wins over Last 30 days when both are the same days (on Nov 30,
+ * Last 30 days is all of November): it's named This month, as Home names it.
+ */
+export function presetFor(from: LocalDate | null, to: LocalDate | null, today: LocalDate): { label: string; period: Period } | undefined {
+  const same = datePresets(today).filter((p) => p.period.from === from && p.period.to === to);
+  return same.find((p) => p.period.kind !== "custom") ?? same[0];
 }
 
 /** A range in words: its preset's name when it's one ("Last month"), else its days ("Nov 3 – Nov 28"). */
 export function rangeWords(from: LocalDate | null, to: LocalDate | null, today: LocalDate): string {
   const thisYear = today.slice(0, 4);
-  if (from && to) return datePresets(today).find((p) => p.period.from === from && p.period.to === to)?.label ?? formatRange(from, to, thisYear);
+  if (from && to) return presetFor(from, to, today)?.label ?? formatRange(from, to, thisYear);
   if (from) return `From ${formatRange(from, from, thisYear)}`;
   return to ? `Up to ${formatRange(to, to, thisYear)}` : "Any time";
 }

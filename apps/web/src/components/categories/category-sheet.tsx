@@ -12,6 +12,7 @@ import { bankWords } from "@/lib/labels/words";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { activeCategories } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
+import { countOf, formatCount } from "@/lib/counts";
 
 /** Create a category, or change one: name, color, where it sits, merge, archive. */
 export function CategorySheet({
@@ -37,13 +38,13 @@ export function CategorySheet({
 }
 
 /** "1 payment", "3 payments". */
-export const paymentsWord = (n: number) => (n === 1 ? "1 payment" : `${n} payments`);
+export const paymentsWord = (n: number) => countOf(n, "payment");
 
 type Where = "save" | "merge" | "archive";
 
 /** What a merge moves, in words: "Its 2 payments and the category under it move there, and Travel goes away." */
 function mergeHint(name: string, payments: number, under: number): string {
-  const moving = [payments > 0 && `its ${paymentsWord(payments)}`, under > 0 && `the ${under === 1 ? "category" : `${under} categories`} under it`].filter(Boolean);
+  const moving = [payments > 0 && `its ${paymentsWord(payments)}`, under > 0 && `the ${under === 1 ? "category" : countOf(under, "category", "categories")} under it`].filter(Boolean);
   if (moving.length === 0) return `It has no payments, so nothing moves; ${name} goes away. You can undo it.`;
   const what = moving.join(" and ");
   const verb = payments === 1 && under === 0 ? "moves" : "move";
@@ -217,7 +218,7 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
                 </p>
                 {landing.length > 0 && (
                   <Field
-                    label={`${landing.length === 1 ? "1 bank category lands" : `${landing.length} bank categories land`} here. Move ${landing.length === 1 ? "it" : "them"} to`}
+                    label={`${landing.length === 1 ? "1 bank category lands" : `${formatCount(landing.length)} bank categories land`} here. Move ${landing.length === 1 ? "it" : "them"} to`}
                     hint={`The bank's ${landing.join(", ")}: new payments go there. Payments already here keep theirs.`}
                   >
                     <select value={bankTo} onChange={(e) => setBankTo(e.target.value)} className={inputClass}>
@@ -237,7 +238,7 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
                   disabled={saving}
                   onClick={() => void run("archive", [{ kind: "archiveCategory", id: existing.id, archived: true, bankTo: bankTo || null }])}
                 >
-                  {under.length > 0 ? `Archive ${existing.name} and the ${under.length} under it` : `Archive ${existing.name}`}
+                  {under.length > 0 ? `Archive ${existing.name} and the ${formatCount(under.length)} under it` : `Archive ${existing.name}`}
                 </Button>
               </section>
             </div>

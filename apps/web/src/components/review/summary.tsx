@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -14,6 +14,7 @@ import { SAVE_CHANGES_NUMBERS } from "@/lib/labels/words";
 import { readyToSave, SUMMARY_GROUPS, type QueueCard, type SaveLine, type SummaryGroup } from "@/lib/tab/review";
 import { useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /** A line Save wrote: what it said, and the answer itself (for Save's Undo, which puts it back as it was). */
 export type SavedLine = SaveLine;
@@ -78,7 +79,9 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
     };
   }, [ids, store]);
 
-  const groups = useMemo(() => SUMMARY_GROUPS.map((g) => ({ group: g, lines: lines.filter((l) => l.group === g) })).filter((g) => g.lines.length > 0), [lines]);
+  // Cheap, so worked out on each render: a useMemo on `lines` never held (they are rebuilt every render), and the
+  // react-hooks lint refuses it.
+  const groups = SUMMARY_GROUPS.map((g) => ({ group: g, lines: lines.filter((l) => l.group === g) })).filter((g) => g.lines.length > 0);
   const toDo = queue.filter((c) => !c.draft).length;
 
   return (
@@ -86,7 +89,7 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
       <div className="flex flex-col gap-1">
         <h1 className="text-heading font-semibold tracking-tight">Ready to save</h1>
         <p className="text-muted-foreground">
-          {SAVE_CHANGES_NUMBERS} Tap one to change it{toDo > 0 ? `; ${toDo} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
+          {SAVE_CHANGES_NUMBERS} Tap one to change it{toDo > 0 ? `; ${formatCount(toDo)} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
         </p>
       </div>
 
@@ -100,7 +103,7 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
       {/* On a phone Save stays in reach at the bottom of the screen, however long the list; on a laptop it ends the list. */}
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <Button data-testid="confirm" size="lg" className="h-13 rounded-full text-title" aria-busy={busy || undefined} onClick={onSave}>
-          {busy ? "Saving…" : `Save ${count}`}
+          {busy ? "Saving…" : `Save ${formatCount(count)}`}
         </Button>
       </div>
     </div>
@@ -122,7 +125,7 @@ function SummaryLines({
       {groups.map(({ group, lines: ls }) => (
         <section key={group} aria-label={group} className="flex flex-col gap-1">
           <h2 className={cn("px-1 text-caption font-semibold", group === "Still no category" ? "text-attention" : "text-muted-foreground")}>
-            {group} · {ls.length}
+            {group} · {formatCount(ls.length)}
           </h2>
           {group === "Still no category" && onOpen && <p className="px-1 text-caption text-muted-foreground">Tap one to pick its category, or save it as it is.</p>}
           <ul className="flex flex-col divide-y rounded-[18px] border bg-card">
@@ -181,14 +184,14 @@ export function Saved({
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <h1 role="status" className="text-heading font-semibold tracking-tight">
-            {lines.length} saved
+            {formatCount(lines.length)} saved
           </h1>
           <p className="text-muted-foreground">They count now, and each one is in its payment&apos;s history.</p>
         </div>
       </div>
       {refused.length > 0 && (
         <p role="alert" data-testid="review-notice" className="text-caption font-medium text-attention">
-          {refused.length} couldn&apos;t be saved and {refused.length === 1 ? "waits" : "wait"} in To review: {refused[0]?.error ?? ""}
+          {formatCount(refused.length)} couldn&apos;t be saved and {refused.length === 1 ? "waits" : "wait"} in To review: {refused[0]?.error ?? ""}
         </p>
       )}
       <section aria-label="What changed" className="flex flex-col gap-3 rounded-[18px] border bg-card p-4 md:p-5">
@@ -201,7 +204,7 @@ export function Saved({
       <div className="flex flex-wrap gap-2.5">
         {left > 0 ? (
           <Button data-testid="keep-reviewing" onClick={onNext}>
-            Keep reviewing · {left} left
+            Keep reviewing · {formatCount(left)} left
           </Button>
         ) : (
           <Button asChild>

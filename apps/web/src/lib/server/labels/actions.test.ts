@@ -140,7 +140,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     undoSave: { entries: [], drafts: [{ rowId: a.row("whole-foods"), draft: { answer: { kind: "splitEven", rowId: a.row("whole-foods"), people: [ME, a.person("alex")] } } }] }, // entries: A's newest
     history: { rowId: a.row("tickets") },
     readScreen: { screen: "row", rowId: a.row("tickets") },
-    moreActivity: { query: "", after: { date: "2026-12-31", row: { id: a.row("tickets"), postedDate: "2026-12-31", name: "Ticketmaster" } } },
+    moreActivity: { query: "", after: { date: "2026-12-31", row: { id: a.row("tickets"), postedDate: "2026-12-31", name: "Ticketmaster", amount: -18000 } } },
     activityCount: `?person=${a.person("alex")}`,
     moneyIn: undefined,
   });

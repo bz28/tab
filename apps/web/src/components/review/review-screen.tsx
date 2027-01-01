@@ -24,6 +24,7 @@ import { PaybackCard } from "./payback-card";
 import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
 import { AllCaughtUp, Saved, Summary, type SavedLine } from "./summary";
+import { formatCount } from "@/lib/counts";
 
 /** Where you are: a card, or the summary. */
 type Place = { card: string } | "summary";
@@ -79,7 +80,7 @@ export function ReviewScreen() {
     setSaving(false);
     if ("failed" in run) return setNotice({ words: run.failed, ok: false });
     const kept = lines.filter((l) => run.confirmed.includes(l.rowId)).map(({ blocked: _, ...l }) => l);
-    if (run.confirmed.length === 0) return setNotice({ words: `${run.refused.length} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false });
+    if (run.confirmed.length === 0) return setNotice({ words: `${formatCount(run.refused.length)} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false });
     setSaved({ lines: kept, run, undo: undoOfSave(store, run, kept) });
     window.scrollTo({ top: 0 });
   };
@@ -100,7 +101,7 @@ export function ReviewScreen() {
     setSaved(null);
     // Exactly as before Save: the summary, with every answer back.
     setPlace("summary");
-    setNotice({ words: `Undone: ${result.restored} not saved yet`, ok: true });
+    setNotice({ words: `Undone: ${formatCount(result.restored)} not saved yet`, ok: true });
   };
   const [sheet, setSheet] = useState(false);
   // A card cleared back to To do opens fresh.
@@ -329,10 +330,10 @@ export function ReviewScreen() {
               type="button"
               data-testid="review-progress"
               onClick={() => setSheet(true)}
-              aria-label={`Card ${index + 1} of ${queue.length}. Show every card`}
+              aria-label={`Card ${formatCount(index + 1)} of ${formatCount(queue.length)}. Show every card`}
               className="tap inline-flex h-11 items-center gap-1 rounded-full bg-secondary px-3 text-caption font-medium tabular-nums md:pointer-events-none md:bg-transparent md:text-muted-foreground"
             >
-              Card {index + 1} of {queue.length}
+              Card {formatCount(index + 1)} of {formatCount(queue.length)}
             </button>
             <div className="-mr-2 flex items-center">
               <button
@@ -369,7 +370,7 @@ export function ReviewScreen() {
             {ready > 0 && (
               // One tap: it saves every answer ready, then shows what it saved (the summary is for the end of a run).
               <Button data-testid="save-all" size="sm" className="tap h-9 rounded-full px-4" aria-busy={saving || undefined} onClick={() => void saveAll()}>
-                {saving ? "Saving…" : `Save ${ready}`}
+                {saving ? "Saving…" : `Save ${formatCount(ready)}`}
               </Button>
             )}
           </div>

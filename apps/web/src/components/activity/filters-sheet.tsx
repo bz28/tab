@@ -6,15 +6,17 @@ import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/tab/screen";
-import { datePresets } from "@/lib/tab/period";
+import { datePresets, presetFor } from "@/lib/tab/period";
 import { useToday } from "@/lib/tab/today";
 import { showWords, useActivityCount } from "@/components/activity/use-activity-count";
-import { activeCategories, NO_CATEGORY, type Filters } from "@/lib/tab/views";
+import { AmountInput } from "@/components/sheets/parts";
+import { centsInput, parseCents } from "@/lib/money";
+import { activeCategories, NO_CATEGORY, sorts, views, type AmountFilter, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
 
-/** Account, dates, type, category and person: edited here, applied on "Show". */
+/** Dates, status, type, amount, account, category, person and the order: edited here, applied on "Show". */
 export function FiltersSheet({
   open,
   onOpenChange,
@@ -40,7 +42,14 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
   const state = tab.state;
   const [draft, setDraft] = useState(filters);
   const set = (patch: Partial<Filters>) => setDraft((d) => ({ ...d, ...patch }));
-  const count = useActivityCount(draft);
+  // The amount as typed, and whether it's at least or exactly that: the filter once it reads as an amount.
+  const [amountIs, setAmountIs] = useState<AmountFilter["is"]>(filters.amount?.is ?? "atLeast");
+  const [amountText, setAmountText] = useState(filters.amount ? centsInput(filters.amount.cents) : "");
+  const [tried, setTried] = useState(false);
+  const typed = amountText.trim() === "" ? null : parseCents(amountText);
+  const amountWrong = amountText.trim() !== "" && typed === null;
+  const withAmount: Filters = { ...draft, amount: typed === null ? null : { is: amountIs, cents: typed } };
+  const count = useActivityCount(withAmount);
   const categories = activeCategories(state);
   const tops = categories.filter((c) => !c.parentId);
 
@@ -48,6 +57,18 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
     <>
       <div className="flex flex-col gap-4">
         <DatesField from={draft.from} to={draft.to} onChange={(from, to) => set({ from, to })} />
+
+        {/* The same choice as the chips over the list. */}
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Status</legend>
+          <div className="flex flex-wrap gap-2">
+            {views.map((v) => (
+              <Chip key={v.value} on={draft.view === v.value} onClick={() => set({ view: v.value })}>
+                {v.value === "all" ? "Any" : v.label}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
 
         <fieldset className="flex flex-col gap-1.5">
           <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Type</legend>
@@ -61,6 +82,25 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
               </Chip>
             ))}
           </div>
+        </fieldset>
+
+        {/* Either way the money went: "at least $50.00" finds a $50.00 payment in or out. */}
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Amount</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip on={amountIs === "atLeast"} onClick={() => setAmountIs("atLeast")}>
+              At least
+            </Chip>
+            <Chip on={amountIs === "exactly"} onClick={() => setAmountIs("exactly")}>
+              Exactly
+            </Chip>
+            <AmountInput label={amountIs === "atLeast" ? "At least this amount" : "Exactly this amount"} value={amountText} onChange={setAmountText} invalid={tried && amountWrong} />
+          </div>
+          {tried && amountWrong && (
+            <p role="alert" className="text-caption text-destructive">
+              Type an amount, like 25.00, or leave it empty for any amount.
+            </p>
+          )}
         </fieldset>
 
         <Field label="Account">
@@ -108,24 +148,51 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
             ))}
           </select>
         </Field>
+
+        {/* The order is yours to pick: newest first unless you ask for the biggest first. */}
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-caption font-medium text-muted-foreground">Order</legend>
+          <div className="flex flex-wrap gap-2">
+            {sorts.map((o) => (
+              <Chip key={o.value} on={draft.sort === o.value} onClick={() => set({ sort: o.value })}>
+                {o.label}
+              </Chip>
+            ))}
+          </div>
+        </fieldset>
       </div>
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button
           variant="ghost"
-          onClick={() => set({ account: null, type: null, category: null, own: false, person: null, from: null, to: null })}
+          onClick={() => {
+            // Every filter this sheet shows goes; the order is how you're looking, and stays, and a Home number's own
+            // rows (`counts`, `groups`), which the sheet doesn't show, stay what they were.
+            set({ view: "all", type: null, account: null, category: null, own: false, person: null, from: null, to: null, amount: null });
+            setAmountText("");
+            setAmountIs("atLeast");
+            setTried(false);
+          }}
         >
           Clear
         </Button>
-        <Button onClick={() => onApply(draft)}>{showWords(count)}</Button>
+        <Button
+          onClick={() => {
+            // Never disabled: an amount that isn't one says so, next to it, once you try.
+            if (amountWrong) return setTried(true);
+            onApply(withAmount);
+          }}
+        >
+          {showWords(count)}
+        </Button>
       </div>
     </>
   );
 }
 
 /**
- * When: Any time, This week, Last week, This month, Last month, This year (the same periods as Home's), or
- * any days in the From and To boxes. Used by Filters and by Activity's date chip.
+ * When: Any time, This week, Last week, Last 30 days, This month, Last month, This year, Last year (the weeks, months
+ * and years are Home's own periods), or any days in the From and To boxes. Used by Filters and by Activity's date chip.
  */
 export function DatesField({
   from,
@@ -146,7 +213,8 @@ export function DatesField({
       <legend className={titled ? "sr-only" : "mb-1.5 text-caption font-medium text-muted-foreground"}>Dates</legend>
       <div className="flex flex-wrap gap-2">
         {presets.map((p) => (
-          <Chip key={p.label} on={from === p.from && to === p.to} onClick={() => onChange(p.from, p.to)}>
+          // One chip is on: the preset these days are named by (This month over Last 30 days on Nov 30).
+          <Chip key={p.label} on={p.from === null ? !from && !to : presetFor(from, to, today)?.label === p.label} onClick={() => onChange(p.from, p.to)}>
             {p.label}
           </Chip>
         ))}

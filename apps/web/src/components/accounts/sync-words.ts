@@ -1,4 +1,5 @@
 import type { LoginStatus } from "@/components/accounts/account";
+import { countOf } from "@/lib/counts";
 
 /**
  * What asking one login to sync now came to. `status` is the login's state
@@ -17,7 +18,7 @@ export type SyncResult = {
 };
 
 /** "3 new payments", "1 new payment". */
-const newPayments = (n: number) => `${n} new ${n === 1 ? "payment" : "payments"}`;
+const newPayments = (n: number) => countOf(n, "new payment");
 
 /** "Chase", "Chase and Amex", "Chase, Amex and BofA". */
 const together = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));

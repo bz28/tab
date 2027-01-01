@@ -4,7 +4,12 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { badgesOf, rowView, byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
+import type { RowType } from "@tab/ledger";
+
+import { accountWords } from "@/lib/labels/state";
+import { parseCents } from "@/lib/money";
+
+import { activeFilterCount, amountMatches, amountWords, badgesOf, biggestFirst, byMonth, filtersFrom, kindOf, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, rowView, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -21,9 +26,90 @@ const entry = (id: string, undoes?: string): HistoryEntry => ({
 
 describe("filters live in the address bar", () => {
   test("they read back the same, and junk is ignored", () => {
-    const filters = { ...noFilters, view: "transfers" as const, q: "tacos", type: "Spending" as const, from: "2026-12-01" };
+    const filters = { ...noFilters, view: "split" as const, q: "tacos", type: "Spending" as const, from: "2026-12-01" };
     expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
-    expect(filtersFrom(new URLSearchParams("view=nope&type=Bogus&from=yesterday"))).toEqual(noFilters);
+    expect(filtersFrom(new URLSearchParams("view=nope&type=Bogus&from=yesterday&atLeast=12.5&exactly=-3&sort=random"))).toEqual(noFilters);
+  });
+
+  test("T14 T16 an amount and the order read back the same; exactly wins over at least", () => {
+    const filters = { ...noFilters, view: "review" as const, amount: { is: "atLeast" as const, cents: 5000 }, sort: "amount" as const };
+    expect(filtersToQuery(filters)).toBe("?view=review&atLeast=5000&sort=amount");
+    expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
+    expect(filtersFrom(new URLSearchParams("exactly=1234&atLeast=5000")).amount).toEqual({ is: "exactly", cents: 1234 });
+    // Any amount the sheet takes (parseCents: a safe integer of cents), however big, the address keeps.
+    const huge = parseCents("12345678901234.56") ?? 0;
+    expect(filtersFrom(new URLSearchParams(filtersToQuery({ ...noFilters, amount: { is: "atLeast", cents: huge } }))).amount).toEqual({ is: "atLeast", cents: huge });
+    // Date order is the default, so it's never in the address.
+    expect(filtersToQuery({ ...noFilters, sort: "date" })).toBe("");
+  });
+});
+
+describe("T14 the amount filter", () => {
+  test("at least matches that amount or more, either way the money went", () => {
+    const over = { is: "atLeast" as const, cents: 5000 };
+    expect(amountMatches(over, -5000)).toBe(true);
+    expect(amountMatches(over, 5001)).toBe(true);
+    expect(amountMatches(over, -4999)).toBe(false);
+    expect(amountWords(over)).toBe("At least $50.00");
+  });
+  test("exactly matches only that amount, in or out", () => {
+    const exact = { is: "exactly" as const, cents: 4700 };
+    expect(amountMatches(exact, 4700)).toBe(true);
+    expect(amountMatches(exact, -4700)).toBe(true);
+    expect(amountMatches(exact, 4701)).toBe(false);
+    expect(amountWords({ is: "exactly", cents: 249100 })).toBe("Exactly $2,491.00");
+  });
+  test("the Filters button counts it", () => {
+    expect(activeFilterCount({ ...noFilters, amount: { is: "exactly", cents: 100 } })).toBe(1);
+    // The order and the status aren't filters the button counts (the chips say them).
+    expect(activeFilterCount({ ...noFilters, sort: "amount", view: "split" })).toBe(0);
+  });
+});
+
+describe("T15 the quick chips", () => {
+  test("All, To review, Split, Not linked; Transfers are a type, in Filters", () => {
+    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked"]);
+  });
+});
+
+describe("T11 a list says what a row is once", () => {
+  const view = (type: RowType, category?: { name: string }) =>
+    ({ labels: { type }, category: category ? { id: "c", parentId: null, archived: false, color: "green", ...category } : undefined }) as unknown as Parameters<typeof kindOf>[0];
+  test("Income filed under Income says it once", () => {
+    expect(kindOf(view("Income", { name: "Income" }))).toMatchObject({ type: null, category: { name: "Income" } });
+    expect(kindOf(view("Income", { name: " income " }))).toMatchObject({ type: null });
+  });
+  test("a type the category doesn't say is said before it", () => {
+    expect(kindOf(view("Income", { name: "Gifts" }))).toMatchObject({ type: "Income", category: { name: "Gifts" } });
+    expect(kindOf(view("Refund", { name: "Bars" }))).toMatchObject({ type: "Refund", category: { name: "Bars" } });
+    expect(kindOf(view("Income"))).toMatchObject({ type: "Income", category: { name: "No category" } });
+  });
+  test("Spending is the usual, never said; a transfer or payback has no category", () => {
+    expect(kindOf(view("Spending", { name: "Bars" }))).toMatchObject({ type: null, category: { name: "Bars" } });
+    expect(kindOf(view("Spending"))).toMatchObject({ type: null, category: { name: "No category" } });
+    expect(kindOf(view("Transfer", { name: "Transfer" }))).toEqual({ type: "Transfer", category: null });
+    expect(kindOf(view("Payback"))).toEqual({ type: "Payback", category: null });
+  });
+});
+
+describe("T10 short account names", () => {
+  const row = {};
+  test("a list names the bank and the last four", () => {
+    expect(accountWords({ id: "a", name: "Sapphire Preferred", mask: "1007", kind: "credit", bank: "Chase" }, row, "short")).toBe("Chase ··1007");
+    expect(accountWords({ id: "a", name: "Gold Card", mask: "2001", kind: "credit", bank: "American Express" }, row, "short")).toBe("American Express ··2001");
+  });
+  test("no last four: its name; no bank known: its name and last four", () => {
+    expect(accountWords({ id: "v", name: "Venmo", mask: null, kind: "venmo", bank: "Venmo" }, row, "short")).toBe("Venmo");
+    expect(accountWords({ id: "a", name: "Chase Sapphire", mask: "4821", kind: "credit" }, row, "short")).toBe("Chase Sapphire ··4821");
+    expect(accountWords({ id: "a", name: "Chase Sapphire", mask: "4821", kind: "credit", bank: "  " }, row, "short")).toBe("Chase Sapphire ··4821");
+    expect(accountWords(undefined, row, "short")).toBe("Unknown account");
+  });
+  test("the other forms stay as they were; a row you added says how you paid", () => {
+    const account = { id: "a", name: "Sapphire Preferred", mask: "1007", kind: "credit" as const, bank: "Chase" };
+    expect(accountWords(account, row)).toBe("Sapphire Preferred");
+    expect(accountWords(account, row, "withMask")).toBe("Sapphire Preferred ··1007");
+    expect(accountWords(undefined, row)).toBe("");
+    expect(accountWords(undefined, { added: { how: "Cash" } }, "short")).toBe("Added by you · Cash");
   });
 });
 
@@ -72,7 +158,7 @@ describe("what a row's links section offers for money in", () => {
 
 describe("the Activity chips say real things", () => {
   test("no chip shows a glossary placeholder: the money-in view is called Not linked", () => {
-    expect(views.map((v) => v.label)).toEqual(["All", "Transfers", "Not linked"]);
+    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked"]);
     for (const v of views) expect(v.label).not.toMatch(/\$X/);
   });
 });
@@ -134,8 +220,22 @@ test("T5 rows by month, newest first, as the list gives them", () => {
   ]);
 });
 
+describe("T16 J and K by amount", () => {
+  const v = (id: string, date: string, amount: number) => ({ date, row: { id, postedDate: date, name: id, amount } }) as never;
+  const [big, mid, small] = [v("big", "2026-12-01", -9000), v("mid", "2026-12-20", 5000), v("small", "2026-12-30", -100)];
+  test("biggest first, whichever way the money went; a tie goes newest first", () => {
+    const tie = v("tie", "2026-12-25", -5000);
+    expect([small, mid, big, tie].sort(biggestFirst).map((x: { row: { id: string } }) => x.row.id)).toEqual(["big", "tie", "mid", "small"]);
+  });
+  test("a picked row gone from the list is placed by the list's own order", () => {
+    // "mid" left the list: by amount it sat between big and small, so J is small and K is big.
+    expect(stepFrom([big, small], placeOf(mid), "j", biggestFirst)).toBe(1);
+    expect(stepFrom([big, small], placeOf(mid), "k", biggestFirst)).toBe(0);
+  });
+});
+
 describe("T6 J and K beside the list", () => {
-  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id } }) as never;
+  const v = (id: string, date: string) => ({ date, row: { id, postedDate: date, name: id, amount: -100 } }) as never;
   const [n, a, b, c, d] = [v("n", "2026-12-30"), v("a", "2026-12-20"), v("b", "2026-12-15"), v("c", "2026-12-10"), v("d", "2026-12-05")];
   test("one row on from the picked one; nothing past either end", () => {
     expect(stepFrom([a, b, c], b, "j")).toBe(2);

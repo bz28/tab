@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, datePresets, dayNearest, dayRange, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, dayNearest, dayRange, presetFor, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
 import { filtersFrom } from "./views";
 
 const TODAY = "2026-12-29";
@@ -73,9 +73,11 @@ describe("T2 date presets and Home's Week", () => {
     expect(datePresets("2026-12-31").map((p) => [p.label, p.period.from, p.period.to])).toEqual([
       ["This week", "2026-12-27", "2027-01-02"],
       ["Last week", "2026-12-20", "2026-12-26"],
+      ["Last 30 days", "2026-12-02", "2026-12-31"],
       ["This month", "2026-12-01", "2026-12-31"],
       ["Last month", "2026-11-01", "2026-11-30"],
       ["This year", "2026-01-01", "2026-12-31"],
+      ["Last year", "2025-01-01", "2025-12-31"],
     ]);
     // Across a new year, and a leap February.
     expect(datePresets("2027-01-02").find((p) => p.label === "Last month")?.period).toMatchObject({ from: "2026-12-01", to: "2026-12-31" });
@@ -151,4 +153,16 @@ describe("R14 Activity and Home read dates from the address the same way", () =>
     expect(dayRange("2026-12-05", "2026-12-05")).toEqual({ from: "2026-12-05", to: "2026-12-05" });
     expect(dayRange("2024-02-29", "2026-12-31")).toEqual({ from: "2024-02-29", to: "2026-12-31" });
   });
+});
+
+test("T17 Last 30 days and Last year: today is the last of 30 days; a calendar period wins when the days are the same", () => {
+  // Last 30 days counts today as its last day, across a month and a year; the chip names it.
+  expect(datePresets("2027-01-10").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2026-12-12", to: "2027-01-10" });
+  expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });
+  expect(rangeWords("2026-12-02", "2026-12-31", "2026-12-31")).toBe("Last 30 days");
+  expect(rangeWords("2025-01-01", "2025-12-31", "2026-12-31")).toBe("Last year");
+  // On Nov 30, Last 30 days is all of November: it's named This month, as Home names it, and only that chip is on.
+  expect(rangeWords("2026-11-01", "2026-11-30", "2026-11-30")).toBe("This month");
+  expect(presetFor("2026-11-01", "2026-11-30", "2026-11-30")?.label).toBe("This month");
+  expect(presetFor("2026-11-02", "2026-12-01", "2026-12-01")?.label).toBe("Last 30 days");
 });

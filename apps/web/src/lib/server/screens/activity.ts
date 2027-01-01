@@ -6,7 +6,7 @@ import { accountWords, type TabState } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
 import type { TabRead } from "@/lib/server/labels/read";
 import type { ActivityPage } from "@/lib/tab/screen";
-import { ACTIVITY_MOST, ACTIVITY_PAGE, byMonth, filtersFrom, NO_CATEGORY, newestFirst, parentsOf, peopleOn, rowView, type Filters, type Place, type RowView } from "@/lib/tab/views";
+import { ACTIVITY_MOST, ACTIVITY_PAGE, amountMatches, byMonth, filtersFrom, isSplit, NO_CATEGORY, orderOf, parentsOf, peopleOn, placeOf, rowView, type Filters, type Place, type RowView } from "@/lib/tab/views";
 
 
 function matches(state: TabState, view: RowView, q: string): boolean {
@@ -19,8 +19,9 @@ function matches(state: TabState, view: RowView, q: string): boolean {
     view.note ?? "",
     view.row.venmoNote ?? "",
     view.category?.name ?? "",
-    // "cash" finds what you added and paid in cash.
+    // "cash" finds what you added and paid in cash; "chase" finds the bank a list names ("Chase ··4821").
     accountWords(view.account, view.row),
+    accountWords(view.account, view.row, "short"),
     view.labels.type,
     formatCents(view.row.amount),
   ]
@@ -40,8 +41,10 @@ export function filterRows(tab: TabRead, filters: Filters): RowView[] {
     .filter((r) => !r.row.removed)
     .map((r) => rowView(tab, r))
     .filter((v) => {
-      if (filters.view === "transfers" && v.labels.type !== "Transfer") return false;
+      if (filters.view === "review" && !v.toReview) return false;
+      if (filters.view === "split" && !isSplit(v.labels)) return false;
       if (filters.view === "left" && !(v.labels.type === "Payback" && (v.left ?? 0) > 0 && !v.labels.restIsIncome)) return false;
+      if (filters.amount && !amountMatches(filters.amount, v.row.amount)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
       const counted = filters.counts || groups || filters.category === NO_CATEGORY ? rowTotals(state.ledger, v.row, at) : null;
@@ -60,7 +63,7 @@ export function filterRows(tab: TabRead, filters: Filters): RowView[] {
       if (filters.to && v.date > filters.to) return false;
       return matches(state, v, filters.q);
     })
-    .sort(newestFirst);
+    .sort(orderOf(filters.sort));
 }
 
 
@@ -78,7 +81,8 @@ function countedOf(tab: TabRead, rows: readonly RowView[]): Record<Counted, Cent
 export function activityPage(tab: TabRead, query: string, limit: number, after: Place | null = null): ActivityPage {
   const filters = filtersFrom(new URLSearchParams(query));
   const all = filterRows(tab, filters);
-  const start = after ? all.findIndex((v) => newestFirst(v, after) > 0) : 0;
+  const order = orderOf(filters.sort);
+  const start = after ? all.findIndex((v) => order(v, after) > 0) : 0;
   const rows = start < 0 ? [] : all.slice(start, start + Math.max(1, Math.min(limit, ACTIVITY_MOST)));
   const days = all.map((v) => v.date).sort();
   const last = rows.at(-1);
@@ -88,8 +92,9 @@ export function activityPage(tab: TabRead, query: string, limit: number, after: 
     count: all.length,
     span: days.length > 0 ? { first: days[0] ?? "", last: days.at(-1) ?? "" } : null,
     listed: countedOf(tab, all),
-    months: byMonth(all).map((m) => ({ month: m.month, count: m.rows.length, counted: countedOf(tab, m.rows) })),
-    after: last ? { date: last.date, row: { id: last.row.id, postedDate: last.row.postedDate, name: last.row.name } } : null,
+    // By amount, the list isn't in months: it has none to head or jump to.
+    months: filters.sort !== "date" ? [] : byMonth(all).map((m) => ({ month: m.month, count: m.rows.length, counted: countedOf(tab, m.rows) })),
+    after: last ? placeOf(last) : null,
     // Named from your whole history, as Insights names it, never from the rows this page happens to hold.
     placeName: filters.place ? (placeNameOf(tab.state.ledger.rows, filters.place, NEW_YORK) ?? filters.place) : null,
   };

@@ -95,10 +95,10 @@ test("J6 R11 pick between two possible transfer matches: the button is never gre
   await tie.getByRole("button", { name: "Same money · Next" }).click();
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → the same money as Jordan Lee, counted once$/)]);
 
-  // The bank row stays in All, tagged with where the money counts; it's under Transfers too, paired, with the pick in its history.
+  // The bank row stays in All, tagged with where the money counts; it's a Transfer too, paired, with the pick in its history.
   await open(page, "/activity");
   await expect(row(page, december.rows["chase-venmo-32"])).toContainText("counted in Venmo");
-  await page.getByRole("button", { name: "Transfers" }).click();
+  await open(page, "/activity?type=Transfer");
   await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
@@ -201,14 +201,14 @@ test("R12 Activity says what it shows, filters are visible chips, search finds p
   await expect(page.getByTestId("asks-banner")).toBeVisible();
 });
 
-test("G9 N14 paired transfers: in All tagged with where the money counts, and under Transfers; the hidden side names the payment that counts", async ({ page, december }) => {
+test("G9 N14 paired transfers: in All tagged with where the money counts, and under the Transfer type; the hidden side names the payment that counts", async ({ page, december }) => {
   await open(page, "/activity");
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted in Venmo");
   // Two transfers (a card payment's two sides): neither counts, so it never says where.
   await expect(row(page, december.rows["card-payment-out"])).toContainText("same money");
   await expect(row(page, december.rows["card-payment-out"])).not.toContainText("counted");
-  await page.getByRole("button", { name: "Transfers" }).click();
-  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("transfer");
+  await open(page, "/activity?type=Transfer");
+  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("Transfer");
   await openRow(page, december.rows["chase-venmo-sushi"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Same money as Venmo −$32.00 · counted there.")).toBeVisible();
@@ -222,13 +222,15 @@ test("G9 N14 paired transfers: in All tagged with where the money counts, and un
   await expect(page.getByText("so this one is counted only once")).toBeVisible();
 });
 
-test("G1 a row changed to Transfer shows under Transfers, out of the totals", async ({ page, december }) => {
+test("G1 a row changed to Transfer shows under the Transfer type, out of the totals", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-to-jordan"]}`);
   await page.getByRole("radio", { name: "Transfer" }).click();
   await expect(page.getByText("Between my accounts. Not counted in any total.")).toBeVisible();
   await page.getByRole("main").getByRole("link", { name: "Activity" }).click();
-  await page.getByRole("button", { name: "Transfers" }).click();
-  await expect(row(page, december.rows["venmo-to-jordan"])).toContainText("transfer");
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: "Transfer", exact: true }).click();
+  await page.getByRole("dialog", { name: "Filters" }).getByRole("button", { name: /^Show [\d,]+ payments?$/ }).click();
+  await expect(row(page, december.rows["venmo-to-jordan"])).toContainText("Transfer");
 });
 
 test("G13 a change shows who, when, before and after, and Undo restores it", async ({ page, december }, testInfo) => {
@@ -436,8 +438,8 @@ test("filters and search narrow the list, and Back keeps them", async ({ page, d
 test("a view picked right after typing keeps the search", async ({ page }) => {
   await open(page, "/activity");
   await searchBox(page).fill("venmo");
-  await page.getByRole("button", { name: "Transfers" }).click();
-  await expect(page).toHaveURL(/view=transfers/);
+  await page.getByRole("button", { name: "Split", exact: true }).click();
+  await expect(page).toHaveURL(/view=split/);
   await expect(page).toHaveURL(/q=venmo/);
   await expect(searchBox(page)).toHaveValue("venmo");
 });
@@ -534,10 +536,10 @@ test("on a slow phone, a view tapped mid-typing keeps every letter typed", async
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 20 });
   await searchBox(page).pressSequentially("venmo", { delay: 0 });
-  await page.getByRole("button", { name: "Transfers" }).click();
+  await page.getByRole("button", { name: "Split", exact: true }).click();
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await expect(searchBox(page)).toHaveValue("venmo");
-  await expect(page).toHaveURL(/view=transfers/);
+  await expect(page).toHaveURL(/view=split/);
   await expect(page).toHaveURL(/q=venmo(&|$)/);
 });
 

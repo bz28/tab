@@ -74,14 +74,14 @@ Activity is every row, newest first (To review was one of its views until Dec 30
 
 ```mermaid
 flowchart LR
-  A["Activity<br/>All · Transfers · Not linked"] -->|tap a row| R["Row<br/>type · category · note · history"]
+  A["Activity<br/>All · To review · Split · Not linked"] -->|tap a row| R["Row<br/>type · category · note · history"]
   A -->|a match to pick| T["To review: which one is the same money?"]
   R -->|+ New| C["Categories"]
   Acc["Accounts"] --> C
   R & C & A -->|every change| W["one write path → history → Undo"]
 ```
 
-- **Activity** (`/activity`): search, filters (account, dates, type, category, person) and three views, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter or O opens, S opens Split.
+- **Activity** (`/activity`): search, filters (dates, status, type, amount, account, category, person), the order (newest or biggest first) and four status chips, kept in the address so Back returns to the same list. Laptop keys: J/K move, Enter or O opens, S opens Split.
 - **Row** (`/activity/[rowId]`): type, category (with the bank's guess), note, shares, links, the same-money pair, and history with Undo. Split, a share and Link open their sheets (below).
 - **Categories** (`/accounts/categories`, also from Home's "Edit categories" and the picker's "Edit categories…", whose back link returns there): categories by name with how many payments each; one sheet per category for name, color and parent, with Merge and Archive under "Merge or archive" (Merge always pressable, naming what it moves; Archive asks where the bank's categories that land there go); "From your bank" maps the bank's words to yours for payments that arrive later.
 
@@ -387,7 +387,7 @@ Activity a month at a time: a sticky header per month with what it cost you (tap
 
 ```mermaid
 flowchart LR
-  A["Activity<br/>“uber” · Last month · 4 payments · Nov 3 – Nov 28"] -->|date chip| D["Dates<br/>This week · Last week · This month · Last month · This year · From/To"]
+  A["Activity<br/>“uber” · Last month · 4 payments · Nov 3 – Nov 28"] -->|date chip| D["Dates<br/>This week · Last week · Last 30 days · This month · Last month · This year · Last year · From/To"]
   A -->|"December 2026 ▾"| M["Jump to a month<br/>by year, with counts"]
   M -->|"Mar 2025"| A
   A -->|"phone: tap a row"| R["Row screen"]

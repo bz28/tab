@@ -48,7 +48,7 @@ export async function loadDecember(db: Db, userId: string): Promise<DecemberIds>
           userId,
           plaidItemId: `fixture-${randomBytes(6).toString("hex")}`,
           institutionId: venmo ? VENMO_INSTITUTION : null,
-          institutionName: venmo ? "Venmo (made-up December)" : "Fake Bank (made-up December)",
+          institutionName: venmo ? "Venmo" : "Chase",
           accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
           connectedAt: new Date(`${december.CONNECTED_DATE}T05:00:00Z`),
           historyStatus: "complete",

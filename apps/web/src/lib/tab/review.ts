@@ -17,6 +17,7 @@ import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/tab/screen";
 
 import { rowDate, type RowView } from "./views";
+import { formatCount } from "@/lib/counts";
 
 /** Seconds a card takes, for "about N minutes". */
 export const SECONDS_PER_CARD = 7;
@@ -278,7 +279,7 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
   /** "split 2 with Jordan", "split 3 with Alex and Sam", or "for Alex and Sam" when none of it is yours. */
   const splitWith = (people: readonly PersonId[]) => {
     const others = people.filter((p) => p !== ME);
-    return people.includes(ME) ? `split ${people.length} with ${names(others.map(nameOf))}` : `for ${names(others.map(nameOf))}`;
+    return people.includes(ME) ? `split ${formatCount(people.length)} with ${names(others.map(nameOf))}` : `for ${names(others.map(nameOf))}`;
   };
   const a = draft.answer;
   if (!a) return category ? { group: "Categories", what: category } : null;

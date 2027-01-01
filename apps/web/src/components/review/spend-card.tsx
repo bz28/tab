@@ -21,6 +21,7 @@ import { accountLabel, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
+import { formatCount } from "@/lib/counts";
 
 /**
  * A money-out card: "Who was this for?" as faces. You're always in it; the
@@ -168,7 +169,7 @@ export function SpendCard({
           )}
         </div>
       </Card>
-      <MainButton onClick={split}>{selected.length === 0 ? "Just me · Next" : `Split ${selected.length + 1} ways · Next`}</MainButton>
+      <MainButton onClick={split}>{selected.length === 0 ? "Just me · Next" : `Split ${formatCount(selected.length + 1)} ways · Next`}</MainButton>
       <div className="flex flex-wrap justify-center gap-2">
         {/* Always these two, in this order, so nothing moves under your thumb (Just me is the main button with no one ticked, or M). */}
         <SideButton keyName="N" onClick={notMine}>

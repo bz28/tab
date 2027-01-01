@@ -6,20 +6,53 @@ import { MerchantTile } from "@/components/avatar";
 import { CategoryDot } from "@/components/category-dot";
 import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
-import { accountWords } from "@/lib/labels/state";
-import { badgesOf, type RowView } from "@/lib/tab/views";
+import { kindOf, listBadges, shortAccountLabel, type RowView } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 /**
- * One row in a list: the merchant's logo (or its initial), who, which account,
- * its category, the amount and its badges. It opens the row's own screen;
- * reviewing new rows happens one card at a time, in To review (/review).
+ * A row's line under its name in a list, the same in every list (Activity on a phone, Home's Recent): what it is
+ * first (its category, with its type where the category doesn't say it: `kindOf`), then where the money was
+ * (`shortAccountLabel`: "Chase ··4821"), then who it's split with. On a narrow screen the account gives way
+ * first, so the category stays whole.
+ */
+export function RowFacts({ view, people, date, className }: { view: RowView; people?: string[]; date?: string | undefined; className?: string }) {
+  const kind = kindOf(view);
+  const account = shortAccountLabel(view);
+  return (
+    <span data-testid="row-facts" className={cn("flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground", className)}>
+      {date && (
+        <>
+          <span data-testid="row-facts-date" className="shrink-0 tabular-nums">{date}</span>
+          <span aria-hidden>·</span>
+        </>
+      )}
+      <span data-testid="row-kind" className="inline-flex max-w-[65%] min-w-0 shrink-0 items-center gap-1">
+        {kind.category && <CategoryDot color={kind.category.color} />}
+        <span className="truncate">{[kind.type, kind.category?.name].filter(Boolean).join(" · ")}</span>
+      </span>
+      <span aria-hidden>·</span>
+      <span data-testid="row-account" className="min-w-0 truncate">
+        {account}
+      </span>
+      {people && people.length > 0 && (
+        <>
+          <span aria-hidden>·</span>
+          <span data-testid="row-people" className="min-w-0 shrink truncate">
+            with {people.join(", ")}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One row in a list: the merchant's logo (or its initial), who, what it is and which account (`RowFacts`), the
+ * amount and its badges. It opens the row's own screen; reviewing new rows happens one card at a time, in To
+ * review (/review).
  */
 export function RowItem({ view, href, selected }: { view: RowView; href: string; selected: boolean }) {
-  const { row, labels, category } = view;
-  const counted = labels.type === "Spending" || labels.type === "Refund" || labels.type === "Income";
-  // "Added by you · Cash" for a row you added: it's on no account.
-  const detail = [accountWords(view.account, row) || "Unknown account", labels.type !== "Spending" ? labels.type : null].filter(Boolean);
+  const { row, labels } = view;
   return (
     <li data-testid="activity-row" data-row-id={row.id} data-selected={selected || undefined} className={cn("flex items-center bg-background", selected && "bg-accent")}>
       <Link
@@ -37,20 +70,7 @@ export function RowItem({ view, href, selected }: { view: RowView; href: string;
             {view.knownAs && <span className="font-normal text-muted-foreground"> → {view.knownAs}</span>}
             {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
           </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-            <span className="truncate">{detail.join(" · ")}</span>
-            {counted && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="inline-flex min-w-0 items-center gap-1">
-                  <CategoryDot color={category?.color} />
-                  <span className="truncate">
-                    {category?.name ?? "No category"}
-                  </span>
-                </span>
-              </>
-            )}
-          </span>
+          <RowFacts view={view} />
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
           <Money
@@ -61,7 +81,7 @@ export function RowItem({ view, href, selected }: { view: RowView; href: string;
             className={cn("font-medium", (labels.type === "Transfer" || view.asBankLabeled) && "text-muted-foreground")}
           />
           <span className="flex gap-1">
-            {badgesOf(view).map((badge) => (
+            {listBadges(view, { people: false }).map((badge) => (
               <RowBadge key={badge.kind} badge={badge} />
             ))}
           </span>

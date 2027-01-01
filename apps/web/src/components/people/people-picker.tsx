@@ -12,6 +12,7 @@ import { findPeople } from "@/lib/people";
 import { firstName } from "@/lib/tab/review";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /** Faces the row shows before "See all": the people you split with most (and everyone ticked, wherever they are). */
 export const FACES = 4;
@@ -105,7 +106,7 @@ export function PeoplePicker({
             onClick={() => setAll((a) => !a)}
             className="hit shrink-0 rounded-md text-caption font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
           >
-            {all ? "Show fewer" : `See all ${people.length}`}
+            {all ? "Show fewer" : `See all ${formatCount(people.length)}`}
           </button>
         )}
       </div>

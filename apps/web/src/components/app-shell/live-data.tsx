@@ -6,6 +6,7 @@ import { useEffect } from "react";
 
 import type { Freshness, Pulling, Trouble } from "@/lib/server/plaid/status";
 import { useTabStore } from "@/lib/tab/store";
+import { countOf } from "@/lib/counts";
 
 /** How often to ask what's changed: often while a bank's history is coming in, now and then otherwise. */
 export const POLL_MS = { pulling: 3_000, idle: 10_000 } as const;
@@ -55,7 +56,7 @@ export function LiveData({ fresh }: { fresh: Freshness }) {
 
 /** "Pulling your Chase history… 412 payments so far." */
 export function pullingWords(p: Pulling): string {
-  const so = p.rows === 0 ? "" : ` ${new Intl.NumberFormat("en-US").format(p.rows)} ${p.rows === 1 ? "payment" : "payments"} so far.`;
+  const so = p.rows === 0 ? "" : ` ${countOf(p.rows, "payment")} so far.`;
   return `Pulling your ${p.institution} history…${so}`;
 }
 

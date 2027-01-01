@@ -8,6 +8,7 @@ import { notSaved, queueCounts, reviewQueue } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { categoriesHref } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 export const navItems = [
   { href: "/", label: "Home", icon: House },
@@ -111,15 +112,15 @@ export function Sidebar() {
                 {href === "/review" && reviewCount > 0 && (
                   <span
                     data-testid="nav-review-count"
-                    aria-label={`${reviewCount} to review`}
+                    aria-label={`${formatCount(reviewCount)} to review`}
                     className="pointer-events-none absolute top-5.5 right-3 -translate-y-1/2 rounded-full bg-attention-soft px-2 py-0.5 text-caption font-medium text-attention tabular-nums"
                   >
-                    {reviewCount}
+                    {formatCount(reviewCount)}
                   </span>
                 )}
                 {href === "/review" && unsaved > 0 && (
                   <p data-testid="nav-not-saved" className="pl-[2.625rem] text-caption font-medium text-attention">
-                    {unsaved} not saved
+                    {formatCount(unsaved)} not saved
                   </p>
                 )}
               </li>
@@ -137,7 +138,11 @@ export function PageWidth({ children }: { children: React.ReactNode }) {
   // but the screen underneath is still Activity and keeps its width.
   const segments = useSelectedLayoutSegments();
   const wide = segments.length === 0 || (segments.length === 1 && segments[0] === "review");
-  // Activity is a table beside a row on a laptop, and Insights a table beside a category: the widest.
-  const widest = segments.length === 1 && (segments[0] === "activity" || segments[0] === "insights");
-  return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", widest ? "max-w-7xl" : wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
+  // Activity is a table beside a row on a laptop: it takes the whole width there is (its columns follow the table's
+  // own width, not the window's), with a little less margin, so the table has the room rather than the edges; past
+  // 100rem (a big monitor) it stops growing, so a row stays one glance from name to amount. Insights, a table beside a
+  // category, is wide too.
+  const activity = segments.length === 1 && segments[0] === "activity";
+  const widest = segments.length === 1 && segments[0] === "insights";
+  return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", activity ? "max-w-[100rem] lg:px-8" : widest ? "max-w-7xl" : wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
 }

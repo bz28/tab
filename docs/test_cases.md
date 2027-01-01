@@ -22,7 +22,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | N. People, and what money in paid for | feat/people |
 | P. Editing a row, categories and Home | feat/editing |
 | S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14), feat/payback-drafts (S15–S18) |
-| T. Finding things in Activity | feat/activity-find |
+| T. Finding things in Activity | feat/activity-find (T1–T6), fix/periods (T7), fix/accuracy-settlements (T8), feat/ux3-activity-size (T9–T18) |
 | V. Each screen gets only what it shows | perf/screen-views |
 | Y. Insights | feat/insights |
 
@@ -368,18 +368,28 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S17 | Link on the row screen of money in whose To review card is its payback card; one whose card is a match to pick or a pending pick; one out of To review | The first opens that card, where answers compose; the others open the Link sheet |
 | S18 | Sam's page, Paid me back | "Sam's open shares" lists the dinner, $45.00, Drafted in To review, with Open in To review (the dinner's card); nothing pays it until it's saved |
 
-**T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md))
+**T. Finding things in Activity** ([decision](decisions/2026-12-31_activity_you_can_find_things_in.md); T9–T18: [Activity at real size](decisions/2026-12-31_activity_at_real_size.md))
 
 | # | Case | Expected |
 | --- | --- | --- |
 | T1 | A payment from another year (Jan 14, 2025), split with Alex, on every screen it shows on: Activity (list, header, laptop table), its row, Split, Alex's page, Home's oldest, a payback card; a sync time and a change in history from last year | Every date says "2025" ("Tue, Jan 14, 2025"); this year's say none; a range names both years when they differ ("Nov 20, 2026 – Jan 2, 2027"); one formatter, with this year read once on the server |
-| T2 | Activity's date chip and Filters on Thu, Dec 31, 2026; Home's period control | Any time · This week (Sun Dec 27 – Sat Jan 2) · Last week · This month · Last month · This year, the same periods as Home's, which gains Week (its arrows move a week); the chip and the header name the preset ("This month"), else the days; × takes the dates off |
-| T3 | The header over Activity | Names what's listed, then how many and when: "All payments · 897 payments · Jan 1, 2025 – Jan 2, 2027", "“whole foods” · 2 payments · Nov 20 – Dec 8", "“whole foods” · Transfers · 0 payments"; the totals line under it doesn't repeat the count |
+| T2 | Activity's date chip and Filters on Thu, Dec 31, 2026; Home's period control | Any time · This week (Sun Dec 27 – Sat Jan 2) · Last week · Last 30 days · This month · Last month · This year · Last year (the weeks, months and years are Home's own periods; Last 30 days: T17); Home gains Week (its arrows move a week); the chip and the header name the preset ("This month"), else the days; × takes the dates off |
+| T3 | The header over Activity | Names what's listed, then how many and when: "All payments · 897 payments · Jan 1, 2025 – Jan 2, 2027", "“whole foods” · 2 payments · Nov 20 – Dec 8", "“whole foods” · Not linked · 0 payments"; the totals line under it doesn't repeat the count |
 | T4 | A split row; a person filter | "with Alex, Sam" on a phone, a People column on a laptop (first names, whole names when two share one); with Alex's filter, "Alex's share $70.00" |
 | T5 | Months on Activity | A sticky header per month with the month's your spend (a Home number's own amount when opened from one), the same as Home's for that month; tapping it lists every month by year with its count, and picking one scrolls the list there, drawing it down first |
-| T6 | A laptop, then a phone | A table: Date · Name · Category · People · Amount (Account too from 1440px wide), sticky column names, the badges the columns don't already say under the amount; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |
+| T6 | A laptop, then a phone | A table: Date · Name · Category · People · Amount (Account too once the table is 44rem wide: T13), sticky column names, the badges the columns don't already say under the amount; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |
 | T7 | Home's Week, Month, Quarter or Year from where you are, on Thu, Dec 31, 2026 at 9pm New York (already Jan 1 in UTC), and at random clocks (Sunday midnight, a month's last second, Dec 31 to Jan 1, the clocks changing) | Week from this month is this week (Sun Dec 27 – Sat Jan 2), never the month's first week; Month from this quarter, year or week is this month; from a period gone by, its last part; every payment Home and Activity show in a period falls inside it (its purchase day in New York) and every payment inside it is shown and counted in Home's numbers; while Activity's list for new dates, a view or a filter is on its way, the header says "Finding…" over a loading list, never the last list's payments or totals (only a search being typed keeps the last list, dimmed); a list that can't be read says "Couldn't load these payments" with Try again, never loading for good |
 | T8 | Alex's $40 Venmo linked only to his starting balance; Activity filtered to Alex | Lists the Venmo, as Alex's page does |
+| T9 | Every count on every screen: Activity's header and "Show N payments", a month's count, "Showing N of M", To review's counts and its Save, saved and undone notices, the sidebar's, Home's (need a category, money left), Insights', Categories', Accounts', Sync now's and History's words | One formatter: "2,491 payments", "1 payment", "1,200 to do"; never "2491" |
+| T10 | An account named in a list (Activity, Home's Recent, a row's pair and links): Chase Sapphire Preferred ··1007 at Chase; Venmo; an account whose bank isn't known | "Chase ··1007" (the bank, from its login, and the last four); "Venmo"; its own name with the last four; search finds what the list says |
+| T11 | Income filed under Gifts, then under Income; a refund of a dinner; a transfer | "Income · Gifts", then just "Income" (never "Income · Income"); "Refund · Restaurants"; "Transfer", with no "transfer" badge repeating it in the list |
+| T12 | A phone's line under a row's name | What it is first ("● Entertainment"), then the account ("Chase ··4821"), then "with Alex"; the category is never cut, the account gives way first |
+| T13 | A laptop at 1440px, then 1280px | The table runs up to the row panel (no cap beside it), with the Account column and nothing cut that fits; at 1280px the table is narrower than 44rem and the Account column goes (the panel names it) |
+| T14 | Filters' Amount: at least $100.00; exactly $86.40; "abc" | Rows of $100.00 or more, in or out; both −$86.40 Whole Foods; "abc" says "Type an amount, like 25.00, or leave it empty for any amount." once you press Show, which is never disabled; each is a chip that takes it off |
+| T15 | The chips: To review, Split; Filters' Status | To review lists exactly the rows in To review; Split the rows someone else has a share of (an even split, one all for Sam), not one that's only yours; the sheet's Status is the same choice; Transfers are Filters' Type |
+| T16 | Filters' Order: Biggest first, then the chip's × | One list, biggest first either way the money went (a tie newest first), each row with its date, no months; pages and J/K follow that order; the header doesn't name it, its chip does; × puts it back in months; switching never shows the old order in the new shape |
+| T17 | The date presets on Thu, Dec 31, 2026 | Also Last 30 days (Dec 2 – Dec 31) and Last year (2025), named on the chip |
+| T18 | Activity's chips at 390px, in dark mode, with filters on | They wrap: none is cut at the edge and there's no scrollbar; the browser's own scrollbars and controls are dark at night |
 
 **V. Each screen gets only what it shows** ([decision](decisions/2026-12-31_screens_read_what_they_show.md))
 

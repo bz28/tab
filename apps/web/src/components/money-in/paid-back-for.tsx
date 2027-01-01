@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { owedBeforeTab, owedBeforeTabLabel } from "@/lib/labels/words";
 
 import type { Sender } from "./who-is-this";
+import { formatCount } from "@/lib/counts";
 
 /** The money that came in, as the flow needs it. */
 export interface Payment {
@@ -190,7 +191,7 @@ export function PaidBackFor({
       const item = byId.get(p.id);
       return item?.balanceId || item?.newBalance ? owedBeforeTab(first) : (item?.name ?? "a purchase");
     });
-    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
+    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${formatCount(names.length)} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
     asked = {
       change: { kind: "paidBackFor", paymentRowId: payment.id, from: person ? { person } : { name: who }, picks, ...(short > 0 ? { leaveRest: true } : {}) },
       words,
@@ -343,7 +344,7 @@ export function PaidBackFor({
             className="tap flex min-h-11 items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
           >
             <span className="flex min-w-0 flex-col">
-              <span className="font-medium">Later purchases · {later.length}</span>
+              <span className="font-medium">Later purchases · {formatCount(later.length)}</span>
               <span className="text-caption text-muted-foreground">After the money came in on {formatDay(payment.date, thisYear)}</span>
             </span>
             <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out", laterShown && "rotate-180")} />
@@ -423,7 +424,7 @@ function ShowMore({ page, onMore }: { page: Page; onMore: (limit: number) => voi
       onClick={() => onMore((page.hidden[more - 1] ?? page.limit) + 1)}
       className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
     >
-      Show {more} more
+      Show {formatCount(more)} more
     </button>
   );
 }
