@@ -294,6 +294,15 @@ describe.skipIf(!serverUrl)("the write path", () => {
       const redo = await d.undo(undo.entry.id);
       if (!redo.ok || !redo.entry) throw new Error("redo refused");
       expect(redo.entry).toMatchObject({ what: "Merged", before: "Entertainment", after: "Concerts" });
+      // A change's own words are never read back or cut, whatever you typed in them.
+      const words = "lunch · Sam P; undoing it, see Sam";
+      const note = await d.ok({ kind: "setNote", rowId: d.row("whole-foods"), note: words });
+      const undoNote = await d.undo(note.id);
+      if (!undoNote.ok || !undoNote.entry) throw new Error("undo refused");
+      const redoNote = await d.undo(undoNote.entry.id);
+      if (!redoNote.ok || !redoNote.entry) throw new Error("redo refused");
+      expect(undoNote.entry).toMatchObject({ what: "Undid: Note", after: words });
+      expect(redoNote.entry).toMatchObject({ what: "Note", before: note.before, after: words });
     });
 
     test("G5 archive a category: stays on old rows, gone from the picker", async () => {

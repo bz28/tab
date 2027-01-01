@@ -397,6 +397,13 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
 
 
 /**
+ * What an undo let go of goes after its "what" ("Undid: Split · Sam Park's $22.50 link came loose"), never into the
+ * change's own words: "what" is only ever Tab's words, so it can be read back exactly, where a change's words can
+ * hold anything you typed (a note, a name).
+ */
+const LET_GO = " · ";
+
+/**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
  * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
  * unpairing it by hand: the two rows are also kept apart, so the next sync
@@ -418,18 +425,17 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   // The undo says what it undid in that change's own words, in their own order ("Undid: Merged: Bars → Restaurants"),
-  // never swapped under the original verb, which reads as the opposite change ("Merged: Restaurants → Bars"). What
-  // undoing it let go of is said as the undo's own doing, after them ("; undoing it, Sam Park's $22.50 link came
-  // loose"). Undoing an undo is the change again, in the same words.
-  const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
+  // never swapped under the original verb, which reads as the opposite change ("Merged: Restaurants → Bars"). Undoing
+  // an undo is the change again, in the same words. What this undo lets go of is its own, after its "what" (`LET_GO`);
+  // what an earlier undo let go of stays with that one.
+  const undid = entry.what.startsWith("Undid: ");
+  const base = (undid ? entry.what.slice("Undid: ".length) : entry.what).split(LET_GO)[0] ?? entry.what;
   const lost = looseSaid(next, gone.loose).replace(/^, /, "");
-  // "; undoing it, …" is only ever an undo's (or a redo's) own doing, never the change's: undoing that entry leaves it
-  // behind, whichever way round it is, and says only what this undo lets go of.
-  const words = entry.after.replace(/; undoing it, .*$/s, "");
+  const what = `${undid ? base : `Undid: ${base}`}${lost ? `${LET_GO}${lost}` : ""}`;
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.before, after: lost ? `${words}; undoing it, ${lost}` : words, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: { what, before: entry.before, after: entry.after, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
     loose: gone.loose,
   };
 }
