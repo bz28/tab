@@ -23,6 +23,20 @@ describe("E14 what the bank dropped, in words", () => {
     expect(droppedWords(state, ledger.settlements[0] as Extract<Ledger["settlements"][number], { kind: "link" }>)).toBe("The bank dropped your $30.00 Venmo to Sam Park: relink Alex Chen's $15.00");
   });
 
+  test("E14 N14 a dropped payment that paid a debt from before Tab names it once, in the word list's words", () => {
+    const before: Ledger = {
+      ...ledger,
+      rows: [{ id: "zm", accountId: "chk", amount: 4000, currency: "USD", name: "Zelle from Morgan Reyes", postedDate: "2026-12-20", pending: false, removed: true, bankCategoryId: null }],
+      labels: {},
+      people: [{ id: "morgan", name: "Morgan Reyes" }],
+      startingBalances: [{ id: "b", person: "morgan", amount: 4000, date: "2026-11-01" }],
+      settlements: [{ kind: "link", paymentRowId: "zm", share: { startingBalanceId: "b" }, amount: 4000 }],
+    };
+    expect(droppedWords({ ...state, ledger: before } as unknown as TabState, before.settlements[0] as Extract<Ledger["settlements"][number], { kind: "link" }>)).toBe(
+      "The bank dropped Zelle from Morgan Reyes, so $40.00 of what Morgan Reyes owed before Tab isn't paid back now",
+    );
+  });
+
   test("E14 two paybacks through one dropped purchase read alike but are two flags, each keyed by its own payment", () => {
     const two: Ledger = {
       ...ledger,

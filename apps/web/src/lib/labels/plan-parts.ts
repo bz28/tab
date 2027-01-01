@@ -147,5 +147,7 @@ export function droppedWords(state: TabState, s: Exclude<Settlement, { kind: "on
   if (s.kind === "cash") return `The bank dropped ${what}, so ${who}'s ${formatCents(s.amount)} paid in cash isn't on anything now`;
   if (shareRow?.removed) return `The bank dropped ${what}: relink ${who}'s ${formatCents(s.amount)}`;
   const payment = findRow(ledger, s.paymentRowId);
-  return `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${formatCents(s.amount)} on ${what} isn't paid back now`;
+  // A debt from before Tab says whose in its own words ("$40.00 of what Morgan Reyes owed before Tab"), never twice.
+  const paid = shareRow ? `${who}'s ${formatCents(s.amount)} on ${what}` : refWords(state, s.share, s.amount);
+  return `The bank dropped ${payment?.name ?? "the payment"}, so ${paid} isn't paid back now`;
 }
