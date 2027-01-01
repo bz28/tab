@@ -416,6 +416,8 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   if (cannot) return { ok: false, error: cannot };
   let next = state;
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
+  // Labels put back on a row a remap has kept since: it counts by them again, nothing kept under them, as every change does.
+  next = withoutLandedUnderLabels(next);
   if (madeByTab) {
     for (const p of entry.patches) {
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);

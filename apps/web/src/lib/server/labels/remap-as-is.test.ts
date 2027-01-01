@@ -194,13 +194,31 @@ describe.skipIf(!serverUrl)("remaps keep rows as is", () => {
     expect(Object.values((await d.state()).landed)).not.toContain(shows);
   });
 
-  test("P47 a row a remap labeled that you undid a change of, or whose labels moved to its next version, still comes off; an older merge's too", async () => {
+  test("P47 Undo of Tab putting a row back as is still works after a remap has kept that row since", async () => {
+    await fresh();
+    const row = await show();
+    await oldRemap(row, "Spending", d.category("entertainment"));
+    await withUser(testDb.db, d.userId, (tx) => backToAsIs(tx, d.userId));
+    const [entry] = await withUser(testDb.db, d.userId, (tx) =>
+      tx.select().from(s.labelEvents).where(and(eq(s.labelEvents.userId, d.userId), eq(s.labelEvents.entity, "backToAsIs"))),
+    );
+    // Its category was where the map puts it, so nothing was kept then; this remap keeps it now.
+    await d.ok({ kind: "mapBankCategory", name: "ENTERTAINMENT", categoryId: d.category("concerts") });
+    expect((await d.state()).landed[row]).toBe(d.category("entertainment"));
+    const undone = await d.undo(entry?.id ?? "");
+    expect(undone.ok ? "" : undone.error).toBe("");
+    const state = await d.state();
+    expect(state.ledger.labels[row]).toMatchObject({ type: "Spending", categoryId: d.category("entertainment") });
+    expect(state.landed[row]).toBeUndefined();
+  });
+
+  test("P47 labels carried to a row's next version, and an older merge's, come off; labels an Undo of yours put back stay", async () => {
     await fresh();
     const tickets = await show();
     const carbone = await show("Mercury Lounge");
     const tacos = await d.arrive({ amount: -8000, name: "Los Tacos No. 1", bankCategory: "RESTAURANTS", date: "2026-12-26" });
     await oldRemap(tickets, "Spending", d.category("entertainment"));
-    // You changed its category, then undid that: the labels are the remap's again.
+    // You changed its category, then undid that: putting them back was yours, so they stay.
     const picked = await d.ok({ kind: "setCategory", rowId: tickets, categoryId: d.category("concerts") });
     expect((await d.undo(picked.id)).ok).toBe(true);
     // An older merge wrote Restaurants on Los Tacos.
@@ -211,7 +229,7 @@ describe.skipIf(!serverUrl)("remaps keep rows as is", () => {
 
     await withUser(testDb.db, d.userId, (tx) => backToAsIs(tx, d.userId));
     const state = await d.state();
-    expect(state.ledger.labels[tickets]).toBeUndefined();
+    expect(state.ledger.labels[tickets]).toMatchObject({ type: "Spending", categoryId: d.category("entertainment") });
     expect(state.ledger.labels[tacos]).toBeUndefined();
     expect(state.ledger.labels[next]).toBeUndefined();
     expect((await viewOf(next)).labels.categoryId).toBe(d.category("concerts"));

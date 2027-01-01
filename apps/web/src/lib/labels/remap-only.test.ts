@@ -8,7 +8,7 @@ const set = (rowId: string) => ({ rowId, had: false, has: true });
 const edit = (rowId: string) => ({ rowId, had: true, has: true });
 const clear = (rowId: string) => ({ rowId, had: true, has: false });
 let n = 0;
-const ev = (kind: string, rows: LabelsEvent["rows"], undoes?: string): LabelsEvent => ({ id: `e${++n}`, kind, rows, ...(undoes ? { undoes } : {}) });
+const ev = (kind: string, rows: LabelsEvent["rows"]): LabelsEvent => ({ id: `e${++n}`, kind, rows });
 
 describe("P47 remapOnly", () => {
   test("P47 labels only a remap, an archive or a merge wrote are a remap's; anything else you did makes them yours", () => {
@@ -23,19 +23,17 @@ describe("P47 remapOnly", () => {
     expect([...remapOnly(events)].sort()).toEqual(["a", "c", "d"]);
   });
 
-  test("P47 an undo puts back whose they were: undoing your change gives the remap's back; undoing the undo, yours", () => {
+  test("P47 any Undo makes the labels it puts back yours: undoing your change on a remap's labels, or a redo", () => {
     const remap = ev("mapBankCategory", [set("a")]);
     const yours = ev("setCategory", [edit("a")]);
-    const undo = ev("undo", [edit("a")], yours.id);
-    expect(remapOnly([remap, yours, undo])).toEqual(new Set(["a"]));
-    const redo = ev("undo", [edit("a")], undo.id);
-    expect(remapOnly([remap, yours, undo, redo])).toEqual(new Set());
+    expect(remapOnly([remap, yours, ev("undo", [edit("a")])])).toEqual(new Set());
+    expect(remapOnly([remap, yours, ev("undo", [edit("a")]), ev("undo", [edit("a")])])).toEqual(new Set());
   });
 
   test("P47 undoing Tab putting them back as is makes them yours, whatever merges come later", () => {
     const remap = ev("mapBankCategory", [set("a")]);
     const back = ev("backToAsIs", [clear("a")]);
-    const undo = ev("undo", [set("a")], back.id);
+    const undo = ev("undo", [set("a")]);
     expect(remapOnly([remap, back, undo, ev("mergeCategory", [edit("a")])])).toEqual(new Set());
   });
 

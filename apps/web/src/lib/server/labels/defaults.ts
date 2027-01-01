@@ -55,10 +55,12 @@ export async function unmapArchived(tx: UserTx, userId: string): Promise<number>
  * type they had then and made them look changed by you. They write none now (`landed`). Here, rows whose labels your
  * history shows only a remap, an archive or a merge ever set (`remapOnly`) go back to as is, in the same category,
  * through the write path as the sync, with history, in one entry (one Undo), before the sync's new rows arrive.
- * Labels anyone else set or touched stay exactly as they are; undoing this entry makes them yours for good. It reads
+ * Labels anyone else set or touched, an Undo included, stay exactly as they are; undoing this entry makes them yours. It reads
  * history only while an old remap's labels are newer than the last time it put rows back: a user who never had one
  * never pays for it, and once it has put rows back it stops. (If none of them qualifies, nothing is written, so it
- * looks again at the next sync: one read of the history, for the few users with old remap labels that are all theirs.)
+ * looks again at the next sync: one read of the history, for the few users with old remap labels none of which
+ * qualifies. Once it has run, no row can become a remap's alone again: remaps write no labels, and an Undo makes what
+ * it puts back yours.)
  */
 export async function backToAsIs(tx: UserTx, userId: string): Promise<number> {
   // The history read is the history the change is planned on: no change of yours lands in between.
@@ -72,8 +74,8 @@ export async function backToAsIs(tx: UserTx, userId: string): Promise<number> {
       > coalesce(max(e.created_at) filter (where e.entity = 'backToAsIs'), '-infinity'), false) as due
     from label_events e where e.user_id = ${userId}`);
   if (!due?.due) return 0;
-  const touched = await tx.execute<{ id: string; kind: string; undoes: string | null; row_id: string; had: boolean; has: boolean }>(sql`
-    select e.id::text as id, e.entity as kind, e.undoes_id::text as undoes, b.elem->'slot'->>'rowId' as row_id,
+  const touched = await tx.execute<{ id: string; kind: string; row_id: string; had: boolean; has: boolean }>(sql`
+    select e.id::text as id, e.entity as kind, b.elem->'slot'->>'rowId' as row_id,
       b.elem ? 'value' as had, coalesce(e.after->(b.n::int - 1) ? 'value', false) as has
     from label_events e, jsonb_array_elements(coalesce(e.before, '[]'::jsonb)) with ordinality as b(elem, n)
     where e.user_id = ${userId} and b.elem->'slot'->>'k' = 'labels'
@@ -81,7 +83,7 @@ export async function backToAsIs(tx: UserTx, userId: string): Promise<number> {
   const events: LabelsEvent[] = [];
   for (const t of touched) {
     const last = events.at(-1);
-    const event = last?.id === t.id ? last : { id: t.id, kind: t.kind, undoes: t.undoes, rows: [] };
+    const event = last?.id === t.id ? last : { id: t.id, kind: t.kind, rows: [] };
     if (event !== last) events.push(event);
     event.rows.push({ rowId: t.row_id, had: t.had, has: t.has });
   }
