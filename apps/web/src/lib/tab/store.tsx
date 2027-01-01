@@ -182,6 +182,9 @@ export function createServerStore(initial: TabView): TabStore {
   let key: ScreenKey = initial.key;
   // The screen whose read failed (offline, a server error): asking for it again reads it again.
   let failedKey: ScreenKey | null = null;
+  // Each screen asked for, counted: only the newest ask's failure says the screen failed (an older read of the same
+  // screen failing while a newer one is on its way says nothing).
+  let asks = 0;
   let version = 0;
   // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
   let savedSeq = 0; // bumped each time a change saves
@@ -365,6 +368,7 @@ export function createServerStore(initial: TabView): TabStore {
       const retry = failedKey !== null && sameScreen(failedKey, next);
       if (sameScreen(next, key) && !retry) return;
       key = next;
+      const ask = ++asks;
       if (failedKey) {
         failedKey = null;
         notify();
@@ -381,7 +385,7 @@ export function createServerStore(initial: TabView): TabStore {
       } catch {
         // Couldn't be read (offline, signed out): the screen stays as it was, says so (`getScreenFailed`), and asking
         // for it again (Try again), or the next read after a change, reads this key.
-        if (sameScreen(next, key)) {
+        if (ask === asks) {
           failedKey = next;
           notify();
         }
@@ -611,13 +615,13 @@ export function useTabView(): TabView {
   return page && !store.hasShown(page) ? page : view;
 }
 
-/** True while a change is on its way to the server. */
 /** The screen asked for couldn't be read (`getScreenFailed`): Activity says so, with Try again, in place of its list. */
 export function useScreenFailed(): boolean {
   const store = useTabStore();
   return useSyncExternalStore(store.subscribe, store.getScreenFailed, store.getScreenFailed);
 }
 
+/** True while a change is on its way to the server. */
 export function useTabSaving(): boolean {
   const store = useTabStore();
   return useSyncExternalStore(store.subscribe, store.getSaving, store.getSaving) > 0;

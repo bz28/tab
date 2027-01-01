@@ -14,7 +14,7 @@ import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { inputClass } from "@/components/sheet";
 import { ConnectFirst } from "@/components/accounts/connect-first";
-import { EmptyState } from "@/components/states";
+import { EmptyState, ErrorState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
@@ -437,11 +437,17 @@ export function ActivityScreen() {
           <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
       ) : page && !current && failed ? (
-        <div data-testid="list-failed" role="alert" className="flex flex-col items-start gap-3 rounded-2xl bg-secondary p-4">
-          <p>Couldn&apos;t load these payments. Check your connection and try again.</p>
-          <Button variant="outline" onClick={() => void store.setScreen({ screen: "activity", query, rows: drawnCount, beside: picked?.id ?? null })}>
-            Try again
-          </Button>
+        <div data-testid="list-failed">
+          <ErrorState
+            title="Couldn't load these payments"
+            action={
+              <Button variant="outline" onClick={() => void store.setScreen({ screen: "activity", query, rows: drawnCount, beside: picked?.id ?? null })}>
+                Try again
+              </Button>
+            }
+          >
+            <p>Check your connection and try again.</p>
+          </ErrorState>
         </div>
       ) : page && !drawnPage ? (
         // The list for new dates, a view or a filter is on its way: say so, never the last list's rows under the new heading.

@@ -433,6 +433,28 @@ test("T7 a new list that can't be read says so, and asking for it again reads it
   expect(actions.readScreen).toHaveBeenCalledTimes(2);
 });
 
+test("T7 an older read of a screen failing while a newer read of it is on its way says nothing failed", async () => {
+  let failFirst!: (e: Error) => void;
+  let finishSecond!: (v: TabView) => void;
+  const a = screenView(activity("?q=a"), [{ id: "a", at: 0 }]);
+  const b = screenView(activity("?q=b"), [{ id: "b", at: 1 }]);
+  actions.readScreen
+    .mockImplementationOnce(() => new Promise<TabView>((_, reject) => (failFirst = reject)))
+    .mockResolvedValueOnce(b)
+    .mockImplementationOnce(() => new Promise<TabView>((resolve) => (finishSecond = resolve)));
+  const store = createServerStore(view);
+  const first = store.setScreen(activity("?q=a"));
+  await store.setScreen(activity("?q=b"));
+  const second = store.setScreen(activity("?q=a"));
+  failFirst(new Error("network"));
+  await first;
+  expect(store.getScreenFailed()).toBe(false);
+  finishSecond(a);
+  await second;
+  expect(store.getView()).toEqual(a);
+  expect(store.getScreenFailed()).toBe(false);
+});
+
 test("V5 the same list with no more rows than it has drawn, or another row beside it that's here, reads nothing", async () => {
   const page = { query: "", ids: ["a", "b"], count: 2, span: null, listed: {}, months: [], after: null };
   const list = screenView(activity(""), [{ id: "a", at: 0 }, { id: "b", at: 1 }], { activity: page as never });
