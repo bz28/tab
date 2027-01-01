@@ -203,7 +203,7 @@ test("M6 on a laptop: 1–9 pick people, ↵ next, ← back, → skip, Esc close
   await page.waitForURL((url) => url.pathname === "/");
 });
 
-test("P2 P4 the card's custom amounts add up by themselves: yours is the rest as you type theirs; typed yours, what's left to place goes on you in one tap", async ({ page, workerEmail }) => {
+test("P2 P40 the card's custom amounts add up by themselves: yours is the rest as you type theirs; typed yours, what's left to place goes on you in one tap", async ({ page, workerEmail }) => {
   await withSplitHistory(page, workerEmail);
   await open(page, "/review");
   await expect(card(page)).toContainText("Los Tacos No. 1");

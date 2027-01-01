@@ -5,7 +5,7 @@ import { check, leftToPlace, ME, removePerson, restOnMe, sharesWithout, splitCus
 import { labelsOf, ledgerOf, must, row } from "./helpers";
 
 /**
- * Splits that add up by themselves (P2, P4, P5): you take the rest, what's
+ * Splits that add up by themselves (P2, P40, P41): you take the rest, what's
  * left to place is one measure, and taking someone out is one rule the
  * Split sheet shows and `removePerson` saves. Random cases with fast-check:
  * shares always sum exactly to the row (rule 4).
@@ -32,7 +32,7 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P4 what's left to place: above $0 short, below $0 over, in the row's own direction, and it's exactly what customShares refuses", () => {
+  test("P40 what's left to place: above $0 short, below $0 over, in the row's own direction, and it's exactly what customShares refuses", () => {
     expect(leftToPlace(-20000, [{ person: ME, amount: -10000 }, { person: "alex", amount: -6000 }])).toBe(4000);
     expect(leftToPlace(-20000, [{ person: ME, amount: -10000 }, { person: "alex", amount: -12000 }])).toBe(-2000);
     expect(leftToPlace(5000, [{ person: "alex", amount: 2000 }])).toBe(3000);
@@ -52,7 +52,7 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P5 taking someone out: the Split sheet's preview (sharesWithout) is exactly what removePerson saves, and it always adds up", () => {
+  test("P41 taking someone out: the Split sheet's preview (sharesWithout) is exactly what removePerson saves, and it always adds up", () => {
     fc.assert(
       fc.property(
         rowCents,
@@ -80,7 +80,7 @@ describe("P. Splits that add up", () => {
     );
   });
 
-  test("P5 the last one left can't come out, and someone not in it isn't found", () => {
+  test("P41 the last one left can't come out, and someone not in it isn't found", () => {
     expect(sharesWithout(-100, "even", [{ person: ME, amount: -100 }], ME)).toMatchObject({ ok: false, error: { code: "last-person" } });
     expect(sharesWithout(-100, "even", [{ person: ME, amount: -100 }], "sam")).toMatchObject({ ok: false, error: { code: "not-found" } });
   });

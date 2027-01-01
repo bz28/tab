@@ -7,7 +7,7 @@
  * what you see before saving is what's saved. All cents; the math is in
  * `@tab/ledger`.
  */
-import { leftToPlace, ME, restOnMe, sharesWithout, type Cents, type PersonId, type Share } from "@tab/ledger";
+import { leftToPlace, ME, restOnMe, sharesWithout, sum, type Cents, type PersonId, type Share } from "@tab/ledger";
 
 import { centsInput, parseCents } from "@/lib/money";
 
@@ -55,18 +55,19 @@ export const putOnMe = (typed: TypedSplit): TypedSplit => ({ ...typed, members: 
 
 /**
  * Taking `person` out of the amounts you're typing: their share spreads the
- * ledger's way (`sharesWithout`, custom), and the amounts show the result.
- * `before` and `after` say who it went to (`spreadWords`).
+ * ledger's way (`sharesWithout`, custom) over the split as typed (yours the
+ * rest, even past the row), and the amounts show the result. `after` is read
+ * back from the new amounts, exactly what shows and saves; `before` is what
+ * showed before (`spreadWords` says who it went to).
  */
 export function removeTyped(row: Cents, typed: TypedSplit, person: PersonId): { typed: TypedSplit; before: Share[]; after: Share[] } | null {
   const before = customSplit(row, typed).shares;
-  const after = sharesWithout(row, "custom", before, person);
-  if (!after.ok) return null;
-  return {
-    typed: { ...typed, members: typed.members.filter((p) => p !== person), amounts: { ...typed.amounts, ...Object.fromEntries(after.value.map((s) => [s.person, centsInput(s.amount)])) } },
-    before,
-    after: after.value,
-  };
+  const rest = !typed.pinned && typed.members.includes(ME);
+  const asTyped = rest ? restOnMe(row, before.filter((s) => s.person !== ME)) : before;
+  const spread = sharesWithout(row, "custom", asTyped, person);
+  if (!spread.ok) return null;
+  const next = { ...typed, members: typed.members.filter((p) => p !== person), amounts: { ...typed.amounts, ...Object.fromEntries(spread.value.map((s) => [s.person, centsInput(s.amount)])) } };
+  return { typed: next, before, after: customSplit(row, next).shares };
 }
 
 /**
@@ -78,6 +79,9 @@ export function removeTyped(row: Cents, typed: TypedSplit, person: PersonId): { 
 export function spreadWords(person: PersonId, before: readonly Share[], after: readonly Share[], names: Readonly<Record<PersonId, string>>): string | null {
   const theirs = before.find((s) => s.person === person);
   if (!theirs) return null;
+  // Only a split that added up before and after spreads a share: amounts still over the row have nothing to say.
+  // Either sign: a sheet's lines are positive cents, the shares a draft asks for carry the row's sign.
+  if (sum(before.map((s) => Math.abs(s.amount))) !== sum(after.map((s) => Math.abs(s.amount)))) return null;
   // Everyone else first, you last ("to Alex and you"), each with what they took on.
   const gains = after
     .map((s) => ({ person: s.person, gain: Math.abs(s.amount) - Math.abs(before.find((b) => b.person === s.person)?.amount ?? 0) }))

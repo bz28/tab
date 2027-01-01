@@ -213,13 +213,13 @@ test("B2 P2 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80",
   await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
   await expect(line(page, "You")).toContainText("$120.00");
   await expect(line(page, "Alex Chen")).toContainText("$80.00");
-  // P5: said before you save, read off the split the save itself leaves.
+  // P41: said before you save, read off the split the save itself leaves.
   await expect(page.getByTestId("split-spread")).toHaveText("Sam Park's $40.00 spreads to Alex Chen and you, $20.00 each.");
   await bar(page).click();
   await saved(page, "Removed Sam Park");
 });
 
-test("P2 P4 typing your own share stops you taking the rest: what's left to place is said, Save calls it out, Put it on me takes it", async ({ page, december }) => {
+test("P2 P40 typing your own share stops you taking the rest: what's left to place is said, Save calls it out, Put it on me takes it", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await page.getByLabel("Your share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
@@ -268,11 +268,23 @@ test("P3 Even → Custom starts from the even amounts on screen, to the cent, an
   await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
   await expect(page.getByLabel("Alex Chen's share")).toHaveValue("33.33");
   await expect(page.getByLabel("Your share")).toHaveValue("46.67");
-  // P5: who it went to, before you save; gone once you edit again.
+  // P41: who it went to, before you save; gone once you edit again.
   await expect(page.getByTestId("split-spread")).toHaveText("Sam Park's $26.66 spreads to Alex Chen and you, $13.33 each.");
   await bar(page).click();
   await saved(page, "Split saved");
   await expect(page.getByLabel("Your share")).toHaveValue("46.67");
+});
+
+test("P41 while editing an even split: taking someone out says where their share goes, read off the save's preview", async ({ page, december }) => {
+  await open(page, `/activity/${december.rows["dinner-tacos"]}/split`);
+  await putInSplit(page, "Sam Park");
+  await expect(line(page, "Sam Park")).toContainText("$26.66");
+  await line(page, "Alex Chen").getByRole("button", { name: "Remove Alex Chen" }).click();
+  await expect(line(page, "Sam Park")).toContainText("$40.00");
+  await expect(page.getByTestId("split-spread")).toHaveText("Alex Chen's $26.67 spreads to Sam Park ($13.34) and you ($13.33).");
+  await bar(page).click();
+  await saved(page, "Split saved");
+  await expect(page.getByTestId("split-spread")).toHaveCount(0);
 });
 
 test("B5 remove everyone but you: it becomes just me", async ({ page, december }) => {

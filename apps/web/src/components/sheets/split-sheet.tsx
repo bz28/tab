@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, X } from "lucide-react";
-import { evenShares, ME } from "@tab/ledger";
+import { evenShares, ME, type Share } from "@tab/ledger";
 import { useEffect, useState } from "react";
 
 import { Avatar } from "@/components/avatar";
@@ -26,11 +26,18 @@ type Mode = "even" | "custom" | "justMe" | "notMine";
 /**
  * The draft: what you're changing the split to. `remove` is "take this person out", spread the plan's way.
  * In custom, you take whatever the others leave (the rest, `customSplit`), until you type your own amount (`pinned`).
- * `spread` is who the last person you took out while editing went to, said until your next edit.
+ * `spreadFrom` is the last person you took out while editing and the split they were in, so the sheet can say who
+ * their share went to (from the preview of the save), until your next edit.
  */
 type Draft =
   | { kind: "remove"; person: string }
-  | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string>; pinned?: boolean; spread?: string | null };
+  | { kind: "edit"; mode: Mode; members: string[]; amounts: Record<string, string>; pinned?: boolean; spreadFrom?: SpreadFrom | null };
+
+/** Someone you took out, and the shares before: what "Sam Park's $40.00 spreads to…" is read against. */
+interface SpreadFrom {
+  person: string;
+  before: Share[];
+}
 
 /** Someone you could split with: everyone but you, the people you split with most first (`splitSheetFor`). */
 export interface PersonOption {
@@ -129,7 +136,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   /** Edits start from what's on screen (after a removal, the split it leaves). */
   const editing = (): Extract<Draft, { kind: "edit" }> =>
     draft.kind === "edit"
-      ? { ...draft, spread: null }
+      ? { ...draft, spreadFrom: null }
       : {
           kind: "edit",
           mode,
@@ -155,9 +162,12 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     if (base.mode === "custom") {
       // The save's own rule on the amounts you're editing (`sharesWithout`), and who it went to, said before you save.
       const out = removeTyped(sheet.row.amount, typedOf(base), person);
-      if (out) return setDraft({ ...base, members: [...out.typed.members], amounts: { ...out.typed.amounts }, spread: spreadWords(person, out.before, out.after, names) });
+      if (out) return setDraft({ ...base, members: [...out.typed.members], amounts: { ...out.typed.amounts }, spreadFrom: { person, before: out.before } });
     }
-    setDraft({ ...base, members: left, mode: left.some((p) => p !== ME) ? base.mode : "justMe" });
+    // Even (or not mine): everyone left re-splits; the split they were in is the one this draft asks for.
+    const asking = changeOf(sheet, base, {});
+    const before = typeof asking === "string" ? null : askedShares(sheet.row.amount, asking);
+    setDraft({ ...base, members: left, mode: left.some((p) => p !== ME) ? base.mode : "justMe", spreadFrom: before ? { person, before } : null });
   };
   const add = (person: string) => {
     const base = editing();
@@ -188,12 +198,8 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   const help = !tried && !gap && typeof asked !== "string" ? problem : null;
   // The sentence under the lines: who a removed person's share goes to, from the split it leaves (the server's
   // preview of the save itself, or the save's own rule on the amounts you're editing).
-  const spread =
-    draft.kind === "remove"
-      ? !checking && preview?.ok && preview.sheet
-        ? spreadWords(draft.person, sheet.shares, preview.sheet.shares, names)
-        : null
-      : (draft.spread ?? null);
+  const from: SpreadFrom | null = draft.kind === "remove" ? { person: draft.person, before: sheet.shares } : (draft.spreadFrom ?? null);
+  const spread = from && !checking && preview?.ok && preview.sheet ? spreadWords(from.person, from.before, preview.sheet.shares, names) : null;
   const onSave = () => {
     setTried(true);
     // Missing amounts and a gap are on screen now. Once the preview is back it decides whether there's anything
@@ -358,6 +364,23 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
       </SaveBar>
     </fieldset>
   );
+}
+
+/** The shares a change asks for, worked out the server's way (`evenShares`), for saying who a removed share went to. */
+function askedShares(row: number, change: Change): Share[] | null {
+  switch (change.kind) {
+    case "splitEven":
+    case "notMine": {
+      const shares = evenShares(row, change.people);
+      return shares.ok ? shares.value : null;
+    }
+    case "splitCustom":
+      return change.shares;
+    case "justMe":
+      return [{ person: ME, amount: row }];
+    default:
+      return null;
+  }
 }
 
 export function shareLineStatus(person: string, line: ShareLine | undefined): string {

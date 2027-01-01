@@ -6,7 +6,7 @@ import { centsInput } from "@/lib/money";
 
 import { customSplit, putOnMe, removeTyped, spreadWords, type TypedSplit } from "./custom-split";
 
-/** Custom amounts as typed (P2, P4, P5): the one model the Split sheet and the review card share. */
+/** Custom amounts as typed (P2, P40, P41): the one model the Split sheet and the review card share. */
 
 const names = { alex: "Alex Chen", sam: "Sam Park", jordan: "Jordan Lee" };
 const ledgerWith = (amount: number): Ledger => ({
@@ -37,7 +37,7 @@ describe("custom amounts as typed", () => {
     });
   });
 
-  test("P4 typed yours: what's left to place, and Put it on me takes it, so it adds up", () => {
+  test("P40 typed yours: what's left to place, and Put it on me takes it, so it adds up", () => {
     // The audit's case: Priya's $40 typed over an even split that you pinned; $9.96 left, on you in one tap.
     const typed = typedFor({ [ME]: "50.04", alex: "40", sam: "30.04" }, true);
     const split = customSplit(-13004, typed);
@@ -60,7 +60,7 @@ describe("custom amounts as typed", () => {
     expect(customSplit(-20000, typedFor({ [ME]: "", alex: "60" }, true)).missing).toBe(ME);
   });
 
-  test("P2 P4 for any amounts typed: the shares, with you the rest or after Put it on me, add up exactly whenever nothing is left to place", () => {
+  test("P2 P40 for any amounts typed: the shares, with you the rest or after Put it on me, add up exactly whenever nothing is left to place", () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 10_000_000 }), fc.array(fc.integer({ min: 0, max: 10_000_000 }), { minLength: 3, maxLength: 3 }), fc.boolean(), (cents, typed, pinned) => {
         const amounts = { [ME]: centsInput(typed[0] ?? 0), alex: centsInput(typed[1] ?? 0), sam: centsInput(typed[2] ?? 0) };
@@ -75,7 +75,7 @@ describe("custom amounts as typed", () => {
     );
   });
 
-  test("P5 taking someone out while typing shows exactly what removePerson saves on that split, for any amounts", () => {
+  test("P41 taking someone out while typing shows exactly what removePerson saves on that split, for any amounts", () => {
     fc.assert(
       fc.property(fc.integer({ min: 3, max: 10_000_000 }), fc.array(fc.nat(), { minLength: 3, maxLength: 3 }), fc.constantFrom("alex", "sam", "jordan"), (cents, seeds, person) => {
         const part = Math.floor(cents / 4);
@@ -83,6 +83,8 @@ describe("custom amounts as typed", () => {
         const typed = typedFor(amounts);
         const out = removeTyped(-cents, typed, person);
         if (!out) throw new Error("couldn't remove");
+        // What it reports as after is exactly what the amounts show.
+        expect(customSplit(-cents, out.typed).shares).toEqual(out.after);
         // The same split saved, then the person removed by the write path's own step.
         const saved = splitCustom(ledgerWith(-cents), "t", customSplit(-cents, typed).shares);
         if (!saved.ok) throw new Error("couldn't save");
@@ -96,7 +98,30 @@ describe("custom amounts as typed", () => {
     );
   });
 
-  test("P5 who a removed share went to, in words, read off the shares before and after", () => {
+  test("P41 amounts typed past the row: taking someone out says nothing it can't stand behind, and the words never differ from the amounts shown, for any amounts", () => {
+    // Alex $80 and Sam $40 on $100, you the rest ($0.00, $20.00 over). Sam out: Alex $100.00, you $0.00, no sentence.
+    const over = removeTyped(-10000, typedFor({ alex: "80", sam: "40" }), "sam");
+    expect(over?.after).toEqual([
+      { person: ME, amount: 0 },
+      { person: "alex", amount: -10000 },
+    ]);
+    expect(customSplit(-10000, over?.typed ?? typedFor({})).shares).toEqual(over?.after);
+    expect(spreadWords("sam", over?.before ?? [], over?.after ?? [], names)).toBeNull();
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 1_000_000 }), fc.array(fc.integer({ min: 0, max: 2_000_000 }), { minLength: 3, maxLength: 3 }), fc.boolean(), fc.constantFrom("alex", "sam", "jordan"), (cents, typed, pinned, person) => {
+        const t = typedFor({ [ME]: centsInput(typed[0] ?? 0), alex: centsInput(typed[1] ?? 0), sam: centsInput(typed[2] ?? 0), jordan: "0" }, pinned);
+        const out = removeTyped(-cents, t, person);
+        if (!out) throw new Error("couldn't remove");
+        expect(customSplit(-cents, out.typed).shares).toEqual(out.after);
+        const words = spreadWords(person, out.before, out.after, names);
+        // Words only when the split added up before and after; then the gains they name are the removed share exactly.
+        if (words !== null) expect(sum(out.after.map((s) => s.amount))).toBe(sum(out.before.map((s) => s.amount)));
+        if (sum(out.before.map((s) => s.amount)) === -cents && customSplit(-cents, t).left === 0) expect(sum(out.after.map((s) => s.amount))).toBe(-cents);
+      }),
+    );
+  });
+
+  test("P41 who a removed share went to, in words, read off the shares before and after", () => {
     const before = [
       { person: ME, amount: -5004 },
       { person: "alex", amount: -4000 },
@@ -114,5 +139,7 @@ describe("custom amounts as typed", () => {
     expect(spreadWords("sam", before, odd, names)).toBe("Sam Park's $30.04 spreads to Alex Chen ($15.01) and you ($15.03).");
     expect(spreadWords("sam", [...before.slice(0, 2), { person: "sam", amount: 0 }], before.slice(0, 2), names)).toBe("Sam Park's $0.00 share comes out.");
     expect(spreadWords("sam", before, [{ person: ME, amount: -12008 }], names)).toBe("Sam Park's $30.04 spreads to you.");
+    // A sheet's lines (positive cents) read against a draft's shares (the row's sign): the same words.
+    expect(spreadWords("sam", before, after.map((s) => ({ ...s, amount: -s.amount })), names)).toBe("Sam Park's $30.04 spreads to Alex Chen and you, $15.02 each.");
   });
 });
