@@ -380,6 +380,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | V5 | A change on a row's screen; Activity's search typed fast; a pick beside the list | Only that screen is read again, by its key; a reply for older filters never shows; picking a row that's here reads nothing |
 | V6 | Scrolling to the end of Activity's first page | The next page comes after the last row drawn, its rows joining the screen's in your history's order; nothing more to draw, no read |
 | V7 | A new server render (a sheet saved, a sync) while a screen is on; Back or Forward to a screen seen before; Activity scrolled past its first page or with a row beside it | The layout's read (To review's queue) is laid over the screen's: its own rows and numbers stay, and it never clears the reload notice; a screen brought back is the one on screen at once and is read again (Home never blank, never another period's numbers), never clearing the notice; Activity's render of its first page is never shown over the rows drawn: the list is read at its size, and if that fails, "This may be behind. Reload to see the latest." (never "Saved.": nothing was) |
+| V8 | A payback linked to a purchase the bank then dropped, and one from a payment it dropped | Each screen's slice holds the dropped row its paybacks go through, so what's settled and "$X left" read as the whole state does |
 
 **X. Money in at real size** ([decision](decisions/2026-12-31_money_in_real_size.md))
 
