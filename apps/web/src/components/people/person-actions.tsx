@@ -375,7 +375,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             })}
           </ul>
           {drafted.map((d) => (
-            <DraftedNote key={keyOf(d.share)} first={first} share={d} />
+            <DraftedNote key={keyOf(d.share)} first={first} share={d} does="paid" />
           ))}
         </section>
       )}
@@ -509,7 +509,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             Note (optional)
             <input aria-label="Note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={cn(inputClass, "text-foreground")} />
           </label>
-          {coverable.length > 0 && <ShareTicks first={first} shares={coverable} drafted={drafted} picked={picked} onPick={setPicked} />}
+          {coverable.length > 0 && <ShareTicks first={first} does="paid" shares={coverable} drafted={drafted} picked={picked} onPick={setPicked} />}
           {problem && (
             <p role="alert" className="text-caption font-medium text-destructive">
               {problem}

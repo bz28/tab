@@ -33,17 +33,20 @@ export function tickedOpen(picked: readonly ShareKey[], shares: readonly OpenSha
   return picked.length ? picked.reduce((sum, p) => sum + (shares.find((c) => keyOf(c.share) === keyOf(p))?.open ?? 0), 0) : all;
 }
 
+/** What the sheet does to a share, in its own words: Paid me back pays it, I covered it covers it (never "pay" there). */
+export type SheetDoes = "paid" | "covered";
+
 /**
- * A share only drafted in To review can't be paid here yet: says so, and opens the card whose draft makes it.
- * `alert` when it answers a tap; a plain line when it's explaining the list.
+ * A share only drafted in To review can't be paid (or covered) here yet: says so in the sheet's own verb, and opens
+ * the card whose draft makes it. `alert` when it answers a tap; a plain line when it's explaining the list.
  */
-export function DraftedNote({ first, share, alert = false }: { first: string; share: OpenShare | undefined; alert?: boolean }) {
+export function DraftedNote({ first, share, does, alert = false }: { first: string; share: OpenShare | undefined; does: SheetDoes; alert?: boolean }) {
   const tab = useTabView();
   if (!share) return null;
   const ref = "rowId" in share.share ? share.share : null;
   return (
     <p role={alert ? "alert" : undefined} className={cn("text-caption", alert ? "font-medium text-attention" : "text-muted-foreground")}>
-      {first}&apos;s share of {share.what} is drafted in To review, not saved yet, so nothing can pay it here.{" "}
+      {first}&apos;s share of {share.what} is drafted in To review, not saved yet, so it can&apos;t be {does} here.{" "}
       {ref && (
         <Link
           href={`/review?row=${encodeURIComponent(draftCardFor(tab, ref))}`}
@@ -67,8 +70,10 @@ export function ShareTicks({
   drafted,
   picked,
   onPick,
+  does,
 }: {
   first: string;
+  does: SheetDoes;
   shares: readonly OpenShare[];
   drafted: readonly OpenShare[];
   picked: readonly ShareKey[];
@@ -110,7 +115,7 @@ export function ShareTicks({
           );
         })}
       </ul>
-      {blocked && <DraftedNote first={first} share={blocked} alert />}
+      {blocked && <DraftedNote first={first} share={blocked} does={does} alert />}
     </fieldset>
   );
 }

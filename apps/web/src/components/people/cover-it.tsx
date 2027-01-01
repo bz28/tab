@@ -91,6 +91,7 @@ export function CoverIt({ facts, busy, run }: { facts: CoverFacts; busy: boolean
       </label>
       <ShareTicks
         first={first}
+        does="covered"
         shares={shares}
         drafted={drafted}
         picked={picked}
