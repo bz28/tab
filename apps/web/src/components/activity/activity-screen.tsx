@@ -128,9 +128,9 @@ export function ActivityScreen() {
   const typed = !!page && !current && filtersToQuery({ ...filtersFrom(new URLSearchParams(page.query)), q: filters.q }) === query;
   const drawnPage = current ?? (typed ? page : null);
   const rows = useMemo(() => (drawnPage ? drawnPage.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [drawnPage, tab]);
-  // The order of the list on screen is its page's own: while the list for a new order is on its way, the last one
-  // stays, drawn (months, or biggest first) and stepped through (J, K) the way its rows are sorted.
-  const listSort = drawnPage ? filtersFrom(new URLSearchParams(drawnPage.query)).sort : filters.sort;
+  // The list drawn is always in the filters' own order: a new order shows Finding… (drawnPage is null) until its
+  // list is here, so rows are drawn (months, or biggest first) and stepped through (J, K) in the order they came in.
+  const listSort = filters.sort;
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
