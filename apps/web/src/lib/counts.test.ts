@@ -27,10 +27,10 @@ describe("T9 no screen writes a count by hand", () => {
         e.isDirectory() ? files(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [],
       );
     // A number beside a noun picked by "=== 1": the shape a hand-built count takes ("2491 payments", no comma).
-    const byHand = /\{?\$?\{?[\w.]+\}? \{?\$?\{?[\w.]+ === 1 \? "(payment|answer|month|card|row|category|person)s?" : "\w+"\}/;
+    const byHand = /\{?\$?\{?[\w.]+\}? \{?\$?\{?[\w.]+ === 1 \? "(payment|answer|month|card|row|category|person|day)s?" : "\w+"\}/;
     // A count written into words bare: a length, a count-named value or one of them plus one, interpolated (in a template
     // or in JSX) anywhere but a prop, never through formatCount or countOf ("Save ${going.length}", "Card {index + 1}").
-    const bare = /(\$|[^=\w])\{[\w.]*(\.length|(?<![aA]c)count|Count|toDo|drafted|restored|payments|look|splits|minutes|more|made|mapped|index|left)( \+ 1)?\}/;
+    const bare = /(\$|[^=\w])\{[\w.]*(\.length|(?<![aA]c)count|Count|toDo|drafted|restored|payments|look|splits|minutes|more|made|mapped|index|left|daysAgo|days)( \+ 1)?\}/;
     const found = files(root)
       .filter((f) => !f.endsWith("lib/counts.ts"))
       .filter((f) => {

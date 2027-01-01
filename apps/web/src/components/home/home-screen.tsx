@@ -253,7 +253,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               {home.oldest && (
                 <p data-testid="owed-oldest" className="text-caption text-muted-foreground">
                   Oldest: {home.oldest.what}, {formatDay(home.oldest.date, thisYear, { weekday: true })} ·{" "}
-                  {home.oldest.daysAgo <= 0 ? "today" : home.oldest.daysAgo === 1 ? "1 day ago" : `${home.oldest.daysAgo} days ago`}
+                  {home.oldest.daysAgo <= 0 ? "today" : `${countOf(home.oldest.daysAgo, "day")} ago`}
                 </p>
               )}
             </>
