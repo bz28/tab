@@ -13,8 +13,8 @@ export const answers = (n: number) => `${n} ${n === 1 ? "answer" : "answers"}`;
 /**
  * The one fact To review's answers need wherever you look: they aren't saved yet. Shown on every screen while any
  * answer waits, except To review itself (its own header says so) and Home (its review bar leads with it): above the
- * tabs on a phone, at the top of the screen on a laptop. The words open To review where you left off; Save opens
- * the summary, where Save N saves them. It saves nothing by itself, and every number on the screen stays what's
+ * tabs on a phone, at the top of the screen on a laptop. The words open To review where you left off; Save saves
+ * them all at once (To review shows what it saved, with Undo). It saves nothing by itself, and every number on the screen stays what's
  * saved. On a phone, what sits above the tabs moves up for it (`--bottom-bars`, in globals.css).
  */
 export function UnsavedBar() {
@@ -34,7 +34,7 @@ export function UnsavedBar() {
         <span data-testid="unsaved-count">{answers(count)}</span> not saved yet
       </Link>
       <Link
-        href="/review?summary=1"
+        href="/review?save=1"
         data-testid="unsaved-save"
         className="tap press inline-flex h-9 shrink-0 items-center rounded-full bg-primary px-4 text-caption font-semibold text-primary-foreground outline-none hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring"
       >

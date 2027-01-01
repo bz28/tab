@@ -157,8 +157,9 @@ test("B6 nothing is called wrong before you try to save, and Save says what's mi
 
 test("B6 Save on a split you haven't changed saves nothing, even before the preview is back", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
+  await expect(page.getByTestId("split-state")).toHaveCount(0);
   await bar(page).click();
-  await expect(page.getByText("No changes")).toBeVisible();
+  await expect(page.getByTestId("split-state")).toHaveText("Nothing changed to save");
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
 });
 
@@ -168,7 +169,7 @@ test("B6 Save on a To review row's unchanged split saves it, so it counts as rev
   await open(page, `/activity/${rowId}`);
   await expect(page.getByRole("link", { name: "Review it" })).toBeVisible();
   await open(page, `/activity/${rowId}/split`);
-  await expect(page.getByText("No changes")).toHaveCount(0);
+  await expect(page.getByTestId("split-state")).toHaveCount(0);
   await bar(page).click();
   await saved(page, "Split saved");
   await open(page, `/activity/${rowId}`);
@@ -202,11 +203,13 @@ test("B2 P2 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80",
   await page.getByLabel("Sam Park's share").fill("40");
   await expect(page.getByLabel("Your share")).toHaveValue("100.00");
   await expect(line(page, "You")).toContainText("the rest");
+  // Changed, not saved yet: said where Save split is, the same words To review uses.
+  await expect(page.getByTestId("split-state")).toHaveText("Not saved yet");
   await expect(page.getByTestId("split-problem")).toHaveCount(0);
   await expect(page.getByTestId("split-help")).toHaveCount(0);
   await bar(page).click();
   await saved(page, "Split saved");
-  await expect(page.getByText("No changes")).toBeVisible();
+  await expect(page.getByTestId("split-state")).toHaveCount(0);
   // Alex's $70 Venmo paid more than his $60 share: it came loose, flagged with a way to relink it.
   await expect(page.getByTestId("loose")).toContainText("Alex Chen's $70.00 payback is no longer linked");
   // P1: Sam's $40.00 spreads evenly over everyone left, $20.00 each.

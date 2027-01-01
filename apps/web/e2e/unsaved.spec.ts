@@ -69,11 +69,13 @@ test("U1 U2 U3 U4 an answer not saved yet shows on Home, Activity, its row and t
   await expect(page.getByTestId("person-unsaved")).toContainText("1 answer about Sam not saved yet");
   await expect(page.getByTestId("card-owes-you")).toHaveText(owes ?? "");
 
-  // Save on the bar opens the summary, with the line naming the payment's amount and day.
+  // U7: Save on the bar is one tap: it saves, and To review shows what it saved, naming the payment's amount and day.
   await page.getByTestId("unsaved-save").click();
-  await page.waitForURL(/\/review\?summary=1/);
-  await expect(page.getByTestId("summary-line")).toHaveText(/^Jordan Lee −\$30\.00 · Dec \d+ → split 2 with Sam \(you \$15\.00 · Sam \$15\.00\) · No category$/);
-  await expect(page.getByTestId("confirm")).toHaveText("Save 1");
+  const saved = page.getByTestId("review-saved");
+  await expect(saved.getByRole("status")).toHaveText("1 saved");
+  await expect(saved.getByTestId("summary-line")).toHaveText(/^Jordan Lee −\$30\.00 · Dec \d+ → split 2 with Sam \(you \$15\.00 · Sam \$15\.00\) · No category$/);
+  // The address lost ?save=1 at once: a reload saves nothing again.
+  await expect(page).toHaveURL(/\/review$/);
 });
 
 test("U2 Discard on the row's screen takes the answer and its tag away, and Undo brings it back", async ({ page, december }) => {
@@ -116,15 +118,14 @@ test("U6 the summary's Save says 'N saved' with Undo, which puts every answer ba
   if (/^(Link · Next|Who is this\?)/.test(await main.innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
   else await main.click();
   await draftsLanded(page);
-  await page.getByTestId("open-summary").click();
-  await expect(page.getByTestId("summary-line")).toHaveCount(2);
-  await expect(page.getByTestId("confirm")).toBeInViewport();
-  await page.getByTestId("confirm").click();
-  const notice = page.getByTestId("row-notice");
-  await expect(notice).toContainText("2 saved");
+  // U7: one tap on the header's Save saves both; what it saved is the confirmation, with Undo.
+  await page.getByTestId("save-all").click();
+  const saved = page.getByTestId("review-saved");
+  await expect(saved.getByRole("status")).toHaveText("2 saved");
+  await expect(saved.getByTestId("summary-line")).toHaveCount(2);
   await screenshot(page, testInfo, "unsaved-saved", { fullPage: false });
-  await notice.getByRole("button", { name: "Undo" }).click();
-  await expect(notice).toContainText("Undone: 2 not saved yet");
+  await saved.getByTestId("undo-save").click();
+  await expect(page.getByTestId("review-notice")).toContainText("Undone: 2 not saved yet");
   await expect(page.getByTestId("summary-line")).toHaveCount(2);
   await open(page, "/");
   await expect(page.getByTestId("your-spend")).toHaveText(spend);
@@ -167,5 +168,35 @@ test("U2 a payback whose share only another answer's split makes is saved with i
   await expect(page.getByTestId("summary-line")).toHaveCount(2);
   await expect(page.getByTestId("confirm")).toHaveText("Save 2");
   await page.getByTestId("confirm").click();
-  await expect(page.getByTestId("row-notice")).toContainText("2 saved");
+  await expect(page.getByTestId("review-saved").getByRole("status")).toHaveText("2 saved");
+});
+
+const WHAT_COUNTS = "Until you review it, a payment counts as yours in the bank's category. Your answers change the numbers when you save.";
+
+test("U8 one true sentence about what counts, the same on Home, To review's note, a payment's screen and the summary", async ({ page, december }) => {
+  await page.addInitScript(() => window.localStorage.removeItem("tab.review-intro.seen"));
+  await open(page, "/");
+  await expect(page.getByTestId("what-counts")).toHaveText(WHAT_COUNTS);
+  await open(page, "/review");
+  await expect(page.getByTestId("review-intro")).toContainText(WHAT_COUNTS);
+  await expect(page.getByTestId("review-intro")).not.toContainText("Nothing counts");
+  await open(page, `/activity/${december.rows["venmo-to-jordan"]}`);
+  await expect(page.getByRole("main")).toContainText("Until you review it, a payment counts as yours in the bank's category.");
+  await splitJordanWithSam(page, december.rows["venmo-to-jordan"] ?? "");
+  await open(page, "/review?summary=1");
+  await expect(page.getByTestId("review-summary")).toContainText("Your answers change the numbers when you save.");
+  await expect(page.getByTestId("review-summary")).not.toContainText("Nothing below counts");
+});
+
+test("U9 leaving with answers not saved yet never asks: they're kept on the server", async ({ page, december }) => {
+  await splitJordanWithSam(page, december.rows["venmo-to-jordan"] ?? "");
+  let asked = false;
+  page.on("dialog", (d) => {
+    asked = true;
+    void d.accept();
+  });
+  await page.goto("/activity");
+  await page.waitForLoadState("networkidle");
+  expect(asked).toBe(false);
+  await expect(page.getByTestId("unsaved-count")).toHaveText("1 answer");
 });

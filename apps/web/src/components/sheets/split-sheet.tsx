@@ -358,8 +358,15 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
           <span data-testid="split-help" className="text-muted-foreground">
             {help}
           </span>
-        ) : preview?.ok && !preview.changed && !checking ? (
-          <span className="text-muted-foreground">No changes</span>
+        ) : !pristine ? (
+          // One save model, said the same way as To review's: what you change here waits for Save split.
+          <span data-testid="split-state" className="font-medium text-attention">
+            Not saved yet
+          </span>
+        ) : tried && preview?.ok && !preview.changed && !checking ? (
+          <span data-testid="split-state" className="text-muted-foreground">
+            Nothing changed to save
+          </span>
         ) : null}
       </SaveBar>
     </fieldset>

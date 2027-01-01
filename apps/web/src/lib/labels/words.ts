@@ -7,6 +7,15 @@ import type { Cents, LedgerError, Problem } from "@tab/ledger";
 import { formatCents } from "@/lib/money";
 
 export const money = (cents: number) => formatCents(cents);
+
+/**
+ * What counts before you review, in one true sentence, said the same on every screen that says it (To review's note,
+ * a payment's screen, Home, the summary): a payment you haven't reviewed is yours in the bank's category; your
+ * answers move the numbers only once you save them.
+ */
+export const UNREVIEWED_COUNTS = "Until you review it, a payment counts as yours in the bank's category.";
+export const SAVE_CHANGES_NUMBERS = "Your answers change the numbers when you save.";
+export const WHAT_COUNTS = `${UNREVIEWED_COUNTS} ${SAVE_CHANGES_NUMBERS}`;
 export const signedMoney = (cents: number) => formatCents(cents, "USD", { signed: true });
 
 /** The bank's category words as a person would write them: "FOOD_AND_DRINK" → "Food and drink". */
