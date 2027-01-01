@@ -7,7 +7,7 @@ import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type Catego
 
 import { formatCents } from "@/lib/money";
 
-import { deepEqual, type Category, type Loose, type TabState } from "./state";
+import { deepEqual, withLanded, type Category, type Loose, type TabState } from "./state";
 import { money, owedBeforeTab } from "./words";
 
 /** Rows never change: the ledger functions get them and hand them back as they were. */
@@ -86,7 +86,7 @@ export function editableRow(state: TabState, rowId: RowId) {
   return row;
 }
 
-/** What sits on a replaced row besides its labels (review mark, note, pair, rows kept apart, what came loose) moves to the row that replaced it, and rows that name it (a pair, a row kept apart from it) name the new one. */
+/** What sits on a replaced row besides its labels (review mark, note, pair, rows kept apart, the category it landed in, what came loose) moves to the row that replaced it, and rows that name it (a pair, a row kept apart from it) name the new one. */
 export function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState {
   const move = <T>(record: Record<RowId, T>): Record<RowId, T> => {
     if (!(from in record)) return record;
@@ -95,7 +95,7 @@ export function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState 
   };
   const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
   const apart = Object.fromEntries(Object.entries(move(state.apart)).map(([row, others]) => [row, others.includes(from) ? others.map((id) => (id === from ? to : id)) : others]));
-  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, pairKept: move(state.pairKept), loose: move(state.loose) };
+  return withLanded({ ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, pairKept: move(state.pairKept), loose: move(state.loose) }, move(state.landed));
 }
 
 /**

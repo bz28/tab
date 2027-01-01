@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
 import {
   applyRefund,
+  asIsType,
+  changedByYou,
+  effectiveLabels,
   carryOver,
   check,
   leftOnPayment,
@@ -292,5 +295,18 @@ describe("P. What a share shows", () => {
     expect(settledBy(l, alex)).toEqual({ paidBack: 0, onMe: 2667 });
     expect(settledBy(l, sam)).toEqual({ paidBack: 1000, onMe: 0 });
     expect(openOn(l, alex)).toBe(0);
+  });
+});
+
+describe("P46 changedByYou", () => {
+  test("P46 a row is changed by you exactly when it has labels of its own; as is otherwise", () => {
+    const ledger = ledgerOf([row({ id: "asis", amount: -1000 }), row({ id: "split", amount: -2000 })]);
+    const split = must(splitEven(ledger, "split", [ME, "sam"])).ledger;
+    expect(changedByYou(split, { id: "asis" })).toBe(false);
+    expect(changedByYou(split, { id: "split" })).toBe(true);
+    // Its labels then are what it counts by; as is, the bank's.
+    const asIs = split.rows[0];
+    if (!asIs) throw new Error("no row");
+    expect(effectiveLabels(split, asIs).type).toBe(asIsType(asIs));
   });
 });

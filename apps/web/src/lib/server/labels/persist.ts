@@ -30,6 +30,24 @@ async function ensureLabelsRow({ tx, userId }: Ctx, rowId: string) {
 const labelsRow = ({ userId }: Ctx, rowId: string) => and(eq(s.labels.userId, userId), eq(s.labels.transactionId, rowId));
 
 /**
+ * Where untouched rows landed (`landed`), every patch of a change at once (a remap can keep hundreds of rows where
+ * they are): one upsert of their labels rows, touching only those two columns.
+ */
+async function writeLanded({ tx, userId }: Ctx, patches: Patch[]) {
+  const values = patches.flatMap((p) =>
+    p.slot.k === "landed" ? [{ userId, transactionId: p.slot.rowId, landedKept: p.after !== undefined, landedCategoryId: (p.after as string | null | undefined) ?? null, updatedAt: new Date() }] : [],
+  );
+  if (values.length === 0) return;
+  await tx
+    .insert(s.labels)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [s.labels.userId, s.labels.transactionId],
+      set: { landedKept: sql`excluded.landed_kept`, landedCategoryId: sql`excluded.landed_category_id`, updatedAt: sql`excluded.updated_at` },
+    });
+}
+
+/**
  * Every labels patch of a change at once (a merge can touch hundreds of rows):
  * one upsert of the labels rows, one read of their shares, then only the
  * shares that actually changed. Shares keep their ids (links point at them):
@@ -279,6 +297,8 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "pairKept":
       await ensureLabelsRow(ctx, slot.rowId);
       return tx.update(s.labels).set({ pairKept: (p.after as PairAmounts | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+    case "landed":
+      return writeLanded(ctx, [p]);
     case "pair":
       return writePairs(ctx, [p]);
     case "bankMap":
@@ -344,7 +364,8 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
     rest.flatMap((p) => (p.slot.k === "labels" ? [{ rowId: p.slot.rowId, value: p.after as Labels | undefined }] : [])),
   );
   await writePairs(ctx, rest.filter((p) => p.slot.k === "pair"));
-  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair") await writeOne(ctx, p);
+  await writeLanded(ctx, rest.filter((p) => p.slot.k === "landed"));
+  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "landed") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
   // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
   const removed = things.filter(removesThing);

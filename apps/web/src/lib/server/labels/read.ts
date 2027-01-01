@@ -3,6 +3,7 @@ import "server-only";
 import { withUser, type Db } from "@tab/db";
 import {
   asIsType,
+  changedByYou,
   canPayBack,
   effectiveLabels,
   indexLedger,
@@ -120,7 +121,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     (row): RowView => ({
       row,
       labels: effectiveLabels(ledger, row),
-      asIs: !ledger.labels[row.id],
+      asIs: !changedByYou(ledger, row),
       reviewed: !!state.reviewed[row.id],
       toReview: needsReview(state, pendingPicks, row, checks),
       note: state.notes[row.id] ?? null,

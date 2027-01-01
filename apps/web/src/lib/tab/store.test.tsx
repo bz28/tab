@@ -383,6 +383,7 @@ const screenView = (key: TabView["key"], rows: { id: string; at: number; name?: 
       pairs: {},
       apart: {},
       pairKept: {},
+      landed: {},
       ties: {},
       loose: {},
       settledAt: {},
