@@ -171,8 +171,7 @@ describe.skipIf(!serverUrl)("login states", () => {
   });
 
   test("L7 L9 the daily sync tries again what a retry can fix, and only that", async () => {
-    const [, temporary, needsYou, lost] = await Promise.all([
-      null,
+    const [temporary, needsYou, lost] = await Promise.all([
       addLogin(userId, encryptToken(bank.accessToken, KEY)),
       addLogin(userId, encryptToken(bank.accessToken, KEY)),
       addLogin(userId, encryptToken(bank.accessToken, OTHER_KEY)),

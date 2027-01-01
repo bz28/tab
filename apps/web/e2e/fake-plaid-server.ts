@@ -59,50 +59,54 @@ const row = (id: string, name: string, amount: number, detailed: string) => ({
 createServer((req, res) => {
   let body = "";
   req.on("data", (chunk) => (body += chunk));
-  req.on("end", async () => {
+  req.on("end", () => {
     const reply = (status: number, json: unknown) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(json));
-    if (req.method === "GET") return reply(200, { ok: true }); // Playwright's readiness check
-    const input = (body ? JSON.parse(body) : {}) as Record<string, string | undefined>;
-    const token = input.access_token ?? "";
-    // A login the tests point at Plaid being down (DOWN_TOKEN): every call for it fails as Plaid's 5xx does.
-    if (token === DOWN_TOKEN) return reply(500, { error_type: "API_ERROR", error_code: "INTERNAL_SERVER_ERROR", error_message: "fake outage", request_id: "fake" });
-    switch (req.url) {
-      case "/item/remove":
-        return reply(200, { request_id: "fake" });
-      case "/link/token/create":
-        return reply(200, { link_token: "link-sandbox-e2e-fake", expiration: "2026-12-31T00:00:00Z", request_id: "fake" });
-      case "/item/public_token/exchange": {
-        const id = (input.public_token ?? "").replace(/^public-sandbox-/, "");
-        ready.set(`access-sandbox-${id}`, false);
-        return reply(200, { access_token: `access-sandbox-${id}`, item_id: `item-${id}`, request_id: "fake" });
-      }
-      case "/item/get":
-        return reply(200, { item: { institution_id: "ins_e2e_test", institution_name: "Test Bank" }, request_id: "fake" });
-      case "/institutions/get_by_id":
-        return reply(200, { institution: { institution_id: "ins_e2e_test", name: "Test Bank" }, request_id: "fake" });
-      case "/accounts/get":
-        return reply(200, { accounts, request_id: "fake" });
-      case "/transactions/sync": {
-        if (!ready.get(token)) {
-          // Right after connecting, a real bank's history isn't there yet.
-          return reply(200, { added: [], modified: [], removed: [], accounts, next_cursor: "", has_more: false, transactions_update_status: "NOT_READY", request_id: "fake" });
+    // Anything the fake can't answer (a body that isn't JSON, a failed signature) is Plaid's 5xx, never a hung request.
+    const answer = async () => {
+      if (req.method === "GET") return reply(200, { ok: true }); // Playwright's readiness check
+      const input = (body ? JSON.parse(body) : {}) as Record<string, string | undefined>;
+      const token = input.access_token ?? "";
+      // A login the tests point at Plaid being down (DOWN_TOKEN): every call for it fails as Plaid's 5xx does.
+      if (token === DOWN_TOKEN) return reply(500, { error_type: "API_ERROR", error_code: "INTERNAL_SERVER_ERROR", error_message: "fake outage", request_id: "fake" });
+      switch (req.url) {
+        case "/item/remove":
+          return reply(200, { request_id: "fake" });
+        case "/link/token/create":
+          return reply(200, { link_token: "link-sandbox-e2e-fake", expiration: "2026-12-31T00:00:00Z", request_id: "fake" });
+        case "/item/public_token/exchange": {
+          const id = (input.public_token ?? "").replace(/^public-sandbox-/, "");
+          ready.set(`access-sandbox-${id}`, false);
+          return reply(200, { access_token: `access-sandbox-${id}`, item_id: `item-${id}`, request_id: "fake" });
         }
-        const first = !input.cursor;
-        const added = first ? [row("e2e-coffee", "Test Coffee Bar", 6.5, "FOOD_AND_DRINK_COFFEE"), row("e2e-ride", "Test Rides", 18.25, "TRANSPORTATION_TAXIS_AND_RIDE_SHARES")] : [];
-        return reply(200, { added, modified: [], removed: [], accounts, next_cursor: "e2e-done", has_more: false, transactions_update_status: "HISTORICAL_UPDATE_COMPLETE", request_id: "fake" });
+        case "/item/get":
+          return reply(200, { item: { institution_id: "ins_e2e_test", institution_name: "Test Bank" }, request_id: "fake" });
+        case "/institutions/get_by_id":
+          return reply(200, { institution: { institution_id: "ins_e2e_test", name: "Test Bank" }, request_id: "fake" });
+        case "/accounts/get":
+          return reply(200, { accounts, request_id: "fake" });
+        case "/transactions/sync": {
+          if (!ready.get(token)) {
+            // Right after connecting, a real bank's history isn't there yet.
+            return reply(200, { added: [], modified: [], removed: [], accounts, next_cursor: "", has_more: false, transactions_update_status: "NOT_READY", request_id: "fake" });
+          }
+          const first = !input.cursor;
+          const added = first ? [row("e2e-coffee", "Test Coffee Bar", 6.5, "FOOD_AND_DRINK_COFFEE"), row("e2e-ride", "Test Rides", 18.25, "TRANSPORTATION_TAXIS_AND_RIDE_SHARES")] : [];
+          return reply(200, { added, modified: [], removed: [], accounts, next_cursor: "e2e-done", has_more: false, transactions_update_status: "HISTORICAL_UPDATE_COMPLETE", request_id: "fake" });
+        }
+        case "/webhook_verification_key/get":
+          return reply(200, { key: { ...jwk, alg: "ES256", kid: KID, use: "sig", created_at: 0, expired_at: null }, request_id: "fake" });
+        // The tests' own controls (Plaid has nothing like these).
+        case "/e2e/release":
+          ready.set(token, true);
+          return reply(200, { ok: true });
+        case "/e2e/sign": {
+          const sha = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.body ?? ""))).toString("hex");
+          const jwt = await new SignJWT({ request_body_sha256: sha }).setProtectedHeader({ alg: "ES256", kid: KID, typ: "JWT" }).setIssuedAt().sign(privateKey);
+          return reply(200, { jwt });
+        }
       }
-      case "/webhook_verification_key/get":
-        return reply(200, { key: { ...jwk, alg: "ES256", kid: KID, use: "sig", created_at: 0, expired_at: null }, request_id: "fake" });
-      // The tests' own controls (Plaid has nothing like these).
-      case "/e2e/release":
-        ready.set(token, true);
-        return reply(200, { ok: true });
-      case "/e2e/sign": {
-        const sha = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input.body ?? ""))).toString("hex");
-        const jwt = await new SignJWT({ request_body_sha256: sha }).setProtectedHeader({ alg: "ES256", kid: KID, typ: "JWT" }).setIssuedAt().sign(privateKey);
-        return reply(200, { jwt });
-      }
-    }
-    reply(400, { error_type: "INVALID_REQUEST", error_code: "NOT_FAKED", error_message: "the e2e fake Plaid doesn't answer this", request_id: "fake" });
+      reply(400, { error_type: "INVALID_REQUEST", error_code: "NOT_FAKED", error_message: "the e2e fake Plaid doesn't answer this", request_id: "fake" });
+    };
+    answer().catch(() => reply(500, { error_type: "API_ERROR", error_code: "INTERNAL_SERVER_ERROR", error_message: "the e2e fake Plaid failed", request_id: "fake" }));
   });
 }).listen(port);

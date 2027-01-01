@@ -205,7 +205,7 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
 
       {plaid.window}
 
-      <DisconnectDialog account={disconnecting} onCancel={() => setDisconnecting(null)} onConfirm={disconnect} />
+      <DisconnectDialog account={disconnecting} onCancel={() => setDisconnecting(null)} onConfirm={(account, history) => void disconnect(account, history)} />
     </div>
   );
 }

@@ -91,19 +91,20 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
 
   const save = () => {
     if (!existing) {
-      return run("save", [{ kind: "createCategory", name, parentId, color }]);
+      void run("save", [{ kind: "createCategory", name, parentId, color }]);
+      return;
     }
     const changes: Change[] = [];
     if (name.trim() !== existing.name) changes.push({ kind: "renameCategory", id: existing.id, name });
     if (color !== existing.color) changes.push({ kind: "setColor", id: existing.id, color });
     if (parentId !== existing.parentId) changes.push({ kind: "setParent", id: existing.id, parentId });
-    return run("save", changes);
+    void run("save", changes);
   };
 
   const merge = () => {
     if (!existing) return;
     if (!target) return setError({ at: "merge", words: "Pick a category to merge into" });
-    return run("merge", [{ kind: "mergeCategory", from: existing.id, into: target.id }]);
+    void run("merge", [{ kind: "mergeCategory", from: existing.id, into: target.id }]);
   };
 
   const errorAt = (at: Where) =>
@@ -234,7 +235,7 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
                   type="button"
                   variant="outline"
                   disabled={saving}
-                  onClick={() => run("archive", [{ kind: "archiveCategory", id: existing.id, archived: true, bankTo: bankTo || null }])}
+                  onClick={() => void run("archive", [{ kind: "archiveCategory", id: existing.id, archived: true, bankTo: bankTo || null }])}
                 >
                   {under.length > 0 ? `Archive ${existing.name} and the ${under.length} under it` : `Archive ${existing.name}`}
                 </Button>

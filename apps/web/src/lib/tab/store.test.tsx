@@ -1,20 +1,23 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi, type Mock } from "vitest";
 
 import type { TabView } from "@/lib/tab/screen";
 
+/** A mocked server action: every one answers with a promise, so what a mock gives back is one too. */
+type ServerAction = Mock<(...args: never[]) => Promise<unknown>>;
+
 const actions = vi.hoisted(() => {
   const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "link", "notPayback", "paidBackFor", "refund", "paidInCash", "onMe", "pairTransfer", "unpair", "createPerson", "pickTie", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "addRow", "editRow", "deleteRow", "readScreen", "moreActivity", "moneyIn", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm", "readDrafts", "undoSave"];
-  return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ReturnType<typeof vi.fn>> & {
-    review: ReturnType<typeof vi.fn>;
-    undo: ReturnType<typeof vi.fn>;
-    readScreen: ReturnType<typeof vi.fn>;
-    moreActivity: ReturnType<typeof vi.fn>;
-    saveDraft: ReturnType<typeof vi.fn>;
-    clearDraft: ReturnType<typeof vi.fn>;
-    readDrafts: ReturnType<typeof vi.fn>;
-    confirm: ReturnType<typeof vi.fn>;
-    undoSave: ReturnType<typeof vi.fn>;
+  return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ServerAction> & {
+    review: ServerAction;
+    undo: ServerAction;
+    readScreen: ServerAction;
+    moreActivity: ServerAction;
+    saveDraft: ServerAction;
+    clearDraft: ServerAction;
+    readDrafts: ServerAction;
+    confirm: ServerAction;
+    undoSave: ServerAction;
   };
 });
 vi.mock("@/lib/server/labels/actions", () => actions);

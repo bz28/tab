@@ -108,10 +108,11 @@ export function usePlaidWindow({
 
   return {
     busy,
-    connect: () => start(),
-    reconnect: (account: AccountView) => start(account),
+    // start and finish answer every failure in words (onError), never by rejecting: nothing waits on them.
+    connect: () => void start(),
+    reconnect: (account: AccountView) => void start(account),
     window: session ? (
-      <PlaidWindow key={session.token} token={session.token} receivedRedirectUri={session.receivedRedirectUri} onSuccess={finish} onExit={close} />
+      <PlaidWindow key={session.token} token={session.token} receivedRedirectUri={session.receivedRedirectUri} onSuccess={(publicToken) => void finish(publicToken)} onExit={close} />
     ) : null,
   };
 }
