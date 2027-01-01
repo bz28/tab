@@ -83,7 +83,7 @@ test("J6 R11 pick between two possible transfer matches: the button is never gre
   await page.getByRole("link", { name: /you to pick what it matches/ }).click();
   await page.waitForURL((url) => url.pathname === "/review");
   const tie = page.getByTestId("tie-card");
-  await expect(tie).toContainText("VENMO PAYMENT");
+  await expect(tie).toContainText("Venmo Payment");
   await expect(tie).toContainText("Which payment is this the same money as?");
   await expect(tie).not.toContainText(/\brows?\b|labels/);
   await expect(tie.getByRole("radio")).toHaveCount(2);
@@ -93,13 +93,13 @@ test("J6 R11 pick between two possible transfer matches: the button is never gre
 
   await tie.getByRole("radio", { name: /Jordan/ }).click();
   await tie.getByRole("button", { name: "Same money · Next" }).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → the same money as Jordan Lee, counted once$/)]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Venmo Payment −\$32\.00 · \w+ \d+ → the same money as Jordan Lee, counted once$/)]);
 
   // The bank row stays in All, tagged with where the money counts; it's a Transfer too, paired, with the pick in its history.
   await open(page, "/activity");
   await expect(row(page, december.rows["chase-venmo-32"])).toContainText("counted in Venmo");
   await open(page, "/activity?type=Transfer");
-  await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
+  await openRow(page, december.rows["chase-venmo-32"], "Venmo Payment");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("link", { name: /Jordan/ })).toBeVisible();
   await open(page, `/activity/${december.rows["chase-venmo-32"]}`);
@@ -111,7 +111,7 @@ test("J6 Neither: both rows count on their own, and the question doesn't come ba
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   const tie = page.getByTestId("tie-card");
   await tie.getByRole("button", { name: "Neither" }).click();
-  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → counts on its own$/)]);
+  expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^Venmo Payment −\$32\.00 · \w+ \d+ → counts on its own$/)]);
   await open(page, `/review?row=${december.rows["chase-venmo-32"]}`);
   await expect(page.getByTestId("tie-card")).toHaveCount(0);
   // Only the pending pick still waits.
@@ -209,7 +209,7 @@ test("G9 N14 paired transfers: in All tagged with where the money counts, and un
   await expect(row(page, december.rows["card-payment-out"])).not.toContainText("counted");
   await open(page, "/activity?type=Transfer");
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("Transfer");
-  await openRow(page, december.rows["chase-venmo-sushi"], "VENMO PAYMENT");
+  await openRow(page, december.rows["chase-venmo-sushi"], "Venmo Payment");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByText("Same money as Venmo −$32.00 · counted there.")).toBeVisible();
   // The counted side of money moved between your accounts is a transfer too, and says so.
