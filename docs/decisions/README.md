@@ -79,3 +79,4 @@ The reason. If none was given, say so and state the evident reason briefly.
 
 Concrete fake numbers (Alex, Sam, Jordan), or for a process decision, a short concrete scenario.
 ```
+| [Accounts by bank login](2026-12-31_accounts_by_login.md) | Accounts shows each bank login once, under its bank's name, with one state and one action over its accounts; Sync now's words come from that same state |
