@@ -280,7 +280,8 @@ export function PlaceList({ places, hrefOf, testId = "place" }: { places: Insigh
             <MerchantTile name={p.name} />
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{p.name}</span>
-              <span className="truncate text-caption text-muted-foreground">
+              {/* Wraps rather than cutting "115 payments" short on a phone. */}
+              <span className="text-caption text-pretty text-muted-foreground">
                 {[p.category, `${p.payments} ${p.payments === 1 ? "payment" : "payments"}`].filter(Boolean).join(" · ")}
               </span>
             </span>
