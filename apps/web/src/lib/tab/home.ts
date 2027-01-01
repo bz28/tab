@@ -74,6 +74,9 @@ const countedWords: Record<Counted, { name: string; meaning: string }> = {
   pending: { name: "Pending", meaning: "your spend the bank hasn't finished yet" },
 };
 
+/** A place filter's name, as Activity's line and chip say it: the server's, over your whole history (`ActivityPage.placeName`), else the key. */
+export const placeLabel = (page: { placeName: string | null } | null | undefined, place: string): string => page?.placeName ?? place;
+
 /**
  * The line over Activity when it lists exactly one of Home's numbers (`counts`): "Your spend in December 2026",
  * and what that number is of these rows. The amount beside it is the ledger's total for the rows listed, so it is

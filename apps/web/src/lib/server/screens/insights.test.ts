@@ -5,12 +5,13 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { december, TODAY, type December } from "@/lib/server/labels/test-helpers";
 import type { TabRead } from "@/lib/server/labels/read";
 import { activityHref, insightsFrom, lineFilters, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
-import { countedHeading } from "@/lib/tab/home";
+import { countedHeading, placeLabel } from "@/lib/tab/home";
 import { periodAround } from "@/lib/tab/period";
 import { filtersFrom } from "@/lib/tab/views";
 
 import { activityPage } from "./activity";
 import { insightsView } from "./insights";
+import { screenOf } from "./screens";
 
 /**
  * Y5–Y7: every number Insights shows opens Activity listing exactly the payments that add up to it (the same count,
@@ -138,7 +139,9 @@ describe.skipIf(!serverUrl)("Y14 a place Insights lists is named the same on the
     const d = await december(testDb.db);
     // The same coffee shop, written one way a year ago and another way now.
     await d.arrive({ amount: -650, name: "BLUE BOTTLE COFFEE", bankCategory: "FOOD_AND_DRINK", date: "2025-12-10" });
-    await d.arrive({ amount: -700, name: "Blue Bottle Coffee", bankCategory: "FOOD_AND_DRINK", date: "2026-12-11" });
+    const now = await d.arrive({ amount: -700, name: "Blue Bottle Coffee", bankCategory: "FOOD_AND_DRINK", date: "2026-12-11" });
+    // Out of To review, so no screen holds it just for being in the queue: only your whole history names the place.
+    await d.ok({ kind: "review", rowId: now });
     tab = await d.view();
   });
   afterAll(() => testDb?.drop());
@@ -147,8 +150,13 @@ describe.skipIf(!serverUrl)("Y14 a place Insights lists is named the same on the
     const year = periodAround("year", "2025-06-01");
     const place = insightsView(tab, year, null, TODAY).places.find((p) => p.key === "blue bottle coffee");
     expect(place?.name).toBe("Blue Bottle Coffee");
-    const list = listed(tab, activityHref(year, { place: place?.key ?? "" }));
-    expect(list.heading?.title).toBe("Blue Bottle Coffee in 2025");
-    expect(list.count).toBe(1);
+    // What the browser gets for that list (Activity's view: 2025's row, not 2026's) and says over it and on its chip.
+    const query = activityHref(year, { place: place?.key ?? "" }).slice("/activity".length);
+    const view = screenOf(tab, { screen: "activity", query, rows: 150, beside: null }, TODAY);
+    expect(view.rows.some((r) => r.row.name === "Blue Bottle Coffee")).toBe(false);
+    expect(view.activity?.count).toBe(1);
+    expect(view.activity?.placeName).toBe("Blue Bottle Coffee");
+    expect(countedHeading(view, filtersFrom(new URLSearchParams(query)), view.activity?.placeName ?? null)?.title).toBe("Blue Bottle Coffee in 2025");
+    expect(placeLabel(view.activity, place?.key ?? "")).toBe("Blue Bottle Coffee");
   });
 });

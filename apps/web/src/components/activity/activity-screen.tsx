@@ -17,7 +17,7 @@ import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDay, formatRange } from "@/lib/dates";
-import { countedHeading } from "@/lib/tab/home";
+import { countedHeading, placeLabel } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
 import { draftLine } from "@/lib/tab/review";
 import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
@@ -263,7 +263,7 @@ export function ActivityScreen() {
         ]
       : []),
     // A place Insights opened: one merchant, however the bank writes its name.
-    ...(filters.place ? [{ key: "place", label: page?.placeName ?? filters.place, off: { place: null } }] : []),
+    ...(filters.place ? [{ key: "place", label: placeLabel(page, filters.place), off: { place: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
   ];
