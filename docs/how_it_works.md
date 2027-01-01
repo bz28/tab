@@ -338,6 +338,17 @@ Even splits re-split. Custom splits get the tip spread in proportion, for you to
 
 Pending charges count toward your spend, marked "pending".
 
+### When the bank drops a row
+
+Sometimes the bank drops a row and never sends it again: a pending charge that never posts, or a Zelle that was reversed. A dropped row counts nowhere, and neither does a payback that goes through it ([decision](decisions/2026-12-31_dropped_rows_and_paybacks.md)):
+
+| What the bank dropped | Sam's balance | The payment | Flagged on |
+| --- | --- | --- | --- |
+| The $60 dinner Sam's $30 Zelle was linked to | $0 (he owed nothing on a dinner that never posted) | $30 not linked yet | The Zelle, and Sam's page: "The bank dropped Made-up Bistro: relink Sam Park's $30.00" |
+| Sam's $30 Zelle | $30 again | gone | The dinner, and Sam's page: "…so Sam Park's $30.00 on Made-up Bistro isn't paid back now" |
+
+Each flag offers **Relink it** (the payment's Link sheet, or the share, to link other money) and **It's handled** (takes the old link off; no number moves). If the dropped pending charge does post under a new id, the link moves with its labels and counts again; if you linked that money somewhere else in the meantime, your newer link stands and the old one comes loose.
+
 ### Before Tab
 
 Your start date is 7 days before you first connect. Your last week goes through To review like new rows, so you can try Tab right away (a one-time note at the top of To review says so). Rows from before the start date are kept as the bank labeled them ([decision](decisions/2026-12-29_start_date.md)).

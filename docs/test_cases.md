@@ -94,7 +94,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | E3 | Same, but the bank doesn't name it | The rule finds the one match; labels carry over |
 | E4 | Same, but two rows could match | You pick |
 | E5 | Custom split, tip added | Tip spread in proportion, flagged for you to confirm |
-| E6 | The bank drops a pending charge | Row marked removed; its links are flagged |
+| E6 | The bank drops a pending charge | Row marked removed; its links are flagged on the payment still here (E14) |
 | E7 | The bank renames a merchant or changes its category | Your labels stay; the bank's version is kept underneath |
 | E8 | First connect: 2 years of rows over many pages | Every row exactly once |
 | E9 | Plaid says your login expired | Reconnect shown; nothing lost; the sync after you sign in again clears it (L8) |
@@ -102,6 +102,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | E11 | The daily sync at a real user's size: about 3,150 rows on 6 accounts and 2 logins, and a year of Venmo (200+ pairs) to pair at once | Well under 10 seconds; the same number of database round trips at one year of history as at two, however many pairs it makes; one history entry per pair; checking the ledger reads its rows a few times over, never once per row |
 | E12 | The sync's changes in bulk (pairs made and taken apart, labels moving to a new version) | The same entries, patches and end state as making them one at a time, each with its own time; one that would break a rule is refused on its own and the rest go through |
 | E13 | One login fails or Plaid doesn't answer during the daily sync | The other logins still sync; the failed one keeps its error (Accounts shows it, L7); logins waiting on a sign-in or that can't sync again aren't tried (L8, L9); the run answers 500 with what each login did; a Plaid call stops after 30 seconds |
+| E14 | The bank drops a row a payback goes through: a pending $60 dinner Sam's $30 Zelle pays (it never posts), or the Zelle (reversed) | The payback counts nowhere, on every screen: Sam owes $0 (not "You owe Sam $30.00") and the Zelle is $30 not linked yet, or Sam owes $30 again; flagged on the side still here and on Sam's page, with Relink it and It's handled (takes it off, no number moves); if the dinner posts under a new id, the link moves there and counts again |
+| E15 | The dropped dinner posts after you linked the Zelle to something else | Your newer link stands; the old one comes loose |
 
 **F. Connecting accounts**
 
@@ -134,6 +136,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | G18 | A month (or two years shaped like real history) before your start date | Totals are the bank's: money out counts as before, only merchant credits lower spend, income as the bank says; card payments, loan credits and cash advances count nowhere; later months unchanged |
 | G19 | Pick a payment for a share | Old money in that could be a person is still offered, to link by hand (and its Link sheet opens), while it keeps its quiet type: after a category, an unpair, or a Transfer you pick too; an old refund, card payment, loan credit or cash advance isn't |
 | G20 | From your start date on: a car-loan credit, cash advance, paycheck, winnings, merchant refund; a Zelle in, a Venmo filed as INCOME, a Zelle filed as INCOME | The first five keep their type and don't ask (not in To review, not "$X left"); the last three are Paybacks in To review |
+| G21 | Undo a split after its share was paid back (linked, paid in cash, on me), or a new person after their starting balance was paid | The split goes and what the share no longer holds comes loose, flagged to relink (as Just me does); Undo of that Undo puts both back. The new person: refused, in words ("Morgan Reyes's $40.00 starting balance is paid back: unlink it first"), nothing written, the same words in History where Undo would be |
+| G22 | Merge a category with rows as the bank labeled them | They move and stay as is, with the bank's type; nothing of yours is written on them; Undo moves them back |
 | G14 | Connect on Dec 8 | Start date Dec 1: Dec 1–7 rows go through To review like new ones, with a one-time note saying why; older rows as the bank labeled them; someone who connected before the rule moves to it, keeping what they labeled |
 | G12 | Starting balance "Alex owes $40" | Shows on Alex; links can settle it |
 | G13 | Any change | History shows who, when, before and after; undo restores it exactly |
@@ -148,6 +152,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | H4 | 11:30pm Dec 31 charge, posted Jan 2 | Counts in December (New York time) |
 | H5 | A custom date range | Equals its months added up |
 | H6 | December with 4 payments with no category ($126.00) | "4 payments ($126.00) need a category → Sort" opens exactly those (a friend's share on you counts); a period reaching before your start date asks only about rows from it on |
+| H7 | Someone owes you, and you owe Sam (a $20 store refund with no charge picked, split with him) | Home's Owed to you is the net, People's total, over a list that adds up to it: Sam's line reads "You owe Sam" with what you owe him |
 
 **I. Privacy** (the repo is public)
 
@@ -236,6 +241,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | R11 | A tie, a pending pick, a refund | The main button is never disabled ("Pick one, or tap Neither."); Tab's words; a pending pick shows the split it brings at the posted amount; Refund on a money-in card is the Refund sheet's own list of charges, and a pick there is a draft; the money-in card's views (open shares, paid back for, refund) every way through: each keeps its answer, Back returns to the view it came from, and Enter drafts only the view on screen's answer; Enter or the main button right after a tick or a face, even before the next frame, answers with that tick (every card, and the Link sheet's Save) |
 | R12 | Activity | "All payments · N · Nov 20 – Jan 2", "N payments" (never rows); Filters labeled, each active filter a chip that takes it off, and the count leaves out a Home link's period; search finds rows by the people with shares; All lists paired halves tagged "counted once"; the "pick what it matches" card only on the whole list |
 | R13 | `pnpm demo` / `seed:december` on a signed-up account | Loads: December reuses your categories by name and never maps over your mappings |
+| R14 | Activity's dates in the address: backwards (Dec 20 to Dec 5), or a day that doesn't exist (Feb 31) | Read as Home reads them: Dec 5 – Dec 20; a day that doesn't exist is no day |
 
 **U. Answers not saved yet, wherever you look** ([decision](decisions/2026-12-31_unsaved_answers.md))
 
@@ -361,6 +367,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | T5 | Months on Activity | A sticky header per month with the month's your spend (a Home number's own amount when opened from one), the same as Home's for that month; tapping it lists every month by year with its count, and picking one scrolls the list there, drawing it down first |
 | T6 | A laptop, then a phone | A table: Date · Name · Category · People · Amount (Account too from 1440px wide), sticky column names, the badges the columns don't already say under the amount; a click shows the whole row beside the list, editable, Open (or Enter, O) its own screen; Enter on a row reached with Tab opens that row; a phone's tap opens the row's screen |
 | T7 | Home's Week, Month, Quarter or Year from where you are, on Thu, Dec 31, 2026 at 9pm New York (already Jan 1 in UTC), and at random clocks (Sunday midnight, a month's last second, Dec 31 to Jan 1, the clocks changing) | Week from this month is this week (Sun Dec 27 – Sat Jan 2), never the month's first week; Month from this quarter, year or week is this month; from a period gone by, its last part; every payment Home and Activity show in a period falls inside it (its purchase day in New York) and every payment inside it is shown and counted in Home's numbers; while Activity's list for new dates, a view or a filter is on its way, the header says "Finding…" over a loading list, never the last list's payments or totals (only a search being typed keeps the last list, dimmed); a list that can't be read says "Couldn't load these payments" with Try again, never loading for good |
+| T8 | Alex's $40 Venmo linked only to his starting balance; Activity filtered to Alex | Lists the Venmo, as Alex's page does |
 
 **V. Each screen gets only what it shows** ([decision](decisions/2026-12-31_screens_read_what_they_show.md))
 
