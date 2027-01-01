@@ -6,15 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
-import { RowNotice } from "@/components/activity/row-sections";
 import { ReviewIntro } from "@/components/activity/review-intro";
 import { TieCard } from "@/components/activity/tie-card";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import type { Draft } from "@/lib/labels/drafts";
 import { useThisYear } from "@/lib/tab/today";
-import { asksForCategory, cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, reviewQueue } from "@/lib/tab/review";
-import { undoOfSave, useTabStore, useTabView } from "@/lib/tab/store";
+import { asksForCategory, cardKind, draftLine, firstCard, nextCard, plannedState, previousCard, queueCounts, readyToSave, reviewQueue } from "@/lib/tab/review";
+import { undoOfSave, useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { rowById } from "@/lib/tab/views";
 import { useKeys } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
@@ -23,20 +22,21 @@ import { CategoryRow, DraftNote, Kbd, plainKey } from "./parts";
 import { PaybackCard } from "./payback-card";
 import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
-import { AllCaughtUp, Summary, type SavedLine } from "./summary";
+import { AllCaughtUp, Saved, Summary, type SavedLine } from "./summary";
 
 /** Where you are: a card, or the summary. */
 type Place = { card: string } | "summary";
 
 /**
  * To review, one card at a time, as drafts. Answering a card drafts it and
- * shows the next card still to do; nothing counts until you confirm. Next,
- * Back, Skip and jumping (the list on a laptop, the counter's sheet on a
- * phone) move freely, and leaving a card you changed keeps what you did as
- * its draft. Once nothing waits, the summary lists every draft and Confirm
- * writes the ones you keep through the one write path in one batch. Drafts
- * live on the server, so Close, reload or another device carry on where you
- * were.
+ * shows the next card still to do; answers change the numbers when you save.
+ * Next, Back, Skip and jumping (the list on a laptop, the counter's sheet on
+ * a phone) move freely, and leaving a card you changed keeps what you did as
+ * its draft. Save is one tap wherever it is (the header, the summary once
+ * nothing waits, the app-wide bar's `?save=1`): it writes every answer ready
+ * (`readyToSave`) through the one write path in one batch, then shows what it
+ * saved, with Undo. Drafts live on the server, so Close, reload or another
+ * device carry on where you were.
  */
 export function ReviewScreen() {
   const tab = useTabView();
@@ -45,10 +45,13 @@ export function ReviewScreen() {
   const router = useRouter();
   const params = useSearchParams();
   const asked = params.get("row");
-  // The app-wide bar's Save opens the summary itself.
+  // "Save them together" on a payment's screen opens the summary; every Save button elsewhere saves at once (`?save=1`).
   const askedSummary = params.get("summary") === "1";
+  const askedSave = params.get("save") === "1";
   const queue = useMemo(() => reviewQueue(tab), [tab]);
   const counts = queueCounts(queue);
+  // How many one Save saves now: the same rule Save runs (`readyToSave`).
+  const ready = readyToSave(tab, queue, thisYear).going.length;
   const stale = useSyncExternalStore(store.subscribe, store.getStale, store.getStale);
   // Drafts on their way to the server: the screen says it's busy until they land.
   const sending = useSyncExternalStore(store.subscribe, store.getPending, store.getPending) > 0;
@@ -59,33 +62,45 @@ export function ReviewScreen() {
     const first = firstCard(queue);
     return first ? { card: first } : queue.length ? "summary" : null;
   });
-  const [confirmed, setConfirmed] = useState<SavedLine[] | null>(null);
   const [notice, setNotice] = useState<{ words: string; ok: boolean } | null>(null);
-  // What the last Save wrote, for its Undo (5 seconds): undone together, and back to not saved yet.
-  const [justSaved, setJustSaved] = useState<{ words: string; undo?: (() => ReturnType<typeof store.undoSave>) | undefined; error?: boolean } | null>(null);
-  useEffect(() => {
-    if (!justSaved || justSaved.error) return;
-    const timer = window.setTimeout(() => setJustSaved(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [justSaved]);
-  const undoSave = async () => {
-    if (!justSaved?.undo) return;
-    const undo = justSaved.undo;
-    setJustSaved(null);
-    const result = await undo();
-    if (!result.ok) return setJustSaved({ words: result.error, error: true });
-    setConfirmed(null);
+  // What the last Save saved, shown as its confirmation until you go on (with Undo: every answer back, not saved yet).
+  const [saved, setSaved] = useState<{ lines: SavedLine[]; run: ConfirmRun; undo: (() => ReturnType<typeof store.undoSave>) | undefined } | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** Save, the one step: every answer ready, at once, then what it saved. */
+  const saveAll = async () => {
+    if (saving) return;
+    const now = store.getView();
+    const { lines, going } = readyToSave(now, reviewQueue(now), thisYear);
+    if (going.length === 0) return setNotice({ words: "Nothing is ready to save yet.", ok: false });
+    setSaving(true);
     setNotice(null);
+    const run = await store.confirm(going);
+    setSaving(false);
+    if ("failed" in run) return setNotice({ words: run.failed, ok: false });
+    const kept = lines.filter((l) => run.confirmed.includes(l.rowId)).map(({ blocked: _, ...l }) => l);
+    if (run.confirmed.length === 0) return setNotice({ words: `${run.refused.length} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false });
+    setSaved({ lines: kept, run, undo: undoOfSave(store, run, kept) });
+    window.scrollTo({ top: 0 });
+  };
+  // Arrived from a Save button elsewhere: save once, and take it off the address so a reload doesn't ask again.
+  const savedOnArrival = useRef(false);
+  useEffect(() => {
+    if (!askedSave || savedOnArrival.current) return;
+    savedOnArrival.current = true;
+    router.replace("/review");
+    void saveAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, [askedSave]);
+  const undoSave = async () => {
+    const undo = saved?.undo;
+    if (!undo) return;
+    const result = await undo();
+    if (!result.ok) return setNotice({ words: result.error, ok: false });
+    setSaved(null);
     // Exactly as before Save: the summary, with every answer back.
     setPlace("summary");
-    setJustSaved({ words: `Undone: ${result.restored} not saved yet` });
+    setNotice({ words: `Undone: ${result.restored} not saved yet`, ok: true });
   };
-  const savedNotice = (
-    <RowNotice
-      notice={justSaved ? { text: justSaved.words, ...(justSaved.undo ? { undo: "save" } : {}), ...(justSaved.error ? { error: true } : {}) } : null}
-      onUndo={() => void undoSave()}
-    />
-  );
   const [sheet, setSheet] = useState(false);
   // A card cleared back to To do opens fresh.
   const [fresh, setFresh] = useState(0);
@@ -212,16 +227,37 @@ export function ReviewScreen() {
     );
   }
 
-  if (queue.length === 0) {
+  const column = <QueueColumn queue={queue} current={saved || showSummary ? null : current} counts={counts} onOpen={open} />;
+
+  if (saved) {
+    const left = counts.toDo + counts.look + counts.drafted;
     return (
-      <>
-        <AllCaughtUp confirmed={confirmed} note={notice && !notice.ok ? notice.words : null} />
-        {savedNotice}
-      </>
+      <div data-testid="review-screen" className="grid gap-x-10 md:grid-cols-[16rem_minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)]">
+        {queue.length > 0 ? column : <div className="hidden md:block" />}
+        <div className="mx-auto flex w-full max-w-xl min-w-0 flex-col gap-4 pb-8">
+          {notice && (
+            <p role={notice.ok ? "status" : "alert"} data-testid="review-notice" className={cn("text-caption font-medium", notice.ok ? "text-positive" : "text-attention")}>
+              {notice.words}
+            </p>
+          )}
+          <Saved
+            lines={saved.lines}
+            changes={saved.run.changes}
+            refused={saved.run.refused}
+            left={left}
+            onUndo={saved.undo ? () => void undoSave() : undefined}
+            onNext={() => {
+              setSaved(null);
+              const next = firstCard(queue);
+              go(next ? { card: next } : "summary");
+            }}
+          />
+        </div>
+      </div>
     );
   }
 
-  const column = <QueueColumn queue={queue} current={showSummary ? null : current} counts={counts} onOpen={open} />;
+  if (queue.length === 0) return <AllCaughtUp note={notice && !notice.ok ? notice.words : null} />;
 
   if (showSummary || !current || !view) {
     return (
@@ -245,25 +281,8 @@ export function ReviewScreen() {
               {notice.words}
             </p>
           )}
-          <Summary
-            queue={queue}
-            onOpen={open}
-            onFailed={(words) => setNotice({ words, ok: false })}
-            onConfirmed={(run, lines) => {
-              setConfirmed(lines);
-              const left = reviewQueue(store.getView());
-              // What's left: answers you kept back stay on the summary; otherwise the next card still to do.
-              const next = firstCard(left);
-              if (!left.some((c) => c.draft) && next) setPlace({ card: next });
-              // What was saved, with Undo for 5 seconds; what couldn't be, said on the screen and kept as it was.
-              setNotice(run.refused.length ? { words: `${run.refused.length} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false } : null);
-              if (run.confirmed.length > 0) {
-                setJustSaved({ words: `${run.confirmed.length} saved`, undo: undoOfSave(store, run, lines) });
-              }
-            }}
-          />
+          <Summary queue={queue} onOpen={open} onSave={() => void saveAll()} busy={saving} />
         </div>
-        {savedNotice}
       </div>
     );
   }
@@ -345,9 +364,10 @@ export function ReviewScreen() {
             <span data-testid="review-counts" className="text-caption text-muted-foreground tabular-nums md:hidden">
               {countWords(counts)}
             </span>
-            {counts.drafted > 0 && (
-              <Button data-testid="open-summary" size="sm" className="tap h-9 rounded-full px-4" onClick={() => go("summary")}>
-                Save {counts.drafted}
+            {ready > 0 && (
+              // One tap: it saves every answer ready, then shows what it saved (the summary is for the end of a run).
+              <Button data-testid="save-all" size="sm" className="tap h-9 rounded-full px-4" aria-busy={saving || undefined} onClick={() => void saveAll()}>
+                {saving ? "Saving…" : `Save ${ready}`}
               </Button>
             )}
           </div>
@@ -384,7 +404,6 @@ export function ReviewScreen() {
         </p>
       </div>
       <QueueSheet open={sheet} onOpenChange={setSheet} queue={queue} current={current} counts={counts} onOpen={open} />
-      {savedNotice}
     </div>
   );
 }

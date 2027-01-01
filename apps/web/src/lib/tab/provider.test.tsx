@@ -102,3 +102,37 @@ test("U2 leaving the page while an answer is on its way to the server asks first
   expect(leave()).toBe(false);
   await act(async () => root.unmount());
 });
+
+test("U2 a change the server has answered never asks before leaving, even while the screen is still read back after it", async () => {
+  const actions = (await import("@/lib/server/labels/actions")) as unknown as { setNote: ServerAction; readScreen: ServerAction };
+  let answer: (v: unknown) => void = () => {};
+  actions.setNote.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+  // The read back after it takes as long as a long history does: it never comes here.
+  actions.readScreen.mockImplementation(() => new Promise(() => {}));
+  const got: { store: ReturnType<typeof useTabStore> | null } = { store: null };
+  function Grab() {
+    const store = useTabStore();
+    useEffect(() => {
+      got.store = store;
+    });
+    return null;
+  }
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  await act(async () => root.render(<TabProvider initial={viewWith(1)}><Grab /></TabProvider>));
+  const leave = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  await act(async () => {
+    void (got.store as ReturnType<typeof useTabStore>).change({ kind: "setNote", rowId: "r", note: "hi" });
+  });
+  // On its way, unanswered: leaving could lose it.
+  expect(leave()).toBe(true);
+  await act(async () => answer({ ok: true, entry: { id: "e1" } }));
+  // Answered and kept; only the screen's read is still out: nothing to lose.
+  expect((got.store as ReturnType<typeof useTabStore>).getPending()).toBeGreaterThan(0);
+  expect(leave()).toBe(false);
+  await act(async () => root.unmount());
+});

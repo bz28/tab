@@ -5,6 +5,7 @@ import { MerchantTile } from "@/components/avatar";
 import { HeroMoney } from "@/components/money";
 import type { Change } from "@/lib/labels/changes";
 import type { DraftView } from "@/lib/labels/drafts";
+import { SAVE_CHANGES_NUMBERS } from "@/lib/labels/words";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,7 +57,7 @@ export function DraftNote({ draft, what, onClear }: { draft: DraftView | null; w
       <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", look ? "bg-attention" : "bg-primary")} />
       <p className="min-w-0 flex-1">
         <span className="font-semibold">{look ? "Look again. " : "Not saved yet. "}</span>
-        {look ? draft.why : what ? `You answered: ${what}. It counts once you save.` : "It counts once you save."}
+        {look ? draft.why : what ? `You answered: ${what}. ${SAVE_CHANGES_NUMBERS}` : SAVE_CHANGES_NUMBERS}
       </p>
       <button type="button" onClick={onClear} className="hit shrink-0 font-semibold text-link underline-offset-4 hover:underline">
         Discard

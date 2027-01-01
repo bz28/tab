@@ -20,6 +20,7 @@ import { RowBadge } from "@/components/row-badge";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
+import { UNREVIEWED_COUNTS } from "@/lib/labels/words";
 import { pairBreaks } from "@/lib/labels/retype";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
@@ -174,7 +175,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
             <span className="font-medium">In <Term name="toReview" />.</span>{" "}
             {row.amount > 0
               ? "Waiting for you to say what this is."
-              : "It counts as yours, in the bank's category, until you say who it was for."}
+              : UNREVIEWED_COUNTS}
           </p>
           <Button asChild>
             <Link href={`/review?row=${encodeURIComponent(row.id)}`}>Review it</Link>

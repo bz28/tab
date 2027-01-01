@@ -5,8 +5,10 @@ import { draftsLanded, expect, expectFitsWidth, expectOneMoneyFormat, isPhone, r
 
 /**
  * To review as drafts (M3–M6, R1–R10): answering a card drafts it and counts
- * nothing; Next, Back, Skip and jumping move freely; the summary lists every
- * draft with what it changes, and Confirm writes the ones you keep. Drafts
+ * nothing; Next, Back, Skip and jumping move freely; Ready to save lists every
+ * answer with what it changes; Save, in the header or the summary, writes every
+ * ready answer in one tap and shows what it saved, with Undo (U7). To hold one
+ * back, Discard it from its card. Drafts
  * live on the server, so another device carries on where you were.
  */
 test.describe.configure({ timeout: 150_000 });
@@ -88,7 +90,7 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
   // The next card at once, and the header says one is drafted.
   await expect(card(page)).toContainText("Jordan Lee");
   await expect(progress(page)).toContainText(`Card 2 of ${count}`);
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
   // W3: money out with no category says so, right in its row.
   await expect(page.getByTestId("card-category")).toHaveAccessibleName("Category: No category, pick one");
   // The category is a fixed row on every card; picking one is part of the draft, nothing more.
@@ -113,7 +115,7 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
   await page.getByRole("button", { name: /^Back/ }).click();
   await expect(card(page)).toContainText("Alex Chen paid you");
   await expect(page.getByTestId("draft-note")).toContainText("Not saved yet.");
-  await expect(page.getByTestId("draft-note")).toContainText("It counts once you save.");
+  await expect(page.getByTestId("draft-note")).toContainText("Your answers change the numbers when you save.");
 
   // Jump: the queue lists every card left, drafted ones with what they'll do.
   const list = await queue(page, phone);
@@ -130,21 +132,33 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
   await expect(page.getByTestId("not-saved")).toHaveText("3");
   await expect(page.getByTestId("review-bar")).toContainText(`3 not saved yet · ${count - 3} to do`);
 
-  // The summary: every draft and what it does; untick the Jordan category; Confirm the other two.
-  await open(page, "/review");
-  await page.getByTestId("open-summary").click();
+  // The summary: every draft and what it does, and what saving changes.
+  await open(page, "/review?summary=1");
   await expect(summary(page)).toBeVisible();
   await expect(lines(page)).toHaveCount(3);
   await expect(summary(page)).toContainText(/Los Tacos No\. 1 −\$90\.00 · \w+ \d+ → split 3 with Alex and Sam \(you \$30\.00 · Alex \$30\.00 · Sam \$30\.00\)/);
   await expect(page.getByTestId("what-changes")).toContainText("Your spend in December 2026");
-  await lines(page).filter({ hasText: "Jordan Lee" }).getByRole("checkbox").click();
-  await expect(page.getByTestId("confirm")).toHaveText("Save 2");
+  await expect(page.getByTestId("confirm")).toHaveText("Save 3");
   await screenshot(page, testInfo, "review-summary");
-  await page.getByTestId("confirm").click();
-  // The saved two leave the queue; Jordan stays not saved, on the summary; "2 saved" with Undo.
-  await expect(lines(page)).toHaveCount(1);
-  await expect(page.getByTestId("row-notice")).toContainText("2 saved");
-  await expect(page.getByTestId("row-notice").getByRole("button", { name: "Undo" })).toBeVisible();
+  // Not sure of Jordan's yet: open it from its line and Discard it (To do again); the header's Save is then 2.
+  await lines(page).filter({ hasText: "Jordan Lee" }).getByRole("button").click();
+  await page.getByTestId("draft-note").getByRole("button", { name: "Discard" }).click();
+  await draftsLanded(page);
+  // U7: one tap saves both, and what it saved is the confirmation, with Undo.
+  await page.getByTestId("save-all").click();
+  const saved = page.getByTestId("review-saved");
+  await expect(saved.getByRole("status")).toHaveText("2 saved");
+  await expect(saved.getByTestId("summary-line")).toHaveCount(2);
+  await expect(saved.getByTestId("what-changes")).toContainText("Your spend in December 2026");
+  await expect(saved.getByTestId("undo-save")).toBeVisible();
+  await screenshot(page, testInfo, "review-saved");
+  await saved.getByTestId("keep-reviewing").click();
+  // Jordan's again, with its category: a draft another device will find.
+  await expect(card(page)).toContainText("Jordan Lee");
+  await page.getByTestId("card-category").click();
+  await page.getByRole("option", { name: "Gifts" }).first().click();
+  await main(page).click();
+  await draftsLanded(page);
 
   // The split is saved, with history.
   await open(page, `/activity/${ids.rows["tacos-new"]}`);
@@ -156,13 +170,13 @@ test("M5 R1 R3 R4 R10 W3 W4 W6 draft cards, jump around, set a category, confirm
     const second = await other.newPage();
     await open(second, "/review");
     await expect(second.getByTestId("card-slot")).toBeVisible();
-    await second.getByTestId("open-summary").click();
+    await open(second, "/review?summary=1");
     await expect(second.getByTestId("summary-line")).toHaveCount(1);
     await expect(second.getByTestId("summary-line")).toContainText(/Jordan Lee −\$[\d.]+ · \w+ \d+ → just you · Gifts/);
     await second.getByRole("button", { name: /Keep reviewing/ }).click();
     await draftTheRest(second);
     await second.getByTestId("confirm").click();
-    await expect(second.getByTestId("all-caught-up")).toContainText("All caught up");
+    await expect(second.getByTestId("review-saved")).toBeVisible();
     await expect(second.getByTestId("confirmed-lines")).toContainText(/Jordan Lee −\$[\d.]+ · \w+ \d+ → just you · Gifts/);
     await screenshot(second, testInfo, "review-caught-up");
   } finally {
@@ -228,7 +242,7 @@ test("P2 P40 the card's custom amounts add up by themselves: yours is the rest a
   await page.getByRole("button", { name: "Put it on me" }).click();
   await expect(yours).toHaveValue((before + 5).toFixed(2));
   await main(page).click();
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
 });
 
 test("R8 one count everywhere: the header, Home's bar and the laptop nav say the same", async ({ page, workerEmail }, testInfo) => {
@@ -239,7 +253,7 @@ test("R8 one count everywhere: the header, Home's bar and the laptop nav say the
   expect(await total(page)).toBe(home);
   // Drafting moves a card from to do to drafted; the count of cards left stays until you confirm.
   await main(page).click();
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
   expect(await total(page)).toBe(home);
   if (!isPhone(testInfo)) await expect(page.getByTestId("queue-counts")).toHaveText(`${home - 1} to do · 1 not saved yet`);
 });
@@ -272,8 +286,7 @@ test("R9 a confirmed card leaves the laptop's list with a short exit, and the co
   await main(page).click();
   const column = page.getByRole("complementary", { name: "Queue" });
   const before = await column.getByTestId("queue-card").count();
-  await page.getByTestId("open-summary").click();
-  await page.getByTestId("confirm").click();
+  await page.getByTestId("save-all").click();
   await expect(column.getByTestId("queue-card")).toHaveCount(before - 1);
   await expect(column.locator("[data-leaving]")).toHaveCount(0);
 });
@@ -288,7 +301,7 @@ test("M7 the next card shows at once while the draft is on its way, worked out w
   });
   await main(page).click();
   await expect(card(page)).toContainText("Jordan Lee", { timeout: 1_000 });
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
   await page.unrouteAll({ behavior: "wait" });
   await expect(page.locator('[data-testid="review-screen"][aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
   // Saved on the server: a reload still has it.
@@ -305,12 +318,13 @@ test("R11 Refund on a money-in card is the Refund sheet's own list of charges, a
   // Enter here has no answer to give but a charge: it says so, and drafts nothing (not a payback from the list before).
   await page.keyboard.press("Enter");
   await expect(card(page).getByRole("alert")).toHaveText("Tap the charge it refunds.");
-  await expect(page.getByTestId("open-summary")).toHaveCount(0);
+  await expect(page.getByTestId("save-all")).toHaveCount(0);
   const charges = page.getByRole("list", { name: "Charges" });
   await charges.getByTestId("pick-row").filter({ hasText: "Ticketmaster" }).click();
   // Drafted, not saved: the next card, and the summary says what it will do.
-  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
-  await page.getByTestId("open-summary").click();
+  await expect(page.getByTestId("save-all")).toHaveText("Save 1");
+  await draftsLanded(page);
+  await open(page, "/review?summary=1");
   await expect(lines(page)).toHaveCount(1);
   await expect(lines(page)).toContainText(/Alex Chen \+\$150\.00 · \w+ \d+ → Refund of Ticketmaster/);
 });
@@ -372,7 +386,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         await draftsLanded(page);
         if (step.drafted === null) {
           // Still on the card: nothing drafted anywhere. Left it: reopen it, and it has no draft.
-          if (new URL(page.url()).pathname === "/review") await expect(page.getByTestId("open-summary")).toHaveCount(0);
+          if (new URL(page.url()).pathname === "/review") await expect(page.getByTestId("save-all")).toHaveCount(0);
           else {
             await open(page, `/review?row=${row}`);
             await expect(page.getByTestId("draft-note")).toHaveCount(0);
@@ -507,7 +521,7 @@ test("R11 two payments from someone new: the second card answers them by name, a
   await draftsLanded(page);
   // Second card: Sean's $20.00. His share from the first card exists only in that plan, so it isn't offered: the card asks what it paid for.
   await open(page, "/review");
-  await page.getByTestId("open-summary").waitFor();
+  await page.getByTestId("save-all").waitFor();
   const queueList = await queue(page, isPhone(test.info()));
   await queueList.getByTestId("queue-card").filter({ hasText: "Sean Diaz" }).filter({ hasText: "$20.00" }).getByRole("button").click();
   // Sean isn't saved yet (only the first card's draft plans him), so Tab can't know him: he's added by name again.
@@ -516,15 +530,12 @@ test("R11 two payments from someone new: the second card answers them by name, a
   await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
   await main(page).click();
   await draftsLanded(page);
-  // Confirm just these two: both saved, none refused; one Sean in People.
+  // Save these two: both saved, none refused; one Sean in People.
   await open(page, "/review");
-  await page.getByTestId("open-summary").click();
-  for (const line of await lines(page).all()) {
-    if (!/Sean Diaz/.test(await line.innerText())) await line.getByRole("checkbox").click();
-  }
-  await expect(page.getByTestId("confirm")).toHaveText("Save 2");
-  await page.getByTestId("confirm").click();
-  await expect(page.getByTestId("row-notice")).toContainText("2 saved");
+  await expect(page.getByTestId("save-all")).toHaveText("Save 2");
+  await page.getByTestId("save-all").click();
+  await expect(page.getByTestId("review-saved").getByRole("status")).toHaveText("2 saved");
+  await expect(page.getByTestId("review-notice")).toHaveCount(0);
   await open(page, "/people");
   await expect(page.getByTestId("person").filter({ hasText: "Sean Diaz" })).toHaveCount(1);
 });

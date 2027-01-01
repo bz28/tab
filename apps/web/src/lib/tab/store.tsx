@@ -62,6 +62,12 @@ export interface TabStore {
   replace(view: TabView): void;
   /** Changes and draft saves on their way: a background refresh waits until there are none. */
   getPending(): number;
+  /**
+   * Writes the server hasn't answered yet: all that closing the tab could lose. A write it answered is kept, even
+   * while the screen is still read back after it (that read can take seconds on a long history), and drafts live on
+   * the server, so only these make the browser ask before you leave.
+   */
+  getUnanswered(): number;
   subscribe(listener: () => void): () => void;
   change(change: Change): Promise<SavedResult>;
   /** Which dropped pending row a posted row replaced (E4): its labels move there. */
@@ -181,6 +187,17 @@ export function createServerStore(initial: TabView): TabStore {
   const shown = new WeakSet<TabView>();
   let first = true;
   let saving = 0;
+  // Sends still waiting for the server's answer (a subset of `saving` and `queued`): only these are lost by leaving.
+  let unanswered = 0;
+  const answered = async <T,>(send: () => Promise<T>): Promise<T> => {
+    unanswered += 1;
+    try {
+      return await send();
+    } finally {
+      unanswered -= 1;
+      notify();
+    }
+  };
   const settle = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
     saving += 1;
     notify();
@@ -194,7 +211,7 @@ export function createServerStore(initial: TabView): TabStore {
   const save = async (send: () => Promise<ChangeResult>): Promise<SavedResult> => {
     let result: ChangeResult;
     try {
-      result = await send();
+      result = await answered(send);
     } catch {
       return failed();
     }
@@ -289,6 +306,7 @@ export function createServerStore(initial: TabView): TabStore {
     getStaleWords: () => (savedSeq > loadedSeq && lastLoadFailed ? (lastSaveSeq > loadedSeq ? "Saved. Reload to see it." : "This may be behind. Reload to see the latest.") : null),
     getSaving: () => saving,
     getPending: () => saving + queued.length,
+    getUnanswered: () => unanswered + queued.length,
     replace(read) {
       if (sameScreen(read.key, key)) {
         view = take(read);
@@ -428,7 +446,7 @@ export function createServerStore(initial: TabView): TabStore {
         let result: Awaited<ReturnType<typeof actions.undoSave>>;
         try {
           // Through the queue: it writes drafts, so it goes after every draft write before it.
-          result = await inOrder(() => actions.undoSave({ entries, drafts }));
+          result = await answered(() => inOrder(() => actions.undoSave({ entries, drafts })));
         } catch {
           // The reply was lost: what the server holds is the answer, read back the same way.
           await readDraftsAgain();
@@ -451,7 +469,7 @@ export function createServerStore(initial: TabView): TabStore {
       try {
         let run: ConfirmRun;
         try {
-          run = await inOrder(() => actions.confirm(rowIds));
+          run = await answered(() => inOrder(() => actions.confirm(rowIds)));
         } catch {
           // The reply was lost. What Confirm did can't be told from which drafts are gone (a draft it dropped, or
           // one the sync moved, is gone too), so the screen reads back what's true and says so, without guessing.
@@ -511,11 +529,11 @@ export function TabProvider({ initial, children }: { initial: TabView; children:
     store.replace(initial);
   }, [store, initial]);
   const stale = useSyncExternalStore(store.subscribe, store.getStaleWords, store.getStaleWords);
-  // A change or an answer still on its way to the server would be lost by closing the tab or reloading, on any screen
-  // (answers are saved and discarded on a payment's own screen too): the browser asks first.
+  // Drafts live on the server, so leaving loses nothing once it has them: the browser asks first only while a change
+  // or an answer is still on its way, unanswered (never while a saved one is only being read back).
   useEffect(() => {
     const onLeave = (event: BeforeUnloadEvent) => {
-      if (store.getPending() > 0) event.preventDefault();
+      if (store.getUnanswered() > 0) event.preventDefault();
     };
     window.addEventListener("beforeunload", onLeave);
     return () => window.removeEventListener("beforeunload", onLeave);

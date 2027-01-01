@@ -6,7 +6,7 @@ import type { TabView } from "@/lib/tab/screen";
 
 import type { DraftView } from "@/lib/labels/drafts";
 
-import { asksForCategory, draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, reviewBar, reviewOrder, reviewQueue } from "./review";
+import { asksForCategory, draftLine, draftPeople, firstCard, linkHref, needs, nextCard, notSaved, previousCard, queueCounts, readyToSave, reviewBar, reviewOrder, reviewQueue } from "./review";
 
 const row = (id: string, day: string, amount = -1000, name = id): Row => ({
   id,
@@ -213,6 +213,24 @@ describe("R7 the summary says what each draft will do", () => {
     const withDrafts = tabOf(rows, ["tacos", "alex", "deposit"], undefined, [drafted("tacos"), look]);
     expect(notSaved(reviewQueue(withDrafts)).map((c) => c.rowId)).toEqual(["tacos", "alex"]);
     expect(notSaved(reviewQueue(tab))).toEqual([]);
+  });
+
+  test("U7 one Save saves every answer ready; one to look again, and a payback whose split is held back, stay with why", () => {
+    const split: DraftView = { rowId: "tacos", draft: { answer: { kind: "splitEven", rowId: "tacos", people: [ME, "alex"] } }, seen, status: "ready", why: null };
+    const link: DraftView = { rowId: "alex", draft: { answer: { kind: "link", paymentRowId: "alex", picks: [{ share: { rowId: "tacos", person: "alex" }, amount: 4000 }] } }, seen, status: "ready", why: null };
+    // Both ready: both go, the split with the payback that needs it.
+    const ready = tabOf(rows, ["tacos", "alex"], undefined, [split, link]);
+    const both = readyToSave(ready, reviewQueue(ready), "2026");
+    expect(both.going.sort()).toEqual(["alex", "tacos"]);
+    expect(both.lines.every((l) => l.blocked === null)).toBe(true);
+    // The split changed underneath: it waits, saying why, and so does the payback that needs it.
+    const looked = tabOf(rows, ["tacos", "alex"], undefined, [{ ...split, status: "look", why: "The bank changed the amount" }, link]);
+    const held = readyToSave(looked, reviewQueue(looked), "2026");
+    expect(held.going).toEqual([]);
+    expect(held.lines.find((l) => l.rowId === "tacos")?.blocked).toBe("The bank changed the amount");
+    expect(held.lines.find((l) => l.rowId === "alex")?.blocked).toMatch(/^Needs the .* split, which waits to be looked at again$/);
+    // Cards with no answer are never in it.
+    expect(readyToSave(tab, reviewQueue(tab), "2026")).toEqual({ lines: [], going: [] });
   });
 
   test("R4 a payback needs the drafted split whose share it links, and nothing when the share is already there", () => {

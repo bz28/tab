@@ -351,6 +351,34 @@ export function draftPeople(ledger: Ledger, draft: Draft): PersonId[] {
   return [...new Set(people.filter((p) => p !== ME))];
 }
 
+/** A line Save writes or would write: what it says, and the answer itself (for Save's Undo, which puts it back as it was). */
+export interface SaveLine {
+  rowId: string;
+  group: SummaryGroup;
+  words: string;
+  draft: Draft;
+}
+
+/**
+ * What Save saves, the one rule for every Save button (To review's header, the summary, the app-wide bar, Home's
+ * bar, a person's page): every answer not saved yet, except one that changed underneath (look again) and a payback
+ * that needs a split that can't go with it. Each with why it's held back. One tap saves `going`; nothing asks again.
+ */
+export function readyToSave(tab: TabView, queue: readonly QueueCard[], thisYear: string): { lines: (SaveLine & { blocked: string | null })[]; going: string[] } {
+  const base = queue.flatMap((c) => {
+    const line = c.draft ? draftLine(tab, c.rowId, c.draft.draft, thisYear) : null;
+    return line && c.draft
+      ? [{ rowId: c.rowId, group: line.group, words: line.words, draft: c.draft.draft, blocked: c.draft.status === "look" ? (c.draft.why ?? "Changed since you answered") : null }]
+      : [];
+  });
+  const lines = base.map((l) => {
+    if (l.blocked) return l;
+    const missing = needs(tab, l.draft).find((id) => base.find((b) => b.rowId === id)?.blocked);
+    return missing ? { ...l, blocked: `Needs the ${tab.rows.find((r) => r.row.id === missing)?.row.name ?? "split"} split, which waits to be looked at again` } : l;
+  });
+  return { lines, going: lines.filter((l) => !l.blocked).map((l) => l.rowId) };
+}
+
 /** The cards with an answer not saved yet (drafted, or drafted and changed underneath): what the app-wide bar, Home and the sidebar count. */
 export const notSaved = (queue: readonly QueueCard[]): QueueCard[] => queue.filter((c) => c.draft !== null);
 

@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { plainKey } from "@/components/review/parts";
+import { WHAT_COUNTS } from "@/lib/labels/words";
 import { reviewBar } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
 
 /**
- * Home's review bar. With answers not saved yet it leads with them, "13 not saved yet · 17 to do", with Save (it
- * opens the summary) and Resume; otherwise "N to review", the queue's own count (the same number as the nav and To
+ * Home's review bar. With answers not saved yet it leads with them, "13 not saved yet · 17 to do", with Save (one
+ * tap: it saves them, and To review shows what it saved) and Resume; otherwise "N to review", the queue's own count (the same number as the nav and To
  * review's header), with about how long the cards take and how many look like splits. Answers not saved yet never
  * count, so Home's numbers above are what's saved. Resume or Start (or R on a laptop) opens To review where you left
  * off. Hidden at 0.
@@ -62,6 +63,10 @@ export function ReviewBar() {
             {details.join(" · ")}
           </p>
         )}
+        {/* Home's numbers already hold these payments as the bank labeled them: said once, the same words everywhere. */}
+        <p data-testid="what-counts" className="text-caption text-primary-foreground/75">
+          {WHAT_COUNTS}
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <span aria-hidden className="mr-2 hidden items-center gap-1.5 text-caption text-primary-foreground/70 md:inline-flex">
@@ -75,7 +80,7 @@ export function ReviewBar() {
           </Link>
         )}
         {unsaved > 0 && (
-          <Link href="/review?summary=1" data-testid="review-bar-save" className={cn(pill, "bg-background text-foreground hover:bg-background/90")}>
+          <Link href="/review?save=1" data-testid="review-bar-save" className={cn(pill, "bg-background text-foreground hover:bg-background/90")}>
             Save
           </Link>
         )}

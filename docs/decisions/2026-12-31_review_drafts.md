@@ -4,6 +4,8 @@
 
 **Decided by:** Ben, Dec 30, 2026 (from the To review click-through audit); built by the review-drafts PR's builder.
 
+> **Superseded in part on 2026-12-31** by [One Save](2026-12-31_one_save.md): unticking is gone (hold an answer back by Discarding it), every Save is one tap, and what it saved is the confirmation, with Undo.
+
 ## Decision
 
 A card's answer in To review is a **draft**: saved on the server for that row (`review_drafts`), never a label. Next, Back, Skip and jumping move freely; nothing counts, no history is written and Home's numbers don't move. Once every card is drafted (or whenever you press **Confirm N**), the summary lists each draft by what it does, with what confirming changes in your spend and what each person owes. **Confirm** sends the drafts you keep through the one write path as one batch in one transaction, one history entry per card. Untick a line and it stays drafted. Undo after that is the usual undo, from each payment's history.

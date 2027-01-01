@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SAVE_CHANGES_NUMBERS } from "@/lib/labels/words";
 import { useThisYear } from "@/lib/tab/today";
 import type { DraftView } from "@/lib/labels/drafts";
 import type { TabView } from "@/lib/tab/screen";
@@ -64,7 +65,7 @@ export function RowDraft({
           </>
         ) : (
           <>
-            <span className="font-medium">You answered: {what ?? "a category"}.</span> Not saved yet, so it doesn&apos;t count until you save it.
+            <span className="font-medium">You answered: {what ?? "a category"}.</span> Not saved yet. {SAVE_CHANGES_NUMBERS}
             {together.length > 0 && <> It pays a share your answer on {together.join(" and ")} makes, so they save together, from To review.</>}
           </>
         )}

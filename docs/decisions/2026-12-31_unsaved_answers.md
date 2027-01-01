@@ -2,6 +2,8 @@
 
 **Decided by:** Ben, Dec 31, 2026 (the product pass's Batch 1: "confirmation isn't intuitive"); built by the save-drafts PR's builder.
 
+> **Superseded in part on 2026-12-31** by [One Save](2026-12-31_one_save.md): every Save button saves in one tap (none opens the summary first), and Undo stays on what it saved until you go on, not 5 seconds.
+
 ## Decision
 
 To review's answers stay drafts that count nowhere until you save them ([the drafts decision](2026-12-31_review_drafts.md) is unchanged). What changes is that they're never invisible, and the action says what it does:
