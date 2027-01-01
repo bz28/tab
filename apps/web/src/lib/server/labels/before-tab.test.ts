@@ -1,11 +1,14 @@
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
-import { ME } from "@tab/ledger";
+import { ME, NEW_YORK, totals, UNCATEGORIZED } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { moneyInFor, rowSheet } from "@/lib/labels/sheets";
 import { homeView } from "@/lib/server/screens/home";
-import { filterRows } from "@/lib/server/screens/activity";
-import { linkOffer, NO_CATEGORY, noFilters, rowById } from "@/lib/tab/views";
+import { activityPage, filterRows } from "@/lib/server/screens/activity";
+import { insightsView } from "@/lib/server/screens/insights";
+import { periodFilters } from "@/lib/tab/home";
+import { activityHref, lineFilters } from "@/lib/tab/insights";
+import { filtersToQuery, linkOffer, NO_CATEGORY, noFilters, rowById } from "@/lib/tab/views";
 
 import { december, type December } from "./test-helpers";
 
@@ -99,9 +102,34 @@ describe.skipIf(!serverUrl)("before your start date", () => {
     // The labeled November dinner (no category now, and yours) counts; the untouched November rows never do.
     expect(year.payments).toBe(december.payments + 1);
     expect(year.cents).toBe(december.cents + 12000);
-    const listed = filterRows(tab, { ...noFilters, from: YEAR.from, to: YEAR.to, category: NO_CATEGORY }).map((v) => v.row.id);
+    const listed = filterRows(tab, { ...noFilters, from: YEAR.from, to: YEAR.to, view: "sort" }).map((v) => v.row.id);
     expect(listed).toContain(d.row("nov-dinner"));
     expect(listed).not.toContain(d.row("nov-venmo-alex"));
+  });
+
+  test("H8 No category is one list: Home's line, Insights' line and Activity's No category filter agree for a period from before the start date; To sort is the nudge's", async () => {
+    await fresh();
+    const tab = await d.view();
+    // Home's No category line: the ledger's your spend with no category over the year.
+    const home = totals(tab.state.ledger, { from: YEAR.from, to: YEAR.to, tz: NEW_YORK }).yourSpendByCategory[UNCATEGORIZED] ?? 0;
+    const insights = insightsView(tab, YEAR, null, TODAY).lines.find((l) => l.key === UNCATEGORIZED);
+    expect(insights?.now).toBe(home);
+    // Activity's No category filter, as the Filters sheet sets it, and as Home's and Insights' lines open it.
+    const filter = activityPage(tab, filtersToQuery(periodFilters(YEAR, { category: NO_CATEGORY })), 5_000);
+    const opened = activityPage(tab, activityHref(YEAR, lineFilters(insights!)).slice("/activity".length), 5_000);
+    for (const page of [filter, opened]) {
+      expect(page.count).toBe(insights?.payments);
+      expect(page.listed.yourSpend).toBe(home);
+    }
+    // It reaches before the start date: November's rows as the bank labeled them are in it, greyed.
+    const rows = filterRows(tab, periodFilters(YEAR, { category: NO_CATEGORY }));
+    expect(rows.some((v) => v.asBankLabeled)).toBe(true);
+    // To sort (the nudge and its list) leaves exactly those out, and is what the nudge says.
+    const toSort = filterRows(tab, periodFilters(YEAR, { view: "sort" }));
+    expect(toSort.map((v) => v.row.id)).toEqual(rows.filter((v) => !v.asBankLabeled).map((v) => v.row.id));
+    const nudge = homeView(tab, YEAR, TODAY).needCategory;
+    expect(nudge.payments).toBe(toSort.length);
+    expect(nudge.payments).toBeLessThan(rows.length);
   });
 
   test("G17 an old row you edit behaves like any other: label it a Payback and its $X left counts", async () => {

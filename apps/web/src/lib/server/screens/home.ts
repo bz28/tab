@@ -6,7 +6,7 @@ import { openShares } from "@/lib/labels/sheets";
 import type { TabRead } from "@/lib/server/labels/read";
 import { periodFilters, RECENT_ROWS, TOP_CATEGORIES, type HomeView } from "@/lib/tab/home";
 import { beforeTab, type Period } from "@/lib/tab/period";
-import { findCategory, NO_CATEGORY, parentsOf } from "@/lib/tab/views";
+import { findCategory, parentsOf } from "@/lib/tab/views";
 
 import { filterRows } from "./activity";
 
@@ -55,12 +55,11 @@ export function homeView(tab: TabRead, period: Period, today: LocalDate): HomeVi
 }
 
 /**
- * Home's "N payments ($X) need a category": exactly the period's No category
- * list (which leaves out rows as the bank labeled them), and the ledger's your
- * spend over those rows, so the nudge adds up to the list it opens.
+ * Home's "To sort" nudge: exactly the period's To sort list (No category's payments, less the ones from before Tab,
+ * as the bank labeled them), and the ledger's your spend over those rows, so the nudge adds up to the list it opens.
  */
 function needCategory(tab: TabRead, period: Period): HomeView["needCategory"] {
-  const rows = filterRows(tab, periodFilters(period, { category: NO_CATEGORY }));
+  const rows = filterRows(tab, periodFilters(period, { view: "sort" }));
   const t = totals(tab.state.ledger, { from: period.from, to: period.to, tz: NEW_YORK, rows: new Set(rows.map((v) => v.row.id)) });
   return { payments: rows.length, cents: t.yourSpendByCategory[UNCATEGORIZED] ?? 0 };
 }

@@ -33,6 +33,7 @@ export const glossary = {
   beforeTab: { term: "Before Tab", meaning: "What someone owed you from before your start date in Tab. Their paybacks pay it off like a share" },
   pending: { term: "Pending", meaning: "A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it" },
   toReview: { term: "To review", meaning: "New rows waiting for you to check them" },
+  toSort: { term: "To sort", meaning: "Payments with no category yet, from your start date on. Older ones stay as the bank labeled them" },
   xLeft: { term: '"$X left"', meaning: "The part of a payment that isn't linked to any share yet" },
   plaid: {
     term: "Plaid",

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { addsTo, COUNTED, countedIn, indexLedger, nameKey, NEW_YORK, placeNameOf, rowTotals, spendGroupOf, totals, type Cents, type Counted } from "@tab/ledger";
+import { addsTo, COUNTED, countedIn, indexLedger, nameKey, NEW_YORK, placeNameOf, rowTotals, spendGroupOf, totals, UNCATEGORIZED, type Cents, type Counted, type RowTotals } from "@tab/ledger";
 
 import { accountWords, type TabState } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
@@ -30,6 +30,14 @@ function matches(state: TabState, view: RowView, q: string): boolean {
   return needle.split(/\s+/).every((word) => haystack.includes(word.replace(/^[-−+]/, "")));
 }
 
+/**
+ * Whether a row's your spend is in one of Home's category groups (`spendGroupOf`: a parent, or UNCATEGORIZED): the
+ * one test Home's category lines, Other, No category and To sort all list by, so each opens exactly what it adds up.
+ */
+const inGroups = (counted: RowTotals, groups: ReadonlySet<string>, parentOf: Record<string, string>) =>
+  counted.yourSpend !== 0 && groups.has(spendGroupOf(counted.categoryId, parentOf));
+const NO_CATEGORY_GROUP: ReadonlySet<string> = new Set([UNCATEGORIZED]);
+
 /** Rows newest first, filtered: every row, the half of a pair that's counted once included (a number's own list leaves it out: it adds nothing). Rows the bank removed never show. */
 export function filterRows(tab: TabRead, filters: Filters): RowView[] {
   const { state } = tab;
@@ -47,12 +55,14 @@ export function filterRows(tab: TabRead, filters: Filters): RowView[] {
       if (filters.amount && !amountMatches(filters.amount, v.row.amount)) return false;
       if (filters.account && v.row.accountId !== filters.account) return false;
       if (filters.type && v.labels.type !== filters.type) return false;
-      const counted = filters.counts || groups || filters.category === NO_CATEGORY ? rowTotals(state.ledger, v.row, at) : null;
+      const counted = filters.counts || groups || filters.category === NO_CATEGORY || filters.view === "sort" ? rowTotals(state.ledger, v.row, at) : null;
       if (filters.counts && counted && addsTo(counted, filters.counts) === 0) return false;
-      if (groups && counted && (counted.yourSpend === 0 || !groups.has(spendGroupOf(counted.categoryId, parentOf)))) return false;
+      if (groups && counted && !inGroups(counted, groups, parentOf)) return false;
+      // To sort: No category's payments that are yours to sort (the ones from before Tab stay as the bank labeled them).
+      if (filters.view === "sort" && (!counted || v.asBankLabeled || !inGroups(counted, NO_CATEGORY_GROUP, parentOf))) return false;
       if (filters.category === NO_CATEGORY) {
-        // Payments to sort: no category, not as the bank labeled them, and adding to your spend (as the nudge on Home counts them).
-        if (v.category || v.asBankLabeled || counted?.yourSpend === 0) return false;
+        // No category is Home's and Insights' No category line: the same group, whenever the payment was.
+        if (!counted || !inGroups(counted, NO_CATEGORY_GROUP, parentOf)) return false;
       } else if (filters.category && !(v.category && (v.category.id === filters.category || (!filters.own && v.category.parentId === filters.category)))) {
         return false;
       }
