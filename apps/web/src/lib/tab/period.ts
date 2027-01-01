@@ -164,10 +164,19 @@ export function datePresets(today: LocalDate): { label: string; period: Period }
   ];
 }
 
+/**
+ * The preset these days are, if any. A calendar period wins over Last 30 days when both are the same days (on Nov 30,
+ * Last 30 days is all of November): it's named This month, as Home names it.
+ */
+export function presetFor(from: LocalDate | null, to: LocalDate | null, today: LocalDate): { label: string; period: Period } | undefined {
+  const same = datePresets(today).filter((p) => p.period.from === from && p.period.to === to);
+  return same.find((p) => p.period.kind !== "custom") ?? same[0];
+}
+
 /** A range in words: its preset's name when it's one ("Last month"), else its days ("Nov 3 – Nov 28"). */
 export function rangeWords(from: LocalDate | null, to: LocalDate | null, today: LocalDate): string {
   const thisYear = today.slice(0, 4);
-  if (from && to) return datePresets(today).find((p) => p.period.from === from && p.period.to === to)?.label ?? formatRange(from, to, thisYear);
+  if (from && to) return presetFor(from, to, today)?.label ?? formatRange(from, to, thisYear);
   if (from) return `From ${formatRange(from, from, thisYear)}`;
   return to ? `Up to ${formatRange(to, to, thisYear)}` : "Any time";
 }

@@ -150,3 +150,16 @@ test("T12 T14 an amount and the order are yours to pick in Filters: at least $10
   await open(page, "/activity?exactly=8640");
   await expect(page.getByTestId("activity-row")).toHaveCount(2);
 });
+
+test("T12 Filters' Clear takes off what the sheet shows, and keeps a Home number's own rows and the order", async ({ page }) => {
+  await open(page, "/activity?counts=yourSpend&view=split&exactly=8640&sort=amount");
+  await page.getByRole("button", { name: /^Filters/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" });
+  await expect(sheet.getByLabel("Exactly this amount")).toHaveValue("86.40");
+  await sheet.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(sheet.getByLabel("At least this amount")).toHaveValue("");
+  await sheet.getByRole("button", { name: /^Show [\d,]+ payments?$/ }).click();
+  await expect(page).toHaveURL(/counts=yourSpend/);
+  await expect(page).toHaveURL(/sort=amount/);
+  await expect(page).not.toHaveURL(/view=|exactly=/);
+});

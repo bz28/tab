@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, datePresets, dayNearest, dayRange, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, dayNearest, dayRange, presetFor, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
 import { filtersFrom } from "./views";
 
 const TODAY = "2026-12-29";
@@ -87,6 +87,10 @@ describe("T2 date presets and Home's Week", () => {
     expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });
     expect(rangeWords("2026-12-02", "2026-12-31", "2026-12-31")).toBe("Last 30 days");
     expect(rangeWords("2025-01-01", "2025-12-31", "2026-12-31")).toBe("Last year");
+    // On Nov 30, Last 30 days is all of November: it's named This month, as Home names it, and only that chip is on.
+    expect(rangeWords("2026-11-01", "2026-11-30", "2026-11-30")).toBe("This month");
+    expect(presetFor("2026-11-01", "2026-11-30", "2026-11-30")?.label).toBe("This month");
+    expect(presetFor("2026-11-02", "2026-12-01", "2026-12-01")?.label).toBe("Last 30 days");
     // A Sunday starts its own week; a Saturday ends it.
     expect(periodAround("week", "2026-12-27")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });
     expect(periodAround("week", "2027-01-02")).toEqual({ kind: "week", from: "2026-12-27", to: "2027-01-02" });

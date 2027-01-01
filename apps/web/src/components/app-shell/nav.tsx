@@ -120,7 +120,7 @@ export function Sidebar() {
                 )}
                 {href === "/review" && unsaved > 0 && (
                   <p data-testid="nav-not-saved" className="pl-[2.625rem] text-caption font-medium text-attention">
-                    {unsaved} not saved
+                    {formatCount(unsaved)} not saved
                   </p>
                 )}
               </li>

@@ -7,6 +7,7 @@ import { bankWords } from "@/lib/labels/words";
 import type { RowType } from "@tab/ledger";
 
 import { accountWords } from "@/lib/labels/state";
+import { parseCents } from "@/lib/money";
 
 import { activeFilterCount, amountMatches, amountWords, badgesOf, biggestFirst, byMonth, filtersFrom, kindOf, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, rowView, shortName, typesFor, views } from "./views";
 
@@ -35,6 +36,9 @@ describe("filters live in the address bar", () => {
     expect(filtersToQuery(filters)).toBe("?view=review&atLeast=5000&sort=amount");
     expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
     expect(filtersFrom(new URLSearchParams("exactly=1234&atLeast=5000")).amount).toEqual({ is: "exactly", cents: 1234 });
+    // Any amount the sheet takes (parseCents: a safe integer of cents), however big, the address keeps.
+    const huge = parseCents("12345678901234.56") ?? 0;
+    expect(filtersFrom(new URLSearchParams(filtersToQuery({ ...noFilters, amount: { is: "atLeast", cents: huge } }))).amount).toEqual({ is: "atLeast", cents: huge });
     // Date order is the default, so it's never in the address.
     expect(filtersToQuery({ ...noFilters, sort: "date" })).toBe("");
   });

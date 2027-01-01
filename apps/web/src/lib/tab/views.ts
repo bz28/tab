@@ -257,8 +257,8 @@ export const noFilters: Filters = {
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
 const rowTypes: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
-/** Whole cents in the address ("5000"), up to a billion dollars; anything else isn't an amount. */
-const isCents = (v: string | null) => (v && /^\d{1,14}$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null);
+/** Whole cents in the address ("5000"): any amount `parseCents` takes (a safe integer), so what the sheet accepts, the address keeps. */
+const isCents = (v: string | null) => (v && /^\d+$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null);
 
 /** Filters from the address bar, so Back from a row lands on the same list. */
 export function filtersFrom(params: URLSearchParams): Filters {

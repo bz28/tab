@@ -6,12 +6,12 @@ import { Field, inputClass, Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
 import type { TabView } from "@/lib/tab/screen";
-import { datePresets } from "@/lib/tab/period";
+import { datePresets, presetFor } from "@/lib/tab/period";
 import { useToday } from "@/lib/tab/today";
 import { showWords, useActivityCount } from "@/components/activity/use-activity-count";
 import { AmountInput } from "@/components/sheets/parts";
 import { centsInput, parseCents } from "@/lib/money";
-import { activeCategories, NO_CATEGORY, noFilters, sorts, views, type AmountFilter, type Filters } from "@/lib/tab/views";
+import { activeCategories, NO_CATEGORY, sorts, views, type AmountFilter, type Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
 const types: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
@@ -166,9 +166,11 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
         <Button
           variant="ghost"
           onClick={() => {
-            // Every filter goes; the order is how you're looking, and stays.
-            set({ ...noFilters, q: draft.q, sort: draft.sort });
+            // Every filter this sheet shows goes; the order is how you're looking, and stays, and a Home number's own
+            // rows (`counts`, `groups`), which the sheet doesn't show, stay what they were.
+            set({ view: "all", type: null, account: null, category: null, person: null, from: null, to: null, amount: null });
             setAmountText("");
+            setAmountIs("atLeast");
             setTried(false);
           }}
         >
@@ -211,7 +213,8 @@ export function DatesField({
       <legend className={titled ? "sr-only" : "mb-1.5 text-caption font-medium text-muted-foreground"}>Dates</legend>
       <div className="flex flex-wrap gap-2">
         {presets.map((p) => (
-          <Chip key={p.label} on={from === p.from && to === p.to} onClick={() => onChange(p.from, p.to)}>
+          // One chip is on: the preset these days are named by (This month over Last 30 days on Nov 30).
+          <Chip key={p.label} on={p.from === null ? !from && !to : presetFor(from, to, today)?.label === p.label} onClick={() => onChange(p.from, p.to)}>
             {p.label}
           </Chip>
         ))}
