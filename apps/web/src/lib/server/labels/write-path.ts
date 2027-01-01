@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { findTransfers, indexLedger, NEW_YORK, paysThisCard, purchaseDate, type Row, type RowId } from "@tab/ledger";
+import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type Row, type RowId } from "@tab/ledger";
 
 import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
@@ -261,7 +261,7 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
       return handMadeOnPending ? [] : [{ kind: "unpair", hiddenRowId: h }];
     }
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;
-    return ruleMade.has(h) && cardShaped && !paysThisCard(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
+    return ruleMade.has(h) && cardShaped && !cardPaymentShape(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
   });
   const apart = await commitAll(tx, userId, "sync", loaded, stale);
   // Then every pair the rules find, all in one batch: one entry per pair.

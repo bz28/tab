@@ -4,8 +4,10 @@ import { check, effectiveLabels, NEW_YORK, totals } from "@tab/ledger";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
+import { rowVersion } from "@/lib/labels/drafts";
+import { confirmDrafts, readDrafts, saveDraft } from "@/lib/server/labels/drafts";
 import { readTab } from "@/lib/server/labels/read";
-import { change, history, runPairing } from "@/lib/server/labels/write-path";
+import { change, history, runPairing, undo } from "@/lib/server/labels/write-path";
 import { VENMO_INSTITUTION } from "@/lib/server/plaid/kind";
 import { type SyncDeps, syncItem } from "@/lib/server/plaid/sync";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
@@ -13,7 +15,7 @@ import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 /**
  * Pairs through the real sync (the fake Plaid bank) when the bank moves money
  * between two of your own accounts (D11), drops or re-sends one side of a
- * pair (D12), or shows one side pending (D13). Made-up banks, people and
+ * pair (D12), shows one side pending (D13), or sends a side at a new amount (D14). Made-up banks, people and
  * amounts. Named by case ID (docs/test_cases.md).
  */
 
@@ -370,6 +372,143 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(t.totals.totalPaid).toBe(0);
       expect(t.moneyLeft).toEqual([]);
       expect(t.state.pairs).toEqual({ [await idOf("c-pay")]: await idOf("card-in") });
+    });
+  });
+
+  describe("D14 a pair whose two sides come to differ in amount", () => {
+    /** Alex's $82.00 Venmo paired with the Chase row still pending; Chase then posts it at $84.00, naming the pending row. */
+    const postedAt84 = async () => {
+      chase.add(chaseVenmo({ id: "c-82-p", pending: true }));
+      venmo.add(venmoPay());
+      await sync();
+      chase.remove("c-82-p").add(chaseVenmo({ amount: 84, pendingId: "c-82-p" }));
+      await syncChase();
+      return tab();
+    };
+    const viewOf = (t: Awaited<ReturnType<typeof tab>>, id: string) => t.rows.find((r) => r.row.id === id);
+
+    test("D14 Chase posts at $84.00 beside the $82.00 Venmo: still paired, counted once, and To review asks", async () => {
+      const t = await postedAt84();
+      const chaseId = await idOf("c-82");
+      expect(t.state.pairs).toEqual({ [chaseId]: await idOf("v-82") });
+      expect(t.totals.totalPaid).toBe(8200);
+      expect(viewOf(t, chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8200 });
+      expect(t.toReview).toContain(chaseId);
+      // Nothing is unpaired on its own, whatever runs next.
+      expect(await runPairing(db, userId)).toMatchObject({ paired: [], unpaired: [] });
+    });
+
+    test("D14 Keep paired: the question goes, with history and Undo; a new amount on either side asks again", async () => {
+      await postedAt84();
+      const chaseId = await idOf("c-82");
+      const kept = await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } });
+      expect(kept.ok).toBe(true);
+      const after = await tab();
+      expect(viewOf(after, chaseId)?.pairCheck).toBeNull();
+      expect(after.toReview).not.toContain(chaseId);
+      expect(after.totals.totalPaid).toBe(8200);
+      expect(kept.ok && kept.entry?.what).toBe("Same money");
+
+      // Undo puts the question back.
+      expect((await undo(db, userId, "user", kept.ok ? kept.entry?.id : null)).ok).toBe(true);
+      expect(viewOf(await tab(), chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8200 });
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } })).ok).toBe(true);
+
+      // Venmo sends a new version at $83.00: Tab asks again, about the amounts now.
+      venmo.modify(venmoPay({ amount: 83 }));
+      await syncVenmo();
+      const again = await tab();
+      expect(viewOf(again, chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8300 });
+      expect(again.state.pairs).toEqual({ [chaseId]: await idOf("v-82") });
+    });
+
+    test("D14 what you kept moves with the row to its next version: a new version at the same amount doesn't ask again", async () => {
+      await postedAt84();
+      const chaseId = await idOf("c-82");
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } })).ok).toBe(true);
+      chase.modify(chaseVenmo({ amount: 84, name: "VENMO PAYMENT 1023", pendingId: "c-82-p" }));
+      await syncChase();
+      const t = await tab();
+      const next = await idOf("c-82");
+      expect(next).not.toBe(chaseId);
+      expect(t.state.pairs).toEqual({ [next]: await idOf("v-82") });
+      expect(t.rows.find((r) => r.row.id === next)?.pairCheck).toBeNull();
+    });
+
+    test("D14 Keep paired at amounts that changed since you looked is refused: nothing is kept you didn't see", async () => {
+      await postedAt84();
+      const stale = await change(db, userId, "user", { kind: "keepPair", hiddenRowId: await idOf("c-82"), amounts: { hidden: -8200, counted: -8200 } });
+      expect(stale).toEqual({ ok: false, error: "The amounts changed since you looked: check them again" });
+    });
+
+    test("D14 Not the same money: each counts on its own, and Tab never pairs the two again on its own", async () => {
+      await postedAt84();
+      const chaseId = await idOf("c-82");
+      // Kept first, then unpaired: what you kept it at goes with the pair.
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } })).ok).toBe(true);
+      expect((await change(db, userId, "user", { kind: "unpair", hiddenRowId: chaseId })).ok).toBe(true);
+      expect((await tab()).state.pairKept).toEqual({});
+      await runPairing(db, userId);
+      const t = await tab();
+      expect(t.state.pairs).toEqual({});
+      expect(t.totals.totalPaid).toBe(8200 + 8400);
+      expect(viewOf(t, chaseId)?.pairCheck).toBeNull();
+    });
+
+    test("D14 in To review the answer is a draft: Keep paired saves on Save; a new amount before Save asks you to look again", async () => {
+      const t = await postedAt84();
+      const chaseId = await idOf("c-82");
+      const row = t.state.ledger.rows.find((r) => r.id === chaseId)!;
+      const seen = { version: rowVersion(t.state, chaseId), amount: row.amount };
+      const keep = { answer: { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } } };
+      expect((await saveDraft(db, userId, chaseId, keep, seen)).ok).toBe(true);
+      expect((await readDrafts(db, userId)).map((d) => [d.rowId, d.status])).toEqual([[chaseId, "ready"]]);
+      // Venmo changes before Save: the draft waits for you to look again, and saves nothing.
+      venmo.modify(venmoPay({ amount: 83 }));
+      await syncVenmo();
+      expect((await readDrafts(db, userId)).map((d) => d.status)).toEqual(["look"]);
+      expect((await confirmDrafts(db, userId, [chaseId], "confirm")).confirmed).toEqual([]);
+      // Back at $82.00: its pair is a new version, so the draft still asks you to look; answered again (Next), Save keeps the pair.
+      venmo.modify(venmoPay({ amount: 82, name: 'Alex Chen "dinner!"' }));
+      await syncVenmo();
+      expect((await readDrafts(db, userId)).map((d) => d.status)).toEqual(["look"]);
+      const now = await tab();
+      expect((await saveDraft(db, userId, chaseId, keep, { version: rowVersion(now.state, chaseId), amount: row.amount })).ok).toBe(true);
+      expect((await confirmDrafts(db, userId, [chaseId], "confirm")).confirmed).toEqual([chaseId]);
+      const after = await tab();
+      expect(after.rows.find((r) => r.row.id === chaseId)?.pairCheck).toBeNull();
+      expect(after.state.pairKept[chaseId]).toEqual({ hidden: -8400, counted: -8200 });
+    });
+
+    test("D14 D9 a card payment whose checking side posts at another amount stays paired and asks: the card rule's re-check never takes it apart", async () => {
+      const out = (extra: Txn = {}) =>
+        plaidTxn({ id: "c-pay", account: CHECKING, amount: 500, name: "CHASE CREDIT CRD AUTOPAY", date: "2026-12-09", category: "TRANSFER_OUT", detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", ...extra });
+      chase.add(out({ id: "c-pay-p", pending: true }), plaidTxn({ id: "card-in", account: CARD, amount: -500, name: "Payment Thank You-Mobile", date: "2026-12-09", category: "TRANSFER_IN", detailed: "TRANSFER_IN_ACCOUNT_TRANSFER" }));
+      await syncChase();
+      chase.remove("c-pay-p").add(out({ amount: 505, pendingId: "c-pay-p" }));
+      await syncChase();
+      const payId = await idOf("c-pay");
+      const t = await tab();
+      expect(t.state.pairs).toEqual({ [payId]: await idOf("card-in") });
+      expect(t.rows.find((r) => r.row.id === payId)?.pairCheck).toEqual({ hidden: -50500, counted: 50000 });
+      expect(await runPairing(db, userId)).toMatchObject({ unpaired: [] });
+    });
+
+    test("D14 Keep paired twice says it's kept already, not that the amounts match", async () => {
+      await postedAt84();
+      const keep = { kind: "keepPair" as const, hiddenRowId: await idOf("c-82"), amounts: { hidden: -8400, counted: -8200 } };
+      expect((await change(db, userId, "user", keep)).ok).toBe(true);
+      expect(await change(db, userId, "user", keep)).toEqual({ ok: false, error: "You kept these two paired already" });
+    });
+
+    test("D14 two rows at the same amount never ask", async () => {
+      chase.add(chaseVenmo());
+      venmo.add(venmoPay());
+      await sync();
+      const t = await tab();
+      expect(t.rows.every((r) => r.pairCheck === null)).toBe(true);
+      const refused = await change(db, userId, "user", { kind: "keepPair", hiddenRowId: await idOf("c-82"), amounts: { hidden: -8200, counted: -8200 } });
+      expect(refused).toEqual({ ok: false, error: "Those two are the same amount already" });
     });
   });
 });

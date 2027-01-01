@@ -84,7 +84,7 @@ export function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState 
   };
   const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
   const apart = Object.fromEntries(Object.entries(move(state.apart)).map(([row, others]) => [row, others.includes(from) ? others.map((id) => (id === from ? to : id)) : others]));
-  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, loose: move(state.loose) };
+  return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, pairKept: move(state.pairKept), loose: move(state.loose) };
 }
 
 /**

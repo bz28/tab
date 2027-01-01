@@ -17,16 +17,20 @@
  * Sean pay you back for?" (N2).
  * `--reviewed <fixture row id>` marks that row reviewed through the write path: out of To review, so Link on its
  * screen opens the Link sheet (a row still in To review opens its card).
+ * `--pair-amounts` has the bank send a new version of Chase's VENMO PAYMENT −$32.00 (paired with Sam's −$32.00 Venmo)
+ * at −$34.00, as the sync does (labels carried over, the old version stepped down): the pair's "Still the same money?"
+ * card (D14).
  * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
  * has a category with subcategories to open (Y8–Y10).
  */
-import { createDb, schema as s } from "@tab/db";
+import { createDb, schema as s, withUser } from "@tab/db";
 import { and, eq } from "drizzle-orm";
 
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
 import { change } from "@/lib/server/labels/write-path";
+import { carryLabels } from "@/lib/server/plaid/carry";
 import { ME } from "@tab/ledger";
 
 const email = process.argv[2] ?? "";
@@ -114,6 +118,22 @@ try {
         .values([arrive("island-grind", "sapphire", -17365, "2026-12-26", "Island Grind"), arrive("venmo-sean-47", "venmo", 4700, "2026-12-28", 'Sean Diaz "coffee run ☕"')])
         .returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
       for (const r of added) ids.rows[r.key] = r.id;
+    }
+    if (process.argv.includes("--pair-amounts")) {
+      const oldId = ids.rows["chase-venmo-sushi"] ?? "";
+      await withUser(db, user.id, async (tx) => {
+        const [old] = await tx.select().from(s.transactions).where(eq(s.transactions.id, oldId));
+        if (!old) throw new Error("e2e-december: no Chase sushi row");
+        const { id: _, createdAt: _c, ...rest } = old;
+        const [next] = await tx
+          .insert(s.transactions)
+          .values({ ...rest, version: old.version + 1, amountCents: -3400, raw: { fixture: true, name: old.merchant, amount: 34 } })
+          .returning({ id: s.transactions.id });
+        if (!next) throw new Error("e2e-december: the new version wasn't written");
+        await carryLabels(tx, user.id, [{ fromRowId: oldId, toRowId: next.id }]);
+        await tx.update(s.transactions).set({ supersededById: next.id }).where(eq(s.transactions.id, oldId));
+        ids.rows["chase-venmo-sushi"] = next.id;
+      });
     }
     if (process.argv.includes("--more-people")) {
       for (const name of MORE_PEOPLE) {

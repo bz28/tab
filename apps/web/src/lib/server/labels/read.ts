@@ -19,7 +19,8 @@ import {
   type Totals,
 } from "@tab/ledger";
 
-import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
+import { pairChecks } from "@/lib/labels/pair-check";
+import type { Loose, PairAmounts, SourceRow, TabState } from "@/lib/labels/state";
 
 import { pendingToPick } from "@/lib/server/plaid/questions";
 
@@ -43,6 +44,8 @@ export interface RowView {
   tie: string[] | null;
   /** A posted row that two or more pending rows the bank dropped could have become (E4): pick which (`pickPending`). */
   pendingPick: string[] | null;
+  /** On a pair's hidden row: its two rows came to differ in amount, so Tab asks whether they're still the same money (`pairChecks`, D14). */
+  pairCheck: PairAmounts | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** Money in that can pay shares back (`canPayBack`): the Link sheet opens on it, unless it's paired. */
@@ -81,10 +84,10 @@ export interface TabRead {
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow): boolean {
+export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairAmounts>): boolean {
   if (row.beforeTab || row.removed) return false;
-  // A tie, or a pending row to pick, waits for you, whatever marked the row reviewed.
-  if (state.ties[row.id] || pendingPicks[row.id]) return true;
+  // A tie, a pending row to pick, or a pair whose amounts came to differ waits for you, whatever marked the row reviewed.
+  if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id]) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
@@ -112,17 +115,19 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
+  const checks = pairChecks(state);
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,
       labels: effectiveLabels(ledger, row),
       asIs: !ledger.labels[row.id],
       reviewed: !!state.reviewed[row.id],
-      toReview: needsReview(state, pendingPicks, row),
+      toReview: needsReview(state, pendingPicks, row, checks),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
       pendingPick: pendingPicks[row.id] ?? null,
+      pairCheck: checks[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id, at) : null,
       canPayBack: canPayBack(ledger, row),
       loose: state.loose[row.id] ?? [],

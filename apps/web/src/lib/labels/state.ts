@@ -162,6 +162,11 @@ export interface TabState {
   /** Rows you said aren't the same money (you unpaired them, or picked "neither"): row → rows Tab never pairs it with on its own. Kept on both rows. */
   apart: Record<RowId, RowId[]>;
   /**
+   * A pair whose two rows came to differ in amount that you said is still the same money (Keep paired): hidden row →
+   * the two amounts you kept it at. Tab asks again if either changes (`pairChecks`).
+   */
+  pairKept: Record<RowId, PairAmounts>;
+  /**
    * Two or more rows could be the same money as this one: row → its possible matches. Tab won't guess; you pick.
    * Derived, never stored or patched: always exactly what the pairing rules find on the rest of the state.
    */
@@ -192,6 +197,12 @@ export function withBankMap(state: TabState, bankMap: TabState["bankMap"]): TabS
   return { ...state, bankMap, ledger: { ...state.ledger, rows } };
 }
 
+/** A pair's two amounts, in cents, as the rows say: the hidden row's and the counted row's. */
+export interface PairAmounts {
+  hidden: Cents;
+  counted: Cents;
+}
+
 /** One piece of state a change touches. */
 export type Slot =
   /** A row you added (only those: a bank row is never in a slot). */
@@ -201,6 +212,7 @@ export type Slot =
   | { k: "note"; rowId: RowId }
   | { k: "pair"; rowId: RowId }
   | { k: "apart"; rowId: RowId }
+  | { k: "pairKept"; rowId: RowId }
   | { k: "loose"; rowId: RowId }
   | { k: "category"; id: CategoryId }
   | { k: "bankMap"; name: string }
@@ -278,6 +290,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.pairs[slot.rowId];
     case "apart":
       return state.apart[slot.rowId];
+    case "pairKept":
+      return state.pairKept[slot.rowId];
     case "loose":
       return state.loose[slot.rowId];
     case "category":
@@ -318,6 +332,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       return { ...state, pairs: setKey(state.pairs, slot.rowId, value as RowId | undefined) };
     case "apart":
       return { ...state, apart: setKey(state.apart, slot.rowId, value as RowId[] | undefined) };
+    case "pairKept":
+      return { ...state, pairKept: setKey(state.pairKept, slot.rowId, value as PairAmounts | undefined) };
     case "loose":
       return { ...state, loose: setKey(state.loose, slot.rowId, value as Loose[] | undefined) };
     case "category":
@@ -379,6 +395,7 @@ function slotsOf(state: TabState): Slot[] {
     ...Object.keys(state.notes).map((rowId): Slot => ({ k: "note", rowId })),
     ...Object.keys(state.pairs).map((rowId): Slot => ({ k: "pair", rowId })),
     ...Object.keys(state.apart).map((rowId): Slot => ({ k: "apart", rowId })),
+    ...Object.keys(state.pairKept).map((rowId): Slot => ({ k: "pairKept", rowId })),
     ...Object.keys(state.loose).map((rowId): Slot => ({ k: "loose", rowId })),
     ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
     ...Object.keys(state.bankMap).map((name): Slot => ({ k: "bankMap", name })),
@@ -420,6 +437,7 @@ export function rowsOfSlot(slot: Slot): RowId[] {
     case "note":
     case "pair":
     case "apart":
+    case "pairKept":
     case "loose":
       return [slot.rowId];
     case "settlement":

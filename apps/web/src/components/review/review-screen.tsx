@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { ReviewIntro } from "@/components/activity/review-intro";
+import { PairCheckCard } from "@/components/activity/pair-check-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
@@ -294,7 +295,7 @@ export function ReviewScreen() {
     onWorking: (a: Change | null) => {
       working.current = { rowId: view.row.id, answer: a };
     },
-    category: view.tie || view.pendingPick ? null : (
+    category: view.tie || view.pendingPick || view.pairCheck ? null : (
       <CategoryRow value={categoryValue} touched={categoryTouched} suggested={tab.likely[view.row.id] ?? []} spending={asksForCategory(view, draft?.draft.answer)} onPick={(id) => setCategory({ rowId: view.row.id, id })} />
     ),
   };
@@ -304,6 +305,7 @@ export function ReviewScreen() {
     // One rule for which card a row gets (`cardKind`): Link on a row screen reads it too.
     const kind = cardKind(view);
     if (kind === "tie") return <TieCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "pickTie" ? initial.pick : null} />;
+    if (kind === "pairCheck") return <PairCheckCard key={key} rowId={view.row.id} onAnswer={answer} />;
     if (kind === "pendingPick") return <PendingPickCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "carryOver" ? initial.fromRowId : null} />;
     if (kind === "payback") return <PaybackCard key={key} view={view} state={planned} {...props} />;
     return <SpendCard key={key} view={view} suggestion={suggestions[view.row.id]} {...props} />;
@@ -387,7 +389,7 @@ export function ReviewScreen() {
         </div>
 
         <p className="hidden text-center text-caption text-muted-foreground md:block">
-          {view.tie || view.pendingPick
+          {view.tie || view.pendingPick || view.pairCheck
             ? "← back · → skip · Esc close"
             : view.row.amount > 0
             ? "1–9 tick shares · ↵ next · N income or a gift · T transfer · ← back · → skip · Esc close"
