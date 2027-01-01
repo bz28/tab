@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
-// T7: the sidebar's counts have their commas.
+// T8: the sidebar's counts have their commas.
 vi.mock("next/navigation", () => ({ usePathname: () => "/activity", useSelectedLayoutSegments: () => ["activity"] }));
 vi.mock("@/lib/tab/store", () => ({ useTabView: () => ({}) }));
 const cards = Array.from({ length: 2_491 }, (_, i) => ({ rowId: `r${i}`, state: i < 1_200 ? "drafted" : "todo", draft: i < 1_200 ? { status: "ready" } : null }));
@@ -12,7 +12,7 @@ const { Sidebar } = await import("./nav");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-test("T7 the sidebar's To review count and its not-saved line have their commas", async () => {
+test("T8 the sidebar's To review count and its not-saved line have their commas", async () => {
   const el = document.createElement("div");
   const root = createRoot(el);
   await act(async () => root.render(<Sidebar />));

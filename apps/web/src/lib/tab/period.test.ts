@@ -155,7 +155,7 @@ describe("R14 Activity and Home read dates from the address the same way", () =>
   });
 });
 
-test("T15 Last 30 days and Last year: today is the last of 30 days; a calendar period wins when the days are the same", () => {
+test("T16 Last 30 days and Last year: today is the last of 30 days; a calendar period wins when the days are the same", () => {
   // Last 30 days counts today as its last day, across a month and a year; the chip names it.
   expect(datePresets("2027-01-10").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2026-12-12", to: "2027-01-10" });
   expect(datePresets("2028-03-01").find((p) => p.label === "Last 30 days")?.period).toMatchObject({ from: "2028-02-01", to: "2028-03-01" });

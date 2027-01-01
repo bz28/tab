@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
-// T7: a big queue's counts all have their commas, on one line.
+// T8: a big queue's counts all have their commas, on one line.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/lib/tab/store", () => ({ useTabView: () => ({}) }));
 const bar = vi.hoisted(() => ({ value: { left: 2_491, toDo: 1_234, drafted: 1_200, look: 34, minutes: 1_500, splits: 1_001 } }));
@@ -21,7 +21,7 @@ async function render() {
   return text;
 }
 
-test("T7 Home's review bar writes every count with its commas", async () => {
+test("T8 Home's review bar writes every count with its commas", async () => {
   const text = await render();
   expect(text).toContain("1,234 not saved yet");
   expect(text).toContain("1,234 to do");

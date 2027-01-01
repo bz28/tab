@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { countOf, formatCount } from "./counts";
 
-describe("T7 every count has thousands separators", () => {
+describe("T8 every count has thousands separators", () => {
   it("formats digits with commas", () => {
     expect(formatCount(0)).toBe("0");
     expect(formatCount(7)).toBe("7");
