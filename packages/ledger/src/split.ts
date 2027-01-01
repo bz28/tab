@@ -40,14 +40,20 @@ export function customShares(amount: number, shares: readonly Share[]): Result<S
   return ok(shares.map((s) => ({ ...s })));
 }
 
-/** Replaces a row's shares (keeping its other labels), re-shrinks its refunds, and loosens what no longer fits. */
+/** Replaces a row's shares (keeping its other labels, and what made each person's share), re-shrinks its refunds, and loosens what no longer fits. */
 function withShares(ledger: Ledger, rowId: RowId, mode: "even" | "custom", shares: Share[]): Result<Changed> {
   const row = findRow(ledger, rowId);
   if (!row) return fail({ code: "not-found", what: `row ${rowId}` });
   const current = effectiveLabels(ledger, row);
   // A refund of a charge is split like that charge (reapplyRefunds); change the charge's split instead.
   if (current.refundOf !== undefined) return fail({ code: "refund-follows-charge", rowId: current.refundOf });
-  const labels = { ...current, mode, shares };
+  // What made each person's share (a payback's `madeBy`) stays with them while they're on the row.
+  const madeBy = new Map(current.shares.flatMap((s) => (s.madeBy ? [[s.person, s.madeBy] as const] : [])));
+  const kept = shares.map((s): Share => {
+    const by = s.madeBy ?? madeBy.get(s.person);
+    return by ? { ...s, madeBy: by } : s;
+  });
+  const labels = { ...current, mode, shares: kept };
   delete labels.toConfirm;
   const next = reapplyRefunds({ ...ledger, labels: { ...ledger.labels, [rowId]: labels } }, rowId);
   return ok(trimSettlements(next, [rowId]));
@@ -108,7 +114,7 @@ export function spreadEvenly(shares: readonly Share[], removed: Cents): Share[] 
   const order = [...shares.keys()].filter((i) => shares[i]?.person === ME).concat([...shares.keys()].filter((i) => shares[i]?.person !== ME));
   const parts = evenParts(removed, shares.length);
   const extra = new Map(order.map((at, i) => [at, parts[i] ?? 0]));
-  return shares.map((s, i) => ({ person: s.person, amount: s.amount + (extra.get(i) ?? 0) }));
+  return shares.map((s, i) => ({ ...s, amount: s.amount + (extra.get(i) ?? 0) }));
 }
 
 /**

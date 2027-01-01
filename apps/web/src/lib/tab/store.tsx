@@ -10,7 +10,8 @@
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import type { Change, ChangeKind } from "@/lib/labels/changes";
+import type { Change } from "@/lib/labels/changes";
+import { sendChange } from "@/lib/tab/change-actions";
 import { rowVersion, sameDraft, type Draft, type DraftView, type Seen } from "@/lib/labels/drafts";
 import * as actions from "@/lib/server/labels/actions";
 import { mergeSlices } from "@/lib/labels/slice";
@@ -24,38 +25,6 @@ export type { ChangeResult, ConfirmRun, HistoryEntry, ShownEntry, ShownHistory }
 
 /** A change's result, as the screens see it. */
 export type SavedResult = ChangeResult;
-
-/** The server action for each kind of change the screens make. */
-const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>, "kind">) => Promise<ChangeResult> } = {
-  setType: actions.setType,
-  setCategory: actions.setCategory,
-  setNote: actions.setNote,
-  review: actions.review,
-  splitEven: actions.splitEven,
-  splitCustom: actions.splitCustom,
-  justMe: actions.justMe,
-  notMine: actions.notMine,
-  link: actions.link,
-  notPayback: actions.notPayback,
-  paidBackFor: actions.paidBackFor,
-  refund: actions.refund,
-  paidInCash: actions.paidInCash,
-  onMe: actions.onMe,
-  pairTransfer: actions.pairTransfer,
-  unpair: actions.unpair,
-  pickTie: actions.pickTie,
-  createPerson: actions.createPerson,
-  createCategory: actions.createCategory,
-  renameCategory: actions.renameCategory,
-  setParent: actions.setParent,
-  setColor: actions.setColor,
-  archiveCategory: actions.archiveCategory,
-  mergeCategory: actions.mergeCategory,
-  mapBankCategory: actions.mapBankCategory,
-  addRow: actions.addRow,
-  editRow: actions.editRow,
-  deleteRow: actions.deleteRow,
-};
 
 export interface TabStore {
   getView(): TabView;
@@ -457,12 +426,7 @@ export function createServerStore(initial: TabView): TabStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    change(change) {
-      const { kind, ...input } = change;
-      const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
-      if (!action) return Promise.resolve({ ok: false, error: "The screens can't make that change yet" });
-      return settle(() => action(input));
-    },
+    change: (change) => settle(() => sendChange(change)),
     pickPending: (choice) => settle(() => actions.pickPending(choice)),
     undo: (entryId) => settle(() => actions.undo(entryId)),
     history: (ask) => actions.history(ask),

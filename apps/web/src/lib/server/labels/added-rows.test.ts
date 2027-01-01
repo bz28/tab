@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
-import { typesFor } from "@/lib/labels/changes";
+import { typesFor } from "@/lib/labels/retype";
 import { refundChoices } from "@/lib/labels/lists";
 import { pairChoices, rowSheet } from "@/lib/labels/sheets";
 
@@ -186,7 +186,8 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const owedBefore = (await d.view()).owedToYou.total;
 
     const gone = await d.ok({ kind: "deleteRow", rowId: id });
-    expect(gone).toMatchObject({ what: "Deleted", before: "Dinner at Lupa · −$60.00 · Dec 12, 2026 · Cash", after: "none" });
+    // Its history names the payback that came loose (O10).
+    expect(gone).toMatchObject({ what: "Deleted", before: "Dinner at Lupa · −$60.00 · Dec 12, 2026 · Cash", after: "Alex Chen's $20.00 link came loose" });
     const view = await d.view();
     expect(view.rows.find((r) => r.row.id === id)).toBeUndefined();
     expect(view.state.ledger.settlements.some((x) => "rowId" in x.share && x.share.rowId === id)).toBe(false);

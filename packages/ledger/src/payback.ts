@@ -1,6 +1,6 @@
-import { effectiveLabels, findRow, openOn, refundedCharges } from "./ledger";
+import { effectiveLabels, findRow, openOn, refundedCharges, sameRef } from "./ledger";
 import { leftOnPayment, linkToShares } from "./links";
-import { splitCustom } from "./split";
+import { splitCustom, splitEven, type Changed } from "./split";
 import { fail, ME, ok, type Cents, type Ledger, type PersonId, type Result, type RowId, type Settlement, type Share, type ShareRef } from "./types";
 
 /**
@@ -77,7 +77,8 @@ export function paidBackFor(
     const shares: Share[] = labels.shares.map((s) =>
       s.person === ME ? { ...s, amount: s.amount + grow } : s.person === person ? { ...s, amount: s.amount - grow } : s,
     );
-    if (!theirs) shares.push({ person, amount: -grow });
+    // A share this payback makes says so, exactly: unlinking it can then ask whether they were in this at all.
+    if (!theirs) shares.push({ person, amount: -grow, madeBy: paymentRowId });
     const split = splitCustom(next, row.id, shares);
     if (!split.ok) return split;
     next = split.value.ledger;
@@ -87,4 +88,27 @@ export function paidBackFor(
   const linked = linkToShares(next, paymentRowId, links);
   if (!linked.ok) return linked;
   return ok({ ledger: linked.value.ledger, links: linked.value.links, loose });
+}
+
+/**
+ * "They weren't in this": the inverse of a payback that made someone's share. Unlinks the payment from the share it
+ * made (`madeBy`) and takes that share off the purchase, in one step. What comes back goes where it came from: a
+ * custom split gives it back to you (the payback took it out of your part, so Alex, who was on it all along, never
+ * pays more); an even split re-splits evenly among everyone left, as an even split always does. Anything else
+ * that had settled their share comes loose and is returned. Pietro's −$60, just you; Sam pays +$20 for it (you
+ * $40, Sam $20, linked); take it back: you $60, nothing linked, the payment has its $20 left again.
+ */
+export function takeBack(ledger: Ledger, paymentRowId: RowId, share: { rowId: RowId; person: PersonId }): Result<Changed> {
+  const row = findRow(ledger, share.rowId);
+  if (!row) return fail({ code: "not-found", what: `row ${share.rowId}` });
+  const labels = effectiveLabels(ledger, row);
+  const theirs = labels.shares.find((s) => s.person === share.person);
+  if (!theirs || share.person === ME || theirs.madeBy !== paymentRowId) return fail({ code: "not-made-by", rowId: paymentRowId });
+  const unlinked = { ...ledger, settlements: ledger.settlements.filter((s) => !(s.kind === "link" && s.paymentRowId === paymentRowId && sameRef(s.share, share))) };
+  const rest = labels.shares.filter((s) => s.person !== share.person);
+  if (rest.length === 0) return fail({ code: "last-person" });
+  if (labels.mode === "even") return splitEven(unlinked, row.id, rest.map((s) => s.person));
+  const mine = rest.some((s) => s.person === ME);
+  const back: Share[] = mine ? rest.map((s) => (s.person === ME ? { ...s, amount: s.amount + theirs.amount } : s)) : [{ person: ME, amount: theirs.amount }, ...rest];
+  return splitCustom(unlinked, row.id, back);
 }

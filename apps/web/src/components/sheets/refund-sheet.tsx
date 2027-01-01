@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { inputClass } from "@/components/sheet";
@@ -19,6 +20,8 @@ import { SaveNotice, useSave } from "./use-change";
  */
 export function RefundSheet({ choices, year }: { choices: RefundChoices; year: string }) {
   const { busy, notice, save, undo } = useSave();
+  // Answered on the payment's screen before it came here: "They weren't in these" takes the shares its payback made off too.
+  const takeShares = useSearchParams().get("take") === "shares";
   return (
     <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-4">
       <p className="text-muted-foreground">
@@ -30,7 +33,7 @@ export function RefundSheet({ choices, year }: { choices: RefundChoices; year: s
         picked={choices.current}
         year={year}
         onPick={(charge) => {
-          if (charge.id !== choices.current) void save({ kind: "refund", rowId: choices.refund.id, of: charge.id }, `Refund of ${charge.name}`);
+          if (charge.id !== choices.current) void save({ kind: "refund", rowId: choices.refund.id, of: charge.id, ...(takeShares ? { takeShares: true } : {}) }, `Refund of ${charge.name}`);
         }}
       />
     </fieldset>

@@ -354,12 +354,19 @@ export const shares = pgTable(
     amountCents: cents("amount_cents"),
     /** The share's place in its row's split: leftover cents go to the first, and screens list them in this order. */
     position: integer("position").notNull().default(0),
+    /**
+     * The payment whose "What did they pay you back for?" made this share (they weren't on the row before it),
+     * recorded so unlinking it can ask whether they were in it at all. Null for every other share.
+     */
+    madeByTransactionId: uuid("made_by_transaction_id"),
     createdAt: createdAt(),
   },
   (t) => [
     unique("shares_user_id_id").on(t.userId, t.id),
     unique("shares_transaction_person").on(t.userId, t.transactionId, t.personId).nullsNotDistinct(),
     foreignKey({ columns: [t.userId, t.transactionId], foreignColumns: [transactions.userId, transactions.id] }),
+    foreignKey({ columns: [t.userId, t.madeByTransactionId], foreignColumns: [transactions.userId, transactions.id] }),
+    check("shares_made_by_someone_else", sql`${t.madeByTransactionId} is null or ${t.personId} is not null`),
     foreignKey({ columns: [t.userId, t.personId], foreignColumns: [people.userId, people.id] }),
   ],
 );

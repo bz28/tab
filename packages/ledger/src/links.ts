@@ -151,14 +151,39 @@ export function onMe(ledger: Ledger, share: ShareRef, amount?: Cents): Result<Le
   return settleWithout(ledger, "onMe", share, amount);
 }
 
-/** Remove a link. Balances return exactly to what they were before it. */
+/** The payback of `paymentRowId` made this share (`Share.madeBy`): recorded on the share, never guessed. */
+export function madeShare(ledger: Ledger, paymentRowId: RowId, share: ShareRef): boolean {
+  if (!("rowId" in share)) return false;
+  return !!ledger.labels[share.rowId]?.shares.some((s) => s.person === share.person && s.madeBy === paymentRowId);
+}
+
+/**
+ * A share's `madeBy` means "this payment's link made this share": once that link is gone however it went (unlinked
+ * with "Just unlink", a new type or a refund that took the payment's links off, a smaller share letting it go), the share
+ * is simply theirs and the mark goes. One definition for every path, so unlinking a later link never asks again.
+ */
+export function withoutStaleMarks(ledger: Ledger): Ledger {
+  const linked = new Set(ledger.settlements.flatMap((s) => (s.kind === "link" && "rowId" in s.share ? [`${s.paymentRowId}|${s.share.rowId}|${s.share.person}`] : [])));
+  let labels: Ledger["labels"] | null = null;
+  for (const [rowId, l] of Object.entries(ledger.labels)) {
+    if (!l.shares.some((x) => x.madeBy && !linked.has(`${x.madeBy}|${rowId}|${x.person}`))) continue;
+    const shares = l.shares.map((x) => {
+      if (!x.madeBy || linked.has(`${x.madeBy}|${rowId}|${x.person}`)) return x;
+      const { madeBy: _, ...plain } = x;
+      return plain;
+    });
+    labels = { ...(labels ?? ledger.labels), [rowId]: { ...l, shares } };
+  }
+  return labels ? { ...ledger, labels } : ledger;
+}
+
+/**
+ * Remove a link. Balances return exactly to what they were before it. A share the payment made (`madeBy`) stays, and
+ * is now simply theirs: you said they were in it ("Just unlink"), so the mark goes. To take that share off too, `takeBack`.
+ */
 export function unlink(ledger: Ledger, paymentRowId: RowId, share: ShareRef): Ledger {
-  return {
-    ...ledger,
-    settlements: ledger.settlements.filter(
-      (s) => !(s.kind === "link" && s.paymentRowId === paymentRowId && sameRef(s.share, share)),
-    ),
-  };
+  const settlements = ledger.settlements.filter((s) => !(s.kind === "link" && s.paymentRowId === paymentRowId && sameRef(s.share, share)));
+  return withoutStaleMarks({ ...ledger, settlements });
 }
 
 /** Undo "Paid in cash" or "On me" on a share. */

@@ -8,7 +8,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { Money } from "@/components/money";
 import { inputClass, Sheet } from "@/components/sheet";
 import { AmountInput, Segments } from "@/components/sheets/parts";
-import { SaveNotice, useSave } from "@/components/sheets/use-change";
+import { useSave } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
 import { onlyDrafted } from "@/lib/labels/lists";
@@ -19,6 +19,9 @@ import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { draftCardFor, plannedState } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
+import { RowNotice } from "@/components/activity/row-sections";
+import { usePassingNotice } from "@/components/people/passing-notice";
+import { Unlink, type SaveUnlink } from "@/components/links/unlink";
 import { cn } from "@/lib/utils";
 
 /** What a person's page knows that its buttons need. */
@@ -51,7 +54,8 @@ interface Actions {
   goesBy: string[];
   /** Stop matching a name to them (with Undo). */
   forget: (name: string) => void;
-  notice: React.ReactNode;
+  /** Unlink in the history below, through the page's one save and its one notice. */
+  unlink: SaveUnlink;
 }
 const ActionsContext = createContext<Actions | null>(null);
 
@@ -66,6 +70,7 @@ const ActionsContext = createContext<Actions | null>(null);
 export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();
   const { busy, notice, save, undo } = useSave();
+  const shown = usePassingNotice(notice, busy);
   const [open, setOpen] = useState<Opened | null>(opened);
   const [editing, setEditing] = useState<Editing>(null);
   // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
@@ -106,10 +111,13 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
         venmoHandle: facts.venmoHandle,
         goesBy: facts.goesBy,
         forget: (name) => void save({ kind: "forgetName", name }, `Payments from ${name} no longer match ${first}`),
-        notice: <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />,
+        unlink: save,
       }}
     >
       {children}
+      {/* The page's one notice, for every change on it (its buttons, a payment's Edit, Unlink far down the history): above
+          the tab bar, where it's seen wherever you are on the page, as on a row's screen. */}
+      <RowNotice notice={shown} onUndo={(id) => void undo(id)} />
 
       <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
         <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />
@@ -161,11 +169,11 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
   );
 }
 
-/** The buttons, where the page puts them (under the person's card), and what the last one did, with Undo. */
+/** The buttons, where the page puts them (under the person's card); what each did shows in the page's one notice (`PersonActions`). */
 export function PersonButtons() {
   const actions = useContext(ActionsContext);
   if (!actions) return null;
-  const { open, busy, removable, venmoHandle, notice } = actions;
+  const { open, busy, removable, venmoHandle } = actions;
   return (
     <div className="flex flex-col gap-3">
       <Button size="lg" className="w-full" onClick={() => open("paid")} disabled={busy}>
@@ -187,7 +195,6 @@ export function PersonButtons() {
           </Button>
         )}
       </div>
-      {notice}
     </div>
   );
 }
@@ -239,6 +246,13 @@ function DraftedNote({ first, share, alert = false }: { first: string; share: Op
       )}
     </p>
   );
+}
+
+/** Unlink on a payment's line in the person's history (`Unlink`: it asks first when the payment made the share). */
+export function PersonUnlink(props: Omit<React.ComponentProps<typeof Unlink>, "save" | "busy">) {
+  const actions = useContext(ActionsContext);
+  if (!actions) return null;
+  return <Unlink {...props} save={actions.unlink} busy={actions.busy} />;
 }
 
 /** "Edit" on a payment in the person's history: opens it in Paid me back. */

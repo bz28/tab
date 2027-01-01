@@ -11,8 +11,11 @@ import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { SaveNotice, type Notice } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
-import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
+import { Unlink } from "@/components/links/unlink";
+import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
+import { settlementKey } from "@/lib/labels/state";
+import { formatCents } from "@/lib/money";
 import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
@@ -116,6 +119,10 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
   // A refund is split the way its charge is: Split opens the charge's.
   const splitOf = labels.refundOf ?? row.id;
   const refunds = labels.type === "Spending" ? refundsOf(state.ledger, row.id) : [];
+  // The payments linked to each share: what paid it back, each with Unlink.
+  // Only what counts, the one definition Links uses (`rowLinks`): a payback through a row the bank dropped is its flag.
+  const { toThis } = rowLinks(state, row.id);
+  const paidBy = (person: string) => toThis.filter((s) => "rowId" in s.share && s.share.person === person);
   const splitButton = (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={`/activity/${encodeURIComponent(splitOf)}/split${back}`}>
@@ -191,6 +198,34 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
                 </span>
                 <Money cents={Math.abs(share.amount)} className="font-medium" />
               </div>
+              {paidBy(share.person).map((s) => {
+                const fromView = rowById(tab, s.paymentRowId);
+                const made = madeShare(state.ledger, s.paymentRowId, ref);
+                return (
+                  <div key={settlementKey(s)} data-testid="paid-back-by" className="flex flex-wrap items-center gap-x-3 pl-11">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-caption text-muted-foreground">Paid back by</span>
+                      {fromView ? (
+                        <>
+                          {/* The payment on one line (a long name truncates), its day on its own, so the day is never cut off. */}
+                          <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit block min-w-0 text-caption font-medium text-link">
+                            <span className="block truncate">
+                              {fromView.row.name} · {accountLabel(fromView)}
+                            </span>
+                          </Link>
+                          <span data-testid="paid-back-day" className="text-caption whitespace-nowrap text-muted-foreground">
+                            {formatDay(fromView.date, thisYear, { weekday: true })}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="truncate text-caption">A payment</span>
+                      )}
+                    </span>
+                    <Money cents={s.amount} className="text-caption font-medium text-positive" />
+                    <Unlink paymentRowId={s.paymentRowId} share={ref} made={made} who={name} purchase={row.name} amount={formatCents(s.amount)} save={(c) => onChange(c)} />
+                  </div>
+                );
+              })}
               {settle && (
                 <div className="flex flex-wrap gap-2 pl-11">
                   <Button variant="secondary" size="sm" onClick={() => void onChange({ kind: "paidInCash", share: ref })} aria-label={`${name} paid you in cash`}>
@@ -213,16 +248,15 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
 }
 
 /**
- * Links: money in shows the shares it pays back; a purchase shows the
- * payments linked to its shares. Paid in cash and on me aren't links: they
- * show on the share itself.
+ * Money in: "Linked to", each link a line of its own (the purchase, whose share, how much) with Unlink right there,
+ * and what isn't linked yet. A purchase shows what paid each share back on the share itself (`SharesSection`).
+ * Paid in cash and on me aren't links: they show on the share.
  */
-export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView; back?: string }) {
-  const thisYear = useThisYear();
+export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab: TabView; onChange: RowChange; back?: string }) {
   const state = tab.state;
   const { row } = view;
-  // Only what counts is listed, as "$X left" below counts it; a link through a row the bank dropped is a flag.
-  const { fromThis, toThis, dropped } = rowLinks(state, row.id);
+  // Only what counts is listed, as "$X left" below counts it; a link through a row the bank dropped is a flag (`rowLinks`).
+  const { fromThis, dropped } = rowLinks(state, row.id);
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
   // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
@@ -232,14 +266,15 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   // Money in whose To review card is its payback card opens that card, where answers compose (`linkHref`); a tie, a
   // pending pick or a row out of To review opens the Link sheet.
   const linkTo = linkHref(tab, row.id, back ?? here);
-  if (fromThis.length === 0 && toThis.length === 0 && dropped.length === 0 && left <= 0 && !linkable) return null;
+  // A purchase lists what paid each share back on the share (`SharesSection`); here only the flags for what the bank dropped.
+  if ((row.amount <= 0 && dropped.length === 0) || (fromThis.length === 0 && dropped.length === 0 && left <= 0 && !linkable)) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={linkTo}>Link</Link>
     </Button>
   ) : undefined;
   return (
-    <Section title={<Term name="link" label="Links" />} action={linkButton}>
+    <Section id="linked-to" title={<Term name="link" label={row.amount > 0 ? "Linked to" : "Links"} />} action={linkButton}>
       {dropped.map((flag) => (
         <p key={flag.key} role="note" data-testid="dropped-link" className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
           {flag.words}.{" "}
@@ -250,44 +285,36 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
           )}
         </p>
       ))}
-      {fromThis.length + toThis.length === 0 && left <= 0 ? (
+      {row.amount <= 0 ? null : fromThis.length === 0 && left <= 0 ? (
         <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
       ) : (
         <ul className="divide-y border-y">
-          {fromThis.map((s, i) => {
+          {fromThis.map((s) => {
             const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
-            const person = "rowId" in s.share ? personName(state, s.share.person) : "Starting balance";
+            const person = personName(state, refPerson(state.ledger, s.share) ?? "");
+            const what = target?.name ?? "Starting balance";
             return (
-              <li key={`from-${i}`} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{person}&apos;s share</span>
-                  {target && (
-                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block text-caption text-link">
+              <li key={settlementKey(s)} data-testid="linked-to" className="flex flex-wrap items-center gap-x-3 py-3">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {target ? (
+                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block min-w-0 font-medium text-link">
                       <span className="block truncate">{target.name}</span>
                     </Link>
+                  ) : (
+                    <span className="truncate font-medium">{what}</span>
                   )}
+                  <span className="truncate text-caption text-muted-foreground">{person}&apos;s share</span>
                 </span>
                 <Money cents={s.amount} className="font-medium" />
-              </li>
-            );
-          })}
-          {toThis.map((s, i) => {
-            const person = "rowId" in s.share ? personName(state, s.share.person) : "";
-            const fromView = s.kind === "link" ? rowById(tab, s.paymentRowId) : undefined;
-            const from = fromView?.row;
-            return (
-              <li key={`to-${i}`} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{person}, paid back</span>
-                  {from && (
-                    <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
-                      <span className="block truncate">
-                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "", thisYear, { weekday: true })}
-                      </span>
-                    </Link>
-                  )}
-                </span>
-                <Money cents={s.amount} className="font-medium" />
+                <Unlink
+                  paymentRowId={row.id}
+                  share={s.share}
+                  made={madeShare(state.ledger, row.id, s.share)}
+                  who={person}
+                  purchase={what}
+                  amount={formatCents(s.amount)}
+                  save={(c) => onChange(c)}
+                />
               </li>
             );
           })}

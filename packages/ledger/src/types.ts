@@ -105,6 +105,13 @@ export interface Row {
 export interface Share {
   person: PersonId;
   amount: Cents;
+  /**
+   * The payment whose "What did Sean pay you back for?" made this share (`paidBackFor`): the person wasn't on the
+   * row until that payback said so. Recorded, never guessed, so unlinking that payment can ask "They weren't in
+   * this?" and take the share off again (`takeBack`). It stays with the person's share while they're on the row,
+   * whatever else changes on it (`withShares`); a plain unlink clears it (the share is then simply theirs).
+   */
+  madeBy?: RowId;
 }
 
 /**
@@ -217,7 +224,9 @@ export type LedgerError =
   /** Only a purchase (money out, Spending) can be what a payback paid for. */
   | { code: "not-a-purchase"; rowId: RowId }
   /** A new share bigger than your own part of the purchase: you can only hand over what's yours. */
-  | { code: "more-than-yours"; rowId: RowId; over: Cents };
+  | { code: "more-than-yours"; rowId: RowId; over: Cents }
+  /** Only a share a payment's payback made (`Share.madeBy`) can be taken off with it. */
+  | { code: "not-made-by"; rowId: RowId };
 
 export const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 export const fail = (error: LedgerError): Result<never> => ({ ok: false, error });

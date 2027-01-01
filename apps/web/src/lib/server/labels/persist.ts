@@ -76,9 +76,10 @@ async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | u
     for (const [position, share] of wanted.entries()) {
       const personId = personCol(share.person);
       const found = mine.find((e) => e.personId === personId);
-      if (!found) inserts.push({ userId, transactionId: rowId, personId, amountCents: share.amount, position });
-      else if (found.amountCents !== share.amount || found.position !== position) {
-        await tx.update(s.shares).set({ amountCents: share.amount, position }).where(eq(s.shares.id, found.id));
+      const madeByTransactionId = share.madeBy ?? null;
+      if (!found) inserts.push({ userId, transactionId: rowId, personId, amountCents: share.amount, position, madeByTransactionId });
+      else if (found.amountCents !== share.amount || found.position !== position || found.madeByTransactionId !== madeByTransactionId) {
+        await tx.update(s.shares).set({ amountCents: share.amount, position, madeByTransactionId }).where(eq(s.shares.id, found.id));
       }
     }
     for (const e of mine) if (!wanted.some((w) => personCol(w.person) === e.personId)) drops.push(e.id);

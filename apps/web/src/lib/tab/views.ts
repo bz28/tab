@@ -79,7 +79,7 @@ export const parentsOf = (state: TabState): Record<CategoryId, CategoryId> =>
 // ---------------------------------------------------------------- rows
 
 /** The types that fit a row's direction: the write path's own list. */
-export { typesFor } from "@/lib/labels/changes";
+export { typesFor } from "@/lib/labels/retype";
 
 export const rowDate = (row: Row) => purchaseDate(row, NEW_YORK);
 

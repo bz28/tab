@@ -52,7 +52,7 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     const shares = after.rows.find((r) => r.row.id === island)?.labels.shares;
     expect(shares).toEqual([
       { person: ME, amount: -12665 },
-      { person: made?.id, amount: -4700 },
+      { person: made?.id, amount: -4700, madeBy: sean },
     ]);
     expect(personCard(after.state.ledger, made?.id ?? "").owesYou).toBe(0);
     expect(after.rows.find((r) => r.row.id === sean)?.left).toBe(0);

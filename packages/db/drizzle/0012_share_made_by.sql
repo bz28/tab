@@ -1,0 +1,3 @@
+ALTER TABLE "shares" ADD COLUMN "made_by_transaction_id" uuid;--> statement-breakpoint
+ALTER TABLE "shares" ADD CONSTRAINT "shares_user_id_made_by_transaction_id_transactions_user_id_id_fk" FOREIGN KEY ("user_id","made_by_transaction_id") REFERENCES "public"."transactions"("user_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "shares" ADD CONSTRAINT "shares_made_by_someone_else" CHECK ("shares"."made_by_transaction_id" is null or "shares"."person_id" is not null);

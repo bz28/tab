@@ -1,7 +1,7 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Labels, type RowType, type Settlement, type ShareRef } from "@tab/ledger";
+import { addDays, localDate, ME, NEW_YORK, purchaseDate, type Labels, type RowType, type Settlement, type Share, type ShareRef } from "@tab/ledger";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -119,11 +119,12 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
 
   // Shares by row, in order; and each share's (row, person) by its id, for settlements.
   const shareRef = new Map<string, ShareRef>();
-  const sharesOf = new Map<string, { person: string; amount: number }[]>();
+  const sharesOf = new Map<string, Share[]>();
   for (const sh of shares) {
     const person = sh.personId ?? ME;
     shareRef.set(sh.id, { rowId: sh.transactionId, person });
-    sharesOf.set(sh.transactionId, [...(sharesOf.get(sh.transactionId) ?? []), { person, amount: sh.amountCents }]);
+    const share: Share = { person, amount: sh.amountCents, ...(sh.madeByTransactionId ? { madeBy: sh.madeByTransactionId } : {}) };
+    sharesOf.set(sh.transactionId, [...(sharesOf.get(sh.transactionId) ?? []), share]);
   }
 
   const ledgerLabels: Record<string, Labels> = {};

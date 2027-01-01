@@ -67,6 +67,7 @@ export function HistoryList({
                 {isUndone(entries, entry.id) && " · undone"}
               </p>
               <p className="text-body">
+                {entry.on && <span data-testid="history-on" className="font-medium">{entry.on} · </span>}
                 <span className="font-medium">{entry.what}:</span>{" "}
                 {entry.before === entry.after ? (
                   entry.after

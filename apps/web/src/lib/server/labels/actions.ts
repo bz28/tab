@@ -24,7 +24,8 @@ import { filtersFrom, type Place } from "@/lib/tab/views";
 
 import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
 import { readState } from "./read";
-import { change, type ChangeResult, history as historyOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
+import { yearIn } from "@/lib/dates";
+import { change, type ChangeResult, historyWithVersions, onOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -121,7 +122,8 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const rowId = typeof ask?.rowId === "string" ? ask.rowId : undefined;
   const limit = typeof ask?.limit === "number" && Number.isInteger(ask.limit) && ask.limit > 0 ? ask.limit : undefined;
   if (!rowId && ask?.about !== "categories") return { entries: [], here: [] };
-  const all = await historyOf(ownerDb(), user.id, rowId);
+  const { entries: all, versions, others } = await historyWithVersions(ownerDb(), user.id, rowId);
+  const thisYear = yearIn(new Date());
   const about = rowId ? all : all.filter((e) => e.patches.some((p) => p.slot.k === "category" || p.slot.k === "bankMap"));
   const entries = limit ? about.slice(-limit) : about;
   const state = await readState(ownerDb(), user.id);
@@ -131,7 +133,7 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
     entries: entries.map((e) => {
       const undoable = canUndo(state, e.patches);
       const heldBack = undoable ? null : undoHeldBack(state, e.patches);
-      return { ...e, undoable, ...(heldBack ? { heldBack } : {}) };
+      return { ...e, undoable, ...(heldBack ? { heldBack } : {}), ...onOf(state, e, rowId, versions, others, thisYear) };
     }),
     here: [...new Set(named)].filter((id) => rows.has(id)),
   };

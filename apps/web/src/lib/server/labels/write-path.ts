@@ -5,13 +5,15 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { findTransfers, indexLedger, paysThisCard, type RowId } from "@tab/ledger";
+import { findTransfers, indexLedger, NEW_YORK, paysThisCard, purchaseDate, type RowId } from "@tab/ledger";
 
 import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
 import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
 import { diff, rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
+
+import { formatDay } from "@/lib/dates";
 
 import { loadState } from "./load";
 import { persist } from "./persist";
@@ -331,18 +333,69 @@ export async function undoAllIn(
  * edited keeps what happened to it before the edit, and so does a bank row's new version).
  */
 export async function history(db: Db, userId: string, rowId?: string): Promise<HistoryEntry[]> {
-  const [events, versions] = await withUser(db, userId, async (tx) => {
-    const all = await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id));
-    if (!rowId || !UUID.test(rowId)) return [all, rowId ? [rowId] : []] as const;
+  return (await historyWithVersions(db, userId, rowId)).entries;
+}
+
+/** Another row an entry was made on: its name as stored, and every version of it (the bank's newer ones, your edits). */
+export interface OtherRow {
+  name: string;
+  versions: string[];
+}
+
+/**
+ * The row an entry was made on, for another row's history (a purchase retyped, on its payment's): by identity (never
+ * any version of this row), found in the state as it loads, whichever version of it that holds (so a newer version the
+ * bank sent, or a row it dropped, is still it, named and dated the way every screen does), and with its day when it
+ * shares this row's name (two Venmos from Sam). A row the state no longer holds (a payment you added and deleted) is
+ * named as stored.
+ */
+export function onOf(
+  state: TabState,
+  entry: HistoryEntry,
+  rowId: string | undefined,
+  versions: readonly string[],
+  others: Readonly<Record<string, OtherRow>>,
+  thisYear: string,
+): { on?: string } {
+  if (!rowId || versions.includes(entry.entityId)) return {};
+  const other = others[entry.entityId];
+  if (!other) return {};
+  const row = state.ledger.rows.find((r) => other.versions.includes(r.id));
+  const name = row?.name ?? other.name;
+  const here = state.ledger.rows.find((r) => versions.includes(r.id));
+  if (!row || name !== here?.name) return { on: name };
+  return { on: `${name} · ${formatDay(purchaseDate(row, NEW_YORK), thisYear)}` };
+}
+
+/**
+ * The same, with every version id of `rowId` (a bank row's next versions, a payment you added and edited): the row, by
+ * identity; and each other row those entries were made on (`OtherRow`), in one read.
+ */
+export async function historyWithVersions(
+  db: Db,
+  userId: string,
+  rowId?: string,
+): Promise<{ entries: HistoryEntry[]; versions: string[]; others: Record<string, OtherRow> }> {
+  return withUser(db, userId, async (tx) => {
+    const all = (await tx.select().from(s.labelEvents).where(eq(s.labelEvents.userId, userId)).orderBy(asc(s.labelEvents.createdAt), asc(s.labelEvents.id))).map(toEntry);
+    if (!rowId) return { entries: all, versions: [], others: {} };
+    if (!UUID.test(rowId)) return { entries: all.filter((e) => e.rows.includes(rowId)), versions: [rowId], others: {} };
     const same = await tx.execute<{ id: string }>(sql`select v.id::text as id from transactions t
       join transactions v on v.user_id = t.user_id and v.provider = t.provider and v.provider_transaction_id = t.provider_transaction_id
       where t.user_id = ${userId} and t.id = ${rowId}::uuid`);
-    return [all, [rowId, ...same.map((r) => r.id)]] as const;
+    const mine = new Set([rowId, ...same.map((r) => r.id)]);
+    const entries = all.filter((e) => e.rows.some((id) => mine.has(id)));
+    // Only the other rows this row's own entries were made on, every version of each, one array parameter.
+    const ids = [...new Set(entries.map((e) => e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
+    const found = ids.length
+      ? await tx.execute<{ id: string; name: string | null; versions: string[] }>(sql`select e.id::text as id, e.merchant as name, array_agg(v.id::text) as versions
+          from transactions e
+          join transactions v on v.user_id = e.user_id and v.provider = e.provider and v.provider_transaction_id = e.provider_transaction_id
+          where e.user_id = ${userId} and e.id = any(${`{${ids.join(",")}}`}::uuid[])
+          group by e.id, e.merchant`)
+      : [];
+    return { entries, versions: [...mine], others: Object.fromEntries(found.map((r) => [r.id, { name: r.name ?? "a payment", versions: r.versions }])) };
   });
-  const entries = events.map(toEntry);
-  if (!rowId) return entries;
-  const ids = new Set(versions);
-  return entries.filter((e) => e.rows.some((id) => ids.has(id)));
 }
 
 /** The row a change is about, for its preview. */

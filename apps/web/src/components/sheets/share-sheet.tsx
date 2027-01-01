@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { Term } from "@/components/info-tip";
+import { Unlink } from "@/components/links/unlink";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
@@ -89,7 +90,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
               <li
                 key={s.kind === "link" ? `link:${s.payment.id}` : s.kind === "cash" && s.paidBy ? `cash:${s.paidBy.id}` : s.kind}
                 data-testid="settled"
-                className="flex min-h-14 items-center gap-3 px-4 py-2"
+                className="flex min-h-14 flex-wrap items-center gap-x-3 px-4 py-2"
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   {s.kind === "link" ? (
@@ -121,19 +122,16 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                   <Button asChild variant="ghost" size="sm">
                     <SheetLink href={`/people/${encodeURIComponent(share.person)}`}>Change it</SheetLink>
                   </Button>
+                ) : s.kind === "link" ? (
+                  <Unlink paymentRowId={s.payment.id} share={ref} made={s.made} who={share.name} purchase={row.name} amount={formatCents(s.amount)} save={save} busy={busy} />
                 ) : (
                   <Button
                     variant="ghost"
                     size="sm"
                     disabled={busy}
-                    onClick={() =>
-                      void save(
-                        s.kind === "link" ? { kind: "unlink", paymentRowId: s.payment.id, share: ref } : { kind: "unsettle", settlement: s.kind, share: ref },
-                        s.kind === "link" ? "Unlinked" : s.kind === "cash" ? "No longer paid in cash" : "No longer on you",
-                      )
-                    }
+                    onClick={() => void save({ kind: "unsettle", settlement: s.kind, share: ref }, s.kind === "cash" ? "No longer paid in cash" : "No longer on you")}
                   >
-                    {s.kind === "link" ? "Unlink" : "Remove"}
+                    Remove
                   </Button>
                 )}
               </li>

@@ -8,7 +8,7 @@
 import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
-import { letGo } from "./plan-parts";
+import { letGo, looseSaid } from "./plan-parts";
 import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
 
@@ -226,9 +226,15 @@ function planUnit(state: TabState, unit: readonly Change[], ctx: PlanContext, ti
     if (!fresh && READS_TIES.has(change.kind)) current = withTies(current);
     const planned = plan(current, change, ctx);
     if (typeof planned === "string") return planned;
-    current = withoutEmptyCashPayments(planned.next);
+    // What no longer fits lets go, by the one definition every change and Undo share, and the history says so by name.
+    const gone = letGo(current, planned.next);
+    const next = withoutEmptyCashPayments(gone.state);
+    const loose = [...planned.loose, ...gone.loose];
+    current = next;
     fresh = false;
-    plans.push(planned);
+    const said = looseSaid(next, loose);
+    // Gone ("none") with something loose: the history says what came loose in its place.
+    plans.push({ ...planned, next, loose, after: planned.after === "none" && said ? said.slice(2) : planned.after + said });
   }
   const [first] = plans;
   if (!first) return "There's nothing to save";
@@ -415,7 +421,7 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.after, after: entry.before, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: { what, before: entry.after, after: entry.before + looseSaid(next, gone.loose), entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
     loose: gone.loose,
   };
 }
