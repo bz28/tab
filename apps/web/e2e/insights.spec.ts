@@ -218,3 +218,19 @@ test("Y12 finding and changing a category from Insights: Food & drink, then Rena
     await page.waitForURL((url) => url.pathname === "/insights");
   }
 });
+
+test("Y17 the chart's words fit the pointer: a touch screen is told to tap a month in the list, only a mouse to click", async ({ page }, testInfo) => {
+  await open(page, DECEMBER);
+  const words = page.getByTestId("average-words");
+  if (isPhone(testInfo)) {
+    await expect(words.getByText("Tap a month in Each month as a list to open it.")).toBeVisible();
+    await expect(words.getByText("Click a month to open it.")).toBeHidden();
+  } else {
+    await expect(words.getByText("Click a month to open it.")).toBeVisible();
+    await expect(words.getByText(/^Tap a month/)).toBeHidden();
+  }
+  // December's chart is the twelve months up to it (Y16): January to December 2026 here, named beside the heading.
+  await expect(page.locator("#month-by-month").locator("..")).toContainText("2026");
+  await expect(page.getByTestId("month-bar")).toHaveCount(12);
+  await expect(page.getByTestId("month-bar").last()).toHaveAttribute("data-month", "2026-12");
+});

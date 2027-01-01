@@ -202,7 +202,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     expect(november.needCategory).toEqual({ payments: 0, cents: 0 });
   });
 
-  test("H6 the No category list is exactly what Home's No category adds up, a friend's share on you included", async () => {
+  test("H6 the To sort list is exactly what Home's To sort nudge adds up, a friend's share on you included", async () => {
     await fresh();
     const december = { kind: "month" as const, from: "2026-12-01", to: "2026-12-31" };
     const uncategorized = filterRows(await d.view(), { ...noFilters, ...december, category: NO_CATEGORY });
@@ -212,7 +212,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await d.ok({ kind: "onMe", share: { rowId: row, person: d.person("alex") } });
     const tab = await d.view();
     const home = homeView(tab, december, "2026-12-29");
-    const listed = filterRows(tab, { ...noFilters, ...december, category: NO_CATEGORY });
+    const listed = filterRows(tab, { ...noFilters, ...december, view: "sort" });
     expect(listed.map((v) => v.row.id)).toContain(row);
     expect(home.needCategory.payments).toBe(listed.length);
     const listedSpend = totals(tab.state.ledger, { ...december, tz: NEW_YORK, rows: new Set(listed.map((v) => v.row.id)) }).yourSpend;

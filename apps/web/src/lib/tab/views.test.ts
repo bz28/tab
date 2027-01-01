@@ -6,7 +6,7 @@ import { bankWords } from "@/lib/labels/words";
 
 import type { RowType } from "@tab/ledger";
 
-import { accountWords } from "@/lib/labels/state";
+import { accountWords, shortBank } from "@/lib/labels/state";
 import { parseCents } from "@/lib/money";
 
 import { activeFilterCount, amountMatches, amountWords, badgesOf, biggestFirst, byMonth, filtersFrom, kindOf, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, rowView, shortName, typesFor, views } from "./views";
@@ -67,8 +67,8 @@ describe("T14 the amount filter", () => {
 });
 
 describe("T15 the quick chips", () => {
-  test("All, To review, Split, Not linked; Transfers are a type, in Filters", () => {
-    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked"]);
+  test("All, To review, Split, Not linked, To sort; Transfers are a type, in Filters", () => {
+    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked", "To sort"]);
   });
 });
 
@@ -96,7 +96,16 @@ describe("T10 short account names", () => {
   const row = {};
   test("a list names the bank and the last four", () => {
     expect(accountWords({ id: "a", name: "Sapphire Preferred", mask: "1007", kind: "credit", bank: "Chase" }, row, "short")).toBe("Chase ··1007");
-    expect(accountWords({ id: "a", name: "Gold Card", mask: "2001", kind: "credit", bank: "American Express" }, row, "short")).toBe("American Express ··2001");
+  });
+  test("T19 a bank with a long name is named as people call it: Amex, in every list; one not on the list keeps its name", () => {
+    expect(accountWords({ id: "a", name: "Gold Card", mask: "1008", kind: "credit", bank: "American Express" }, row, "short")).toBe("Amex ··1008");
+    expect(accountWords({ id: "a", name: "Gold Card", mask: "1008", kind: "credit", bank: " american  express " }, row, "short")).toBe("Amex ··1008");
+    expect(accountWords({ id: "a", name: "Customized Cash", mask: "3310", kind: "credit", bank: "Bank of America" }, row, "short")).toBe("Bank of America ··3310");
+    expect(accountWords({ id: "a", name: "Double Cash", mask: "5510", kind: "credit", bank: "Citibank Online" }, row, "short")).toBe("Citi ··5510");
+    expect(accountWords({ id: "a", name: "Everyday Checking", mask: "7710", kind: "checking", bank: "Wells Fargo" }, row, "short")).toBe("Wells Fargo ··7710");
+    // Only the list's form: the account's own screen and Filters keep its whole name.
+    expect(accountWords({ id: "a", name: "Amex Gold Card", mask: "1008", kind: "credit", bank: "American Express" }, row, "withMask")).toBe("Amex Gold Card ··1008");
+    expect(shortBank("American Express Bank")).toBe("American Express Bank");
   });
   test("no last four: its name; no bank known: its name and last four", () => {
     expect(accountWords({ id: "v", name: "Venmo", mask: null, kind: "venmo", bank: "Venmo" }, row, "short")).toBe("Venmo");
@@ -163,7 +172,7 @@ describe("what a row's links section offers for money in", () => {
 
 describe("the Activity chips say real things", () => {
   test("no chip shows a glossary placeholder: the money-in view is called Not linked", () => {
-    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked"]);
+    expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked", "To sort"]);
     for (const v of views) expect(v.label).not.toMatch(/\$X/);
   });
 });

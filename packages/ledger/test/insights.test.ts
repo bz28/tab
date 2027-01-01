@@ -8,6 +8,7 @@ import {
   byCategoryGroup,
   byMonth,
   byPlace,
+  comparedRange,
   compareSpend,
   leadingChange,
   ME,
@@ -16,6 +17,7 @@ import {
   placeNameOf,
   rowTotals,
   percentTenths,
+  sameDayEarlier,
   spendGroups,
   splitEven,
   sum,
@@ -153,7 +155,7 @@ describe("Y. Insights", () => {
         if (lead) {
           expect(Math.sign(lead.part.change)).toBe(Math.sign(whole));
           for (const x of rows) if (Math.sign(x.change) === Math.sign(whole)) expect(Math.abs(x.change) <= Math.abs(lead.part.change)).toBe(true);
-          expect(lead.mostOf).toBe(Math.abs(lead.part.change) * 2 > Math.abs(whole));
+          expect(lead.mostOf).toBe(Math.abs(lead.part.change) * 2 > Math.abs(whole) && Math.abs(lead.part.change) <= Math.abs(whole));
         }
       }),
       { numRuns: 2_000 },
@@ -185,8 +187,8 @@ describe("Y. Insights", () => {
       ["gifts", 4_218, 0, 4_218],
       ["travel", 0, 38_620, -38_620],
     ]);
-    // $2,485.18 against $2,786.20: $301.02 less; Travel's $386.20 less is most of it.
-    expect(leadingChange(rows)).toMatchObject({ part: { key: "travel" }, mostOf: true });
+    // $2,485.18 against $2,786.20: $301.02 less; Travel's $386.20 less is the biggest change, more than all of it (Food & drink and Gifts rose): not "most of it" (Y17).
+    expect(leadingChange(rows)).toMatchObject({ part: { key: "travel" }, mostOf: false });
     // Blue Bottle twice, written two ways: one place, 2 payments.
     expect(yourSpendBy(l, dec, byPlace).find((p) => p.key === "blue bottle coffee")).toEqual({ key: "blue bottle coffee", yourSpend: 1_300, payments: 2 });
     // Food's subcategories: Restaurants $30.00 (your share), Coffee $13.00.
@@ -234,5 +236,41 @@ describe("Y. Insights", () => {
         expect(Math.abs(avg * xs.length - sum(xs)) * 2 <= xs.length).toBe(true);
       }),
     );
+  });
+
+  test("Y17 \"most of it\" only when the category really is most of the change: more than half, never more than all of it", () => {
+    const change = (key: string, c: number) => ({ key, now: 0, before: 0, change: c, payments: 0, paymentsBefore: 0 });
+    // The whole change is $195.77 less; Food & drink moved $199.87 less (others $4.10 more): the biggest change, not most of it.
+    expect(leadingChange([change("food", -19_987), change("bills", 410)])).toEqual({ part: change("food", -19_987), mostOf: false });
+    // Exactly all of it is most of it; past half is too; half is not.
+    expect(leadingChange([change("food", -19_577)])?.mostOf).toBe(true);
+    expect(leadingChange([change("food", -12_000), change("travel", -7_577)])?.mostOf).toBe(true);
+    expect(leadingChange([change("food", -10_000), change("travel", -10_000)])?.mostOf).toBe(false);
+  });
+
+  test("Y15 the same day earlier: a month's last day is the last day, else the day, clipped to the month", () => {
+    expect(sameDayEarlier("2027-01-01", 1)).toBe("2026-12-01");
+    expect(sameDayEarlier("2027-01-15", 1)).toBe("2026-12-15");
+    expect(sameDayEarlier("2027-03-31", 1)).toBe("2027-02-28");
+    expect(sameDayEarlier("2027-03-30", 1)).toBe("2027-02-28");
+    expect(sameDayEarlier("2027-02-28", 1)).toBe("2027-01-31");
+    expect(sameDayEarlier("2028-02-28", 1)).toBe("2028-01-28");
+    expect(sameDayEarlier("2028-02-29", 12)).toBe("2027-02-28");
+    expect(sameDayEarlier("2027-02-28", 12)).toBe("2026-02-28");
+    expect(sameDayEarlier("2027-04-30", 1)).toBe("2027-03-31");
+    expect(sameDayEarlier("2027-01-31", 12)).toBe("2026-01-31");
+  });
+
+  test("Y15 a month still under way is compared with the same days of last month; one that's over, or to come, with all of it", () => {
+    // Jan 1: a few hours of January against Dec 1, never all of December.
+    expect(comparedRange("2027-01-01", "2027-01-31", 1, "2027-01-01")).toEqual({ from: "2026-12-01", to: "2026-12-01", soFar: true });
+    expect(comparedRange("2027-03-01", "2027-03-31", 1, "2027-03-30")).toEqual({ from: "2027-02-01", to: "2027-02-28", soFar: true });
+    // Its last day, and any month gone by: the whole month before.
+    expect(comparedRange("2026-12-01", "2026-12-31", 1, "2026-12-31")).toEqual({ from: "2026-11-01", to: "2026-11-30", soFar: false });
+    expect(comparedRange("2027-02-01", "2027-02-28", 1, "2027-06-10")).toEqual({ from: "2027-01-01", to: "2027-01-31", soFar: false });
+    expect(comparedRange("2027-05-01", "2027-05-31", 1, "2027-01-01")).toEqual({ from: "2027-04-01", to: "2027-04-30", soFar: false });
+    // A year the same way: Jan 1 against Jan 1 of last year.
+    expect(comparedRange("2027-01-01", "2027-12-31", 12, "2027-01-01")).toEqual({ from: "2026-01-01", to: "2026-01-01", soFar: true });
+    expect(comparedRange("2026-01-01", "2026-12-31", 12, "2027-01-01")).toEqual({ from: "2025-01-01", to: "2025-12-31", soFar: false });
   });
 });

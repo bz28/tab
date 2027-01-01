@@ -20,6 +20,8 @@ import { screenOf } from "./screens";
  */
 
 const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
+/** December still under way: the 15th. */
+const MID_DECEMBER = "2026-12-15";
 
 /** What Activity lists for an address: how many payments, and their your spend (Activity's own read). */
 function listed(tab: TabRead, href: string) {
@@ -40,14 +42,14 @@ function numbers(view: InsightsView): { what: string; cents: number; href: strin
     { what: `${where} ${l.name} before`, cents: l.before, href: activityHref(previous, lineFilters(l)), payments: l.paymentsBefore },
   ];
   for (const l of view.lines) out.push(...line(l, "line"));
-  for (const m of view.year.months) if (m.yourSpend !== null) out.push({ what: `month ${m.month}`, cents: m.yourSpend, href: activityHref({ kind: "month", from: m.from, to: m.to }), payments: m.payments });
+  for (const m of view.trend.months) if (m.yourSpend !== null) out.push({ what: `month ${m.month}`, cents: m.yourSpend, href: activityHref({ kind: "month", from: m.from, to: m.to }), payments: m.payments });
   for (const p of view.places) out.push({ what: `place ${p.name}`, cents: p.yourSpend, href: activityHref(period, { place: p.key }), payments: p.payments });
   const c = view.category;
   if (c) {
     const filters = lineFilters(c.line);
-    out.push({ what: "the category's year", cents: c.year.total, href: activityHref({ kind: "year", from: `${c.year.year}-01-01`, to: `${c.year.year}-12-31` }, filters) });
+    out.push({ what: "the category's months", cents: c.trend.total, href: activityHref({ kind: period.kind === "year" ? "year" : "custom", from: c.trend.from, to: c.trend.to }, filters) });
     for (const s of c.subs) out.push(...line(s, "sub"));
-    for (const m of c.year.months) if (m.yourSpend !== null) out.push({ what: `category month ${m.month}`, cents: m.yourSpend, href: activityHref({ kind: "month", from: m.from, to: m.to }, filters), payments: m.payments });
+    for (const m of c.trend.months) if (m.yourSpend !== null) out.push({ what: `category month ${m.month}`, cents: m.yourSpend, href: activityHref({ kind: "month", from: m.from, to: m.to }, filters), payments: m.payments });
     for (const p of c.places) out.push({ what: `category place ${p.name}`, cents: p.yourSpend, href: activityHref(period, { ...filters, place: p.key }), payments: p.payments });
   }
   return out;
@@ -81,9 +83,13 @@ describe.skipIf(!serverUrl)("Y5–Y7 Insights' numbers and the payments they ope
       insightsView(tab, december2026, null, TODAY),
       insightsView(tab, periodAround("month", "2026-11-15"), null, TODAY),
       insightsView(tab, periodAround("year", "2026-06-01"), null, TODAY),
+      // December on the 15th: still under way, against Nov 1–15 (Y15).
+      insightsView(tab, december2026, null, MID_DECEMBER),
     ];
-    // Every category opened, in December and in the year.
+    expect(views[3]?.previous).toEqual({ kind: "custom", from: "2026-11-01", to: "2026-11-15" });
+    // Every category opened, in December and in the year, and in December so far.
     for (const base of [views[0], views[2]]) for (const l of base?.lines ?? []) views.push(insightsView(tab, base?.period ?? december2026, l.key, TODAY));
+    for (const l of views[3]?.lines ?? []) views.push(insightsView(tab, december2026, l.key, MID_DECEMBER));
     let checked = 0;
     for (const view of views) {
       for (const n of numbers(view)) {
@@ -99,14 +105,19 @@ describe.skipIf(!serverUrl)("Y5–Y7 Insights' numbers and the payments they ope
   });
 
   test("Y6 the lines add up to Home's your spend, this period and the period before; a category's subcategories to its line", () => {
-    for (const period of [periodAround("month", "2026-12-15"), periodAround("month", "2026-11-15"), periodAround("year", "2026-06-01")]) {
-      const view = insightsView(tab, period, null, TODAY);
+    for (const [period, today] of [
+      [periodAround("month", "2026-12-15"), TODAY],
+      [periodAround("month", "2026-11-15"), TODAY],
+      [periodAround("year", "2026-06-01"), TODAY],
+      [periodAround("month", "2026-12-15"), MID_DECEMBER],
+    ] as const) {
+      const view = insightsView(tab, period, null, today);
       const home = (p: { from: string; to: string }) => totals(tab.state.ledger, { from: p.from, to: p.to, tz: NEW_YORK }).yourSpend;
       expect(view.yourSpend).toBe(home(period));
       expect(view.lines.reduce((a, l) => a + l.now, 0)).toBe(view.yourSpend);
       expect(view.lines.reduce((a, l) => a + l.before, 0)).toBe(home(view.previous));
       for (const l of view.lines) {
-        const c = insightsView(tab, period, l.key, TODAY).category;
+        const c = insightsView(tab, period, l.key, today).category;
         if (!c || c.subs.length === 0) continue;
         expect(c.subs.reduce((a, s) => a + s.now, 0), l.name).toBe(l.now);
         expect(c.subs.reduce((a, s) => a + s.before, 0), l.name).toBe(l.before);
@@ -126,9 +137,47 @@ describe.skipIf(!serverUrl)("Y5–Y7 Insights' numbers and the payments they ope
     const empty = insightsView(tab, periodAround("month", "2026-03-15"), food, TODAY);
     expect(empty.category?.line).toMatchObject({ now: 0, before: 0, name: "Food & drink" });
     // A month still to come, and months before your first payment, have no bar (and aren't in the average).
-    const year = insightsView(tab, periodAround("year", "2026-06-01"), null, TODAY).year;
+    const year = insightsView(tab, periodAround("year", "2026-06-01"), null, TODAY).trend;
     expect(year.months.find((m) => m.month === "2026-01")?.yourSpend).toBeNull();
     expect(year.averageOver).toBe(year.months.filter((m) => m.yourSpend !== null).length);
+  });
+
+  test("Y15 early in a month, Insights compares it with the same days of last month, in New York's today, lines and all", () => {
+    // Jan 1, 2027: January so far against Dec 1, never all of December.
+    const january = insightsView(tab, periodAround("month", "2027-01-01"), null, "2027-01-01");
+    expect(january.soFar).toBe(true);
+    expect(january.previous).toEqual({ kind: "custom", from: "2026-12-01", to: "2026-12-01" });
+    const home = (p: { from: string; to: string }) => totals(tab.state.ledger, { from: p.from, to: p.to, tz: NEW_YORK }).yourSpend;
+    expect(january.before).toBe(home({ from: "2026-12-01", to: "2026-12-01" }));
+    expect(january.before).not.toBe(home(periodAround("month", "2026-12-01")));
+    expect(january.lines.reduce((a, l) => a + l.before, 0)).toBe(january.before);
+    // December on its last day is whole: against all of November. So is a month gone by, whatever day it is.
+    expect(insightsView(tab, periodAround("month", "2026-12-01"), null, "2026-12-31")).toMatchObject({ soFar: false, previous: periodAround("month", "2026-11-01") });
+    expect(insightsView(tab, periodAround("month", "2026-12-01"), null, "2027-01-01")).toMatchObject({ soFar: false, previous: periodAround("month", "2026-11-01") });
+    // A year under way: Jan 1 against Jan 1 of last year.
+    expect(insightsView(tab, periodAround("year", "2027-01-01"), null, "2027-01-01").previous).toEqual({ kind: "custom", from: "2026-01-01", to: "2026-01-01" });
+    // The month is drawn, but not averaged (a day isn't a month), and isn't compared with the average yet.
+    const trend = january.trend;
+    expect(trend.months.at(-1)).toMatchObject({ month: "2027-01", yourSpend: 0 });
+    expect(trend.averageOver).toBe(trend.months.filter((m) => m.yourSpend !== null && m.month !== "2027-01").length);
+    expect(trend.vsAverage).toBeNull();
+  });
+
+  test("Y16 a month's chart is the twelve months up to it, not its calendar year; a year's is its own months", () => {
+    const january = insightsView(tab, periodAround("month", "2027-01-01"), null, "2027-01-01").trend;
+    expect(january.months.map((m) => m.month)).toEqual([
+      "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01",
+    ]);
+    expect({ from: january.from, to: january.to }).toEqual({ from: "2026-02-01", to: "2027-01-31" });
+    // Two months of history show on Jan 1: November and December.
+    const december = january.months.find((m) => m.month === "2026-12");
+    expect(december?.yourSpend).toBe(totals(tab.state.ledger, { from: "2026-12-01", to: "2026-12-31", tz: NEW_YORK }).yourSpend);
+    expect(january.average).not.toBeNull();
+    const year = insightsView(tab, periodAround("year", "2027-01-01"), null, "2027-01-01").trend;
+    expect({ from: year.from, to: year.to }).toEqual({ from: "2027-01-01", to: "2027-12-31" });
+    // A category's chart follows the same rule.
+    const food2027 = insightsView(tab, periodAround("month", "2027-01-01"), food, "2027-01-01").category?.trend;
+    expect(food2027?.months[0]?.month).toBe("2026-02");
   });
 });
 

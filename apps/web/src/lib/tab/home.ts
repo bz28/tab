@@ -45,7 +45,7 @@ export interface HomeView {
   owing: Owing[];
   /** The oldest share still open, and how many days ago it was. */
   oldest: { what: string; date: LocalDate; daysAgo: number } | null;
-  /** Payments in the period that count as your spend, have no category, and aren't as the bank labeled them: how many, and what they add to your spend. */
+  /** To sort: payments in the period in No category that aren't as the bank labeled them (Activity's To sort view): how many, and what they add to your spend. */
   needCategory: { payments: number; cents: Cents };
 }
 
@@ -99,12 +99,13 @@ export function countedHeading(tab: Pick<TabView, "state">, f: Filters, placeNam
       ? groupName(f.groups[0] ?? "")
       : f.groups
         ? "Other"
-        : f.category && f.category !== NO_CATEGORY
-          ? f.own
-            ? `${categoryName(state, f.category)}, not in a subcategory`
-            : categoryName(state, f.category)
-          : null;
-  if (f.category === NO_CATEGORY) return null;
+        : f.category === NO_CATEGORY
+          ? "No category"
+          : f.category
+            ? f.own
+              ? `${categoryName(state, f.category)}, not in a subcategory`
+              : categoryName(state, f.category)
+            : null;
   // A place by the name the server gave it over your whole history (`ActivityPage.placeName`), as Insights names it.
   if (f.place) return { title: `${placeName ?? f.place}${what ? ` · ${what}` : ""}${when}`, meaning: "your spend", counted: f.counts };
   if (f.groups && f.groups.length > 1) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };

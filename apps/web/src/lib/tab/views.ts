@@ -188,14 +188,17 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
 /**
  * What state the rows are in (Activity's quick chips, and Status in Filters: one choice, two places). To review:
  * waiting for you in To review. Split: someone else has a share of it (it's paid for others). Not linked: money in
- * with part of it not linked to anyone's share yet ("$X left"). Transfers are a type (Filters' Type).
+ * with part of it not linked to anyone's share yet ("$X left"). To sort: payments in No category that are yours to
+ * sort, so not the ones from before Tab, as the bank labeled them (Home's "To sort" nudge). Transfers are a type
+ * (Filters' Type).
  */
-export type View = "all" | "review" | "split" | "left";
+export type View = "all" | "review" | "split" | "left" | "sort";
 export const views: { value: View; label: string }[] = [
   { value: "all", label: "All" },
   { value: "review", label: "To review" },
   { value: "split", label: "Split" },
   { value: "left", label: "Not linked" },
+  { value: "sort", label: "To sort" },
 ];
 
 /** How the list is ordered: by date (newest first, in months and days), or by amount, biggest first, only when you pick it. */
@@ -214,7 +217,11 @@ export const amountWords = (a: AmountFilter) => `${a.is === "atLeast" ? "At leas
 /** Whether a row's amount (out or in) matches. */
 export const amountMatches = (a: AmountFilter, amount: Cents) => (a.is === "atLeast" ? Math.abs(amount) >= a.cents : Math.abs(amount) === a.cents);
 
-/** The category filter for payments with no category that you'd sort (Home's "need a category" nudge): rows as the bank labeled them never ask. */
+/**
+ * The category filter for No category: every payment whose your spend has no category (`spendGroupOf` is
+ * UNCATEGORIZED), as the bank labeled ones from before Tab too, so it lists exactly what Home's and Insights' No
+ * category line adds up. The ones yours to sort are the To sort view.
+ */
 export const NO_CATEGORY = "none";
 
 export interface Filters {

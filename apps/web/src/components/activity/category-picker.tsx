@@ -162,12 +162,16 @@ export function CategoryPicker({
             aria-label={`${label}: ${current?.name ?? "No category"}${row.note ? `, ${row.note}` : ""}`}
             className="tap flex min-h-11 w-full items-center gap-3 rounded-xl border bg-card px-3 text-left transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:outline-none"
           >
-            <span className="text-caption text-muted-foreground">{label}</span>
-            <span className="ml-auto flex min-w-0 items-center gap-2 font-medium">
-              <CategoryDot color={current?.color} />
-              <span className="truncate">{current?.name ?? "No category"}</span>
+            <span className="shrink-0 text-caption text-muted-foreground">{label}</span>
+            {/* The category is what the card asks you to check: it takes the width it needs and wraps, never cut. The
+                note ("bank's guess") goes under it on a phone, beside it on a wider screen. */}
+            <span className="ml-auto flex min-w-0 flex-col items-end gap-0.5 py-1.5 md:flex-row md:items-center md:gap-2">
+              <span data-testid="card-category-name" className="flex min-w-0 items-center gap-2 font-medium">
+                <CategoryDot color={current?.color} />
+                <span className="text-right break-words">{current?.name ?? "No category"}</span>
+              </span>
+              {row.note && <span data-testid="card-category-note" className={cn("shrink-0 text-caption", row.attention ? "font-semibold text-attention" : "text-muted-foreground")}>{row.note}</span>}
             </span>
-            {row.note && <span className={cn("shrink-0 text-caption", row.attention ? "font-semibold text-attention" : "text-muted-foreground")}>{row.note}</span>}
             <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         ) : (

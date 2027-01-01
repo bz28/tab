@@ -1,5 +1,6 @@
 "use client";
 
+import { UNCATEGORIZED } from "@tab/ledger";
 import { ChevronLeft, ChevronRight, Settings } from "lucide-react";
 import Link from "next/link";
 
@@ -20,6 +21,7 @@ import {
   periodHref,
   periodKinds,
   periodLabel,
+  periodTitle,
   shiftPeriod,
   switchPeriod,
   type Period,
@@ -78,7 +80,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         {/* The gear sits on the month's own line, top right, where a phone's settings are looked for. */}
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <PeriodBar period={period} today={today} label={label} />
+            <PeriodBar period={period} today={today} />
           </div>
           <SettingsGear />
         </div>
@@ -157,7 +159,7 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                   return (
                     <li key={g.categoryId} data-testid="category" data-category={name} className="min-w-0">
                       <Link
-                        href={activity({ counts: "yourSpend", ...(g.category ? { category: g.categoryId } : { groups: [g.categoryId] }) })}
+                        href={activity({ counts: "yourSpend", category: g.categoryId === UNCATEGORIZED ? NO_CATEGORY : g.categoryId })}
                         className={keyItem}
                       >
                         {body}
@@ -177,17 +179,20 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
                 )}
               </ul>
               {home.needCategory.payments > 0 && home.needCategory.cents !== 0 && (
-                <Link
-                  href={activity({ category: NO_CATEGORY })}
-                  data-testid="need-category"
-                  className="press flex min-h-12 items-center gap-3 rounded-[14px] bg-attention-soft px-3.5 py-3 transition-colors"
-                >
-                  <span className="min-w-0 flex-1">
-                    {countOf(home.needCategory.payments, "payment")} (
-                    <Money cents={home.needCategory.cents} />) {home.needCategory.payments === 1 ? "needs" : "need"} a category
+                // To sort: No category's payments that are yours to sort (not the ones from before Tab), Activity's To sort.
+                // Two 44px targets, one above the other, neither covering the other: the ⓘ on a row of its own (its tap area
+                // fits the row), then the count and Sort → as one link, over the few pixels the ⓘ's area reaches past it.
+                <div data-testid="need-category" className="flex flex-col rounded-[14px] bg-attention-soft px-3.5 pb-1">
+                  <span className="flex h-11 items-center">
+                    <Term name="toSort" className="w-fit font-semibold" />
                   </span>
-                  <span className="text-caption font-semibold">Sort →</span>
-                </Link>
+                  <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="press relative z-10 flex min-h-11 items-center gap-3 transition-colors">
+                    <span className="min-w-0 flex-1">
+                      {countOf(home.needCategory.payments, "payment")} (<Money cents={home.needCategory.cents} />) with no category yet
+                    </span>
+                    <span className="text-caption font-semibold">Sort →</span>
+                  </Link>
+                </div>
               )}
             </>
           ) : (
@@ -318,8 +323,9 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
 const keyItem = "tap flex h-11 items-center gap-3 transition-colors hover:text-foreground lg:border-b";
 
 /** ‹ December 2026 ›, and Month · Quarter · Year · Custom. Custom picks its days with a plain form. */
-function PeriodBar({ period, today, label }: { period: Period; today: string; label: string }) {
+function PeriodBar({ period, today }: { period: Period; today: string }) {
   const unit = unitOf[period.kind];
+  const title = periodTitle(period, today);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
@@ -329,8 +335,22 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
               <ChevronLeft className="size-5" aria-hidden />
             </Link>
           </Button>
-          <h2 data-testid="period" className="min-w-0 text-title font-semibold tabular-nums">
-            {label}
+          {/* "This month" as Activity's chips name it, the dates under it; a period no chip names is its dates. */}
+          <h2 className="flex min-w-0 flex-col">
+            {title.name ? (
+              <>
+                <span data-testid="period-name" className="text-title font-semibold">
+                  {title.name}
+                </span>
+                <span data-testid="period" className="text-caption text-muted-foreground tabular-nums">
+                  {title.dates}
+                </span>
+              </>
+            ) : (
+              <span data-testid="period" className="text-title font-semibold tabular-nums">
+                {title.dates}
+              </span>
+            )}
           </h2>
           <Button asChild variant="ghost" size="icon">
             <Link href={periodHref(shiftPeriod(period, 1), today)} aria-label={`Next ${unit}`}>

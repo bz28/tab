@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
+import { expect, expectFitsWidth, isPhone, runDecember, screenshot, test, type DecemberIds } from "./december";
 
 /**
  * Activity at real size (T10–T18): the laptop table takes the width it has, a list names an account by its bank and
@@ -24,8 +24,10 @@ const cutTexts = (page: Page, selector: string) =>
     selector,
   );
 
-test("T13 at 1440px the table takes the width beside the panel: an Account column, and nothing that fits is cut", async ({ page, december }, testInfo) => {
+test("T13 T19 at 1440px the table takes the width beside the panel: an Account column, and nothing that fits is cut, Amex included", async ({ page, workerEmail }, testInfo) => {
   test.skip(isPhone(testInfo), "the table is a laptop's");
+  // December with a second bank whose name is long: American Express.
+  const amex = JSON.parse((await runDecember(workerEmail, "--amex")).stdout) as DecemberIds;
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/activity");
   const list = page.getByRole("list", { name: "Rows" });
@@ -36,8 +38,10 @@ test("T13 at 1440px the table takes the width beside the panel: an Account colum
   expect((panelBox?.x ?? 0) - ((listBox?.x ?? 0) + (listBox?.width ?? 0))).toBeLessThanOrEqual(32);
   expect(listBox?.width ?? 0).toBeGreaterThan(760);
   // The Account column is there, with short names; the account, category and people columns never cut what fits.
-  await expect(row(page, december.rows["tickets"]).getByTestId("row-account-column")).toHaveText("Chase ··4821");
-  await expect(row(page, december.rows["venmo-jordan-gift"]).getByTestId("row-account-column")).toHaveText("Venmo");
+  await expect(row(page, amex.rows["tickets"]).getByTestId("row-account-column")).toHaveText("Chase ··4821");
+  await expect(row(page, amex.rows["venmo-jordan-gift"]).getByTestId("row-account-column")).toHaveText("Venmo");
+  // T19: a bank with a long name (American Express) by the name people call it, whole.
+  await expect(row(page, amex.rows["amex-don-angie"]).getByTestId("row-account-column")).toHaveText("Amex ··1008");
   expect(await cutTexts(page, '[data-testid="row-account-column"], [data-testid="row-kind-column"] .truncate, [data-testid="row-people-column"]')).toEqual([]);
   await screenshot(page, testInfo, "T13-activity-1440", { fullPage: false });
 });
@@ -162,4 +166,12 @@ test("T14 Filters' Clear takes off what the sheet shows, and keeps a Home number
   await expect(page).toHaveURL(/counts=yourSpend/);
   await expect(page).toHaveURL(/sort=amount/);
   await expect(page).not.toHaveURL(/view=|exactly=/);
+});
+
+test("T19 on a phone, an Amex row names its bank short, after what it is", async ({ page, workerEmail }, testInfo) => {
+  test.skip(!isPhone(testInfo), "a phone's line under the name");
+  const amex = JSON.parse((await runDecember(workerEmail, "--amex")).stdout) as { rows: Record<string, string> };
+  await open(page, "/activity");
+  await expect(row(page, amex.rows["amex-don-angie"]).getByTestId("row-facts").locator(":scope > [data-testid]")).toHaveText(["Restaurants", "Amex ··1008"]);
+  expect(await cutTexts(page, '[data-testid="row-kind"] .truncate')).toEqual([]);
 });

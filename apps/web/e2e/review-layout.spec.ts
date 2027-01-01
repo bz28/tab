@@ -134,3 +134,27 @@ test("W11 More options for this payment goes back to To review, to the same card
   await expect(slot(page)).toHaveAttribute("data-row-id", id ?? "");
   void main;
 });
+
+test("W13 T19 a Restaurants card at American Express: the category whole, bank's guess under it on a phone, the account short", async ({ page, workerEmail }, testInfo) => {
+  const amex = JSON.parse((await runDecember(workerEmail, "--amex")).stdout) as DecemberIds;
+  await open(page, `/review?row=${amex.rows["amex-don-angie"]}`);
+  await expect(card(page).getByRole("heading", { name: "Don Angie" })).toBeVisible();
+  await expect(card(page).locator("h2 + p")).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), Dec 30 · Amex ··1008$/);
+  const name = page.getByTestId("card-category-name");
+  const note = page.getByTestId("card-category-note");
+  await expect(name).toHaveText("Restaurants");
+  await expect(note).toHaveText("bank's guess");
+  // Nothing on the card's head or its category is cut.
+  const cut = await page.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-testid="review-card"] h2, [data-testid="review-card"] h2 + p, [data-testid="card-category"] span'))
+      .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1)
+      .map((el) => el.textContent ?? ""),
+  );
+  expect(cut).toEqual([]);
+  const [nameBox, noteBox] = [await name.boundingBox(), await note.boundingBox()];
+  // On a phone the note is a line under the name; on a laptop it sits beside it.
+  if (isPhone(testInfo)) expect(noteBox?.y ?? 0).toBeGreaterThanOrEqual((nameBox?.y ?? 0) + (nameBox?.height ?? 0) - 1);
+  else expect(Math.abs((noteBox?.y ?? 0) + (noteBox?.height ?? 0) / 2 - ((nameBox?.y ?? 0) + (nameBox?.height ?? 0) / 2))).toBeLessThanOrEqual(4);
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "W13-review-category", { fullPage: false });
+});
