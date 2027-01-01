@@ -4,7 +4,7 @@ import type { LoginStatus } from "./account";
 import { syncNotice, type SyncResult } from "./sync-words";
 
 const upToDate: LoginStatus = { kind: "ok", upToDate: true };
-const r = (bank: string, status: SyncResult["status"], extra: Partial<SyncResult> = {}): SyncResult => ({ bank, added: 0, status, ...extra });
+const r = (bank: string, status: SyncResult["status"], extra: Partial<SyncResult> = {}): SyncResult => ({ name: bank, added: 0, status, ...extra });
 
 describe("L14 Sync now's words come from each login's state after it, as its row shows it", () => {
   test("L14 every login up to date: nothing new, or how many came in", () => {
@@ -33,5 +33,11 @@ describe("L14 Sync now's words come from each login's state after it, as its row
   test("L14 asked again within the minute: it waits, whatever the login's state, and says for how long", () => {
     expect(syncNotice([r("Chase", upToDate, { wait: 42 })])).toBe("Chase was just checked: try again in 42 seconds.");
     expect(syncNotice([r("Chase", upToDate, { wait: 1 }), r("Amex", upToDate)])).toBe("Amex is up to date. Chase was just checked: try again in 1 second.");
+  });
+
+  test("L14 two logins at the same bank are told apart by their names", () => {
+    expect(syncNotice([r("Chase ··0193", upToDate), r("Chase ··7777", { kind: "failed", retrying: true, why: "", tried: "" })])).toBe(
+      "Chase ··0193 is up to date. Chase ··7777 didn't sync. Tab tries again on its own.",
+    );
   });
 });

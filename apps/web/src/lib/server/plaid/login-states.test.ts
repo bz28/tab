@@ -104,6 +104,16 @@ describe.skipIf(!serverUrl)("login states", () => {
       { itemId: venmo, bank: "Venmo", kind: "pulling", accounts: [["Venmo", 0]] },
     ]);
     expect(await loginsFor(db, userId, new Date(), venmo)).toEqual([logins[1]]);
+    // Named by its bank while it's the only login there; a second Chase login tells them apart by their first account.
+    expect(logins.map((l) => l.name)).toEqual(["Chase", "Venmo"]);
+    await withUser(db, userId, async (tx) => {
+      const [item] = await tx
+        .insert(s.plaidItems)
+        .values({ userId, plaidItemId: `fake-${crypto.randomUUID()}`, institutionName: "Chase", accessTokenEncrypted: encryptToken(bank.accessToken, KEY), connectedAt: new Date("2026-12-10T12:00:00-05:00") })
+        .returning({ id: s.plaidItems.id });
+      await tx.insert(s.accounts).values({ userId, plaidItemId: item!.id, plaidAccountId: "acct-business", name: "Business Checking", mask: "7777", type: "depository", subtype: "checking", currency: "USD" });
+    });
+    expect((await loginsFor(db, userId)).map((l) => l.name)).toEqual(["Chase ··0193", "Venmo", "Chase ··7777"]);
     // Someone else's login is never read.
     const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
     expect(await loginsFor(db, other!.id, new Date(), itemId)).toEqual([]);

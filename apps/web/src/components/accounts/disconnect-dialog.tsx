@@ -72,7 +72,7 @@ function DisconnectForm({
     return (
       <>
         <div className="flex flex-col gap-1.5">
-          <Dialog.Title className="text-title font-semibold">Delete {login.bank}&apos;s history?</Dialog.Title>
+          <Dialog.Title className="text-title font-semibold">Delete {login.name}&apos;s history?</Dialog.Title>
           <Dialog.Description className="text-muted-foreground">
             Payments from {names} and everything on them (splits, links, history) leave Tab. This can&apos;t be undone.
           </Dialog.Description>
@@ -91,7 +91,7 @@ function DisconnectForm({
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <Dialog.Title className="text-title font-semibold">Disconnect {login.bank}?</Dialog.Title>
+        <Dialog.Title className="text-title font-semibold">Disconnect {login.name}?</Dialog.Title>
         <Dialog.Description className="text-muted-foreground">
           Tab stops syncing {names} and gives up its Plaid access. You can connect {several ? "them" : "it"} again later.
         </Dialog.Description>

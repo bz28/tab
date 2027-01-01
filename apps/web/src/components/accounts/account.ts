@@ -39,8 +39,13 @@ export type AccountView = {
 export type LoginView = {
   /** Tab's id for the login: Sync now, Retry, Reconnect and Disconnect act on it. */
   itemId: string;
-  /** The bank's name ("Chase"), the login's heading. */
+  /** The bank's name ("Chase"). */
   bank: string;
+  /**
+   * What the screen calls the login (its heading, its buttons, Sync now's words): the bank's name, or with
+   * its first account's last four ("Chase ··0193") when another of your logins is at the same bank.
+   */
+  name: string;
   status: LoginStatus;
   /** When it last synced fine (or connected, before any), already formatted, e.g. "Dec 28, 10:52 PM". */
   lastSynced: string;

@@ -2,7 +2,7 @@ import "server-only";
 import { type Db, schema as s, withUser } from "@tab/db";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
-import type { AccountKind, LoginStatus, LoginView } from "@/components/accounts/account";
+import { type AccountKind, accountNames, type LoginStatus, type LoginView } from "@/components/accounts/account";
 import { formatDay, formatTime, yearIn } from "@/lib/dates";
 import { errorWords, loginState, type StoredLogin } from "@/lib/plaid/login-state";
 import { accountKind } from "./kind";
@@ -62,6 +62,7 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
         itemId: r.itemId,
         // A login Plaid gave no bank name for goes by its first account's.
         bank: r.institutionName ?? r.name,
+        name: r.institutionName ?? r.name,
         status: loginStatus(r, r.institutionName ?? r.name, now, thisYear),
         // Formatted here, on the server, so the phone shows exactly what was rendered.
         lastSynced: formatTime((r.lastSyncedAt ?? r.connectedAt).toISOString(), thisYear),
@@ -82,7 +83,17 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
       ],
     });
   }
-  return [...logins.values()];
+  return named([...logins.values()]);
+}
+
+/** Each login's name: its bank's, told apart by its first account when two logins share a bank. */
+function named(logins: LoginView[]): LoginView[] {
+  const atBank = (bank: string) => logins.filter((l) => l.bank === bank).length;
+  return logins.map((l) => {
+    if (atBank(l.bank) === 1) return l;
+    const first = l.accounts[0];
+    return { ...l, name: first?.mask ? `${l.bank} ··${first.mask}` : `${l.bank} (${accountNames(l)})` };
+  });
 }
 
 /** The login's state (login-state.ts), its times and reason in words. */

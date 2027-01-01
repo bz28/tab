@@ -6,7 +6,8 @@ import type { LoginStatus } from "@/components/accounts/account";
  * with loginsFor), or null when Tab didn't answer at all.
  */
 export type SyncResult = {
-  bank: string;
+  /** The login's name, as its card is headed ("Chase", or "Chase ··0193" beside another Chase login). */
+  name: string;
   /** Payments that came in with it. */
   added: number;
   /** Asked less than a minute ago: it wasn't checked, try again in this many seconds. */
@@ -19,7 +20,7 @@ export type SyncResult = {
 const newPayments = (n: number) => `${n} new ${n === 1 ? "payment" : "payments"}`;
 
 /** "Chase", "Chase and Amex", "Chase, Amex and BofA". */
-const together = (banks: string[]) => (banks.length > 1 ? `${banks.slice(0, -1).join(", ")} and ${banks.at(-1)}` : (banks[0] ?? ""));
+const together = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
 
 /**
  * What Sync now's notice says, from each login's state after it, so the
@@ -27,7 +28,7 @@ const together = (banks: string[]) => (banks.length > 1 ? `${banks.slice(0, -1).
  * says so, and a login still pulling its history says that instead.
  */
 export function syncNotice(results: SyncResult[]): string {
-  const upToDate = results.filter((r) => !r.wait && r.status?.kind === "ok").map((r) => r.bank);
+  const upToDate = results.filter((r) => !r.wait && r.status?.kind === "ok").map((r) => r.name);
   const added = results.reduce((n, r) => n + r.added, 0);
   const others = results.flatMap((r) => loginWords(r) ?? []);
   const allUpToDate = others.length === 0 && upToDate.length > 0;
@@ -41,22 +42,22 @@ export function syncNotice(results: SyncResult[]): string {
 }
 
 /** One login's words, unless it's up to date (those go together). */
-function loginWords({ bank, wait, status }: SyncResult): string | null {
-  if (wait) return `${bank} was just checked: try again in ${wait} ${wait === 1 ? "second" : "seconds"}.`;
-  if (status === null) return `${bank} didn't sync. Tab tries again on its own.`;
-  if (status === undefined) return `${bank} is no longer connected.`;
+function loginWords({ name, wait, status }: SyncResult): string | null {
+  if (wait) return `${name} was just checked: try again in ${wait} ${wait === 1 ? "second" : "seconds"}.`;
+  if (status === null) return `${name} didn't sync. Tab tries again on its own.`;
+  if (status === undefined) return `${name} is no longer connected.`;
   switch (status.kind) {
     case "ok":
       return null;
     case "pulling":
-      return `Still pulling ${bank}'s history.`;
+      return `Still pulling ${name}'s history.`;
     case "syncing":
-      return `Still checking ${bank}.`;
+      return `Still checking ${name}.`;
     case "signInAgain":
-      return `${bank} needs you to sign in again.`;
+      return `${name} needs you to sign in again.`;
     case "failed":
-      return status.retrying ? `${bank} didn't sync. Tab tries again on its own.` : `${bank} can't sync any more: see below.`;
+      return status.retrying ? `${name} didn't sync. Tab tries again on its own.` : `${name} can't sync any more: see below.`;
     case "disconnected":
-      return `${bank} is no longer connected.`;
+      return `${name} is no longer connected.`;
   }
 }

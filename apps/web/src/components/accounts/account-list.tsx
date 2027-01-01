@@ -26,7 +26,7 @@ async function syncLogin(login: LoginView): Promise<SyncResult> {
   const res = await fetch("/api/plaid/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId: login.itemId }) }).catch(() => null);
   const body = (await res?.json().catch(() => null)) as { added?: unknown; wait?: unknown; login?: LoginView } | null;
   return {
-    bank: login.bank,
+    name: login.name,
     added: typeof body?.added === "number" ? body.added : 0,
     ...(typeof body?.wait === "number" ? { wait: body.wait } : {}),
     // 404: disconnected meanwhile (another tab). No answer at all (offline): a try that can be made again.
@@ -57,7 +57,7 @@ export function AccountList({ logins }: { logins: LoginView[] }) {
       router.refresh();
     },
     onReconnected: (login) => {
-      setNotice(`${login.bank} is syncing again. Nothing was lost.`);
+      setNotice(`${login.name} is syncing again. Nothing was lost.`);
       router.refresh();
     },
     onError: (message, changed) => {
@@ -92,16 +92,16 @@ export function AccountList({ logins }: { logins: LoginView[] }) {
     setDisconnecting(null);
     if (!(await post("/api/plaid/disconnect", { itemId: login.itemId, history }))) {
       // Only Tab's own save can fail (Plaid's part never stops it): show where things stand.
-      setNotice(`Couldn't finish for ${login.bank}: Tab didn't answer. Try again.`);
+      setNotice(`Couldn't finish for ${login.name}: Tab didn't answer. Try again.`);
       router.refresh();
       return;
     }
     setNotice(
       login.status.kind === "disconnected"
-        ? `${login.bank}'s history is deleted.`
+        ? `${login.name}'s history is deleted.`
         : history === "delete"
-          ? `${login.bank} is disconnected and its history is deleted.`
-          : `${login.bank} is disconnected. Its history stays in Tab.`,
+          ? `${login.name} is disconnected and its history is deleted.`
+          : `${login.name} is disconnected. Its history stays in Tab.`,
     );
     router.refresh();
   };
@@ -208,7 +208,7 @@ function LoginCard({
   onReconnect?: () => void;
   onDisconnect: () => void;
 }) {
-  const { status, bank } = login;
+  const { status, name } = login;
   const gone = status.kind === "disconnected";
   // A login that can't sync again: Disconnect is the way on, so it's the login's button, not the quiet one on the right.
   const lost = status.kind === "failed" && !status.retrying;
@@ -220,7 +220,7 @@ function LoginCard({
       size="sm"
       className={cn(quiet && "text-muted-foreground hover:text-destructive md:-mr-2")}
       onClick={onDisconnect}
-      aria-label={gone ? `Delete history for ${bank}` : `Disconnect ${bank}`}
+      aria-label={gone ? `Delete history for ${name}` : `Disconnect ${name}`}
     >
       {disconnectLabel}
     </Button>
@@ -231,7 +231,7 @@ function LoginCard({
       <div className="flex items-start gap-3 p-4">
         <div className="flex min-w-0 flex-1 flex-col">
           <Heading id={headingId} data-testid="login-bank" className={cn("text-title font-semibold", gone && "text-muted-foreground")}>
-            {bank}
+            {name}
           </Heading>
           {checking ? (
             <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
@@ -249,12 +249,12 @@ function LoginCard({
           {/* What to do, in one row; on a phone the quiet Disconnect joins it, so the text keeps the card's width. */}
           <span className={cn("mt-2 flex flex-wrap items-center gap-2", !(retry || status.kind === "signInAgain" || lost) && "md:hidden")}>
             {retry && (
-              <Button variant="outline" size="sm" onClick={onRetry} aria-label={`Retry syncing ${bank}`}>
+              <Button variant="outline" size="sm" onClick={onRetry} aria-label={`Retry syncing ${name}`}>
                 Retry
               </Button>
             )}
             {status.kind === "signInAgain" && (
-              <Button variant="outline" size="sm" onClick={onReconnect} aria-label={`Reconnect ${bank}`}>
+              <Button variant="outline" size="sm" onClick={onReconnect} aria-label={`Reconnect ${name}`}>
                 Reconnect
               </Button>
             )}
@@ -265,7 +265,7 @@ function LoginCard({
         </div>
         {!lost && <span className="hidden md:block">{disconnectButton(true)}</span>}
       </div>
-      <ul className="divide-y border-t" aria-label={`${bank}'s accounts`}>
+      <ul className="divide-y border-t" aria-label={`${name}'s accounts`}>
         {login.accounts.map((account) => (
           <AccountRow key={account.id} account={account} gone={gone} />
         ))}
