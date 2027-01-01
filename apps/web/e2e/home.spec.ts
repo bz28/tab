@@ -253,6 +253,14 @@ test("H6 payments to sort: a nudge with how many and how much, and Sort opens Ac
     const hit = await page.evaluate(([px, py]) => document.elementFromPoint(px ?? 0, py ?? 0)?.closest("a")?.getAttribute("data-testid") ?? null, [(box?.x ?? 0) + x, (box?.y ?? 0) + y]);
     expect(hit, `a tap at ${x},${y} on the count line`).toBe("need-category-link");
   }
+  // And the ⓘ keeps its own 44px: above the word, on it, and just under it all open its meaning.
+  const term = page.getByTestId("need-category").locator('[data-slot="info-tip"]');
+  const tb = await term.boundingBox();
+  const cx = (tb?.x ?? 0) + (tb?.width ?? 0) / 2;
+  for (const y of [(tb?.y ?? 0) - 10, (tb?.y ?? 0) + (tb?.height ?? 0) / 2, (tb?.y ?? 0) + (tb?.height ?? 0) + 8]) {
+    const hit = await page.evaluate(([px, py]) => (document.elementFromPoint(px ?? 0, py ?? 0)?.closest('[data-slot="info-tip"]') ? "term" : null), [cx, y]);
+    expect(hit, `a tap at y=${y} on the To sort term`).toBe("term");
+  }
   const to = await tapThrough(page, link, DECEMBER);
   expect(to.url.searchParams.get("view")).toBe("sort");
   expect(to.url.searchParams.get("category")).toBeNull();

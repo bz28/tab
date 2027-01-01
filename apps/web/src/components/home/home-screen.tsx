@@ -180,10 +180,12 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               </ul>
               {home.needCategory.payments > 0 && home.needCategory.cents !== 0 && (
                 // To sort: No category's payments that are yours to sort (not the ones from before Tab), Activity's To sort.
-                // Its ⓘ is a button on a line of its own; the count and Sort → are one link under it, stacked above the ⓘ's
-                // enlarged tap area (z-10), so a tap anywhere on the count opens the list, never the meaning.
-                <div data-testid="need-category" className="flex flex-col rounded-[14px] bg-attention-soft px-3.5 pt-3 pb-1">
-                  <Term name="toSort" className="w-fit font-semibold" />
+                // Two 44px targets, one above the other, neither covering the other: the ⓘ on a row of its own (its tap area
+                // fits the row), then the count and Sort → as one link, over the few pixels the ⓘ's area reaches past it.
+                <div data-testid="need-category" className="flex flex-col rounded-[14px] bg-attention-soft px-3.5 pb-1">
+                  <span className="flex h-11 items-center">
+                    <Term name="toSort" className="w-fit font-semibold" />
+                  </span>
                   <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="press relative z-10 flex min-h-11 items-center gap-3 transition-colors">
                     <span className="min-w-0 flex-1">
                       {countOf(home.needCategory.payments, "payment")} (<Money cents={home.needCategory.cents} />) with no category yet
