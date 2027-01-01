@@ -12,7 +12,7 @@ The root cause was where a switch anchored: on the first day of the period in vi
 
 What else the same cause reached: every caller of `switchPeriod`. Home's period links are the only one on main; Insights (being built) switches a week, quarter or custom range to a month the same way and must pass today.
 
-A second way to see older payments under a new period, found in the same audit: Activity kept the last list drawn while the list for new dates came from the server, under a header already naming the new dates (and its totals line still showed the last list's amounts). Now everything drawn from a list (its rows, count, days and totals) comes only from the list for the filters the header names (`current` in `activity-screen.tsx`); until it's here the list shows a loading state and the totals "…". Only a search being typed keeps the last list, dimmed, so rows don't blink out at every key.
+A second way to see older payments under a new period, found in the same audit: Activity kept the last list drawn while the list for new dates came from the server, under a header already naming the new dates (and its totals line still showed the last list's amounts). Now everything drawn from a list (its rows, count, days and totals) comes only from the list for the filters the header names (`current` in `activity-screen.tsx`); until it's here the list shows a loading state and the totals "…". If it can't be read (offline, a server error), the store remembers which screen failed (`getScreenFailed`) and asking for it again reads it again, so Activity says "Couldn't load these payments" with **Try again** rather than loading for good. Only a search being typed keeps the last list, dimmed, so rows don't blink out at every key.
 
 ## Worked example
 

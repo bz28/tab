@@ -411,6 +411,25 @@ test("V5 a read for a screen that's no longer on screen is never shown: the newe
   expect(actions.readScreen).toHaveBeenLastCalledWith(activity("?q=ab"));
 });
 
+test("T7 a new list that can't be read says so, and asking for it again reads it again", async () => {
+  const now = screenView(activity("?q=ab"), [{ id: "b", at: 1 }]);
+  actions.readScreen.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(now);
+  const store = createServerStore(view);
+  expect(store.getScreenFailed()).toBe(false);
+  await store.setScreen(activity("?q=ab"));
+  // The view is still the screen before it, and the store says the one asked for failed (never loading for good).
+  expect(store.getView()).toEqual(view);
+  expect(store.getScreenFailed()).toBe(true);
+  // Try again: the same screen is read again, and once it's here nothing has failed.
+  await store.setScreen(activity("?q=ab"));
+  expect(actions.readScreen).toHaveBeenCalledTimes(2);
+  expect(store.getView()).toEqual(now);
+  expect(store.getScreenFailed()).toBe(false);
+  // Asked for once it's here: nothing to read.
+  await store.setScreen(activity("?q=ab"));
+  expect(actions.readScreen).toHaveBeenCalledTimes(2);
+});
+
 test("V5 the same list with no more rows than it has drawn, or another row beside it that's here, reads nothing", async () => {
   const page = { query: "", ids: ["a", "b"], count: 2, span: null, listed: {}, months: [], after: null };
   const list = screenView(activity(""), [{ id: "a", at: 0 }, { id: "b", at: 1 }], { activity: page as never });

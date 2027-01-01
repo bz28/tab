@@ -28,6 +28,9 @@ async function open(page: Page, path: string) {
   await page.waitForLoadState("networkidle");
 }
 
+// Each test walks two screens and takes its screenshots in Paper and Night: more than the default 30 seconds on a busy dev server.
+test.describe.configure({ timeout: 60_000 });
+
 const period = (page: Page, name: string) => page.getByRole("navigation", { name: "Period" }).getByRole("link", { name, exact: true });
 
 test("T7 Week from this month is this week, and lists only this week's payments", async ({ page }, testInfo) => {
@@ -106,4 +109,35 @@ test("T7 changing Activity's dates never shows the last list's payments under th
   await expect(page.getByTestId("activity-summary")).toHaveText(/^This week · \d+ payments?/);
   await expect(page.getByTestId("activity-row").filter({ hasText: "Joe Coffee" })).toHaveCount(1);
   await expect(oldRow).toHaveCount(0);
+});
+
+test.describe("a list that can't be read", () => {
+  // The aborted read is the point of the test.
+  test.use({ expectedConsoleError: /Failed to load resource: net::ERR_FAILED/ });
+  test("T7 a new list that can't be read says so, with Try again, never loading for good", async ({ page }, testInfo) => {
+    const week = thisWeek();
+    await addRows(page, [
+      { account: "Chase Sapphire", amount: -1234, name: "Joe Coffee", date: week.today },
+      { account: "Chase Sapphire", amount: -5678, name: "Old Bookshop", date: week.before },
+    ]);
+    await open(page, `/activity?from=${week.lastFrom}&to=${week.lastTo}`);
+    await page.getByTestId("dates-chip").click();
+    const sheet = page.getByRole("dialog", { name: "Dates" });
+    await sheet.getByRole("button", { name: "This week", exact: true }).click();
+    const show = sheet.getByRole("button", { name: /^Show \d+ payments?$/ });
+    await expect(show).toBeVisible();
+    // The server can't be reached for the new list.
+    await page.route("**/activity**", (route) => (route.request().method() === "POST" && route.request().headers()["next-action"] ? route.abort() : route.continue()));
+    await show.click();
+    await expect(page.getByTestId("list-failed")).toContainText("Couldn't load these payments");
+    await expect(page.getByTestId("activity-summary")).toHaveText("This week · Couldn't load");
+    await expect(page.getByTestId("finding-rows")).toHaveCount(0);
+    await expect(page.getByTestId("activity-row").filter({ hasText: "Old Bookshop" })).toHaveCount(0);
+    await screenshot(page, testInfo, "t7-activity-failed");
+    // Back online, Try again brings this week's payments.
+    await page.unrouteAll();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByTestId("activity-row").filter({ hasText: "Joe Coffee" })).toHaveCount(1);
+    await expect(page.getByTestId("activity-summary")).toHaveText(/^This week · \d+ payments?/);
+  });
 });

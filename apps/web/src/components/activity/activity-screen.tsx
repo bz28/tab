@@ -20,7 +20,7 @@ import { formatDay, formatRange } from "@/lib/dates";
 import { countedHeading } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
 import { draftLine } from "@/lib/tab/review";
-import { useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
+import { useScreenFailed, useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
 import { useLaptop } from "@/lib/laptop";
 import { useToday } from "@/lib/tab/today";
 import {
@@ -64,6 +64,8 @@ export function ActivityScreen() {
     [tab, thisYear],
   );
   const saving = useTabSaving();
+  // The list for these filters couldn't be read: say so, with Try again, never loading bars for good.
+  const failed = useScreenFailed();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -270,9 +272,8 @@ export function ActivityScreen() {
     dated ? rangeWords(filters.from, filters.to, today) : null,
     ...onFilters.map((f) => f.label),
   ].filter(Boolean);
-  // The list for other filters is on its way from the server: the header says so, rather than the last list's count.
-  const finding = !!page && !current;
-  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(finding ? ["Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
+  // The list for other filters is on its way from the server, or couldn't be read: the header says which, never the last list's count.
+  const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(page && !current ? [failed ? "Couldn't load" : "Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
   const beforeNote = (
     <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
       Before {formatDay(tab.state.startDate, thisYear)}, a week before you connected: shown as the bank labeled them. You can still open and change any of
@@ -435,6 +436,13 @@ export function ActivityScreen() {
         >
           <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
+      ) : page && !current && failed ? (
+        <div data-testid="list-failed" role="alert" className="flex flex-col items-start gap-3 rounded-2xl bg-secondary p-4">
+          <p>Couldn&apos;t load these payments. Check your connection and try again.</p>
+          <Button variant="outline" onClick={() => void store.setScreen({ screen: "activity", query, rows: drawnCount, beside: picked?.id ?? null })}>
+            Try again
+          </Button>
+        </div>
       ) : page && !drawnPage ? (
         // The list for new dates, a view or a filter is on its way: say so, never the last list's rows under the new heading.
         <div data-testid="finding-rows" role="status" aria-busy="true" className="flex flex-col gap-2 py-2">

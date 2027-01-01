@@ -66,8 +66,14 @@ export interface TabStore {
   show(view: TabView): void;
   /** Whether this read was shown (`show`) and its screen is still the store's: then the store's view is newer or the same. */
   hasShown(view: TabView): boolean;
-  /** The screen on screen now shows something else (Activity's filters changed): read it, and show it once it's here. */
+  /**
+   * The screen on screen now shows something else (Activity's filters changed): read it, and show it once it's here.
+   * If that read fails, `getScreenFailed` says so until a read of it works, and asking for the same screen again
+   * reads it again (Try again).
+   */
   setScreen(key: ScreenKey): Promise<void>;
+  /** The screen asked for last (`setScreen`) couldn't be read, and what's shown is still the screen before it. */
+  getScreenFailed(): boolean;
   /** Activity's next page, after the rows drawn so far, added to the view. False when there's nothing more, or it couldn't be read. */
   more(): Promise<boolean>;
   /** The lists a money-in card picks from, as saved: read once per saved change, when one is on screen. */
@@ -174,6 +180,8 @@ export function createServerStore(initial: TabView): TabStore {
   let view = initial;
   // The screen on screen: what a read after a change reads. A reply for another screen is never shown.
   let key: ScreenKey = initial.key;
+  // The screen whose read failed (offline, a server error): asking for it again reads it again.
+  let failedKey: ScreenKey | null = null;
   let version = 0;
   // The reload notice has one rule: a save hasn't been loaded back yet, and the last load failed.
   let savedSeq = 0; // bumped each time a change saves
@@ -352,9 +360,15 @@ export function createServerStore(initial: TabView): TabStore {
       } else reflectsAll();
     },
     hasShown: (read) => shown.has(read) && onPage(key, read.key),
+    getScreenFailed: () => failedKey !== null && sameScreen(failedKey, key) && !sameScreen(view.key, key),
     async setScreen(next) {
-      if (sameScreen(next, key)) return;
+      const retry = failedKey !== null && sameScreen(failedKey, next);
+      if (sameScreen(next, key) && !retry) return;
       key = next;
+      if (failedKey) {
+        failedKey = null;
+        notify();
+      }
       // Activity's list as it is, only a row picked beside it that's here already: nothing to read (J and K read nothing).
       if (holds(view, next)) {
         view = { ...view, key: next };
@@ -365,7 +379,12 @@ export function createServerStore(initial: TabView): TabStore {
       try {
         read = await actions.readScreen(next);
       } catch {
-        // Couldn't be read (offline, signed out): the screen stays as it was, and the next read after a change reads this key.
+        // Couldn't be read (offline, signed out): the screen stays as it was, says so (`getScreenFailed`), and asking
+        // for it again (Try again), or the next read after a change, reads this key.
+        if (sameScreen(next, key)) {
+          failedKey = next;
+          notify();
+        }
         return;
       }
       // A newer screen asked for since: this one is never shown.
@@ -593,6 +612,12 @@ export function useTabView(): TabView {
 }
 
 /** True while a change is on its way to the server. */
+/** The screen asked for couldn't be read (`getScreenFailed`): Activity says so, with Try again, in place of its list. */
+export function useScreenFailed(): boolean {
+  const store = useTabStore();
+  return useSyncExternalStore(store.subscribe, store.getScreenFailed, store.getScreenFailed);
+}
+
 export function useTabSaving(): boolean {
   const store = useTabStore();
   return useSyncExternalStore(store.subscribe, store.getSaving, store.getSaving) > 0;
