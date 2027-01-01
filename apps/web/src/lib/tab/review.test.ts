@@ -120,6 +120,9 @@ describe("M4 Home's review bar", () => {
       }, l),
     );
     expect(reviewBar(tab)).toEqual({ left: 2, toDo: 2, drafted: 0, look: 0, minutes: 1, splits: 1 });
+    // D14 a pair to check is never a split, whatever its history suggests.
+    const checking = { ...tab, rows: tab.rows.map((v) => (v.row.id === "new" ? { ...v, pairCheck: { hidden: -9600, counted: -9400 } } : v)) } as TabView;
+    expect(reviewBar(checking).splits).toBe(0);
     // 18 cards, about 7 seconds each: about 2 minutes; drafted ones don't count toward the time.
     const many = Array.from({ length: 18 }, (_, i) => row(`r${i}`, "2026-12-10"));
     expect(reviewBar(tabOf(many, many.map((r) => r.id)))).toMatchObject({ left: 18, minutes: 2 });

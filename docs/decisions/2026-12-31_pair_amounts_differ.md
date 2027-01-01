@@ -11,7 +11,7 @@ Tab pairs two rows only at the same amount. When one side later comes to another
 - **Keep paired** (`keepPair`) records the two amounts you kept it at, through the write path with history and Undo. Tab asks again only if either amount changes after that. It carries the amounts you saw: if the bank changed one since, it's refused ("The amounts changed since you looked: check them again").
 - **Not the same money** is Unpair: each row counts on its own by its type, and the two are kept apart (D7).
 
-The question is derived on every read (`pairChecks`), like ties: nothing stores it, so it can't go stale. What's stored is only your answer (`labels.pair_kept` on the hidden row, moving with the row to its next version).
+The sync's re-check of card pairs an older rule made (D9) reads only the rule's shape (words, accounts, last four), never the amount, so a card payment whose side changes amount is asked about too, never taken apart. The question is derived on every read (`pairChecks`), like ties: nothing stores it, so it can't go stale. What's stored is only your answer (`labels.pair_kept` on the hidden row, moving with the row to its next version).
 
 ## Why
 

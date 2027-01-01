@@ -739,7 +739,10 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const counted = state.pairs[change.hiddenRowId];
       if (!counted) return "That row isn't paired";
       const amounts = pairChecks(state)[change.hiddenRowId];
-      if (!amounts) return "Those two are the same amount already";
+      if (!amounts) {
+        const kept = state.pairKept[change.hiddenRowId];
+        return kept && deepEqual(kept, change.amounts) ? "You kept these two paired already" : "Those two are the same amount already";
+      }
       // You kept it at the amounts you saw: if the bank changed one since, look again.
       if (amounts.hidden !== change.amounts.hidden || amounts.counted !== change.amounts.counted) return "The amounts changed since you looked: check them again";
       const hiddenRow = findRow(ledger, change.hiddenRowId);

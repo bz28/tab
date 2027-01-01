@@ -480,6 +480,27 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(after.state.pairKept[chaseId]).toEqual({ hidden: -8400, counted: -8200 });
     });
 
+    test("D14 D9 a card payment whose checking side posts at another amount stays paired and asks: the card rule's re-check never takes it apart", async () => {
+      const out = (extra: Txn = {}) =>
+        plaidTxn({ id: "c-pay", account: CHECKING, amount: 500, name: "CHASE CREDIT CRD AUTOPAY", date: "2026-12-09", category: "TRANSFER_OUT", detailed: "TRANSFER_OUT_ACCOUNT_TRANSFER", ...extra });
+      chase.add(out({ id: "c-pay-p", pending: true }), plaidTxn({ id: "card-in", account: CARD, amount: -500, name: "Payment Thank You-Mobile", date: "2026-12-09", category: "TRANSFER_IN", detailed: "TRANSFER_IN_ACCOUNT_TRANSFER" }));
+      await syncChase();
+      chase.remove("c-pay-p").add(out({ amount: 505, pendingId: "c-pay-p" }));
+      await syncChase();
+      const payId = await idOf("c-pay");
+      const t = await tab();
+      expect(t.state.pairs).toEqual({ [payId]: await idOf("card-in") });
+      expect(t.rows.find((r) => r.row.id === payId)?.pairCheck).toEqual({ hidden: -50500, counted: 50000 });
+      expect(await runPairing(db, userId)).toMatchObject({ unpaired: [] });
+    });
+
+    test("D14 Keep paired twice says it's kept already, not that the amounts match", async () => {
+      await postedAt84();
+      const keep = { kind: "keepPair" as const, hiddenRowId: await idOf("c-82"), amounts: { hidden: -8400, counted: -8200 } };
+      expect((await change(db, userId, "user", keep)).ok).toBe(true);
+      expect(await change(db, userId, "user", keep)).toEqual({ ok: false, error: "You kept these two paired already" });
+    });
+
     test("D14 two rows at the same amount never ask", async () => {
       chase.add(chaseVenmo());
       venmo.add(venmoPay());

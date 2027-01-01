@@ -185,7 +185,12 @@ export function reviewBar(tab: TabView): ReturnType<typeof queueCounts> & { minu
   const counts = queueCounts(queue);
   const todo = queue.filter((c) => c.state === "todo").map((c) => c.rowId);
   // Each card's suggestion, by the ledger's rule over your whole history (worked out on the server).
-  const splits = todo.filter((id) => !tab.ties[id] && !tab.pendingPicks[id] && looksLikeSplit(tab.suggestions[id])).length;
+  // Only a money-out card can be a split: never a match to pick, a pending pick or a pair to check (`cardKind`).
+  const spendCard = (id: string) => {
+    const view = tab.rows.find((r) => r.row.id === id);
+    return !tab.ties[id] && !tab.pendingPicks[id] && !view?.pairCheck;
+  };
+  const splits = todo.filter((id) => spendCard(id) && looksLikeSplit(tab.suggestions[id])).length;
   return { ...counts, minutes: Math.max(1, Math.round(((counts.toDo + counts.look) * SECONDS_PER_CARD) / 60)), splits };
 }
 

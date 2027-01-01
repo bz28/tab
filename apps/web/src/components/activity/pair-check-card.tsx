@@ -1,7 +1,7 @@
 "use client";
 
 import { Scale } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,8 @@ export function PairCheckCard({ rowId, onAnswer, onChange }: PairCheckCardProps)
   const store = useTabStore();
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  // One answer at a time: a second tap while the first saves would be planned on the answered pair.
+  const busy = useRef(false);
   const hidden = rowById(tab, rowId);
   const check = hidden?.pairCheck;
   const counted = hidden?.pairedWith ? rowById(tab, hidden.pairedWith) : undefined;
@@ -36,9 +38,12 @@ export function PairCheckCard({ rowId, onAnswer, onChange }: PairCheckCardProps)
 
   const save = async (answer: Change) => {
     if (onAnswer) return onAnswer(answer);
+    if (busy.current) return;
+    busy.current = true;
     setSaving(true);
     setError("");
     const outcome = await (onChange ?? store.change)(answer);
+    busy.current = false;
     setSaving(false);
     if (!outcome.ok) setError(outcome.error);
   };

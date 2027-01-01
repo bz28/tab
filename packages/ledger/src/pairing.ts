@@ -113,9 +113,18 @@ const movesMoney = (r: Row) => /transfer|cash ?out|add(ed)? (money|funds)/i.test
  * match" are the caller's.
  */
 export function paysThisCard(out: Row, card: Row, accounts: Account[]): boolean {
+  return out.amount === -card.amount && cardPaymentShape(out, card, accounts);
+}
+
+/**
+ * The card rule's evidence without the amount: the words, the accounts and the last four. A card pair the rule made
+ * whose sides later come to differ in amount keeps this shape; whether it's still the same money is yours to say
+ * (D14), so the sync's re-check of older card pairs (D9) reads only this.
+ */
+export function cardPaymentShape(out: Row, card: Row, accounts: Account[]): boolean {
   const kind = (r: Row) => accounts.find((a) => a.id === r.accountId)?.kind;
   if (kind(card) !== "credit" || card.amount <= 0 || !/payment|autopay/i.test(card.name) || toAPerson(card)) return false;
-  if (kind(out) !== "checking" || out.amount !== -card.amount || toAPerson(out) || !paysACard(out)) return false;
+  if (kind(out) !== "checking" || out.amount >= 0 || toAPerson(out) || !paysACard(out)) return false;
   const mask = accounts.find((a) => a.id === card.accountId)?.mask ?? null;
   const four = namedFour(out);
   if (four !== null && mask !== null && four !== mask) return false; // it names another card's last four
