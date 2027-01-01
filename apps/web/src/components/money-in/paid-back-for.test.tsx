@@ -396,3 +396,42 @@ test("X7 with nothing open from before Tab, 'What Sean owed before Tab' is a lin
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("AA7 more on a purchase than the write path takes is said by the button before Save, and the picks' 'Pays it off' shows on what they owe", async () => {
+  const onAsked = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // Alex owes $40.00 on Los Tacos; Whole Foods is all yours ($86.40). $150.00 came in.
+  const tacos = { ...purchase("lt", "Los Tacos No. 1"), amount: 12000, yours: 8000, owedBy: { alex: 4000 } };
+  const render = (picked: { id: string; text: string | null }[]) =>
+    act(async () =>
+      root.render(
+        <TodayProvider today="2026-12-31">
+          <PaidBackFor
+            key={JSON.stringify(picked)}
+            payment={{ id: "p", name: "Alex Chen", left: 15000, date: "2026-12-31" }}
+            sender={{ person: "alex" }}
+            purchases={[purchase("wf", "Whole Foods"), tacos]}
+            balances={[]}
+            people={[{ id: "alex", name: "Alex Chen" }]}
+            onAsked={onAsked}
+            inQueue
+            initial={{ picked }}
+          />
+        </TodayProvider>,
+      ),
+    );
+  await render([{ id: "lt", text: null }, { id: "wf", text: "109.45" }]);
+  // $109.45 on Whole Foods is $23.05 more than your part of it: the write path would refuse it, so it's said now.
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ problem: "That's $23.05 more than your part of Whole Foods", picked: true });
+  const line = [...el.querySelectorAll('[data-testid="purchase"]')].find((li) => li.textContent?.includes("Los Tacos"));
+  expect(line?.querySelector('[data-testid="pays"]')?.textContent).toBe("Pays it off");
+  // Within your part: it saves, leaving the rest, and what it takes off what Alex owes is the $40.00 open on Los Tacos.
+  await render([{ id: "lt", text: "30.00" }, { id: "wf", text: "86.40" }]);
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ picked: true, short: 3360, paysOwed: 3000, change: { kind: "paidBackFor", leaveRest: true, restIsIncome: false } });
+  const part = [...el.querySelectorAll('[data-testid="purchase"]')].find((li) => li.textContent?.includes("Los Tacos"));
+  expect(part?.querySelector('[data-testid="pays"]')?.textContent).toBe("Pays $30.00 of $40.00");
+  await act(async () => root.unmount());
+  el.remove();
+});

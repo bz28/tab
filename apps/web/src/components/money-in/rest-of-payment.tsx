@@ -35,15 +35,15 @@ export function RestOfPayment({
   onRestIsIncome: (income: boolean) => void;
 }) {
   const problem = "problem" in status ? status.problem : null;
-  // With a rest to choose for, the choice is the footer's line; a problem shows only once Save was pressed.
+  // What's missing first (quiet, then an alert once Save was pressed); then, with something left, the choice for it,
+  // which is the footer's line; else what Save does.
+  const choose = problem === null && rest > 0;
   const line =
     problem !== null ? (
-      rest > 0 && !tried ? null : (
-        <span data-testid="link-problem" role={tried ? "alert" : undefined} className={tried ? "font-medium text-attention" : "text-muted-foreground"}>
-          {problem}
-        </span>
-      )
-    ) : rest > 0 ? null : (
+      <span data-testid="link-problem" role={tried ? "alert" : undefined} className={tried ? "font-medium text-attention" : "text-muted-foreground"}>
+        {problem}
+      </span>
+    ) : choose ? null : (
       <span data-testid="link-left">{"words" in status ? status.words : ""}</span>
     );
   return (
@@ -61,7 +61,7 @@ export function RestOfPayment({
           </span>
         </p>
       )}
-      {rest > 0 && (
+      {choose && (
         <>
           <p data-testid="rest-left" className="font-medium">
             <Term name="xLeft" label={`${formatCents(rest)} left`} /> on the payment

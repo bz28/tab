@@ -49,6 +49,11 @@ test("AA6 the footer's states: a rest asks Leave it (the default) or Count it as
   ({ el, done } = await render({ status: { problem: "$10.00 over: it can't cover more than came in" }, tried: true }));
   expect(el.querySelector('[data-testid="link-problem"]')?.getAttribute("role")).toBe("alert");
   await done();
+  // Something left, but an amount is wrong: what's wrong is the line, and nothing is asked about the rest until it's fixed.
+  ({ el, done } = await render({ status: { problem: "That's $23.05 more than your part of Whole Foods" }, rest: 55 }));
+  expect(el.querySelector('[data-testid="link-problem"]')?.textContent).toBe("That's $23.05 more than your part of Whole Foods");
+  expect(el.querySelectorAll('[role="radio"]')).toHaveLength(0);
+  await done();
 });
 
 test("AA6 the footer says what the sender owes you after Save, beside what they owe now, only when Save changes it", async () => {
