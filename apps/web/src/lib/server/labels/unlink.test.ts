@@ -13,7 +13,7 @@ import { history } from "./write-path";
  */
 const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
 
-describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
+describe.skipIf(!serverUrl)("O. Undoing a link", () => {
   let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
   let d: December;
   beforeAll(async () => {
@@ -33,7 +33,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     return { pietros, venmo, before, sam: { rowId: pietros, person: d.person("sam") } };
   }
 
-  test("Z1 the share a payback made says so, stored and read back; another share never does", async () => {
+  test("O1 the share a payback made says so, stored and read back; another share never does", async () => {
     const { pietros, venmo } = await samPaidForPietros();
     const state = await d.state();
     expect(state.ledger.labels[pietros]?.shares).toEqual([
@@ -46,7 +46,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(split?.map((s) => s.madeBy)).toEqual([undefined, venmo, undefined]);
   });
 
-  test("Z1 They weren't in this: one change unlinks and takes Sam off Pietro's, and one Undo brings both back", async () => {
+  test("O1 They weren't in this: one change unlinks and takes Sam off Pietro's, and one Undo brings both back", async () => {
     const { pietros, venmo, before, sam } = await samPaidForPietros();
     const paid = await d.state();
     const entry = await d.ok({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true });
@@ -68,7 +68,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(openOn(back.ledger, sam)).toBe(0);
   });
 
-  test("Z1 Just unlink: Sam's share stays and he owes it; it's simply his now, and Undo links it again", async () => {
+  test("O1 Just unlink: Sam's share stays and he owes it; it's simply his now, and Undo links it again", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
     const entry = await d.ok({ kind: "unlink", paymentRowId: venmo, share: sam });
     const after = await d.state();
@@ -83,7 +83,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(openOn(back.ledger, sam)).toBe(0);
   });
 
-  test("Z3 taking a share off with a link is only for a share that link made: anything else is refused, and writes nothing", async () => {
+  test("O3 taking a share off with a link is only for a share that link made: anything else is refused, and writes nothing", async () => {
     d = await december(testDb.db);
     // Alex's $70 Venmo is linked to his share of Ticketmaster, which you split yourself.
     const tickets = d.row("tickets");
@@ -97,7 +97,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect((await d.state()).ledger).toEqual(before.ledger);
   });
 
-  test("Z2 making Sam's Venmo Income: They weren't in these takes the shares it made off in the same change; otherwise they stay, owed", async () => {
+  test("O2 making Sam's Venmo Income: They weren't in these takes the shares it made off in the same change; otherwise they stay, owed", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
     const paid = await d.state();
     const kept = await d.ok({ kind: "setType", rowId: venmo, type: "Income" });
@@ -117,7 +117,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(state.ledger.settlements).toEqual(paid.ledger.settlements);
   });
 
-  test("Z10 a split purchase made a Transfer: its history names the link that came loose, the payment's history names the purchase, and the person's page says so", async () => {
+  test("O10 a split purchase made a Transfer: its history names the link that came loose, the payment's history names the purchase, and the person's page says so", async () => {
     d = await december(testDb.db);
     const carota = await d.arrive({ amount: -4500, name: "Via Carota", bankCategory: "FOOD_AND_DRINK", date: "2026-12-20" });
     const venmo = await d.arrive({ amount: 7000, name: "Sam Park", bankCategory: null, date: "2026-12-22", account: "venmo" });
@@ -141,7 +141,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(back.loose[venmo]).toBeUndefined();
   });
 
-  test("Z10 undoing a split after a payback was linked to it: the payback lets go by the same step, flagged and named, never left on a share that's gone", async () => {
+  test("O10 undoing a split after a payback was linked to it: the payback lets go by the same step, flagged and named, never left on a share that's gone", async () => {
     d = await december(testDb.db);
     const carota = await d.arrive({ amount: -4500, name: "Via Carota", bankCategory: "FOOD_AND_DRINK", date: "2026-12-20" });
     const venmo = await d.arrive({ amount: 2250, name: "Sam Park", bankCategory: null, date: "2026-12-22", account: "venmo" });
@@ -158,7 +158,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(check(state.ledger)).toEqual([]);
   });
 
-  test("Z11 a linked payback made a Refund: its links come off by the same step as a new type's, and They weren't in these takes the share it made off too", async () => {
+  test("O11 a linked payback made a Refund: its links come off by the same step as a new type's, and They weren't in these takes the share it made off too", async () => {
     const { pietros, venmo } = await samPaidForPietros();
     const charge = await d.arrive({ amount: -9000, name: "Ugg", bankCategory: null, date: "2026-12-15" });
     const entry = await d.ok({ kind: "refund", rowId: venmo, of: charge, takeShares: true });
@@ -168,7 +168,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(state.loose[venmo]).toBeUndefined();
   });
 
-  test("Z12 a link that comes off any way but Unlink (Make it Income: they still owe) leaves Sam's share simply his: linked again, Unlink asks nothing", async () => {
+  test("O12 a link that comes off any way but Unlink (Make it Income: they still owe) leaves Sam's share simply his: linked again, Unlink asks nothing", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
     const income = await d.ok({ kind: "setType", rowId: venmo, type: "Income" });
     const after = await d.state();
@@ -180,7 +180,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect(await d.refused({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true })).toMatch(/wasn't added by this payment/);
   });
 
-  test("Z10 on another payment's history, a change is named by which row it was made on, by identity, with its day when the names match", async () => {
+  test("O10 on another payment's history, a change is named by which row it was made on, by identity, with its day when the names match", async () => {
     const { pietros, venmo, sam } = await samPaidForPietros();
     const second = await d.arrive({ amount: 500, name: "Sam Park", bankCategory: null, date: "2026-12-25", authorizedDate: "2026-12-24", account: "venmo" });
     await d.ok({ kind: "splitCustom", rowId: pietros, shares: [{ person: ME, amount: -3500 }, { person: d.person("sam"), amount: -2500 }] });
@@ -193,7 +193,7 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     expect((await d.historyShown(venmo)).find((e) => e.id === taken.id)?.on).toBeUndefined();
   });
 
-  test("Z10 a change made on an older version of another row is still named on this one's history, at that row's current version", async () => {
+  test("O10 a change made on an older version of another row is still named on this one's history, at that row's current version", async () => {
     const { pietros, venmo } = await samPaidForPietros();
     const retype = await d.ok({ kind: "setType", rowId: pietros, type: "Transfer" });
     await d.nextVersion(pietros);

@@ -28,8 +28,8 @@ const pietros = (extra: Parameters<typeof row>[0][] = []): Ledger =>
 const samPaysFor = (l: Ledger, amount = 2000, payment = "sam-20") => must(paidBackFor(l, payment, "sam", [{ rowId: "pietros", amount }])).ledger;
 const sam = { rowId: "pietros", person: "sam" };
 
-describe("Z. Undoing a link", () => {
-  test("Z1 Sam wasn't in Pietro's: taking back the share his payback made puts everything exactly as it was", () => {
+describe("O. Undoing a link", () => {
+  test("O1 Sam wasn't in Pietro's: taking back the share his payback made puts everything exactly as it was", () => {
     const before = pietros();
     const paid = samPaysFor(before);
     expect(labelsOf(paid, "pietros").shares).toEqual([
@@ -46,7 +46,7 @@ describe("Z. Undoing a link", () => {
     expect(check(back.ledger)).toEqual([]);
   });
 
-  test("Z1 just unlink: Sam's share stays and he owes it, now simply his (the mark goes)", () => {
+  test("O1 just unlink: Sam's share stays and he owes it, now simply his (the mark goes)", () => {
     const paid = samPaysFor(pietros());
     const out = unlink(paid, "sam-20", sam);
     expect(labelsOf(out, "pietros").shares).toEqual([
@@ -58,7 +58,7 @@ describe("Z. Undoing a link", () => {
     expect(takeBack(out, "sam-20", sam)).toEqual({ ok: false, error: { code: "not-made-by", rowId: "sam-20" } });
   });
 
-  test("Z2 on a split with Alex: what Sam's share took comes back to you, and Alex never pays more", () => {
+  test("O2 on a split with Alex: what Sam's share took comes back to you, and Alex never pays more", () => {
     const l = must(splitEven(pietros(), "pietros", [ME, "alex"])).ledger;
     const paid = samPaysFor(l);
     expect(labelsOf(paid, "pietros").shares).toEqual([
@@ -76,7 +76,7 @@ describe("Z. Undoing a link", () => {
     expect(check(back)).toEqual([]);
   });
 
-  test("Z2 an even split you made with Sam on it re-splits evenly among everyone left", () => {
+  test("O2 an even split you made with Sam on it re-splits evenly among everyone left", () => {
     const paid = samPaysFor(pietros());
     const even = must(splitEven(paid, "pietros", [ME, "alex", "sam"])).ledger;
     expect(labelsOf(even, "pietros").shares.find((s) => s.person === "sam")?.madeBy).toBe("sam-20");
@@ -84,7 +84,7 @@ describe("Z. Undoing a link", () => {
     expect(labelsOf(back, "pietros")).toMatchObject({ mode: "even", shares: [{ person: ME, amount: -3000 }, { person: "alex", amount: -3000 }] });
   });
 
-  test("Z3 only a share the payment made: a share Sam already had (his payback grew it), or another payment's, is never taken back", () => {
+  test("O3 only a share the payment made: a share Sam already had (his payback grew it), or another payment's, is never taken back", () => {
     const had = must(splitCustom(pietros(), "pietros", [{ person: ME, amount: -5000 }, { person: "sam", amount: -1000 }])).ledger;
     const grown = samPaysFor(had);
     expect(labelsOf(grown, "pietros").shares).toEqual([
@@ -105,7 +105,7 @@ describe("Z. Undoing a link", () => {
     expect(labelsOf(back.ledger, "pietros").shares).toEqual([{ person: ME, amount: -6000 }]);
   });
 
-  test("Z4 the mark stays with Sam's share whatever else changes on the row, and follows the payment when it posts", () => {
+  test("O4 the mark stays with Sam's share whatever else changes on the row, and follows the payment when it posts", () => {
     const paid = samPaysFor(pietros());
     // Jordan added and taken off again, Alex's own payback on the same purchase.
     const custom = must(splitCustom(paid, "pietros", [{ person: ME, amount: -3000 }, { person: "sam", amount: -2000 }, { person: "jordan", amount: -1000 }])).ledger;
@@ -127,7 +127,7 @@ describe("Z. Undoing a link", () => {
     expect(must(takeBack(moved, "sam-20-posted", { rowId: "pietros", person: "sam" })).ledger.settlements).toEqual([]);
   });
 
-  test("Z1 random purchases, splits and paybacks: taking back the share a payback made leaves every balance and total as before it", () => {
+  test("O1 random purchases, splits and paybacks: taking back the share a payback made leaves every balance and total as before it", () => {
     fc.assert(
       fc.property(fc.integer({ min: 2, max: 100_000 }), fc.boolean(), fc.nat(), (cost, withAlex, pick) => {
         let l = pietros();
@@ -147,7 +147,7 @@ describe("Z. Undoing a link", () => {
     );
   });
 
-  test("Z12 a mark holds only while its link does: any way the link goes, the share is simply theirs", () => {
+  test("O12 a mark holds only while its link does: any way the link goes, the share is simply theirs", () => {
     const paid = samPaysFor(pietros());
     // The link dropped some other way than unlink (a new type, a refund): the mark goes with it.
     const dropped = withoutStaleMarks({ ...paid, settlements: [] });

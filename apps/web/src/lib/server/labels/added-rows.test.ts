@@ -186,7 +186,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const owedBefore = (await d.view()).owedToYou.total;
 
     const gone = await d.ok({ kind: "deleteRow", rowId: id });
-    // Its history names the payback that came loose (Z10).
+    // Its history names the payback that came loose (O10).
     expect(gone).toMatchObject({ what: "Deleted", before: "Dinner at Lupa · −$60.00 · Dec 12, 2026 · Cash", after: "Alex Chen's $20.00 link came loose" });
     const view = await d.view();
     expect(view.rows.find((r) => r.row.id === id)).toBeUndefined();

@@ -525,4 +525,4 @@ flowchart LR
 | A new type says what comes off | ![](design/unlink/phone-11-retype-links-off.png) | ![](design/unlink/laptop-11-retype-links-off.png) |
 | The share sheet; beside Activity | | ![](design/unlink/laptop-13-share-sheet-question.png) ![](design/unlink/laptop-14-activity-beside.png) |
 
-Tests: Z5–Z11 in `apps/web/e2e/unlink.spec.ts` (phone and laptop); Z1–Z4, Z12 in `packages/ledger/test/unlink.test.ts`; Z1–Z3, Z10–Z12 in `apps/web/src/lib/server/labels/unlink.test.ts`.
+Tests: O5–O11 in `apps/web/e2e/unlink.spec.ts` (phone and laptop); O1–O4, O12 in `packages/ledger/test/unlink.test.ts`; O1–O3, O10–O12 in `apps/web/src/lib/server/labels/unlink.test.ts`.

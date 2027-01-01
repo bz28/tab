@@ -57,7 +57,7 @@ test("a saved change is read back, and the screens see the new view", async () =
   expect(store.getVersion()).toBe(1);
 });
 
-test("Z5 every change a screen can make reaches its action: Unlink on a row's screen, and its question's answer, too", async () => {
+test("O5 every change a screen can make reaches its action: Unlink on a row's screen, and its question's answer, too", async () => {
   actions.unlink.mockResolvedValue(saved);
   actions.readScreen.mockResolvedValue(view);
   const store = createServerStore(view);

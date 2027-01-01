@@ -4,7 +4,7 @@ import { addRows } from "./seed-accounts";
 import { expect, expectFitsWidth, screenshot, test } from "./december";
 
 /**
- * Undoing a link, from wherever it shows (Z5–Z9), at phone and laptop size on a fresh made-up December. Fake data:
+ * Undoing a link, from wherever it shows (O5–O9), at phone and laptop size on a fresh made-up December. Fake data:
  * Pietro's Pizzeria −$60.00 on the card, and a Venmo +$20.00 from Sam Park that said it paid for it ("What did Sam pay
  * you back for?"), which put Sam on Pietro's. Unlinking that asks whether Sam was in it; a plain link just comes off.
  */
@@ -40,7 +40,7 @@ async function shares(page: Page, pietros: string) {
   return (await page.getByTestId("share").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
 }
 
-test("Z5 a payment's screen lists each link with Unlink: Sam wasn't in Pietro's takes him off it in one change, and one Undo brings both back", async ({ page }, testInfo) => {
+test("O5 a payment's screen lists each link with Unlink: Sam wasn't in Pietro's takes him off it in one change, and one Undo brings both back", async ({ page }, testInfo) => {
   const { pietros, venmo } = await samPaidForPietros(page);
   await open(page, `/activity/${venmo}`);
   const link = page.getByTestId("linked-to");
@@ -73,7 +73,7 @@ test("Z5 a payment's screen lists each link with Unlink: Sam wasn't in Pietro's 
   expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$60\.00$/)]);
 });
 
-test("Z6 a purchase's screen shows what paid each share back, with Unlink: Just unlink keeps Sam on it, owing", async ({ page }, testInfo) => {
+test("O6 a purchase's screen shows what paid each share back, with Unlink: Just unlink keeps Sam on it, owing", async ({ page }, testInfo) => {
   const { pietros, venmo } = await samPaidForPietros(page);
   await open(page, `/activity/${pietros}`);
   const sam = page.locator('[data-testid="share"]').filter({ hasText: "Sam Park" });
@@ -105,7 +105,7 @@ test("Z6 a purchase's screen shows what paid each share back, with Unlink: Just 
   await expect(sam.getByTestId("share-status")).toHaveText("Owes $20.00");
 });
 
-test("Z7 a person's page shows what each payment from them is linked to, with Unlink; a link that didn't make the share comes off at once", async ({ page, december }, testInfo) => {
+test("O7 a person's page shows what each payment from them is linked to, with Unlink; a link that didn't make the share comes off at once", async ({ page, december }, testInfo) => {
   await samPaidForPietros(page);
   // Alex's $70 Venmo paid his Ticketmaster share: an ordinary link.
   await open(page, `/people/${december.people["alex"]}`);
@@ -131,7 +131,7 @@ test("Z7 a person's page shows what each payment from them is linked to, with Un
   await expect(page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Pietro's Pizzeria" })).toHaveCount(1);
 });
 
-test("Z8 making Sam's Venmo Income says what happens to its link first, and does it in the same change", async ({ page }, testInfo) => {
+test("O8 making Sam's Venmo Income says what happens to its link first, and does it in the same change", async ({ page }, testInfo) => {
   const { pietros, venmo } = await samPaidForPietros(page);
   await open(page, `/activity/${venmo}`);
   await page.getByRole("radiogroup", { name: "Type" }).getByRole("radio", { name: "Income" }).click();
@@ -152,7 +152,7 @@ test("Z8 making Sam's Venmo Income says what happens to its link first, and does
   expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$60\.00$/)]);
 });
 
-test("Z9 Keep Sam on it: Income takes only the link off, and Sam owes his share; Keep it a Payback changes nothing", async ({ page }) => {
+test("O9 Keep Sam on it: Income takes only the link off, and Sam owes his share; Keep it a Payback changes nothing", async ({ page }) => {
   const { pietros, venmo } = await samPaidForPietros(page);
   await open(page, `/activity/${venmo}`);
   await page.getByRole("radio", { name: "Transfer" }).click();
@@ -165,7 +165,7 @@ test("Z9 Keep Sam on it: Income takes only the link off, and Sam owes his share;
   expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$40\.00$/), expect.stringMatching(/Sam Park Owes \$20\.00/)]);
 });
 
-test("Z10 a split, paid-back purchase made a Transfer says first whose shares go and which payback comes loose; the payment's history and the person's page name it", async ({ page, december }, testInfo) => {
+test("O10 a split, paid-back purchase made a Transfer says first whose shares go and which payback comes loose; the payment's history and the person's page name it", async ({ page, december }, testInfo) => {
   const tickets = december.rows["tickets"];
   await open(page, `/activity/${tickets}`);
   await page.getByRole("radio", { name: "Transfer" }).click();
@@ -190,7 +190,7 @@ test("Z10 a split, paid-back purchase made a Transfer says first whose shares go
   await screenshot(page, testInfo, "unlink/person-loose");
 });
 
-test("Z11 a linked payback made a Refund asks first, and its answer goes on to the charge", async ({ page }) => {
+test("O11 a linked payback made a Refund asks first, and its answer goes on to the charge", async ({ page }) => {
   const { pietros, venmo } = await samPaidForPietros(page);
   await open(page, `/activity/${venmo}`);
   await page.getByRole("radio", { name: "Refund" }).click();
