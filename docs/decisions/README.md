@@ -53,6 +53,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Money in at real size](2026-12-31_money_in_real_size.md) | A payback ticks nothing for you (its open shares newest first); money from no one asks "What's this $500.00?" with Income or a gift first and no purchase list until you say who; "Alex Chen paid you · Zelle"; the main button stays in view |
 | [Review cards, faster](2026-12-31_review_cards_faster.md) | A pre-tick needs more than half of your answered rows at that place ("3 of 4 times"); the category search picks the highlighted match on Enter and creates only when nothing matches, likely ones first; "No category · pick one" and "Still no category"; a tie before the payments it's about |
 | [Property tests are awaited](2026-12-31_property_tests_awaited.md) | Every `fc.assert` is awaited; type-aware lint refuses any floating promise, in source and tests |
+| [Undoing a link](2026-12-31_undoing_a_link.md) | Unlink where each link shows; a share records the payback that made it, so unlinking that asks "was Sam in it?" and can take the share off in the same change |
 
 ## Adding a decision
 

@@ -196,6 +196,23 @@ Saving a purchase is one change, with one Undo: Sean gets a share of the purchas
 
 **Worked example.** Island Grind −$173.65 on your card. Sean Venmos you +$47 with the note "coffee run ☕". The card reads "Sean Diaz", the note shown small. Sean owes nothing, so it asks "What did Sean pay you back for?". Tap Island Grind: $47.00, "Adds up to $47.00 ✓". Save: Sean is added to People, his share of Island Grind is $47.00, linked; your spend on it is $126.65 and Sean is settled.
 
+### Undo a link
+
+A link comes off from wherever it shows, with **Unlink** right there, no sheet: on a payment's screen, **Linked to** lists each link as a line (the purchase, whose share, how much); on a purchase's screen, each share says what paid it back ("Paid back by Sam Park · Venmo · Tue, Dec 22 · $20.00"); on a person's page, each payment from them says what it's linked to; and on the Link and share sheets. It saves at once, with **Undo**, and the balances go back exactly.
+
+A link made by **"What did Sam pay you back for?"** also put Sam on the purchase, and Tab records that on Sam's share (which payment made it), so it knows, never guesses. Unlinking that one asks first: "This payment put Sam on Pietro's Pizzeria. Was Sam in it?"
+
+- **Sam wasn't in this: remove Sam from Pietro's Pizzeria too.** One change unlinks it and takes Sam's share off. What comes back goes where it came from: your part, on a split you set by amount (the payback took it out of yours, so Alex, who was on it all along, never pays more); an even split re-splits evenly among everyone left. Anything else that had paid Sam's share comes loose, to link again.
+- **Just unlink.** The share stays and Sam owes it again; it's simply Sam's now, so unlinking it later asks nothing.
+
+Either is one change with one Undo. The record stays with Sam's share while he's on the purchase, whatever else changes on it (someone added, an amount changed, the charge posting); a payment that posts keeps it too.
+
+**Changing a linked payment's type.** Making Sam's Venmo Income or a Transfer takes its links off, so the row screen says so before saving: "Making it Income takes its link off. That share is owed again: Sam Park · Pietro's Pizzeria $20.00". If the payment put someone on a purchase, it asks the same question: **Make it Income and remove Sam from Pietro's Pizzeria**, or **Make it Income: they still owe**, or Keep it a Payback. One change, one Undo, and nothing is flagged as come loose: you were told. On the Link sheet, a payment that's already linked offers the rest as income, and its type is changed on its own screen, which asks.
+
+Inside To review, before Save, nothing is linked yet: an unsaved link shows as Not saved yet, and you change the answer on its card ([decision](decisions/2026-12-31_undoing_a_link.md)).
+
+**Worked example.** Pietro's Pizzeria −$60.00, just you. Sam Venmos +$20.00; "What did Sam pay you back for?" Pietro's, $20.00: you $40.00, Sam $20.00, linked. Sam says he wasn't there. On the Venmo's screen, Linked to · Pietro's Pizzeria · Sam Park's share · $20.00 · Unlink · "Sam wasn't in this": Pietro's is yours again at $60.00, and the Venmo has "$20.00 left" to link or count as income.
+
 **Who sent it** is read from the row's name, one way for every screen: a Venmo row's name holds its note (`Sean Diaz "coffee run ☕"`), so the person is the text before the first ` "` and the note is what's quoted; a bank's Zelle row names the person in its words ("Zelle from Alex Chen"). The match is a name you told Tab they go by, else their exact name (case and spaces aside); nothing fuzzy, and two people with that name, Tab asks.
 
 **Who is this?** On the money-in card and the Link sheet, the sender shows as the bank wrote it. Tab knows them: "Sam P is Sam Park · Change" (or "From Sam Park" for their own name). It doesn't: "From Sam P, as the bank wrote it. Who is this?", a search of your people, and **Add "Sam P" as a new person** (type another name first to add them by it). Saving the payback (Save, for an answer in To review) remembers that "Sam P" is Sam Park, in the same change, with its Undo; the next payment from "Sam P" is his by itself. One person per name: pick someone else for it and the name moves. A person's page lists the names they go by, each with Remove. A bank's own words ("Mobile deposit") are never remembered or offered as a person ([decision](decisions/2026-12-31_sender_names.md)).
@@ -435,7 +452,7 @@ You can link from a transaction or from a person. Categories have their own scre
 ### Smaller flows
 
 - **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (No category unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
-- **Unlink:** remove a link on the transaction, and the balances go back.
+- **Unlink:** right where the link shows, and the balances go back (see "Undo a link").
 - **Login expired:** a Reconnect button shows on Accounts (and Home says so), and nothing is lost.
 - **A sync that fails** says so on its accounts, why in plain words and when Tab last tried, and Home and Activity say so too, until a sync works. Plaid or the bank having a moment: "Couldn't sync", Retry, and Tab tries again on its own. A login that can't sync again (Tab can't read its saved access, or Plaid no longer has it): "Can't sync any more", with Disconnect. "Up to date" means a sync worked in the last day; otherwise it says when the last one did ([decision](decisions/2026-12-30_login_state.md)).
 - **Disconnect always works**, even with Plaid down: Tab stops syncing and gives up its access at Plaid (if Plaid is down, it keeps trying each day until Plaid takes it); its payments stay unless you choose to delete them, and the sheet says which before you confirm.

@@ -391,3 +391,17 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | Z1 | A random-case test whose property fails (one of Alex's splits a cent over its row) | That test fails, with the split that broke it; `fc.assert` without `await`, or any other promise left unhandled, is a lint error in the ledger, the web app and their tests |
+
+**Z. Undoing a link** ([decision](decisions/2026-12-31_undoing_a_link.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| Z1 | Pietro's Pizzeria −$60.00, just you; Sam's +$20.00 "paid back for" it; then unlink, as "Sam wasn't in this" and as "Just unlink"; random purchases and splits | Sam's share says which payment made it (stored and read back); "wasn't in this" is one change: no link, Pietro's yours at $60.00, the Venmo $20.00 left, every balance and total as before the payback, and one Undo brings back both; "Just unlink" keeps Sam owing $20.00, and the share is simply his (asks nothing next time) |
+| Z2 | The same on a purchase split evenly with Alex; an even split you made with Sam on it; making the Venmo Income | Sam's $20.00 goes back to you, Alex stays $30.00 (removing Sam the usual way would make Alex $40.00); an even split re-splits among everyone left; Income with "remove Sam" takes the share off in the same change, without it Sam owes $20.00; either undoes in one step |
+| Z3 | Unlink-and-remove on a share the payment didn't make (Alex's Venmo on Ticketmaster, which you split; a share Sam had that his payback grew; Sam's second payment to the share his first made) | Refused in words, nothing written; the second payment's unlink keeps the first's record; taking the first back leaves the second's link loose, to link again |
+| Z4 | Sam's marked share when Jordan is added and taken off, when Alex pays for the same purchase, when the purchase posts, when Sam's Venmo posts | The record stays with Sam's share; a posted payment carries it |
+| Z5 | Sam's Venmo's screen | Linked to lists Pietro's Pizzeria · Sam Park's share · $20.00 · Unlink; Unlink asks "This payment put Sam on Pietro's Pizzeria. Was Sam in it?"; "Sam wasn't in this" saves, Undo brings it back; fits at phone and laptop, light and dark |
+| Z6 | Pietro's screen | Sam's share says "Paid back by Sam Park · Venmo · date · $20.00", the payment a link; Just unlink: Sam owes $20.00; linked and unlinked again, nothing is asked |
+| Z7 | Alex's and Sam's pages | Each payment says what it's linked to, with Unlink; Alex's Ticketmaster link comes off at once; Sam's asks, removes him from Pietro's, and the notice's Undo brings it back |
+| Z8 | Sam's Venmo made Income on its screen | Before saving, it says the link comes off and Sam's share of Pietro's is owed again, and that the payment put Sam on it; "Make it Income and remove Sam from Pietro's Pizzeria" does both in one change, nothing flagged as come loose |
+| Z9 | Transfer, then Keep it a Payback; Income, Make it Income: they still owe | Nothing changes; then only the link comes off and Sam owes $20.00 |
