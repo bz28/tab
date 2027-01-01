@@ -19,6 +19,7 @@ export function SignInForm() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
+  /** Never rejects: a failed attempt (thrown or answered) is said in words, so the buttons don't wait on it. */
   async function run(attempt: () => Promise<Result>) {
     setBusy(true);
     setNotice("");
@@ -50,7 +51,7 @@ export function SignInForm() {
   if (mode === "sign-in") {
     return (
       <div className="flex w-full flex-col items-center gap-3">
-        <Button size="lg" className="w-full" disabled={busy} onClick={() => run(() => authClient.signIn.passkey())}>
+        <Button size="lg" className="w-full" disabled={busy} onClick={() => void run(() => authClient.signIn.passkey())}>
           <ScanFace className="size-5" aria-hidden />
           Sign in with Face ID / Touch ID
         </Button>
@@ -70,7 +71,7 @@ export function SignInForm() {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         const body = { name: form.get("name"), email: form.get("email"), code: form.get("code") };
-        run(async () => {
+        void run(async () => {
           // Step 1 checks the invite code in a POST body (never a URL); step 2 makes the passkey.
           const started = await authClient.$fetch("/sign-up/start", { method: "POST", body });
           if (started.error) return started;

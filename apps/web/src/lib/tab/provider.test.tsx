@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, test, vi } from "vitest";
+import { expect, test, vi, type Mock } from "vitest";
 
 import type { TabView } from "@/lib/tab/screen";
+
+/** A mocked server action: every one answers with a promise, so what a mock gives back is one too. */
+type ServerAction = Mock<(...args: never[]) => Promise<unknown>>;
 
 // Every server action, stood in for (the real list, so a new action never needs adding here).
 vi.mock("@/lib/server/labels/actions", async (real) => Object.fromEntries(Object.keys(await real<object>()).map((n) => [n, vi.fn()])));
@@ -28,7 +31,7 @@ test("a new view from the server (router.refresh after Accounts deletes rows) re
 });
 
 test("M7 a draft saved while a refresh is on its way stays: the new server render is read into the same store", async () => {
-  const { saveDraft } = (await import("@/lib/server/labels/actions")) as unknown as { saveDraft: ReturnType<typeof vi.fn> };
+  const { saveDraft } = (await import("@/lib/server/labels/actions")) as unknown as { saveDraft: ServerAction };
   let finish: (v: unknown) => void = () => {};
   saveDraft.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
   const withRow = () =>
@@ -67,7 +70,7 @@ test("M7 a draft saved while a refresh is on its way stays: the new server rende
 });
 
 test("U2 leaving the page while an answer is on its way to the server asks first, on any screen (not only To review)", async () => {
-  const { clearDraft } = (await import("@/lib/server/labels/actions")) as unknown as { clearDraft: ReturnType<typeof vi.fn> };
+  const { clearDraft } = (await import("@/lib/server/labels/actions")) as unknown as { clearDraft: ServerAction };
   let finish: (v: unknown) => void = () => {};
   clearDraft.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
   const got: { store: ReturnType<typeof useTabStore> | null } = { store: null };

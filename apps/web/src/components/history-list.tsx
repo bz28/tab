@@ -82,10 +82,7 @@ export function HistoryList({
                 type="button"
                 aria-label={`Undo ${entry.what.toLowerCase()}: ${entry.after}`}
                 className="tap h-10 shrink-0 rounded-md px-3 text-caption font-medium text-link hover:bg-accent"
-                onClick={async () => {
-                  const outcome = await store.undo(entry.id);
-                  setError(outcome.ok ? "" : outcome.error);
-                }}
+                onClick={() => void store.undo(entry.id).then((outcome) => setError(outcome.ok ? "" : outcome.error))}
               >
                 Undo
               </button>

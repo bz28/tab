@@ -2,10 +2,13 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { floatingPromises } from "../../eslint.config.mjs";
 
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
+  // Every promise is awaited or handled (the root config says why).
+  floatingPromises,
   // Allow intentionally unused args/vars prefixed with an underscore.
   {
     rules: {
