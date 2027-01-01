@@ -151,7 +151,7 @@ export function SpendCard({
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount)}`}>
-        <CardHead name={row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={view.knownAs ? `${row.name} → ${view.knownAs}` : row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         <div className="flex flex-col gap-3">
           <PeoplePicker

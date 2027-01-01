@@ -34,6 +34,7 @@ export function RowItem({ view, href, selected }: { view: RowView; href: string;
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-medium">
             {row.name}
+            {view.knownAs && <span className="font-normal text-muted-foreground"> → {view.knownAs}</span>}
             {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
           </span>
           <span className="flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">

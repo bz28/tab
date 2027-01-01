@@ -8,6 +8,8 @@ import {
   ME,
   NEW_YORK,
   purchaseDate,
+  rememberedAs,
+  sameName,
   type Account,
   type CategoryId,
   type Counted,
@@ -31,6 +33,8 @@ export interface RowView extends SavedRow {
   asBankLabeled: boolean;
   /** A bank row that's the same money as `pairedWith`: listed (tagged "counted once"), and out of your totals. */
   hidden: boolean;
+  /** Who the Venmo or Zelle name on it is, when you told Tab ("Sam P" is Sam Park): shown beside it, "Sam P → Sam Park". */
+  knownAs: string | null;
 }
 
 // ---------------------------------------------------------------- categories
@@ -78,7 +82,19 @@ export function rowView(view: Pick<Rows, "state">, saved: SavedRow): RowView {
     bankGuess: row.bankCategory ? bankWords(row.bankCategory) : null,
     asBankLabeled: row.beforeTab && !saved.reviewed,
     hidden: row.id in state.pairs,
+    knownAs: knownAs(state, row),
   };
+}
+
+/**
+ * The person a row's Venmo or Zelle name is remembered as (`rememberedAs`, the one rule money in matches by), when
+ * it isn't already their own name: "Sam P" → Sam Park, either way the money went. Nothing fuzzy, nothing guessed.
+ */
+export function knownAs(state: TabState, row: Row): string | null {
+  if (!row.party) return null;
+  const id = rememberedAs(state.ledger, row.party);
+  const person = id ? state.ledger.people.find((p) => p.id === id) : undefined;
+  return person && !sameName(person.name, row.party) ? person.name : null;
 }
 
 export const rowById = (view: Rows, id: string): RowView | undefined => {

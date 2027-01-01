@@ -296,6 +296,7 @@ function ActivityRow({
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate font-medium">
               {row.name}
+              {view.knownAs && <span className="font-normal text-muted-foreground"> → {view.knownAs}</span>}
               {row.venmoNote && <span className="font-normal text-muted-foreground"> · “{row.venmoNote}”</span>}
             </span>
             {/* A phone's second line: account, category and who it's split with. On a laptop each is a column. */}
