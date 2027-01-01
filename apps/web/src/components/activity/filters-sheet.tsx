@@ -191,8 +191,8 @@ function FiltersForm({ filters, tab, onApply }: { filters: Filters; tab: TabView
 }
 
 /**
- * When: Any time, This week, Last week, This month, Last month, This year (the same periods as Home's), or
- * any days in the From and To boxes. Used by Filters and by Activity's date chip.
+ * When: Any time, This week, Last week, Last 30 days, This month, Last month, This year, Last year (the weeks, months
+ * and years are Home's own periods), or any days in the From and To boxes. Used by Filters and by Activity's date chip.
  */
 export function DatesField({
   from,

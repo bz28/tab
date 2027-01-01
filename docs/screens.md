@@ -387,7 +387,7 @@ Activity a month at a time: a sticky header per month with what it cost you (tap
 
 ```mermaid
 flowchart LR
-  A["Activity<br/>“uber” · Last month · 4 payments · Nov 3 – Nov 28"] -->|date chip| D["Dates<br/>This week · Last week · This month · Last month · This year · From/To"]
+  A["Activity<br/>“uber” · Last month · 4 payments · Nov 3 – Nov 28"] -->|date chip| D["Dates<br/>This week · Last week · Last 30 days · This month · Last month · This year · Last year · From/To"]
   A -->|"December 2026 ▾"| M["Jump to a month<br/>by year, with counts"]
   M -->|"Mar 2025"| A
   A -->|"phone: tap a row"| R["Row screen"]

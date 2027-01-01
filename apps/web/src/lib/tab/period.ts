@@ -2,7 +2,7 @@
  * The period Home shows: a week, a month, a quarter, a year or a custom range,
  * kept in the address (`?p=quarter&from=2026-10-01`) so Back and a shared link
  * land on the same numbers, and the date presets Activity offers (This week,
- * Last month…), which are these same periods. Calendar days only
+ * Last month…): these same periods, and the last 30 days. Calendar days only
  * (`YYYY-MM-DD`, New York time); no money here. A week runs Sunday to Saturday.
  */
 import { daysBetween, isLocalDate, type LocalDate } from "@tab/ledger";
