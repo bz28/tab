@@ -88,7 +88,7 @@ export function BottomBar() {
                       aria-hidden
                       className="absolute -top-1.5 left-3.5 min-w-5 rounded-full bg-attention-soft px-1.5 text-center text-[0.6875rem] leading-5 font-semibold text-attention tabular-nums"
                     >
-                      {count > 99 ? "99+" : count}
+                      {count > 99 ? `${formatCount(99)}+` : formatCount(count)}
                     </span>
                   )}
                 </span>
