@@ -435,3 +435,34 @@ test("AA7 more on a purchase than the write path takes is said by the button bef
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("AA7 on a purchase with a refund, more than what the sender owes on it is said before Save, as the write path would refuse it", async () => {
+  const onAsked = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // Alex owes $20.00 on Carbone, which has a refund; your part is $40.00. $50.00 came in; $30.00 typed on it.
+  const carbone = { ...purchase("cb", "Carbone"), amount: 6000, yours: 4000, owedBy: { alex: 2000 }, refunded: true };
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor
+          payment={{ id: "p", name: "Alex Chen", left: 5000, date: "2026-12-31" }}
+          sender={{ person: "alex" }}
+          purchases={[carbone]}
+          balances={[]}
+          people={[{ id: "alex", name: "Alex Chen" }]}
+          onAsked={onAsked}
+          inQueue
+          initial={{ picked: [{ id: "cb", text: "30.00" }] }}
+        />
+      </TodayProvider>,
+    ),
+  );
+  const last = onAsked.mock.calls.at(-1)?.[0];
+  expect(last).toMatchObject({ problem: "That's $10.00 more than Alex owes on Carbone: it has a refund, so a bigger share is set on its own screen", picked: true });
+  expect(last).not.toHaveProperty("change");
+  await act(async () => root.unmount());
+  el.remove();
+});
+

@@ -187,15 +187,19 @@ export function PaidBackFor({
   const total = amounts.reduce<number>((sum, a) => sum + (a ?? 0), 0);
   const short = payment.left - total;
 
-  // More on one purchase than the write path takes (`paidBackFor`: what they owe on it plus your own part; a balance from
-  // before Tab, what's open on it): said here, by the button, before Save, never as a refusal after it.
+  // More on one pick than the write path takes, by its rules (`paidBackFor`): on a purchase, what they owe on it plus your
+  // own part, or on one with a refund only what they owe (a bigger share is set on its own screen); on a balance from
+  // before Tab, what's open on it. Said here, by the button, before Save, never as a refusal after it.
   const tooMuch = live.reduce<string | null>((said, p, i) => {
     const item = byId.get(p.id);
     if (said || !item || item.newBalance) return said;
-    const most = item.balanceId ? item.owed : item.owed + item.yours;
+    const refunded = !item.balanceId && !!item.purchase?.refunded;
+    const most = item.balanceId || refunded ? item.owed : item.owed + item.yours;
     const over = (amounts[i] ?? 0) - most;
     if (over <= 0) return null;
-    return item.balanceId ? `That's ${formatCents(over)} more than ${owedBeforeTab(first)}` : `That's ${formatCents(over)} more than your part of ${item.name}`;
+    if (item.balanceId) return `That's ${formatCents(over)} more than ${owedBeforeTab(first)}`;
+    if (refunded) return `That's ${formatCents(over)} more than ${first} owes on ${item.name}: it has a refund, so a bigger share is set on its own screen`;
+    return `That's ${formatCents(over)} more than your part of ${item.name}`;
   }, null);
   let answer: { change: Change; words: string } | { problem: string };
   const bad = live.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
