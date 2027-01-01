@@ -77,6 +77,8 @@ const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>
   deletePerson: actions.deletePerson,
   // "It's handled" on one loose flag.
   dismissLoose: actions.dismissLoose,
+  // "It's handled" on a payback through a row the bank dropped.
+  takeOffDropped: actions.takeOffDropped,
 };
 
 /**
@@ -98,14 +100,14 @@ export function useSave() {
    * words). `errorHere`: the caller shows that next to what was tapped (the people picker's Add, a sheet on People),
    * so the notice doesn't say it a second time.
    */
-  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false): Promise<ChangeResult> => {
+  const send = async (run: () => Promise<ChangeResult>, words: string, errorHere = false, offerUndo = true): Promise<ChangeResult> => {
     setSaving(true);
     try {
       const result = await run();
       if (!result.ok) {
         if (!errorHere) setNotice({ text: result.error, error: true });
       } else {
-        setNotice({ text: words, ...(result.entry ? { undo: result.entry.id } : {}) });
+        setNotice({ text: words, ...(result.entry && offerUndo ? { undo: result.entry.id } : {}) });
         startReading(() => router.refresh());
       }
       return result;
@@ -120,10 +122,11 @@ export function useSave() {
     }
   };
 
-  const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => {
+  /** `undo: false`: a save Undo can't put back (what's through a row the bank dropped), so the notice offers none. */
+  const save = (change: Change, words: string, { errorHere = false, undo = true }: { errorHere?: boolean; undo?: boolean } = {}) => {
     const { kind, ...input } = change;
     const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
-    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words, errorHere);
+    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words, errorHere, undo);
   };
   const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 

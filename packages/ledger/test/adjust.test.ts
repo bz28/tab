@@ -168,9 +168,11 @@ describe("Carrying a pending row over (round 1 fixes)", () => {
     expect(check(markRemoved(ledger, "pp"))).toEqual([]);
   });
 
-  test("a link from a removed payment is a problem check() reports", () => {
+  test("a link from a removed payment counts nowhere (the share it paid is open again), and check() reports it", () => {
     const l0 = must(linkToShares(dinnerWithPendingPay(5000), "pp", [{ share: { rowId: "dinner", person: "alex" } }])).ledger;
-    expect(check(markRemoved(l0, "pp"))).toEqual([{ code: "link-from-gone-payment", paymentRowId: "pp" }]);
+    const gone = markRemoved(l0, "pp");
+    expect(openOn(gone, { rowId: "dinner", person: "alex" })).toBe(3333);
+    expect(check(gone)).toEqual([{ code: "link-from-gone-payment", paymentRowId: "pp" }]);
   });
 
   test("carryOver twice changes nothing", () => {

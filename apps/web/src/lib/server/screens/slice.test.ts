@@ -1,4 +1,6 @@
+import { schema as s, withUser } from "@tab/db";
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
+import { inArray } from "drizzle-orm";
 import { effectiveLabels, indexLedger, leftOnPayment, ME, NEW_YORK, openOn, openSharesOf, refundsOf, settledOn, suggestPayback, type RowId } from "@tab/ledger";
 import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -176,3 +178,31 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
     );
   });
 });
+
+describe.skipIf(!serverUrl)("V8 a screen's slice holds the rows the bank dropped that its paybacks go through", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+  beforeAll(async () => (testDb = await createTestDatabase(serverUrl ?? "")));
+  afterAll(async () => testDb?.drop());
+
+  test("V8 a payback linked to a purchase the bank then dropped, and one from a payment it dropped: every slice reads them as the whole state does", async () => {
+    const d = await december(testDb.db);
+    // Alex's Venmo pays his share of Ticketmaster and of the tacos; then the bank drops Ticketmaster, and Sam's Venmo that paid Whole Foods.
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-150"), picks: [{ share: d.share("tickets", "alex") }, { share: d.share("dinner-tacos", "alex") }] });
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-sam-jan2"), picks: [{ share: d.share("whole-foods", "sam"), amount: 1000 }] });
+    await withUser(testDb.db, d.userId, (tx) => tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, [d.row("tickets"), d.row("venmo-sam-jan2")])));
+    const tab = await d.view();
+    const keys: ScreenKey[] = [{ screen: "home", period: periodAround("month", "2026-12-15") }, { screen: "activity", query: "", rows: 150, beside: null }, ...tab.rows.map((r): ScreenKey => ({ screen: "row", rowId: r.row.id }))];
+    for (const key of keys) {
+      const view = screenOf(tab, key, TODAY);
+      for (const row of view.state.ledger.rows) expect(rowFacts(view.state, row.id), `${JSON.stringify(key)} ${row.name}`).toEqual(rowFacts(tab.state, row.id));
+      if (key.screen === "row") expect(rowSheet(view.state, key.rowId), key.rowId).toEqual(rowSheet(tab.state, key.rowId));
+    }
+    // The tacos' screen holds the Venmo, and Ticketmaster behind it: what says that part of the Venmo counts nowhere.
+    const tacos = screenOf(tab, { screen: "row", rowId: d.row("dinner-tacos") }, TODAY).state.ledger.rows.map((r) => r.id);
+    expect(tacos).toEqual(expect.arrayContaining([d.row("venmo-alex-150"), d.row("tickets")]));
+  });
+});
+

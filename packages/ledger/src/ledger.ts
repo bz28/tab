@@ -183,6 +183,31 @@ export function refundsOf(ledger: Ledger, rowId: RowId): Row[] {
   return ledger.rows.filter((r) => refundedBy(ledger, r) === rowId);
 }
 
+/**
+ * Whether a settlement counts: not while a row it goes through was dropped by the bank. Its share's row (a starting
+ * balance has none), and for a link the payment it came from too. The one definition of what's paid back: what's
+ * settled on a share, what's linked from a payment, a person's card and every check read it. A settlement that
+ * doesn't count stays where it is, so it counts again when the bank sends the dropped row under a new id
+ * (`carryOver` moves it there), and screens flag it (`droppedSettlements`). A row that isn't in the ledger at all
+ * isn't dropped: a screen's slice leaves out rows it doesn't show (and keeps every dropped one a settlement it holds
+ * goes through), and a whole ledger never has a settlement on a missing row (`check`, and the write path's checks).
+ */
+export function settlementCounts(s: Settlement, row: (rowId: RowId) => Row | undefined): boolean {
+  const live = (rowId: RowId) => row(rowId)?.removed !== true;
+  if ("rowId" in s.share && !live(s.share.rowId)) return false;
+  return s.kind !== "link" || live(s.paymentRowId);
+}
+
+/**
+ * Settlements that don't count because the bank dropped a row they go through (`settlementCounts`): a payback linked to a
+ * purchase the bank dropped, a purchase paid back by a payment the bank dropped (a reversed Zelle), or cash on a
+ * purchase the bank dropped. What they settled is open again, and what they linked is "$X left" again; screens
+ * show each so you can relink it. On me isn't listed: it moved your own spend on a row that counts nowhere now.
+ */
+export function droppedSettlements(ledger: Ledger, at: LedgerIndex = indexLedger(ledger)): Exclude<Settlement, { kind: "onMe" }>[] {
+  return ledger.settlements.filter((s): s is Exclude<Settlement, { kind: "onMe" }> => s.kind !== "onMe" && !settlementCounts(s, at.row));
+}
+
 /** A share's key: one per row and person, or per starting balance. */
 export const refKey = (ref: ShareRef) => ("startingBalanceId" in ref ? `b:${ref.startingBalanceId}` : `r:${ref.rowId}:${ref.person}`);
 
@@ -206,7 +231,7 @@ export const scanLedger = (ledger: Ledger): LedgerIndex => ({
   row: (rowId) => findRow(ledger, rowId),
   refundsOf: (rowId) => refundsOf(ledger, rowId),
   settledOn: (ref) => settledOn(ledger, ref),
-  linkedFrom: (paymentRowId) => sum(ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId).map((s) => s.amount)),
+  linkedFrom: (paymentRowId) => sum(ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId && settlementCounts(s, (id) => findRow(ledger, id))).map((s) => s.amount)),
 });
 
 export function indexLedger(ledger: Ledger): LedgerIndex {
@@ -223,12 +248,14 @@ export function indexLedger(ledger: Ledger): LedgerIndex {
   }
   const settled = new Map<string, Cents>();
   const linked = new Map<RowId, Cents>();
+  const row = (rowId: RowId) => rows.get(rowId);
   for (const s of ledger.settlements) {
+    if (!settlementCounts(s, row)) continue;
     settled.set(refKey(s.share), (settled.get(refKey(s.share)) ?? 0) + s.amount);
     if (s.kind === "link") linked.set(s.paymentRowId, (linked.get(s.paymentRowId) ?? 0) + s.amount);
   }
   return {
-    row: (rowId) => rows.get(rowId),
+    row,
     refundsOf: (rowId) => refunds.get(rowId) ?? [],
     settledOn: (ref) => settled.get(refKey(ref)) ?? 0,
     linkedFrom: (paymentRowId) => linked.get(paymentRowId) ?? 0,
@@ -266,9 +293,13 @@ export function refundedOn(ledger: Ledger, ref: { rowId: RowId; person: PersonId
   return sum(at.refundsOf(ref.rowId).map((r) => ledger.labels[r.id]?.shares.find((s) => s.person === ref.person)?.amount ?? 0));
 }
 
+/** What counts as settled on a share (`settlementCounts`): linked, paid in cash or put on you. */
 export function settledOn(ledger: Ledger, ref: ShareRef): Cents {
-  return sum(ledger.settlements.filter((s) => sameRef(s.share, ref)).map((s) => s.amount));
+  return sum(countingOn(ledger, ref).map((s) => s.amount));
 }
+
+/** The settlements on a share that count (`settlementCounts`), in ledger order. */
+const countingOn = (ledger: Ledger, ref: ShareRef) => ledger.settlements.filter((s) => sameRef(s.share, ref) && settlementCounts(s, (id) => findRow(ledger, id)));
 
 /**
  * How a share was settled, by kind: paid back (linked, or paid in cash) and
@@ -276,7 +307,7 @@ export function settledOn(ledger: Ledger, ref: ShareRef): Cents {
  * never reads as "paid back".
  */
 export function settledBy(ledger: Ledger, ref: ShareRef): { paidBack: Cents; onMe: Cents } {
-  const mine = ledger.settlements.filter((s) => sameRef(s.share, ref));
+  const mine = countingOn(ledger, ref);
   return {
     paidBack: sum(mine.filter((s) => s.kind !== "onMe").map((s) => s.amount)),
     onMe: sum(mine.filter((s) => s.kind === "onMe").map((s) => s.amount)),
@@ -330,7 +361,14 @@ export function trimSettlements(ledger: Ledger, rowIds: readonly RowId[]): { led
   const loose = new Set<Settlement>();
   for (const ref of new Set(ledger.settlements.map((s) => s.share))) {
     if (!("rowId" in ref) || !rowIds.includes(ref.rowId)) continue;
-    const onShare = ledger.settlements.filter((s) => sameRef(s.share, ref) && !loose.has(s));
+    // A share that's gone lets go of everything on it, what counts nowhere too: a settlement is always on a share.
+    const row = findRow(ledger, ref.rowId);
+    if (!row || !effectiveLabels(ledger, row).shares.some((s) => s.person === ref.person)) {
+      for (const s of ledger.settlements) if (sameRef(s.share, ref)) loose.add(s);
+      continue;
+    }
+    // Only what counts holds a share (`settlementCounts`): a payback from a payment the bank dropped holds nothing.
+    const onShare = countingOn(ledger, ref).filter((s) => !loose.has(s));
     let settled = sum(onShare.map((s) => s.amount));
     const owed = owedOn(ledger, ref);
     for (const s of onShare.reverse()) {
@@ -351,7 +389,8 @@ export function trimSettlements(ledger: Ledger, rowIds: readonly RowId[]): { led
  */
 export function trimPayment(ledger: Ledger, paymentRowId: RowId): { ledger: Ledger; loose: Settlement[] } {
   const amount = Math.max(0, findRow(ledger, paymentRowId)?.amount ?? 0);
-  const links = ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId);
+  // Only what counts uses the payment (`settlementCounts`): a link to a purchase the bank dropped uses none of it.
+  const links = ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === paymentRowId && settlementCounts(s, (id) => findRow(ledger, id)));
   let linked = sum(links.map((s) => s.amount));
   const loose = new Set<Settlement>();
   for (const s of [...links].reverse()) {

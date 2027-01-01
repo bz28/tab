@@ -54,9 +54,7 @@ export function LooseCard({
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         {item.words}
       </p>
-      <p className="text-caption text-muted-foreground">
-        No total changes on its own: relink it, or say it&apos;s handled.
-      </p>
+      <p className="text-caption text-muted-foreground">{item.note}</p>
       <div className="flex flex-wrap gap-2">
         {item.relink && (
           <SheetLink
@@ -66,13 +64,15 @@ export function LooseCard({
             Relink it
           </SheetLink>
         )}
-        <button
-          type="button"
-          onClick={() => onHandled(item)}
-          className="tap press inline-flex h-10 w-fit items-center rounded-full px-4 font-medium text-attention hover:bg-card"
-        >
-          It&apos;s handled
-        </button>
+        {item.handled && (
+          <button
+            type="button"
+            onClick={() => onHandled(item)}
+            className="tap press inline-flex h-10 w-fit items-center rounded-full px-4 font-medium text-attention hover:bg-card"
+          >
+            It&apos;s handled
+          </button>
+        )}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@
  * rule on the result and turns it into patches.
  */
 import {
+  droppedSettlements,
   ADDED_ROW_TYPES,
   applyRefund,
   asIsType,
@@ -73,6 +74,8 @@ import {
   markReviewed,
   moveRowSlots,
   personName,
+  droppedWords,
+  refWords,
   withLedger,
 } from "./plan-parts";
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type TabState, type Who } from "./state";
@@ -142,6 +145,12 @@ export type Change =
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
   | { kind: "dismissLoose"; rowId: RowId; item: Loose }
+  /**
+   * "It's handled" on a payback through a row the bank dropped (`droppedSettlements`): that one settlement comes off,
+   * nothing else (a payment another way keeps its other pieces exactly, and goes when it was its last). No number
+   * moves: it already counts nowhere. Refused on a settlement that counts.
+   */
+  | { kind: "takeOffDropped"; settlement: "link" | "cash"; share: ShareRef; paymentRowId?: RowId | undefined; cashPaymentId?: string | undefined }
   // Categories
   | { kind: "createCategory"; name: string; parentId: CategoryId | null; color: CategoryColor }
   | { kind: "renameCategory"; id: CategoryId; name: string }
@@ -201,16 +210,6 @@ export interface Planned {
 // ---------------------------------------------------------------- helpers
 
 /** "Alex Chen's share of Los Tacos", or with an amount "Alex Chen's $20.00 on Los Tacos". */
-function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
-  if ("startingBalanceId" in ref) {
-    const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
-    const whose = b ? `${personName(state, b.person)}'s` : "a";
-    return amount === undefined ? `${whose} starting balance` : `${whose} ${money(amount)} starting balance`;
-  }
-  const row = findRow(state.ledger, ref.rowId);
-  const whose = `${personName(state, ref.person)}'s`;
-  return amount === undefined ? `${whose} share of ${row?.name ?? "a row"}` : `${whose} ${money(amount)} on ${row?.name ?? "a row"}`;
-}
 
 /**
  * The pair a new type would break, if any: a pair holds while its hidden row is a Transfer, and its counted row
@@ -765,6 +764,22 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const what = change.item.kind === "refund" ? "a refund whose charge changed" : `${refWords(state, change.item.share)} ${money(change.item.amount)}`;
       return { next: { ...state, loose }, what: "Handled", before: `came loose: ${what}`, after: "handled", entityId: change.rowId, rowId: change.rowId, loose: [] };
     }
+    case "takeOffDropped": {
+      const same = (x: Settlement) =>
+        x.kind === change.settlement &&
+        sameRef(x.share, change.share) &&
+        (x.kind !== "link" || x.paymentRowId === change.paymentRowId) &&
+        (x.kind !== "cash" || x.cashPaymentId === change.cashPaymentId);
+      const found = ledger.settlements.find(same);
+      if (!found) return "That's already handled";
+      const dropped = droppedSettlements(ledger).find((x) => x === found);
+      if (!dropped) return "That still counts: unlink it instead";
+      const next = withLedger(state, { ...ledger, settlements: ledger.settlements.filter((x) => x !== found) });
+      // In the history of the row still here (the payment, or for cash the purchase): where the flag was.
+      const rowId = found.kind === "link" ? found.paymentRowId : "rowId" in found.share ? found.share.rowId : undefined;
+      // In the words of the flag it answers (`droppedWords`).
+      return { next, what: "Handled", before: droppedWords(state, dropped), after: "taken off", entityId: rowId ?? "", ...(rowId ? { rowId } : {}), loose: [] };
+    }
     case "pickTie": {
       const row = editableRow(state, change.rowId);
       if (typeof row === "string") return row;
@@ -1056,11 +1071,9 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
   if (from.id === into.id) return "Pick a different category to merge into";
   if (into.parentId === from.id) return `${into.name} sits under ${from.name}; move it out first`;
   if (into.archived) return `${into.name} is archived: bring it back to merge into it`;
-  const labels = { ...ledger.labels };
-  for (const row of ledger.rows) {
-    const l = effectiveLabels(ledger, row);
-    if (l.categoryId === from.id) labels[row.id] = { ...l, categoryId: into.id };
-  }
+  // Rows you labeled move by their labels. A row as the bank labeled it moves with the bank's map below (its
+  // category is worked out from the map: `withBankMap`), so it stays as is: nothing of yours is written on it.
+  const labels = Object.fromEntries(Object.entries(ledger.labels).map(([id, l]) => [id, l.categoryId === from.id ? { ...l, categoryId: into.id } : l]));
   const bankMap = Object.fromEntries(Object.entries(state.bankMap).map(([name, id]) => [name, id === from.id ? into.id : id]));
   const newParent = into.parentId ? null : into.id;
   const categories = state.categories.map((c) => {
@@ -1068,6 +1081,7 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
     if (!c.mergedInto && c.parentId === from.id) return { ...c, parentId: newParent };
     return c;
   });
-  const next = withLedger({ ...state, bankMap, categories }, { ...ledger, labels });
+  const mapped = withBankMap({ ...state, categories }, bankMap);
+  const next = withLedger(mapped, { ...mapped.ledger, labels });
   return { next, what: "Merged", before: from.name, after: into.name, entityId: from.id, loose: [] };
 }

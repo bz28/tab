@@ -63,14 +63,24 @@ export function periodAround(kind: Exclude<PeriodKind, "custom">, day: LocalDate
 
 const isDay = (value: string | null): value is LocalDate => value !== null && isLocalDate(value);
 
+/**
+ * Days from the address, the one reader Home's custom period and Activity's dates share: each end a real day or
+ * none ("2026-02-31" is none), and the earlier day first, whichever order they came in (the Dates sheet takes
+ * either).
+ */
+export function dayRange(from: string | null, to: string | null): { from: LocalDate | null; to: LocalDate | null } {
+  const a = isDay(from) ? from : null;
+  const b = isDay(to) ? to : null;
+  return a !== null && b !== null && b < a ? { from: b, to: a } : { from: a, to: b };
+}
+
 /** The period in the address; this month (by `today`) when it names none or names one that isn't a real day. */
 export function periodFrom(params: URLSearchParams, today: LocalDate): Period {
   const kind = periodKinds.find((k) => k.value === params.get("p"))?.value ?? "month";
   const from = params.get("from");
-  const to = params.get("to");
   if (kind === "custom") {
-    if (!isDay(from) || !isDay(to)) return periodAround("month", today);
-    return from <= to ? { kind, from, to } : { kind, from: to, to: from };
+    const days = dayRange(from, params.get("to"));
+    return days.from !== null && days.to !== null ? { kind, from: days.from, to: days.to } : periodAround("month", today);
   }
   return periodAround(kind, isDay(from) ? from : today);
 }

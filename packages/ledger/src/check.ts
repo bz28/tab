@@ -1,8 +1,8 @@
 import { ADDED_ROW_TYPES } from "./added";
-import { allRefs, effectiveLabels, indexLedger, owedOn } from "./ledger";
+import { allRefs, effectiveLabels, indexLedger, owedOn, refKey } from "./ledger";
 import { leftOnPayment } from "./links";
 import { isCents, sum } from "./money";
-import { ME, type Ledger, type RowId, type ShareRef } from "./types";
+import { ME, type Ledger, type RowId, type Settlement, type ShareRef } from "./types";
 
 /** A broken rule found by `check`. */
 export type Problem =
@@ -12,7 +12,12 @@ export type Problem =
   | { code: "share-over"; share: ShareRef; over: number }
   | { code: "unknown-person"; person: string }
   | { code: "wrong-sign"; rowId: RowId; person: string }
+  /** A link from a payment that's gone or the bank dropped: it counts nowhere (`settlementCounts`). */
   | { code: "link-from-gone-payment"; paymentRowId: RowId }
+  /** A settlement on a share of a row the bank dropped: it counts nowhere (`settlementCounts`). */
+  | { code: "settlement-on-dropped-row"; settlement: Settlement }
+  /** A settlement on a share that isn't there: the row has no share for that person now, or the starting balance is gone. */
+  | { code: "settlement-on-gone-share"; settlement: Settlement }
   | { code: "refund-of-gone-charge"; rowId: RowId }
   | { code: "refund-over"; rowId: RowId; over: number }
   | { code: "link-from-non-payback"; paymentRowId: RowId }
@@ -24,8 +29,9 @@ export type Problem =
  * Every rule the math promises, checked on a whole ledger: amounts are whole
  * cents, shares add up exactly to their row with its sign, links never
  * exceed their payment and come from a Payback that's still there, refunds
- * belong to a live charge and never exceed it, and no share is settled past
- * what it owes, and a row you added is only ever Spending, Income or a
+ * belong to a live charge and never exceed it, every settlement sits on a
+ * share that's there, of a row the bank hasn't dropped, and no share is settled past what it owes (counting
+ * only what counts: `settlementCounts`), and a row you added is only ever Spending, Income or a
  * Payback, never refunded (`ADDED_ROW_TYPES`). Empty means sound. It runs on every change, twice (before
  * and after), so it reads one index of the ledger (`indexLedger`) and grows
  * with the ledger's size, never its square.
@@ -62,15 +68,21 @@ export function check(ledger: Ledger): Problem[] {
     const over = sum(at.refundsOf(row.id).map((r) => r.amount)) - Math.max(0, -row.amount);
     if (over > 0) problems.push({ code: "refund-over", rowId: row.id, over });
   }
+  const refs = allRefs(ledger);
+  const shares = new Set(refs.map(refKey));
   for (const s of ledger.settlements) {
     if (!isCents(s.amount) || s.amount <= 0) problems.push({ code: "not-cents", where: `settlement of ${s.kind}` });
+    // Settled, it needs its share: undoing a split after the share was paid back would leave the payback on nothing.
+    if (!shares.has(refKey(s.share))) problems.push({ code: "settlement-on-gone-share", settlement: s });
+    // Through a row the bank dropped, it counts nowhere. The sync leaves these (flagged on screen); a change never adds one.
+    if ("rowId" in s.share && at.row(s.share.rowId)?.removed) problems.push({ code: "settlement-on-dropped-row", settlement: s });
     if (s.kind !== "link") continue;
     const payment = at.row(s.paymentRowId);
     if (!payment || payment.removed) problems.push({ code: "link-from-gone-payment", paymentRowId: s.paymentRowId });
     // Money in is one thing at a time: only a Payback's money pays shares back (never Income's or a Refund's too).
     else if (effectiveLabels(ledger, payment).type !== "Payback") problems.push({ code: "link-from-non-payback", paymentRowId: s.paymentRowId });
   }
-  for (const ref of allRefs(ledger)) {
+  for (const ref of refs) {
     const over = at.settledOn(ref) - Math.max(0, owedOn(ledger, ref, at));
     if (over > 0) problems.push({ code: "share-over", share: ref, over });
   }

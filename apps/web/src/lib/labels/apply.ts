@@ -8,6 +8,7 @@
 import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { letGo } from "./plan-parts";
 import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
 
@@ -190,7 +191,7 @@ function refusal(before: TabState, next: TabState): string | null {
   if (added) return added.words;
   // A ledger problem names exactly what it's about; two links from one dropped payment are two of the same, so count them.
   const broken = addedOne(check(before.ledger), check(next.ledger), (p) => JSON.stringify(p));
-  return broken ? problemWords(broken) : null;
+  return broken ? problemWords(broken, before) : null;
 }
 
 export interface ApplyContext extends PlanContext {
@@ -377,6 +378,17 @@ export function undoProblem(state: TabState, patches: Patch[]): string | null {
  */
 export const canUndo = (state: TabState, patches: Patch[]): boolean => undoEntry(state, { what: "", before: "", after: "", entityId: "", patches }).ok;
 
+/**
+ * Why Undo is held back on an entry that's still as it left it: something done since needs what it would take away
+ * ("Jordan Lee's $43.20 on Whole Foods is paid back: unlink it first"), so History can say what to do first. Null
+ * when Undo works, and when the entry changed again since (a newer change on the same things comes off first).
+ */
+export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
+  if (undoProblem(state, patches)) return null;
+  const outcome = undoEntry(state, { what: "", before: "", after: "", entityId: "", patches });
+  return outcome.ok ? null : outcome.error;
+}
+
 
 /**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
@@ -394,7 +406,9 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
     }
   }
-  next = withTies(next);
+  // Putting a split back can leave a payback made since on a share that's gone or smaller: it lets go, flagged, as any change's would.
+  const gone = letGo(state, next);
+  next = withTies(withoutEmptyCashPayments(gone.state));
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
@@ -402,6 +416,6 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
     ok: true,
     state: next,
     entry: { what, before: entry.after, after: entry.before, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
-    loose: [],
+    loose: gone.loose,
   };
 }

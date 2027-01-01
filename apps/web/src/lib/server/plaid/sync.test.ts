@@ -5,13 +5,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import { ME } from "@tab/ledger";
 
+import { droppedLines } from "@/lib/labels/sheets";
 import { readTab } from "@/lib/server/labels/read";
 import { change, history } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED, MUTATION_DURING_PAGINATION } from "./api";
 import { connect, disconnect, linkToken, reconnected } from "./items";
 import { VENMO_INSTITUTION } from "./kind";
-import { flaggedLinks, labelsLeftBehind, pendingToPick, pickPending } from "./questions";
+import { labelsLeftBehind, pendingToPick, pickPending } from "./questions";
 import { type SyncDeps, syncItem } from "./sync";
 
 /**
@@ -248,12 +249,15 @@ describe.skipIf(!serverUrl)("sync", () => {
       const [made] = await tx.insert(s.links).values({ userId, incomingTransactionId: payback.id, shareId: share!.id, amountCents: 2000 }).returning();
       return made!;
     });
-    expect(await withUser(db, userId, flaggedLinks)).toEqual([]);
+    const dropped = async () => droppedLines((await readTab(db, userId)).state).map((l) => l.words);
+    expect(await dropped()).toEqual([]);
 
     bank.remove("pend-lilia");
     await sync();
     expect((await rowOf("pend-lilia")).removed).toBe(true);
-    expect(await withUser(db, userId, flaggedLinks)).toEqual([{ linkId: link.id }]);
+    // Flagged on the payment still here, with the link itself kept (it counts again if the charge posts under a new id).
+    expect(await dropped()).toEqual(["The bank dropped Lilia: relink Alex's $20.00"]);
+    expect(await withUser(db, userId, (tx) => tx.select({ id: s.links.id }).from(s.links))).toEqual([{ id: link.id }]);
   });
 
   test("E7 the bank renames a merchant or changes its category: your labels stay, the bank's version is kept underneath", async () => {

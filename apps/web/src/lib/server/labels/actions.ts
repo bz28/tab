@@ -14,7 +14,7 @@ import { authedAction, type SignedInUser } from "@/lib/server/session";
 
 import { pickPending as pickPendingRow } from "@/lib/server/plaid/questions";
 
-import { canUndo } from "@/lib/labels/apply";
+import { canUndo, undoHeldBack } from "@/lib/labels/apply";
 import type { Draft } from "@/lib/labels/drafts";
 import { parseKey, parsePlace, readScreen as readScreenOf, readWhole } from "@/lib/server/screens/read";
 import { filterRows } from "@/lib/server/screens/activity";
@@ -63,6 +63,7 @@ export const pairTransfer = authedAction(act("pairTransfer"));
 export const unpair = authedAction(act("unpair"));
 export const pickTie = authedAction(act("pickTie"));
 export const dismissLoose = authedAction(act("dismissLoose"));
+export const takeOffDropped = authedAction(act("takeOffDropped"));
 /** Which dropped pending row a posted row replaced (E4): its labels move to the posted row, as you. */
 export const pickPending = authedAction((user, choice: { postedRowId: string; pendingRowId: string }) => {
   const { postedRowId, pendingRowId } = (typeof choice === "object" && choice !== null ? choice : {}) as Partial<typeof choice>;
@@ -127,7 +128,11 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const rows = new Set(state.ledger.rows.map((r) => r.id));
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
   return {
-    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches) })),
+    entries: entries.map((e) => {
+      const undoable = canUndo(state, e.patches);
+      const heldBack = undoable ? null : undoHeldBack(state, e.patches);
+      return { ...e, undoable, ...(heldBack ? { heldBack } : {}) };
+    }),
     here: [...new Set(named)].filter((id) => rows.has(id)),
   };
 });

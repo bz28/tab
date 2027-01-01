@@ -36,17 +36,6 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
   return [...ask].map(([postedRowId, pendingRowIds]) => ({ postedRowId, pendingRowIds }));
 }
 
-/** Links that touch a row the bank dropped (E6): the money they link no longer counts, so they're shown for you to fix. */
-export async function flaggedLinks(tx: UserTx): Promise<{ linkId: string }[]> {
-  const rows = await tx.execute<{ link_id: string }>(sql`
-    select k.id as link_id from links k
-    left join transactions pay on pay.id = k.incoming_transaction_id
-    left join shares sh on sh.id = k.share_id
-    left join transactions owed on owed.id = sh.transaction_id
-    where coalesce(pay.removed, false) or coalesce(owed.removed, false)`);
-  return rows.map((r) => ({ linkId: r.link_id }));
-}
-
 /**
  * You picked which pending row a posted row replaced (E4): its labels move there, through the write path, as you
  * (history, Undo). Refused unless it's one of the rows the question offers.

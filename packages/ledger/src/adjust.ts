@@ -1,4 +1,4 @@
-import { effectiveLabels, findRow, reapplyRefunds, retype, trimPayment, trimRefunds, trimSettlements } from "./ledger";
+import { effectiveLabels, findRow, indexLedger, owedOn, reapplyRefunds, retype, settlementCounts, trimPayment, trimRefunds, trimSettlements } from "./ledger";
 import { evenParts, proportionalParts, sum } from "./money";
 import type { Changed } from "./split";
 import { fail, ok, type Labels, type Ledger, type Result, type RowId, type Settlement } from "./types";
@@ -57,6 +57,10 @@ function untouched(ledger: Ledger, rowId: RowId): boolean {
  *   proportion and is flagged for you to confirm;
  * - a refund is re-derived from its charge, within what's left to refund;
  * - links and refunds that no longer fit come loose (`loose`, `looseRefunds`).
+ * - what it moves counts again (`settlementCounts`: the pending row was
+ *   dropped by the bank, so it didn't): a link or cash that no longer fits
+ *   the other payment or share it meets (you relinked that money meanwhile)
+ *   comes loose too, so your newer decision stands.
  * The posted row must be untouched (it just arrived), so two sets of
  * decisions are never merged by guessing. Once carried, nothing mentions the
  * pending row, so running it again changes nothing. Marking the pending row
@@ -88,15 +92,43 @@ export function carryOver(ledger: Ledger, pendingRowId: RowId, postedRowId: RowI
   );
   const moved = { ...ledger, labels, settlements };
 
+  const revived = new Set(moved.settlements.filter((s, i) => {
+    const was = ledger.settlements[i];
+    return was !== undefined && !settlementCounts(was, (id) => findRow(ledger, id)) && settlementCounts(s, (id) => findRow(moved, id));
+  }));
+
   // A refund follows its charge's rules: re-derived from it, never more than is left to refund.
   if (old?.refundOf !== undefined) {
     const refund = applyRefund(moved, postedRowId, old.refundOf);
-    return refund.ok ? ok({ ...refund.value, looseRefunds: [] }) : refund;
+    if (!refund.ok) return refund;
+    const fitted = fitRevived(refund.value.ledger, revived, postedRowId);
+    return ok({ ledger: fitted.ledger, loose: [...refund.value.loose, ...fitted.loose], looseRefunds: [] });
   }
   const refunds = trimRefunds(moved, postedRowId);
   const payment = trimPayment(reapplyRefunds(refunds.ledger, postedRowId), postedRowId);
   const trimmed = trimSettlements(payment.ledger, [postedRowId]);
-  return ok({ ledger: trimmed.ledger, loose: [...payment.loose, ...trimmed.loose], looseRefunds: refunds.loose });
+  const fitted = fitRevived(trimmed.ledger, revived, postedRowId);
+  return ok({ ledger: fitted.ledger, loose: [...payment.loose, ...trimmed.loose, ...fitted.loose], looseRefunds: refunds.loose });
+}
+
+/**
+ * Settlements `carryOver` made count again, fitted to the other end they meet: the payment a link came from, or the
+ * share it settles, when that isn't the posted row (whose own amounts the trims above already fit). Newest first, a
+ * revived one lets go while that end holds more than it has; it comes loose and is returned.
+ */
+function fitRevived(ledger: Ledger, revived: ReadonlySet<Settlement>, postedRowId: RowId): { ledger: Ledger; loose: Settlement[] } {
+  let next = ledger;
+  const loose: Settlement[] = [];
+  for (const s of [...next.settlements].reverse()) {
+    if (!revived.has(s)) continue;
+    const at = indexLedger(next);
+    const paymentOver = s.kind === "link" && s.paymentRowId !== postedRowId && at.linkedFrom(s.paymentRowId) > Math.max(0, at.row(s.paymentRowId)?.amount ?? 0);
+    const shareOver = !("rowId" in s.share && s.share.rowId === postedRowId) && at.settledOn(s.share) > Math.max(0, owedOn(next, s.share, at));
+    if (!paymentOver && !shareOver) continue;
+    loose.unshift(s);
+    next = { ...next, settlements: next.settlements.filter((x) => x !== s) };
+  }
+  return { ledger: next, loose };
 }
 
 /** Labels fitted to a new amount: even re-splits; custom spreads the difference in proportion, to confirm. */

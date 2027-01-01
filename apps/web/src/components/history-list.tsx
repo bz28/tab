@@ -76,6 +76,11 @@ export function HistoryList({
                   </>
                 )}
               </p>
+              {!entry.undoable && entry.heldBack && (
+                <p data-testid="undo-held-back" className="text-caption text-muted-foreground">
+                  {entry.heldBack}
+                </p>
+              )}
             </div>
             {entry.undoable && (
               <button
