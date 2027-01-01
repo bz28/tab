@@ -8,7 +8,6 @@ import { AddedRowSection, RowGone } from "@/components/activity/added-row-sectio
 import { CategoryPicker } from "@/components/activity/category-picker";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { RowDraft } from "@/components/activity/row-draft";
-import { SaveNotice } from "@/components/sheets/use-change";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNotices } from "@/components/activity/row-sections";
 import { PairCheckCard } from "@/components/activity/pair-check-card";
 import { TieCard } from "@/components/activity/tie-card";
@@ -120,6 +119,8 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
     );
     if (!already) setOffer(sets);
   };
+  const offerStands =
+    !!offer && (offer.type === null || labels.type === offer.type) && (offer.category === null || labels.categoryId === offer.category.id) && !view.rule;
   const changeThen = (c: Parameters<typeof change>[0], sets: RuleSets) => {
     setOffer(null);
     void change(c).then((r) => r.ok && r.entry && offerRule(sets));
@@ -301,16 +302,15 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
         </Section>
       )}
 
-      {/* Under what you just changed: a sheet over the phone's bottom bar, in the page on a laptop. */}
-      {offer && (
+      {/* Under what you just changed, in the page (it never covers the screen), while that change stands: an Undo of it
+          from anywhere (the notice, History) takes the offer away with it. */}
+      {offer && offerStands && (
         <RuleOffer
           key={JSON.stringify(offer)}
           state={state}
           rowId={row.id}
           accountId={row.accountId}
           sets={offer}
-          // The change's own "Saved · Undo" stays in reach: at the top of the offer, where the screen's notice would sit.
-          notice={embedded ? null : <div data-testid="row-notice"><SaveNotice notice={notice} onUndo={(id) => void undo(id)} /></div>}
           back={embedded ? backHref : here}
           onJustThis={() => setOffer(null)}
           onNothing={() => setOffer(null)}
@@ -350,7 +350,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       </Section>
 
       {/* Beside the list, the panel shows the notice: it stays when the row leaves the list or moves on. */}
-      {!embedded && !offer && <RowNotice notice={notice} onUndo={(id) => void undo(id)} />}
+      {!embedded && <RowNotice notice={notice} onUndo={(id) => void undo(id)} />}
 
     </div>
   );

@@ -51,6 +51,14 @@ test("RU18 after a type change: Do this for every Kalshi payment?, Just this one
   await expect(offer(page).getByRole("switch", { name: "Only Chase Checking ··0193" })).toHaveAttribute("aria-checked", "false");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "rule-offer", { fullPage: false });
+  // It sits in the page under the change, covering nothing: the change's Saved · Undo is where it always is, and an
+  // Undo of the change takes the offer away with it.
+  await expect(notice(page)).toContainText("Saved");
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(offer(page)).toHaveCount(0);
+  await expect(typeRadio(page, "Spending")).toHaveAttribute("aria-checked", "true");
+  await typeRadio(page, "Transfer").click();
+  await expect(offer(page).getByTestId("rule-offer-count")).toHaveText("6 past payments");
   // Just this one: the offer goes, and the one change stands.
   await offer(page).getByRole("button", { name: "Just this one" }).click();
   await expect(offer(page)).toHaveCount(0);

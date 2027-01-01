@@ -16,7 +16,8 @@ import { ruleHref, setsSentence } from "@/lib/tab/rule-words";
 import { RuleSwitch } from "./rule-switch";
 
 /**
- * Screen 1: right after you change a payment's type or category, "Do this for every Kalshi payment?". How many past
+ * Screen 1: right after you change a payment's type or category, under what you changed, in the page (it never covers
+ * the screen), "Do this for every Kalshi payment?". How many past
  * payments it changes (the write path's own preview, over your whole history), Only <account>, and the two answers:
  * Every Kalshi payment (made at once, with Undo) or Just this one. See them opens the preview (screen 2).
  */
@@ -29,7 +30,6 @@ export function RuleOffer({
   onMake,
   onJustThis,
   onNothing,
-  notice,
 }: {
   state: TabState;
   rowId: string;
@@ -41,8 +41,6 @@ export function RuleOffer({
   onJustThis: () => void;
   /** No other payment would change: nothing to offer (it closes itself, and the screen's notice comes back). */
   onNothing: () => void;
-  /** The change's own notice ("Saved · Undo"), shown at the top while the offer covers where it sits. */
-  notice?: React.ReactNode;
 }) {
   const [onlyAccount, setOnlyAccount] = useState(false);
   const [preview, setPreview] = useState<{ key: string; value: RulePreview | string } | null>(null);
@@ -77,9 +75,8 @@ export function RuleOffer({
       aria-modal="false"
       aria-labelledby="rule-offer-title"
       data-testid="rule-offer"
-      className="fixed inset-x-0 bottom-[calc(var(--bottom-bars)+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md flex-col gap-4 rounded-t-2xl border-t bg-card p-5 shadow-[0_-8px_24px_rgb(0_0_0/0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom-4 md:static md:z-auto md:mx-0 md:max-w-none md:rounded-2xl md:border md:shadow-none"
+      className="flex flex-col gap-4 rounded-2xl border bg-card p-5 motion-safe:animate-in motion-safe:fade-in-0"
     >
-      {notice}
       <div className="flex flex-col gap-1">
         <h2 id="rule-offer-title" className="text-title font-semibold">
           Do this for every {payee} payment?
