@@ -179,6 +179,36 @@ export interface Ledger {
   settlements: Settlement[];
   /** Names people go by on bank and Venmo rows, remembered when you said who sent a payment ("Sam P" is Sam Park). */
   senderNames?: SenderName[];
+  /** Your payee rules: the type or category every payment with one payee gets, where you haven't changed it yourself (`effectiveLabels`). */
+  rules?: PayeeRule[];
+}
+
+/**
+ * Who a payment is with, exactly as Tab reads the row (`payeeOf`): a merchant by its name, or a person a Zelle or
+ * Venmo is with, by name, how and which way. Compared without case or extra spaces (`nameKey`), never by a guess.
+ */
+export interface Payee {
+  /** The merchant as the row is called, or the person (`Row.party`). */
+  name: string;
+  /** How the money moved with a person. None for a merchant. */
+  via: "Zelle" | "Venmo" | null;
+  /** Money to them or from them, for a person (paying rent and being paid back are different things). None for a merchant: a rule covers both ways there. */
+  direction: "to" | "from" | null;
+}
+
+/**
+ * A payee rule: every payment with `payee` (on `accountId` only, when it names one) gets `type` and/or `categoryId`,
+ * unless you changed that payment yourself. Never a split. Applied when rows are read (`effectiveLabels`); nothing is
+ * written on the rows, so deleting the rule puts them back exactly.
+ */
+export interface PayeeRule {
+  id: string;
+  payee: Payee;
+  accountId: AccountId | null;
+  /** The type it sets (never a Refund, which needs its charge). Where the type doesn't fit a row's way (Income on money out), that row keeps its own. */
+  type?: RowType;
+  /** The category it sets; null is No category. */
+  categoryId?: CategoryId | null;
 }
 
 /** A name someone goes by as a payment's sender, other than their own: one person per name (case and spaces aside). */

@@ -1,7 +1,7 @@
 import { addDays, isLocalDate, purchaseDate, type TimeZone } from "./dates";
 import { indexLedger } from "./ledger";
 import { sum } from "./money";
-import { nameKey } from "./suggest";
+import { nameKey } from "./names";
 import { inRange, rowTotals, spendGroupOf, UNCATEGORIZED, type Range } from "./totals";
 import type { CategoryId, Cents, Ledger, LocalDate, Row } from "./types";
 

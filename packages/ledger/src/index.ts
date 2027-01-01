@@ -6,7 +6,7 @@
 export * from "./types";
 export * from "./money";
 export * from "./dates";
-export { droppedSettlements, refPerson, settlementCounts, refundedCharges, asIsType, canPayBack, mayBeAPerson, MONEY_IN, effectiveLabels, OWN_MONEY_MOVES, findRow, indexLedger, openOn, owedOn, refundedOn, refundsOf, retype, sameRef, scanLedger, settledBy, settledOn, trimSettlements, type LedgerIndex } from "./ledger";
+export { droppedSettlements, refPerson, settlementCounts, refundedCharges, asIsLabels, asIsType, byRule, canPayBack, changedByYou, mayBeAPerson, MONEY_IN, effectiveLabels, OWN_MONEY_MOVES, findRow, indexLedger, openOn, owedOn, refundedOn, refundsOf, retype, sameRef, scanLedger, settledBy, settledOn, trimSettlements, type LedgerIndex } from "./ledger";
 export * from "./split";
 export * from "./links";
 export * from "./payback";
@@ -17,3 +17,5 @@ export * from "./check";
 export * from "./pairing";
 export * from "./suggest";
 export * from "./insights";
+export * from "./names";
+export * from "./rules";
