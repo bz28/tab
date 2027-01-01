@@ -206,7 +206,7 @@ Saving a purchase is one change, with one Undo: Sean gets a share of the purchas
 
 ### Undo a link
 
-A link comes off from wherever it shows, with **Unlink** right there, no sheet: on a payment's screen, **Linked to** lists each link as a line (the purchase, whose share, how much); on a purchase's screen, each share says what paid it back ("Paid back by Sam Park · Venmo · Tue, Dec 22 · $20.00"); on a person's page, each payment from them says what it's linked to; and on the Link and share sheets. It saves at once, with **Undo**, and the balances go back exactly.
+A link comes off from wherever it shows, with **Unlink** right there, no sheet: on a payment's screen, **Linked to** lists each link as a line (the purchase, whose share, how much); on a purchase's screen, each share says what paid it back ("Paid back by Sam Park · Venmo · Tue, Dec 22 · $20.00"); on a person's page, each payment from them is one line with what it's linked to under it; and on the Link and share sheets. It saves at once, with **Undo**, and the balances go back exactly.
 
 A link made by **"What did Sam pay you back for?"** also put Sam on the purchase, and Tab records that on Sam's share (which payment made it), so it knows, never guesses. Unlinking that one asks first: "This payment put Sam on Pietro's Pizzeria. Was Sam in it?"
 
@@ -225,7 +225,7 @@ Inside To review, before Save, nothing is linked yet: an unsaved link shows as N
 
 **Who sent it** is read from the row's name, one way for every screen: a Venmo row's name holds its note (`Sean Diaz "coffee run ☕"`), so the person is the text before the first ` "` and the note is what's quoted; a bank's Zelle row names the person in its words ("Zelle from Alex Chen"). The match is a name you told Tab they go by, else their exact name (case and spaces aside); nothing fuzzy, and two people with that name, Tab asks.
 
-**Who is this?** On the money-in card and the Link sheet, the sender shows as the bank wrote it. Tab knows them: "Sam P is Sam Park · Change" (or "From Sam Park" for their own name). It doesn't: "From Sam P, as the bank wrote it. Who is this?", a search of your people, and **Add "Sam P" as a new person** (type another name first to add them by it). Saving the payback (Save, for an answer in To review) remembers that "Sam P" is Sam Park, in the same change, with its Undo; the next payment from "Sam P" is his by itself. One person per name: pick someone else for it and the name moves. A person's page lists the names they go by, each with Remove. Everywhere else the name shows who it is: "Sam P → Sam Park" in Activity and on the review card, either way the money went, and "Sam P is Sam Park" on its screen. A bank's own words ("Mobile deposit") are never remembered or offered as a person ([decision](decisions/2026-12-31_sender_names.md)).
+**Who is this?** On the money-in card and the Link sheet, the sender shows as the bank wrote it. Tab knows them: "Sam P is Sam Park · Change" (or "From Sam Park" for their own name). It doesn't: "From Sam P, as the bank wrote it. Who is this?", a search with every one of your people listed under it before you type (in the faces' order: the people you split with most first), and last **Add "Sam P" as a new person** (type another name first to add them by it). A name the bank shouts reads as a person writes it, the same on every screen: "SAM P PARK" is "Sam P Park" in the card's title and in Add. Saving the payback (Save, for an answer in To review) remembers that "Sam P" is Sam Park, in the same change, with its Undo; the next payment from "Sam P" is his by itself. One person per name: pick someone else for it and the name moves. A person's page lists the names they go by, each with Remove. Everywhere else the name shows who it is: "Sam P → Sam Park" in Activity and on the review card, either way the money went, and "Sam P is Sam Park" on its screen. A bank's own words ("Mobile deposit") are never remembered or offered as a person ([decision](decisions/2026-12-31_sender_names.md)).
 
 Any money in counts: Venmo, Zelle, a deposit.
 
@@ -436,12 +436,12 @@ The math: $1,145 - $1,080 = $65 owed.
 
 The $95 on me is shown for interest. It's already in your spend, not in paid for Alex.
 
-Below the card is every share and payback with Alex, newest first. Each one can be tapped.
+Below the card, first **Open**: what Alex still owes you for, newest first, each share saying where it stands ("$117.06 open", or "$57.06 of $117.06 open" once something paid part of it), with any payback of his that came loose. Then **Paid back · N**, folded: everything settled, by month, one line per payment from him with the purchases it paid under it (each with **Unlink**), and each settled share saying "settled". Each one can be tapped ([decision](decisions/2027-01-01_walkthrough_fixes_a.md)).
 
 On the page:
 
 - **Waiting to link**, at the top: their money in that isn't linked yet (a payment Tab knows is theirs, by their name or a name they go by, with "$X left"), newest first: "$83.40 from Sam, Dec 28 · Venmo" with **Link**. Nothing waiting, nothing shown.
-- **Paid me back**: Link a transaction, or Another way (see "Other ways a share ends"). Linking from here says what it linked: "Linked $83.40 from Sam".
+- **Paid me back**: Link a transaction, or Another way (see "Other ways a share ends"). Link a transaction lists their payments first, then other money in, then money you said is Income last (so two years of paychecks never bury a payback). Linking from here says what it linked: "Linked $83.40 from Sam".
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.
 - **Venmo username** ("Add Venmo username" until you save one): typed with or without the @; letters, numbers, - and _, 5 to 30 of them. It's what Remind and "Request $X on Venmo" fill in. Saving it empty removes it; Undo puts it back.
@@ -486,7 +486,7 @@ Every number is your spend, the same as Home's, and each one opens Activity list
 
 ### Smaller flows
 
-- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (No category unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
+- **Categories:** rename, merge and archive them on the Categories screen (merge and archive sit under "Merge or archive"). Merge moves a category's payments, the bank's categories that land in it, and the ones under it, and the button says how many ("Merge 2 payments into Entertainment"). Archive keeps it on its payments but takes it out of the picker, with the ones under it; if the bank's categories land in it, it asks where they go instead (the category it sits under, Food & drink for Bars, else No category, unless you pick), in the same change, so a new payment never lands in an archived category. Payments already here keep theirs ([decision](decisions/2026-12-31_archived_categories_and_the_bank.md)).
 - **Unlink:** right where the link shows, and the balances go back (see "Undo a link").
 - **Login expired:** a Reconnect button shows on Accounts (and Home says so), and nothing is lost.
 - **Accounts, by bank login:** each login (one sign-in at a bank, such as Chase with its checking and its card) shows once, under the bank's name: its state, why, and its one action (Retry, Reconnect or Disconnect), then each account on it with its payments. Sync now's note is worded from the same state as the rows, so it never says "Up to date" next to a login still pulling its history ([decision](decisions/2026-12-31_accounts_by_login.md)).
