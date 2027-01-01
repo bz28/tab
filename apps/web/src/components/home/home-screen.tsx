@@ -322,7 +322,7 @@ function PeriodBar({ period, today, label }: { period: Period; today: string; la
             return (
               <Link
                 key={k.value}
-                href={periodHref(switchPeriod(period, k.value), today)}
+                href={periodHref(switchPeriod(period, k.value, today), today)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
                   "tap flex h-9 items-center rounded-[9px] px-3 text-caption transition-colors",

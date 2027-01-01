@@ -26,7 +26,7 @@ flowchart LR
 
 1. Open the demo. You land on **Sign in**.
 2. Tap **New here? Create an account**. Enter any name, an email (it's only a name for the account; nothing is sent) and the **invite code** you were given.
-3. Tap **Create account with Face ID / Touch ID** and let your phone or laptop save the passkey. No password.
+3. Tap **Continue with passkey** and let your phone or laptop save the passkey. No password.
 4. Home opens. If it says "Connect a bank", wait two seconds and refresh: December is loading into your new account.
 
 Next time, tap **Sign in with Face ID / Touch ID** on the same device (or one your passkeys sync to).

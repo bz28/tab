@@ -4,11 +4,12 @@ import { Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
-import { Sheet } from "@/components/sheet";
+import { inputClass, Sheet } from "@/components/sheet";
 import { AmountInput } from "@/components/sheets/parts";
 import { SaveNotice, useSave } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import { formatCents, parseCents } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 /**
  * People's + Add person: a name, and if you like, what they already owe you
@@ -79,7 +80,7 @@ export function AddPerson({ beforeTab }: { beforeTab: string }) {
               maxLength={40}
               autoComplete="off"
               onChange={(e) => setName(e.target.value)}
-              className="tap h-11 w-full rounded-lg border border-input bg-card px-3 text-foreground outline-none focus:border-primary focus:ring-[3px] focus:ring-ring"
+              className={cn(inputClass, "text-foreground")}
             />
           </label>
           <label className="flex items-center justify-between gap-3">

@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+
 import { expect, expectFitsWidth, screenshot, signUp, test } from "./fixtures";
 
 test.use({ signedIn: false });
 
 test("J8 sign-in shows one passkey button, and sign-up asks for an invite code", async ({ page }, testInfo) => {
   await page.goto("/sign-in");
-  await expect(page.getByRole("heading", { level: 1, name: /^Know what \w+ really cost you\.$/ })).toBeVisible();
+  // This month in New York, worked out when the page is asked for: never a month fixed in the code or the build.
+  const month = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "America/New_York" }).format(new Date());
+  await expect(page.getByRole("heading", { level: 1, name: `Know what ${month} really cost you.` })).toBeVisible();
   const button = page.getByRole("button", { name: "Sign in with Face ID / Touch ID" });
   await expect(button).toBeVisible();
   expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -90,4 +94,17 @@ test.describe("signed in", () => {
     await page.goto("/accounts");
     await page.evaluate(() => console.error("Failed to load resource: the server responded with a status of 429"));
   });
+});
+
+test("J8 the demo's sign-up steps name the buttons the screen shows", async ({ page }) => {
+  const demo = readFileSync(new URL("../../../docs/demo.md", import.meta.url), "utf8");
+  const section = demo.slice(demo.indexOf("## Sign up and sign in"), demo.indexOf("## Click through"));
+  const taps = [...section.matchAll(/[Tt]ap \*\*(.+?)\*\*/g)].map((m) => m[1]!);
+  expect(taps.length, "the steps name buttons").toBeGreaterThanOrEqual(3);
+  await page.goto("/sign-in");
+  const seen = new Set(await page.getByRole("button").allInnerTexts());
+  await page.getByRole("button", { name: "New here? Create an account" }).click();
+  await expect(page.getByLabel("Invite code")).toBeVisible();
+  for (const name of await page.getByRole("button").allInnerTexts()) seen.add(name);
+  expect(taps.filter((name) => !seen.has(name)), "buttons the demo names that aren't on the screen").toEqual([]);
 });

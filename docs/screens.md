@@ -526,3 +526,22 @@ flowchart LR
 | The share sheet; beside Activity | | ![](design/unlink/laptop-13-share-sheet-question.png) ![](design/unlink/laptop-14-activity-beside.png) |
 
 Tests: O5–O11 in `apps/web/e2e/unlink.spec.ts` (phone and laptop); O1–O4, O12 in `packages/ledger/test/unlink.test.ts`; O1–O3, O10–O12 in `apps/web/src/lib/server/labels/unlink.test.ts`.
+
+## Periods around today
+
+On Home, Week, Month, Quarter and Year land around today: from this month, **Week** is this week (Sunday to Saturday), never the month's first week, and Month from a quarter, a year or this week is this month. On Activity, new dates show **Finding…** over a loading list until their payments are here, never the last list's payments or totals under the new heading; if the list can't be read, it says so with **Try again** ([decision](decisions/2026-12-31_periods_around_today.md), case T7). Made-up rows: Joe Coffee today, Old Bookshop last week.
+
+```mermaid
+flowchart LR
+  H["Home · December 2026"] -->|Week| W["This week: Dec 27 – Jan 2"]
+  W -->|Month| H
+  W -->|See all| A["Activity · This week"]
+  L["Activity · Last week"] -->|This week| F["This week · Finding…"] --> A
+```
+
+| | Before (phone) | Phone | Laptop | Phone, Night | Laptop, Night |
+| --- | --- | --- | --- | --- | --- |
+| Home, Week from December | ![](design/before-periods-home-week-phone.png) | ![](design/t7-home-this-week-phone.png) | ![](design/t7-home-this-week-laptop.png) | ![](design/t7-home-this-week-dark-phone.png) | ![](design/t7-home-this-week-dark-laptop.png) |
+| Activity, This week | | ![](design/t7-activity-this-week-phone.png) | ![](design/t7-activity-this-week-laptop.png) | ![](design/t7-activity-this-week-dark-phone.png) | ![](design/t7-activity-this-week-dark-laptop.png) |
+| Activity, finding new dates | | ![](design/t7-activity-finding-phone.png) | ![](design/t7-activity-finding-laptop.png) | ![](design/t7-activity-finding-dark-phone.png) | ![](design/t7-activity-finding-dark-laptop.png) |
+| Activity, the new list couldn't be read | | ![](design/t7-activity-failed-phone.png) | ![](design/t7-activity-failed-laptop.png) | | |

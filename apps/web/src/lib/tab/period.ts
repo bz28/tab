@@ -104,9 +104,20 @@ export function periodOf(from: LocalDate, to: LocalDate): Period {
   return { kind: "custom", from, to };
 }
 
-/** The same days seen as another kind of period (Month → the quarter that holds it; Custom keeps the days). */
-export function switchPeriod(period: Period, kind: PeriodKind): Period {
-  return kind === "custom" ? { ...period, kind } : periodAround(kind, period.from);
+/**
+ * The day in `period` closest to `today`: today itself while the period holds it, else the period's last day (a period
+ * gone by) or its first (one to come). Where a switch of kind lands, so Week from this month is this week.
+ */
+export const dayNearest = (period: Period, today: LocalDate): LocalDate =>
+  today < period.from ? period.from : today > period.to ? period.to : today;
+
+/**
+ * The same days seen as another kind of period, around the day in them closest to today (`dayNearest`): Week from
+ * this month is this week (never the month's first week), Month from this quarter is this month, and Week from
+ * November is its last week. Custom keeps the days.
+ */
+export function switchPeriod(period: Period, kind: PeriodKind, today: LocalDate): Period {
+  return kind === "custom" ? { ...period, kind } : periodAround(kind, dayNearest(period, today));
 }
 
 /** "Dec 27, 2026 – Jan 2, 2027", "December 2026", "Oct – Dec 2026", "2026", "Nov 15 – Dec 10, 2026": a period always names its year. */
