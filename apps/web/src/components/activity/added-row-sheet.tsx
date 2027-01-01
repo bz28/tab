@@ -1,6 +1,6 @@
 "use client";
 
-import { useToday } from "@/lib/tab/today";
+import { evenShares, ME, type PersonId } from "@tab/ledger";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,10 +9,12 @@ import { CategoryPicker } from "@/components/activity/category-picker";
 import { Term } from "@/components/info-tip";
 import { inputClass, Sheet } from "@/components/sheet";
 import { AmountInput, Segments } from "@/components/sheets/parts";
+import { SplitFaces, useAddPerson } from "@/components/split/split-faces";
 import { Button } from "@/components/ui/button";
 import type { AddedRow } from "@/lib/labels/state";
 import { centsInput, parseCents } from "@/lib/money";
-import { useTabStore } from "@/lib/tab/store";
+import { useTabStore, useTabView } from "@/lib/tab/store";
+import { useToday } from "@/lib/tab/today";
 import { addedRowHref } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +39,8 @@ export function AddRowButton({ className, label = "Add" }: { className?: string;
 /**
  * Add a payment, or change one you added (`editing`): which way the money
  * went, how much, the day, what it was, how it was paid (Cash or your own
- * words), and for a new purchase its category. Every save is one change
+ * words), and for a new purchase its category and who it was for (the
+ * review card's faces, split evenly with you). Every save is one change
  * through the write path, with Undo on the row's screen.
  */
 export function AddedRowSheet({
@@ -53,6 +56,8 @@ export function AddedRowSheet({
   from?: AddedRow;
 }) {
   const store = useTabStore();
+  const tab = useTabView();
+  const addPerson = useAddPerson();
   const router = useRouter();
   // Today in New York, as the server read it for every screen: the newest day a payment can be.
   const day = useToday();
@@ -64,6 +69,9 @@ export function AddedRowSheet({
   const [way, setWay] = useState<"cash" | "other">(start && start.how !== "Cash" ? "other" : "cash");
   const [how, setHow] = useState(start && start.how !== "Cash" ? start.how : "");
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  // Who it was for besides you (a new purchase only): faces as on the review card, split evenly.
+  const [people, setPeople] = useState<PersonId[]>([]);
+  const everyone = tab.state.ledger.people.filter((p) => p.id !== ME);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -77,7 +85,7 @@ export function AddedRowSheet({
     setProblem("");
     const result = editing
       ? await store.change({ kind: "editRow", rowId: editing.rowId, ...fields })
-      : await store.change({ kind: "addRow", ...fields, ...(out && categoryId ? { categoryId } : {}) });
+      : await store.change({ kind: "addRow", ...fields, ...(out && categoryId ? { categoryId } : {}), ...(out && people.length ? { people } : {}) });
     setBusy(false);
     if (!result.ok) return setProblem(result.error);
     onOpenChange(false);
@@ -86,6 +94,10 @@ export function AddedRowSheet({
     if (result.entry && !editing) router.push(addedRowHref(result.entry.entityId, result.entry.id, "added"));
   };
 
+  // The shares under the faces: the amount typed so far, split evenly the way the save will (`evenShares`).
+  const typed = parseCents(amount) ?? 0;
+  const even = evenShares(-typed, [ME, ...people]);
+  const shareOf = (id: PersonId) => (even.ok ? Math.abs(even.value.find((s) => s.person === id)?.amount ?? 0) : 0);
   return (
     <Sheet
       open={open}
@@ -163,10 +175,21 @@ export function AddedRowSheet({
             <CategoryPicker value={categoryId} onPick={setCategoryId} />
           </div>
         )}
+        {out && !editing && (
+          <SplitFaces
+            heading={<h3 className="text-caption font-medium text-muted-foreground">Who was this for?</h3>}
+            people={everyone}
+            selected={people}
+            onToggle={(id) => setPeople((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))}
+            onAddNew={addPerson}
+            amountOf={shareOf}
+          />
+        )}
         <p data-testid="added-row-counts" className="text-caption text-muted-foreground">
           {out ? (
             <>
-              Not in <Term name="yourSpend" label="your spend" />: it counted when the money left your bank (an ATM withdrawal, say). Split it, and friends owe you their part.
+              {way === "cash" ? "Cash came out of your bank earlier (an ATM)" : "This money counted when it left your bank"}, so this doesn&apos;t add to{" "}
+              <Term name="yourSpend" label="your spend" /> again. Split it to track who owes you.
             </>
           ) : (
             <>Link it to what someone owes you, or call it income.</>
