@@ -173,6 +173,15 @@ export function presetFor(from: LocalDate | null, to: LocalDate | null, today: L
   return same.find((p) => p.period.kind !== "custom") ?? same[0];
 }
 
+/**
+ * What Home calls a period: the name Activity's date chips give the same days ("This week", "Last week", "This month",
+ * "This year": `presetFor`), with the dates on a second line ("December 2026"); a period no chip names (a quarter,
+ * a month long gone) is its dates alone.
+ */
+export function periodTitle(period: Period, today: LocalDate): { name: string | null; dates: string } {
+  return { name: presetFor(period.from, period.to, today)?.label ?? null, dates: periodLabel(period) };
+}
+
 /** A range in words: its preset's name when it's one ("Last month"), else its days ("Nov 3 – Nov 28"). */
 export function rangeWords(from: LocalDate | null, to: LocalDate | null, today: LocalDate): string {
   const thisYear = today.slice(0, 4);

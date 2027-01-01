@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, datePresets, dayNearest, dayRange, presetFor, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, dayNearest, dayRange, presetFor, periodAround, periodFrom, periodHref, periodLabel, periodOf, periodTitle, rangeWords, shiftPeriod, switchPeriod } from "./period";
 import { filtersFrom } from "./views";
 
 const TODAY = "2026-12-29";
@@ -165,4 +165,20 @@ test("T17 Last 30 days and Last year: today is the last of 30 days; a calendar p
   expect(rangeWords("2026-11-01", "2026-11-30", "2026-11-30")).toBe("This month");
   expect(presetFor("2026-11-01", "2026-11-30", "2026-11-30")?.label).toBe("This month");
   expect(presetFor("2026-11-02", "2026-12-01", "2026-12-01")?.label).toBe("Last 30 days");
+});
+
+describe("H9 Home names a period as Activity's chips do, with its dates under it", () => {
+  const today = "2026-12-31";
+  test("this and last week, month and year: the chip's name; the dates on their own line", () => {
+    expect(periodTitle(periodAround("month", today), today)).toEqual({ name: "This month", dates: "December 2026" });
+    expect(periodTitle(periodAround("month", "2026-11-10"), today)).toEqual({ name: "Last month", dates: "November 2026" });
+    expect(periodTitle(periodAround("week", today), today)).toEqual({ name: "This week", dates: "Dec 27, 2026 – Jan 2, 2027" });
+    expect(periodTitle(periodAround("week", "2026-12-22"), today)).toEqual({ name: "Last week", dates: "Dec 20 – Dec 26, 2026" });
+    expect(periodTitle(periodAround("year", today), today)).toEqual({ name: "This year", dates: "2026" });
+    expect(periodTitle(periodAround("year", "2025-05-01"), today)).toEqual({ name: "Last year", dates: "2025" });
+  });
+  test("a period no chip names is its dates alone", () => {
+    expect(periodTitle(periodAround("month", "2026-10-10"), today)).toEqual({ name: null, dates: "October 2026" });
+    expect(periodTitle(periodAround("quarter", today), today)).toEqual({ name: null, dates: "Oct – Dec 2026" });
+  });
 });

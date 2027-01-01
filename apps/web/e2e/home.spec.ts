@@ -235,20 +235,62 @@ test("Before Tab: months before you connected say they're as the bank labeled th
   await expect(page.getByTestId("before-tab-note")).toHaveCount(0);
 });
 
-test("H6 payments with no category: a nudge with how many and how much, and Sort opens exactly them", async ({ page }) => {
+test("H6 payments to sort: a nudge with how many and how much, and Sort opens Activity's To sort on exactly them", async ({ page }) => {
   await open(page, DECEMBER);
   const nudge = page.getByTestId("need-category");
-  await expect(nudge).toHaveText(/^\d+ payments? \(\$[\d,]+\.\d{2}\) needs? a category ?Sort →$/);
+  await expect(nudge).toHaveText(/^To sort\s*· \d+ payments? \(\$[\d,]+\.\d{2}\) with no category yet ?Sort →$/);
   const amount = await cents(nudge.locator('[data-slot="money"]'));
-  const count = Number(/^(\d+)/.exec(await nudge.innerText())?.[1]);
-  expect(amount, "the nudge's amount is the No category line's").toBe(
+  const count = Number(/· (\d+)/.exec(await nudge.innerText())?.[1]);
+  expect(amount, "December is all from the start date on: To sort is the No category line").toBe(
     await cents(page.locator('[data-testid="category"][data-category="No category"] [data-slot="money"]')),
   );
-  const to = await tapThrough(page, nudge, DECEMBER);
-  expect(to.url.searchParams.get("category")).toBe("none");
+  const to = await tapThrough(page, page.getByTestId("need-category-link"), DECEMBER);
+  expect(to.url.searchParams.get("view")).toBe("sort");
+  expect(to.url.searchParams.get("category")).toBeNull();
+  // Its own chip, named as the nudge names it.
+  await expect(page.getByRole("group", { name: "Show" }).getByRole("button", { name: "To sort", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("activity-summary")).toContainText(`To sort · This month · ${count} payment`);
   await expect(activityRows(page)).toHaveCount(count);
   expect(await cents(listYourSpend(page))).toBe(amount);
   await to.back();
+});
+
+test("H8 No category is one list: Home's line and Filters' No category list the same payments over days reaching before the start date", async ({ page }, testInfo) => {
+  // November is before the start date (Dec 1): its rows are as the bank labeled them.
+  const SPAN = "/?p=custom&from=2026-11-01&to=2026-12-31";
+  await open(page, SPAN);
+  const line = page.locator('[data-testid="category"][data-category="No category"]');
+  const amount = await cents(line.locator('[data-slot="money"]'));
+  const to = await tapThrough(page, line.getByRole("link"), SPAN);
+  expect(to.url.searchParams.get("category")).toBe("none");
+  // The list's line names the number and adds up to it; its chip says No category, as Filters' Category does.
+  await expect(page.getByTestId("counted-heading")).toContainText("No category in Nov 1 – Dec 31, 2026: ");
+  expect(await cents(page.getByTestId("counted-amount"))).toBe(amount);
+  await expect(page.getByTestId("filter-chip").filter({ hasText: "No category" })).toBeVisible();
+  const listed = await activityRows(page).count();
+  // The same list from Filters' Category (what someone cleaning up would pick), with the same days.
+  await open(page, "/activity?from=2026-11-01&to=2026-12-31&category=none");
+  await expect(activityRows(page)).toHaveCount(listed);
+  expect(await cents(listYourSpend(page))).toBe(amount);
+  await screenshot(page, testInfo, "H8-no-category", { fullPage: false });
+});
+
+test("H9 Home names the period as Activity's chips do, with its dates under it", async ({ page }) => {
+  await open(page, DECEMBER);
+  await expect(page.getByTestId("period-name")).toHaveText("This month");
+  await expect(page.getByTestId("period")).toHaveText("December 2026");
+  await page.getByRole("link", { name: "Previous month" }).click();
+  await expect(page.getByTestId("period-name")).toHaveText("Last month");
+  await expect(page.getByTestId("period")).toHaveText("November 2026");
+  await open(page, "/?p=week&from=2026-12-27");
+  await expect(page.getByTestId("period-name")).toHaveText("This week");
+  await open(page, "/?p=year&from=2026-01-01");
+  await expect(page.getByTestId("period-name")).toHaveText("This year");
+  await expect(page.getByTestId("period")).toHaveText("2026");
+  // A period no chip names is its dates alone.
+  await open(page, "/?p=quarter&from=2026-10-01");
+  await expect(page.getByTestId("period-name")).toHaveCount(0);
+  await expect(page.getByTestId("period")).toHaveText("Oct – Dec 2026");
 });
 
 test("J13 Activity with an account but no payments points to Accounts, with no second Connect", async ({ page, workerEmail }) => {
