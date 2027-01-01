@@ -417,7 +417,8 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(kept.ok && kept.entry?.what).toBe("Same money");
       const after = await tab(later(8));
       expect(viewOf(after, venmoId)?.pairCheck).toBeNull();
-      expect(after.toReview).not.toContain(venmoId);
+      // Answered, it's only the same money: who the Venmo was for is still asked, as before it was paired.
+      expect(after.state.reviewed[venmoId]).toBeUndefined();
       expect(after.state.pairs).toEqual({ [chaseId]: venmoId });
       expect(after.totals.totalPaid).toBe(8200);
       expect(await change(db, userId, "user", keep)).toEqual({ ok: false, error: "You kept these two paired already" });
@@ -477,6 +478,42 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       const t = await tab();
       expect(await typeOf(t, "c-82")).toBe("Spending");
       expect([t.totals.totalPaid, t.totals.yourSpend]).toEqual([8200, 4100]);
+    });
+
+    test("D15 the counted side dropped while a posted row that may be it is here: nothing turns, it counts once", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      // Venmo drops it and, in the same sync, posts a row its pending rule can't match (other words, no link).
+      venmo.remove("v-82-p").add(venmoPay({ id: "v-82", name: "Payment to Alex Chen", date: "2026-12-13" }));
+      await syncVenmo();
+      const t = await tab(later(8));
+      expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82-p") });
+      expect(t.totals.totalPaid).toBe(8200);
+      expect((await history(db, userId)).filter((e) => e.what === "Counts instead")).toHaveLength(0);
+      // A week on the card still asks; Keep paired keeps it as it is, counted once.
+      expect(viewOf(t, await idOf("c-82"))?.pairCheck).toMatchObject({ dropped: { rowId: await idOf("v-82-p") } });
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: await idOf("c-82"), amounts: { hidden: -8200, counted: -8200 } })).ok).toBe(true);
+      const kept = await tab(later(8));
+      expect(kept.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82-p") });
+      expect(kept.totals.totalPaid).toBe(8200);
+      expect(kept.rows.every((r) => r.pairCheck === null)).toBe(true);
+    });
+
+    test("D15 E4 the counted side dropped with another, and one posted row could be either: nothing turns while you pick, counted once", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }), venmoPay({ id: "v-82-q", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      expect((await change(db, userId, "user", { kind: "review", rowId: await idOf("v-82-q") })).ok).toBe(true);
+      venmo.remove("v-82-p").remove("v-82-q").add(venmoPay({ id: "v-82", date: "2026-12-12" }));
+      await syncVenmo();
+      const t = await tab();
+      const posted = await idOf("v-82");
+      expect(t.rows.find((r) => r.row.id === posted)?.pendingPick?.length).toBe(2);
+      expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82-p") });
+      expect(t.totals.totalPaid).toBe(8200);
     });
 
     test("D15 Not the same money after the counted side dropped: the Chase row keeps the split, counted once", async () => {

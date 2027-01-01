@@ -1,4 +1,4 @@
-import type { Instant, Row, RowId } from "@tab/ledger";
+import { daysBetween, NEW_YORK, purchaseDate, type Instant, type Row, type RowId } from "@tab/ledger";
 
 import type { PairAmounts, TabState } from "./state";
 
@@ -18,6 +18,24 @@ const DROPPED_WAIT_MS = DROPPED_WAIT_DAYS * 24 * 60 * 60 * 1000;
 export function waitsForPosted(hidden: Row, counted: Row): boolean {
   const waits = (r: Row) => !r.removed || r.pending;
   return (hidden.removed === true || counted.removed === true) && waits(hidden) && waits(counted);
+}
+
+/** Plaid: a pending transaction posts "typically … one to five business days", "up to fourteen days in rare situations". */
+const POSTED_WITHIN_DAYS = 14;
+
+/**
+ * Whether a posted row already here could be what a pending row the bank dropped became, whether or not the pending
+ * rule can tell (it needs the same merchant words, a day or five, and an amount up to a tip more): a current posted row
+ * on the same account, the same way, from its day to 14 days after. While one is, the dropped row's money may already
+ * count there, so Tab doesn't hand it to another row too (`turnPair`, D15): it waits, as it would for the pick (E4).
+ */
+export function mayHavePosted(rows: readonly Row[], dropped: Row): boolean {
+  const day = purchaseDate(dropped, NEW_YORK);
+  return rows.some((r) => {
+    if (r.id === dropped.id || r.accountId !== dropped.accountId || r.pending || r.removed || r.amount * dropped.amount <= 0) return false;
+    const after = daysBetween(day, purchaseDate(r, NEW_YORK));
+    return after >= 0 && after <= POSTED_WITHIN_DAYS;
+  });
 }
 
 /** A question about a pair: its two amounts now, the pair it's about, and, when that's the question, the side the bank dropped. */

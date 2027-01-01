@@ -1,4 +1,4 @@
-import { ME, owedToYou, type Ledger } from "@tab/ledger";
+import { ME, NEW_YORK, owedToYou, totals, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
 import { applyChange } from "./apply";
@@ -94,4 +94,27 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
       expect(owedToYou(ledger).byPerson["alex"]).toBe(4100);
     });
   }
+
+  test("D15 Keep paired on a dropped side that was a transfer itself: kept, and no number moves", () => {
+    const state = base();
+    const transfer = { ...state, ledger: { ...state.ledger, labels: { ...state.ledger.labels, venmo: { type: "Transfer" as const, categoryId: null, mode: "even" as const, shares: [{ person: ME, amount: -8200 }] } } } };
+    const totalPaid = (s: TabState) => totals(s.ledger as Ledger, { tz: NEW_YORK }).totalPaid;
+    expect(totalPaid(transfer)).toBe(0);
+    const out = applyChange(transfer, keep, ctx);
+    if (!out.ok) throw new Error(out.error);
+    expect(out.state.pairKept).toEqual({ venmo: { hidden: -8200, counted: -8200, dropped: true } });
+    expect(totalPaid(out.state)).toBe(0);
+  });
+
+  test("D15 Keep paired marks nothing reviewed: turned by the sync first or in the same change, who it was for is still asked", () => {
+    const unchecked = { ...base(), reviewed: {} };
+    const direct = applyChange(unchecked, keep, ctx);
+    if (!direct.ok) throw new Error(direct.error);
+    const turned = applyChange(unchecked, { kind: "turnPair", hiddenRowId: "chase" }, { ...ctx, who: "sync" });
+    if (!turned.ok) throw new Error(turned.error);
+    const after = applyChange(turned.state, { kind: "keepPair", hiddenRowId: "venmo", amounts: { hidden: -8200, counted: -8200 }, askedOn: "chase" }, ctx);
+    if (!after.ok) throw new Error(after.error);
+    expect(direct.state.reviewed).toEqual({});
+    expect(after.state.reviewed).toEqual({});
+  });
 });
