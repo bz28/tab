@@ -75,7 +75,8 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
     <div className="grid gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <h1 className="sr-only">Home</h1>
       <div className="flex min-w-0 flex-col gap-7">
-        <div className="flex items-center justify-between gap-2">
+        {/* The gear sits on the month's own line, top right, where a phone's settings are looked for. */}
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <PeriodBar period={period} today={today} label={label} />
           </div>
