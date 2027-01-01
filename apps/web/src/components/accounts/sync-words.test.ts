@@ -11,7 +11,7 @@ describe("L14 Sync now's words come from each login's state after it, as its row
     expect(syncNotice([r("Chase", upToDate), r("Amex", upToDate)])).toBe("Up to date: nothing new yet.");
     expect(syncNotice([r("Chase", upToDate, { added: 3 }), r("Amex", upToDate)])).toBe("3 new payments.");
     expect(syncNotice([r("Chase", upToDate, { added: 1 })])).toBe("1 new payment.");
-    // T8: a big first sync has its commas.
+    // T9: a big first sync has its commas.
     expect(syncNotice([r("Chase", upToDate, { added: 2491 })])).toBe("2,491 new payments.");
   });
 

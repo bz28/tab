@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { countOf, formatCount } from "./counts";
 
-describe("T8 every count has thousands separators", () => {
+describe("T9 every count has thousands separators", () => {
   it("formats digits with commas", () => {
     expect(formatCount(0)).toBe("0");
     expect(formatCount(7)).toBe("7");
@@ -17,7 +17,7 @@ describe("T8 every count has thousands separators", () => {
   });
 });
 
-describe("T8 no screen writes a count by hand", () => {
+describe("T9 no screen writes a count by hand", () => {
   it("every count goes through formatCount or countOf: no hand-built plural and no bare length or count written into words", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");

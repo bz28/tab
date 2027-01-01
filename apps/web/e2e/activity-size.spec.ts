@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, expectFitsWidth, isPhone, screenshot, test } from "./december";
 
 /**
- * Activity at real size (T9–T17): the laptop table takes the width it has, a list names an account by its bank and
+ * Activity at real size (T10–T18): the laptop table takes the width it has, a list names an account by its bank and
  * last four, says what a row is once, puts the category first on a phone, and its chips are never cut or scrolled.
  * Filters have status, amount and order. Each test starts on a fresh made-up December.
  */
@@ -24,7 +24,7 @@ const cutTexts = (page: Page, selector: string) =>
     selector,
   );
 
-test("T12 at 1440px the table takes the width beside the panel: an Account column, and nothing that fits is cut", async ({ page, december }, testInfo) => {
+test("T13 at 1440px the table takes the width beside the panel: an Account column, and nothing that fits is cut", async ({ page, december }, testInfo) => {
   test.skip(isPhone(testInfo), "the table is a laptop's");
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "/activity");
@@ -39,10 +39,10 @@ test("T12 at 1440px the table takes the width beside the panel: an Account colum
   await expect(row(page, december.rows["tickets"]).getByTestId("row-account-column")).toHaveText("Chase ··4821");
   await expect(row(page, december.rows["venmo-jordan-gift"]).getByTestId("row-account-column")).toHaveText("Venmo");
   expect(await cutTexts(page, '[data-testid="row-account-column"], [data-testid="row-kind-column"] .truncate, [data-testid="row-people-column"]')).toEqual([]);
-  await screenshot(page, testInfo, "T12-activity-1440", { fullPage: false });
+  await screenshot(page, testInfo, "T13-activity-1440", { fullPage: false });
 });
 
-test("T12 the Account column follows the table's own width: a narrower window leaves it to the panel", async ({ page }, testInfo) => {
+test("T13 the Account column follows the table's own width: a narrower window leaves it to the panel", async ({ page }, testInfo) => {
   test.skip(isPhone(testInfo), "the table is a laptop's");
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page, "/activity");
@@ -51,7 +51,7 @@ test("T12 the Account column follows the table's own width: a narrower window le
   await expect(page.getByTestId("row-account-column").first()).toBeVisible();
 });
 
-test("T11 on a phone, what it is comes first and stays whole; the account gives way", async ({ page, december }, testInfo) => {
+test("T12 on a phone, what it is comes first and stays whole; the account gives way", async ({ page, december }, testInfo) => {
   test.skip(!isPhone(testInfo), "a phone's line under the name");
   await open(page, "/activity");
   const tickets = row(page, december.rows["tickets"]).getByTestId("row-facts");
@@ -63,7 +63,7 @@ test("T11 on a phone, what it is comes first and stays whole; the account gives 
   await expectFitsWidth(page);
 });
 
-test("T10 a list says what a row is once: Income filed under Income is just Income", async ({ page, december }) => {
+test("T11 a list says what a row is once: Income filed under Income is just Income", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-jordan-gift"]}`);
   await expect(page.getByRole("radio", { name: "Income" })).toHaveAttribute("aria-checked", "true");
   await open(page, "/activity");
@@ -81,7 +81,7 @@ test("T10 a list says what a row is once: Income filed under Income is just Inco
   await expect(row(page, december.rows["venmo-transfer-out"]).locator('[data-slot="row-badge"]', { hasText: "transfer" })).toHaveCount(0);
 });
 
-test("T17 the chips are never cut or scrolled: they wrap, and at night the browser's own parts are dark", async ({ page }, testInfo) => {
+test("T18 the chips are never cut or scrolled: they wrap, and at night the browser's own parts are dark", async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await open(page, "/activity?atLeast=3000&sort=amount&view=split");
   const chips = page.getByTestId("chip-row");
@@ -92,10 +92,10 @@ test("T17 the chips are never cut or scrolled: they wrap, and at night the brows
   expect(overflow.right).toBeLessThanOrEqual(0.5);
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe("dark");
   await expectFitsWidth(page);
-  await screenshot(page, testInfo, "T17-chips-dark", { fullPage: false });
+  await screenshot(page, testInfo, "T18-chips-dark", { fullPage: false });
 });
 
-test("T14 the quick chips: To review and Split, one tap each; the same status is in Filters", async ({ page, december }) => {
+test("T15 the quick chips: To review and Split, one tap each; the same status is in Filters", async ({ page, december }) => {
   await open(page, "/activity");
   await page.getByTestId("chip-row").getByRole("button", { name: "Split", exact: true }).click();
   await expect(page).toHaveURL(/view=split/);
@@ -114,7 +114,7 @@ test("T14 the quick chips: To review and Split, one tap each; the same status is
   await expect(page).not.toHaveURL(/view=/);
 });
 
-test("T13 T15 an amount and the order are yours to pick in Filters: at least $100.00, biggest first", async ({ page, december }, testInfo) => {
+test("T14 T16 an amount and the order are yours to pick in Filters: at least $100.00, biggest first", async ({ page, december }, testInfo) => {
   await open(page, "/activity");
   await page.getByRole("button", { name: /^Filters/ }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
@@ -141,7 +141,7 @@ test("T13 T15 an amount and the order are yours to pick in Filters: at least $10
   if (isPhone(testInfo)) await expect(first.getByTestId("row-facts-date")).toHaveText("Dec 22");
   else await expect(first.getByTestId("row-date")).toHaveText("Dec 22");
   await expect(row(page, december.rows["whole-foods"])).toHaveCount(0);
-  await screenshot(page, testInfo, "T15-biggest-first", { fullPage: false });
+  await screenshot(page, testInfo, "T16-biggest-first", { fullPage: false });
   // One tap puts the list back in date order, keeping the amount.
   await page.getByRole("button", { name: "Biggest first: take this filter off" }).click();
   await expect(page.getByTestId("month-header").first()).toBeVisible();
@@ -151,7 +151,7 @@ test("T13 T15 an amount and the order are yours to pick in Filters: at least $10
   await expect(page.getByTestId("activity-row")).toHaveCount(2);
 });
 
-test("T13 Filters' Clear takes off what the sheet shows, and keeps a Home number's own rows and the order", async ({ page }) => {
+test("T14 Filters' Clear takes off what the sheet shows, and keeps a Home number's own rows and the order", async ({ page }) => {
   await open(page, "/activity?counts=yourSpend&view=split&exactly=8640&sort=amount");
   await page.getByRole("button", { name: /^Filters/ }).click();
   const sheet = page.getByRole("dialog", { name: "Filters" });

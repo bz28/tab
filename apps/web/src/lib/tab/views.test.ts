@@ -31,7 +31,7 @@ describe("filters live in the address bar", () => {
     expect(filtersFrom(new URLSearchParams("view=nope&type=Bogus&from=yesterday&atLeast=12.5&exactly=-3&sort=random"))).toEqual(noFilters);
   });
 
-  test("T13 T15 an amount and the order read back the same; exactly wins over at least", () => {
+  test("T14 T16 an amount and the order read back the same; exactly wins over at least", () => {
     const filters = { ...noFilters, view: "review" as const, amount: { is: "atLeast" as const, cents: 5000 }, sort: "amount" as const };
     expect(filtersToQuery(filters)).toBe("?view=review&atLeast=5000&sort=amount");
     expect(filtersFrom(new URLSearchParams(filtersToQuery(filters)))).toEqual(filters);
@@ -44,7 +44,7 @@ describe("filters live in the address bar", () => {
   });
 });
 
-describe("T13 the amount filter", () => {
+describe("T14 the amount filter", () => {
   test("at least matches that amount or more, either way the money went", () => {
     const over = { is: "atLeast" as const, cents: 5000 };
     expect(amountMatches(over, -5000)).toBe(true);
@@ -66,13 +66,13 @@ describe("T13 the amount filter", () => {
   });
 });
 
-describe("T14 the quick chips", () => {
+describe("T15 the quick chips", () => {
   test("All, To review, Split, Not linked; Transfers are a type, in Filters", () => {
     expect(views.map((v) => v.label)).toEqual(["All", "To review", "Split", "Not linked"]);
   });
 });
 
-describe("T10 a list says what a row is once", () => {
+describe("T11 a list says what a row is once", () => {
   const view = (type: RowType, category?: { name: string }) =>
     ({ labels: { type }, category: category ? { id: "c", parentId: null, archived: false, color: "green", ...category } : undefined }) as unknown as Parameters<typeof kindOf>[0];
   test("Income filed under Income says it once", () => {
@@ -92,7 +92,7 @@ describe("T10 a list says what a row is once", () => {
   });
 });
 
-describe("T9 short account names", () => {
+describe("T10 short account names", () => {
   const row = {};
   test("a list names the bank and the last four", () => {
     expect(accountWords({ id: "a", name: "Sapphire Preferred", mask: "1007", kind: "credit", bank: "Chase" }, row, "short")).toBe("Chase ··1007");
@@ -220,7 +220,7 @@ test("T5 rows by month, newest first, as the list gives them", () => {
   ]);
 });
 
-describe("T15 J and K by amount", () => {
+describe("T16 J and K by amount", () => {
   const v = (id: string, date: string, amount: number) => ({ date, row: { id, postedDate: date, name: id, amount } }) as never;
   const [big, mid, small] = [v("big", "2026-12-01", -9000), v("mid", "2026-12-20", 5000), v("small", "2026-12-30", -100)];
   test("biggest first, whichever way the money went; a tie goes newest first", () => {

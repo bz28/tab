@@ -8,7 +8,7 @@ import { activityPage, filterRows } from "@/lib/server/screens/activity";
 import { filtersToQuery, isSplit, noFilters, type Filters } from "@/lib/tab/views";
 
 /**
- * Activity's status, amount and order (T13–T15) and its short account names (T9), worked out on the server over the
+ * Activity's status, amount and order (T14–T16) and its short account names (T10), worked out on the server over the
  * made-up December in a real Postgres.
  */
 
@@ -28,13 +28,13 @@ describe.skipIf(!serverUrl)("Activity's filters and order", () => {
   });
   const ids = async (filters: Partial<Filters>) => filterRows(await d.view(), { ...noFilters, ...filters }).map((v) => v.row.id);
 
-  test("T14 To review lists exactly the rows waiting in To review", async () => {
+  test("T15 To review lists exactly the rows waiting in To review", async () => {
     const tab = await d.view();
     expect(new Set(await ids({ view: "review" }))).toEqual(new Set(tab.rows.filter((r) => r.toReview && !r.row.removed).map((r) => r.row.id)));
     expect((await ids({ view: "review" })).length).toBeGreaterThan(0);
   });
 
-  test("T14 Split lists the rows someone else has a share of: an even split and one all for Sam, not one that's only yours", async () => {
+  test("T15 Split lists the rows someone else has a share of: an even split and one all for Sam, not one that's only yours", async () => {
     const split = await ids({ view: "split" });
     expect(split).toContain(d.row("dinner-tacos"));
     expect(split).toContain(d.row("whole-foods"));
@@ -43,7 +43,7 @@ describe.skipIf(!serverUrl)("Activity's filters and order", () => {
     for (const id of split) expect(isSplit(tab.rows.find((r) => r.row.id === id)?.labels ?? ({ type: "Transfer", shares: [] } as never))).toBe(true);
   });
 
-  test("T13 an exact amount finds it either way the money went; at least finds it and more", async () => {
+  test("T14 an exact amount finds it either way the money went; at least finds it and more", async () => {
     // Whole Foods −$86.40, in November and December.
     expect(new Set(await ids({ amount: { is: "exactly", cents: 8640 } }))).toEqual(new Set([d.row("whole-foods"), d.row("nov-whole-foods")]));
     // The card payment's two sides, out and in, are the only ones of $1,500.00 or more.
@@ -52,7 +52,7 @@ describe.skipIf(!serverUrl)("Activity's filters and order", () => {
     expect(await ids({ amount: { is: "atLeast", cents: 150000 }, account: (await d.state()).accounts.find((a) => a.mask === "4821")?.id ?? "" })).toEqual([d.row("card-payment-in")]);
   });
 
-  test("T15 biggest first is one order across pages: every row once, none skipped, and no months to jump to", async () => {
+  test("T16 biggest first is one order across pages: every row once, none skipped, and no months to jump to", async () => {
     const tab = await d.view();
     const query = filtersToQuery({ ...noFilters, sort: "amount" });
     const all = filterRows(tab, { ...noFilters, sort: "amount" });
@@ -74,7 +74,7 @@ describe.skipIf(!serverUrl)("Activity's filters and order", () => {
     expect(byDate.months.length).toBeGreaterThan(0);
   });
 
-  test("T9 an account in a list is its bank and last four, read from its login", async () => {
+  test("T10 an account in a list is its bank and last four, read from its login", async () => {
     const { state } = await d.view();
     const sapphire = state.accounts.find((a) => a.mask === "4821");
     expect(sapphire?.bank).toBe("Chase");
