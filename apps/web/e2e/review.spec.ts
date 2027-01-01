@@ -38,7 +38,7 @@ async function draftTheRest(page: Page) {
     const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
     // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift.
-    else if ((await page.getByTestId("purchases").isVisible()) || /^Link · Next/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    else if ((await page.getByTestId("purchases").isVisible()) || /^(Link · Next|Who is this\?)/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await main(page).click();
     await expect.poll(async () => ((await summary(page).isVisible()) ? "summary" : await slot(page).getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
@@ -339,7 +339,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         if (step.whole) await expect(wholeFoods()).toHaveAttribute("aria-checked", step.whole === "ticked" ? "true" : "false");
         if (step.lastShare) await expect(lastShare()).toHaveAttribute("aria-checked", step.lastShare === "ticked" ? "true" : "false");
       } else if ("alert" in step) {
-        await expect(card(page).getByRole("alert")).toHaveText(step.alert);
+        await expect(slot(page).getByRole("alert")).toHaveText(step.alert);
       } else {
         await draftsLanded(page);
         if (step.drafted === null) {
@@ -425,8 +425,9 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       ],
     },
     {
-      // X1: with no one said, Enter answers Income or a gift only from the view that offers it, never from Refund's.
-      name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter drafts Income",
+      // X1 X8: with no one said, Enter answers only the view on screen: Refund's asks for a charge; back on the card,
+      // a payback waiting for who sent it asks who (the deposit is a Payback, as Activity says), drafting nothing.
+      name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter asks who sent it",
       row: ids.rows["deposit"] ?? "",
       steps: [
         { do: "Refund" },
@@ -436,7 +437,8 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { drafted: null },
         { do: "Not a refund" },
         { do: "Enter" },
-        { drafted: /You answered: Income/ },
+        { alert: "Say who sent it first, or tap Income or a gift" },
+        { drafted: null },
       ],
     },
     {
