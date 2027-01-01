@@ -34,7 +34,7 @@ test("L1 L2 connect a bank: Home says its history is on its way, then shows it, 
   const banner = page.getByTestId("sync-banner");
   await expect(banner).toContainText("Pulling your Test Bank history…", { timeout: 25_000 });
   await screenshot(page, testInfo, "home-pulling");
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Accounts/ }).first().click();
+  await openAccounts(page);
   await expect(page.getByTestId("login").filter({ hasText: "Test Checking" }).getByTestId("sync-status")).toContainText("Pulling your Test Bank history…");
   await screenshot(page, testInfo, "accounts-pulling");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Home/ }).first().click();
@@ -58,10 +58,22 @@ test("L1 L2 connect a bank: Home says its history is on its way, then shows it, 
   expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 
   // Accounts says it's up to date, with its rows.
-  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Accounts/ }).first().click();
+  await openAccounts(page);
   const login = page.getByTestId("login").filter({ hasText: "Test Checking" });
   await expect(login.getByTestId("sync-status")).toContainText("Up to date");
   await expect(login.getByTestId("account-row").filter({ hasText: "Test Checking" })).toContainText("2 payments");
   await screenshot(page, testInfo, "accounts-up-to-date");
   expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 });
+
+/**
+ * Accounts the way each width offers it, with no reload (the test checks the page never reloads): the sidebar's
+ * Accounts on a laptop; on a phone, Home, then the gear in its header (W7: the bar holds five places).
+ */
+async function openAccounts(page: import("@playwright/test").Page) {
+  const nav = page.getByRole("navigation", { name: "Main" }).filter({ visible: true });
+  const inBar = nav.getByRole("link", { name: "Accounts", exact: true });
+  if (await inBar.count()) return inBar.click();
+  await nav.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Accounts & settings" }).click();
+}
