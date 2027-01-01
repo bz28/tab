@@ -79,7 +79,9 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
     };
   }, [ids, store]);
 
-  const groups = useMemo(() => SUMMARY_GROUPS.map((g) => ({ group: g, lines: lines.filter((l) => l.group === g) })).filter((g) => g.lines.length > 0), [lines]);
+  // Cheap, so worked out on each render: a useMemo on `lines` never held (they are rebuilt every render), and the
+  // react-hooks lint refuses it.
+  const groups = SUMMARY_GROUPS.map((g) => ({ group: g, lines: lines.filter((l) => l.group === g) })).filter((g) => g.lines.length > 0);
   const toDo = queue.filter((c) => !c.draft).length;
 
   return (
@@ -123,7 +125,7 @@ function SummaryLines({
       {groups.map(({ group, lines: ls }) => (
         <section key={group} aria-label={group} className="flex flex-col gap-1">
           <h2 className={cn("px-1 text-caption font-semibold", group === "Still no category" ? "text-attention" : "text-muted-foreground")}>
-            {group} · {ls.length}
+            {group} · {formatCount(ls.length)}
           </h2>
           {group === "Still no category" && onOpen && <p className="px-1 text-caption text-muted-foreground">Tap one to pick its category, or save it as it is.</p>}
           <ul className="flex flex-col divide-y rounded-[18px] border bg-card">
@@ -182,14 +184,14 @@ export function Saved({
         </span>
         <div className="flex min-w-0 flex-col gap-1">
           <h1 role="status" className="text-heading font-semibold tracking-tight">
-            {lines.length} saved
+            {formatCount(lines.length)} saved
           </h1>
           <p className="text-muted-foreground">They count now, and each one is in its payment&apos;s history.</p>
         </div>
       </div>
       {refused.length > 0 && (
         <p role="alert" data-testid="review-notice" className="text-caption font-medium text-attention">
-          {refused.length} couldn&apos;t be saved and {refused.length === 1 ? "waits" : "wait"} in To review: {refused[0]?.error ?? ""}
+          {formatCount(refused.length)} couldn&apos;t be saved and {refused.length === 1 ? "waits" : "wait"} in To review: {refused[0]?.error ?? ""}
         </p>
       )}
       <section aria-label="What changed" className="flex flex-col gap-3 rounded-[18px] border bg-card p-4 md:p-5">

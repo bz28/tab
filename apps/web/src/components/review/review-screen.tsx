@@ -80,7 +80,7 @@ export function ReviewScreen() {
     setSaving(false);
     if ("failed" in run) return setNotice({ words: run.failed, ok: false });
     const kept = lines.filter((l) => run.confirmed.includes(l.rowId)).map(({ blocked: _, ...l }) => l);
-    if (run.confirmed.length === 0) return setNotice({ words: `${run.refused.length} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false });
+    if (run.confirmed.length === 0) return setNotice({ words: `${formatCount(run.refused.length)} couldn't be saved: ${run.refused[0]?.error ?? ""}`, ok: false });
     setSaved({ lines: kept, run, undo: undoOfSave(store, run, kept) });
     window.scrollTo({ top: 0 });
   };
