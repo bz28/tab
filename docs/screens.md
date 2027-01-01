@@ -10,7 +10,7 @@ The six screens from the "Tab: UI polish ideas" design, plus the three bugs the 
 flowchart LR
   H["Home<br/>Owed to you: a row per friend<br/>what for · $80.00 · Remind"] -->|Remind| V["Venmo request, prefilled<br/>(you send it)"]
   H -->|a friend| P["Their card"]
-  H -->|"4 payments ($126.00) need a category → Sort"| N["Activity · No category"]
+  H -->|"To sort · 4 payments ($126.00) with no category yet → Sort"| N["Activity · To sort"]
   E["Empty Home / Activity"] -->|Connect a bank| PL["Plaid's window, right there"]
   S["Split: tap faces"] -->|Even by default| O["$66.67 · $66.67 · $66.66<br/>Sam's share is a cent less"]
   L["Link Alex's $150.00"] -->|balance hits $0.00| AS["All square with Alex<br/>$80.00 → $0.00 counts down, once"]
