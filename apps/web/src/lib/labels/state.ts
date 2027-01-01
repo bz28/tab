@@ -103,17 +103,36 @@ export const ADDED_BY_YOU = "Added by you";
  * you paid, in your words). An account is said in one of three forms:
  * - `name`: its name as the bank gives it ("Chase Sapphire Preferred");
  * - `withMask`: with its last four ("Chase Sapphire Preferred ··4821"), where the account itself is the subject;
- * - `short`: its bank and last four ("Chase ··4821"), the form every list uses, so the column stays narrow and two
- *   cards at one bank still read apart. An account with no last four is its name ("Venmo"); one whose bank isn't
- *   known keeps its name with its last four.
+ * - `short`: its bank, by the name people call it (`shortBank`: "Amex", not "American Express"), and last four
+ *   ("Chase ··4821", "Amex ··1008"), the form every list uses, so the column stays narrow and two cards at one bank
+ *   still read apart. An account with no last four is its name ("Venmo"); one whose bank isn't known keeps its name
+ *   with its last four.
  */
 export function accountWords(account: TabAccount | undefined, row: { added?: { how: string } | undefined }, form: "name" | "withMask" | "short" = "name"): string {
   if (row.added) return `${ADDED_BY_YOU} · ${row.added.how}`;
   if (!account) return form === "name" ? "" : "Unknown account";
   // Venmo has no card number a person knows (Accounts blanks its mask too): it's "Venmo", in every form, never "Venmo ··4442".
   if (!account.mask || form === "name" || account.kind === "venmo") return account.name;
-  const bank = form === "short" ? account.bank?.trim() : null;
+  const bank = form === "short" && account.bank ? shortBank(account.bank) : null;
   return `${bank || account.name} ··${account.mask}`;
+}
+
+/**
+ * The names people use for banks whose own name (as Plaid gives it) is long: "American Express" is "Amex". One
+ * fixed list, matched on the whole name (any case, spaces trimmed), never a guess: a bank not on it keeps its name
+ * ("Bank of America" fits a list's column as it is).
+ */
+const SHORT_BANKS: Record<string, string> = {
+  "american express": "Amex",
+  "citibank online": "Citi",
+  "charles schwab": "Schwab",
+  "navy federal credit union": "Navy Federal",
+};
+
+/** A bank as a list names it: its short name when it has one ("American Express" → "Amex"), else its name, trimmed. */
+export function shortBank(bank: string): string {
+  const name = bank.trim().replace(/\s+/g, " ");
+  return SHORT_BANKS[name.toLowerCase()] ?? name;
 }
 
 /** What a row you added holds, or undefined for any other row (the bank's rows are never in a patch). */

@@ -24,8 +24,12 @@
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
  * has a category with subcategories to open (Y8–Y10).
+ * `--amex` connects a second bank with a long name, American Express (Amex Gold Card ··1008), with one Restaurants
+ * dinner on it, Carbone −$186.40 (Dec 30), still in To review: where a list's short name and the card's category
+ * pill must never be cut (T19, W13).
  */
-import { createDb, schema as s, withUser } from "@tab/db";
+import { createDb, encryptToken, schema as s, withUser } from "@tab/db";
+import { randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 
 import { labelDecember, loadDecember } from "@/lib/server/labels/december";
@@ -150,6 +154,43 @@ try {
         if (!moved.ok) throw new Error(`e2e-december: ${moved.error}`);
       }
       ids.categories["food"] = food?.id ?? "";
+    }
+    if (process.argv.includes("--amex")) {
+      await withUser(db, user.id, async (tx) => {
+        const [login] = await tx
+          .insert(s.plaidItems)
+          .values({
+            userId: user.id,
+            plaidItemId: `fixture-amex-${randomBytes(6).toString("hex")}`,
+            institutionName: "American Express",
+            accessTokenEncrypted: encryptToken("fixture-not-a-token", randomBytes(32).toString("base64")),
+            connectedAt: new Date("2026-12-08T09:10:00-05:00"),
+            historyStatus: "complete",
+          })
+          .returning({ id: s.plaidItems.id });
+        const [gold] = await tx
+          .insert(s.accounts)
+          .values({ userId: user.id, plaidItemId: login?.id ?? "", plaidAccountId: `fixture-amex-gold-${user.id}`, name: "Amex Gold Card", mask: "1008", type: "credit", subtype: "credit card", currency: "USD" })
+          .returning({ id: s.accounts.id });
+        ids.accounts["amex"] = gold?.id ?? "";
+        const [dinner] = await tx
+          .insert(s.transactions)
+          .values({
+            userId: user.id,
+            accountId: gold?.id ?? "",
+            provider: "fixture",
+            providerTransactionId: "amex-carbone",
+            amountCents: -18640,
+            currency: "USD",
+            postedDate: "2026-12-30",
+            pending: false,
+            merchant: "Carbone",
+            bankCategory: "Restaurants",
+            raw: { fixture: true, name: "Carbone" },
+          })
+          .returning({ id: s.transactions.id });
+        ids.rows["amex-carbone"] = dinner?.id ?? "";
+      });
     }
     const reviewed = process.argv.indexOf("--reviewed");
     if (reviewed !== -1) {
