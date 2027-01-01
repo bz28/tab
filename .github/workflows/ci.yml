@@ -157,8 +157,13 @@ jobs:
         if: steps.pick.outputs.run == 'true'
         run: pnpm -r ${{ steps.pick.outputs.filter }} --if-present test
 
-  full:
-    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'full suite' }}
+  # The full suite is three jobs so it stays well inside its time limit as the
+  # screens grow: the checks and build, the end-to-end tests split into four
+  # shards that run at once, and "full suite", which passes only when all of
+  # them passed. Only that last job is called "full suite", so a PR needs every
+  # part green to show a green full suite.
+  full-checks:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'full checks' }}
     if: >-
       github.event_name == 'push'
       || (!(github.event.action == 'labeled' && github.event.label.name != 'full-ci')
@@ -198,6 +203,47 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+
+  full-e2e:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || format('full e2e {0}/4', matrix.shard) }}
+    if: >-
+      github.event_name == 'push'
+      || (!(github.event.action == 'labeled' && github.event.label.name != 'full-ci')
+          && (!github.event.pull_request.draft
+              || contains(github.event.pull_request.labels.*.name, 'full-ci')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: tab
+          POSTGRES_PASSWORD: tab
+          POSTGRES_DB: tab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Each shard builds the app itself: the e2e tests run against a production build.
+      - name: Build
+        run: pnpm build
       # Screens, clicked end to end at phone and laptop size, against the build above.
       - name: Install the browser for end-to-end tests
         run: pnpm --filter @tab/web exec playwright install --with-deps chromium
@@ -208,15 +254,35 @@ jobs:
           pnpm --filter @tab/db db:migrate
           echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
           echo "SIGNUP_CODE=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
-      - name: End-to-end tests
-        run: pnpm --filter @tab/web test:e2e
+      - name: End-to-end tests (shard ${{ matrix.shard }} of 4)
+        run: pnpm --filter @tab/web test:e2e --shard=${{ matrix.shard }}/4
       - name: Keep the e2e report and screenshots
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             apps/web/playwright-report/
             apps/web/test-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  full:
+    name: ${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' && 'ignored label event' || 'full suite' }}
+    needs: [full-checks, full-e2e]
+    if: >-
+      always()
+      && (github.event_name == 'push'
+          || (!(github.event.action == 'labeled' && github.event.label.name != 'full-ci')
+              && (!github.event.pull_request.draft
+                  || contains(github.event.pull_request.labels.*.name, 'full-ci'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the full suite passed
+        env:
+          CHECKS: ${{ needs.full-checks.result }}
+          E2E: ${{ needs.full-e2e.result }}
+        run: |
+          echo "checks and build: $CHECKS; end-to-end shards: $E2E"
+          [ "$CHECKS" = "success" ] && [ "$E2E" = "success" ]
