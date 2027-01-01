@@ -32,7 +32,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
           onAsked={onAsked}
           onEdit={onEdit}
           inQueue
-          initial={{ picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
+          initial={{ picked: [{ id: "wf", text: "20.00" }] }}
         />
         </TodayProvider>
       </StrictMode>,
@@ -95,7 +95,7 @@ test("X1 no one said yet: no purchase list at all, and nothing it could save; it
   );
   expect(el.querySelector('[data-testid="purchase"]')).toBeNull();
   expect(el.textContent).not.toContain("pay you back for");
-  expect(onAsked.mock.calls.at(-1)?.[0]).toEqual({ problem: "Who is this? Pick who sent it first" });
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ problem: "Who is this? Pick who sent it first", picked: false });
   await act(async () => root.unmount());
   el.remove();
 });
@@ -141,7 +141,7 @@ test("X2 a sender's open shares come newest first, none ticked; every purchase a
           people={[{ id: "alex", name: "Alex Chen" }]}
           onAsked={vi.fn()}
           inQueue
-          initial={{ picked: [{ id: "s30", text: "10.00" }], leaveRest: true }}
+          initial={{ picked: [{ id: "s30", text: "10.00" }] }}
         />
       </TodayProvider>,
     ),
@@ -207,7 +207,7 @@ test("X2 Show N more says exactly what the next page adds: picks always show and
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }] }} />
       </TodayProvider>,
     ),
   );
@@ -234,7 +234,7 @@ test("X2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 s
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked, leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked }} />
       </TodayProvider>,
     ),
   );
@@ -284,7 +284,7 @@ test("X2 unticking a pick past the first page keeps its line, unticked, where it
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }] }} />
       </TodayProvider>,
     ),
   );
@@ -379,6 +379,9 @@ test("X7 with nothing open from before Tab, 'What Sean owed before Tab' is a lin
   expect(onAsked).toHaveBeenLastCalledWith({
     change: { kind: "paidBackFor", paymentRowId: "p", from: { name: "Sean Diaz" }, picks: [{ beforeTab: true, amount: 4700 }] },
     words: "Sean paid you back $47.00 for what Sean owed before Tab",
+    picked: true,
+    short: 0,
+    paysOwed: 0,
   });
   // Sam has $20.00 open from before Tab: that's the line, no second one.
   await act(async () =>

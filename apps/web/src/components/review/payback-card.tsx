@@ -156,9 +156,12 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     }
     onAnswer(answer.change);
   });
-  // A payback left for later: it stays To review's no more, with all of it left to link ("$47.00 left").
-  const leaveUnlinked = () => onAnswer({ kind: "review", rowId: row.id });
-  const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
+  // Some of it is linked already (a card back in To review for what's left, `withMoneyLeft`): what's left is linked
+  // here, or kept as income, the one way to close it that keeps its links ("Keep $0.55 as income").
+  const left = view.left ?? 0;
+  const partLinked = left > 0 && left < row.amount;
+  const notPayback = () =>
+    onAnswer(partLinked ? { kind: "setRestIsIncome", paymentRowId: row.id, restIsIncome: true } : { kind: "notPayback", paymentRowId: row.id });
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {
@@ -227,6 +230,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
         <CardHead name={row.name} title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
+        {partLinked && (
+          <p data-testid="money-left" className="-mt-2 font-medium text-attention">
+            {formatCents(left)} left of {formatCents(row.amount)} · link it, or keep it as income
+          </p>
+        )}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
@@ -388,12 +396,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <>
             {(!noSender || waitsForWho) && (
               <SideButton keyName="N" onClick={notPayback}>
-                Income or a gift
-              </SideButton>
-            )}
-            {waitsForWho && (
-              <SideButton onClick={leaveUnlinked} testId="leave-unlinked">
-                Leave it unlinked · Next
+                {partLinked ? `Keep ${formatCents(left)} as income` : "Income or a gift"}
               </SideButton>
             )}
             <SideButton keyName="T" onClick={transfer}>
@@ -410,7 +413,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
         keys={[
           showShares && shares.length > 0 && (shares.length === 1 ? "1 ticks the share" : `1–${Math.min(9, shares.length)} tick shares`),
           shown !== "refund" && "↵ next",
-          shown !== "refund" && "N income or a gift",
+          shown !== "refund" && (partLinked ? "N keep it as income" : "N income or a gift"),
           shown !== "refund" && "T transfer",
         ]}
       />

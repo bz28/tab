@@ -12,6 +12,7 @@ import { formatDay } from "@/lib/dates";
 import { rowById } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
 import { formatCount } from "@/lib/counts";
+import { formatCents } from "@/lib/money";
 
 /** How long a confirmed card takes to leave the list (DESIGN.md: small exits, 150–250 ms). */
 const LEAVE_MS = 200;
@@ -75,6 +76,8 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
         const on = card.rowId === current;
         // What it will do, without its own name again.
         const words = card.draft ? (draftLine(tab, card.rowId, card.draft.draft, thisYear)?.what ?? null) : null;
+        // Money in that's partly linked, back for what's left: what's still not counted, on the card's line.
+        const left = v.row.amount > 0 && v.left !== null && v.left > 0 && v.left < v.row.amount ? v.left : 0;
         return (
           <li
             key={card.rowId}
@@ -104,7 +107,9 @@ export function QueueList({ queue, current, onOpen }: { queue: readonly QueueCar
                   ) : (
                     // Its day first, as on the card; then what it will do, or that you skipped it.
                     <span className="truncate text-caption font-normal text-muted-foreground">
-                      {[formatDay(v.date, thisYear, { weekday: true }), words ?? (card.skipped ? "Skipped" : null)].filter(Boolean).join(" · ")}
+                      {[formatDay(v.date, thisYear, { weekday: true }), words ?? (card.skipped ? "Skipped" : left ? `${formatCents(left)} left, not counted yet` : null)]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
                   )}
                 </span>

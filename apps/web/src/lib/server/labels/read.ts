@@ -84,10 +84,19 @@ export interface TabRead {
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairAmounts>): boolean {
+export function needsReview(
+  state: TabState,
+  pendingPicks: Record<string, string[]>,
+  row: SourceRow,
+  checks: Record<string, PairAmounts>,
+  moneyLeft: ReadonlySet<string>,
+): boolean {
   if (row.beforeTab || row.removed) return false;
   // A tie, a pending row to pick, or a pair whose amounts came to differ waits for you, whatever marked the row reviewed.
   if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id]) return true;
+  // So does money in with some of it still unsorted (`withMoneyLeft`, the one definition of "$X left"): it stays until
+  // it's all linked or the rest is kept as income, so what someone sent never sits uncounted out of sight.
+  if (moneyLeft.has(row.id)) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
@@ -116,13 +125,15 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
   const checks = pairChecks(state);
+  const moneyLeft = withMoneyLeft(ledger);
+  const leftOn = new Set(moneyLeft.map((m) => m.rowId));
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,
       labels: effectiveLabels(ledger, row),
       asIs: !ledger.labels[row.id],
       reviewed: !!state.reviewed[row.id],
-      toReview: needsReview(state, pendingPicks, row, checks),
+      toReview: needsReview(state, pendingPicks, row, checks, leftOn),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
@@ -139,7 +150,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     totals: totals(ledger, { ...range, tz: NEW_YORK }),
     owedToYou: owedToYou(ledger),
     personCards: ledger.people.map((p) => personCard(ledger, p.id, at)),
-    moneyLeft: withMoneyLeft(ledger),
+    moneyLeft,
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),
     pendingPicks,

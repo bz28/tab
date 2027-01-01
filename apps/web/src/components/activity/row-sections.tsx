@@ -326,9 +326,20 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
                 {offer.left === "removed" ? (
                   <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
                 ) : offer.left === "link" ? (
-                  <Link href={linkTo} className="hit text-caption text-link">
-                    Link it to what someone owes
-                  </Link>
+                  <span className="flex flex-wrap gap-x-4 gap-y-1">
+                    <Link href={linkTo} className="hit text-caption text-link">
+                      Link it to what someone owes
+                    </Link>
+                    {/* The other way to close it: the rest counts as income, its links stay (Undo is in History). */}
+                    <button
+                      type="button"
+                      data-testid="keep-as-income"
+                      onClick={() => void onChange({ kind: "setRestIsIncome", paymentRowId: row.id, restIsIncome: true })}
+                      className="hit text-left text-caption font-medium text-link outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                    >
+                      Keep {formatCents(left, row.currency)} as income
+                    </button>
+                  </span>
                 ) : (
                   <span className="text-caption text-muted-foreground">Waiting to be linked</span>
                 )}

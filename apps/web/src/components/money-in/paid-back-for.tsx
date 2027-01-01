@@ -45,7 +45,12 @@ type Picked = { id: string; text: string | null };
  * What the flow would save, or what's still missing, in words; and, for the footer (`RestOfPayment`), whether
  * anything is picked and what the picks leave on the payment (`short`, cents: 0 when they add up, below 0 when over).
  */
-export type Asked = ({ change: Change; words: string } | { problem: string }) & { picked: boolean; short: number };
+export type Asked = ({ change: Change; words: string } | { problem: string }) & {
+  picked: boolean;
+  short: number;
+  /** Of what's picked, how much pays what the sender already owes you (their open shares, a balance from before Tab): what Save takes off what they owe. */
+  paysOwed: number;
+};
 
 /**
  * "What did Sean pay you back for?" What Sean owes first (his open shares,
@@ -76,11 +81,12 @@ export function PaidBackFor({
   people,
   onAsked,
   onEdit,
-  restIsIncome,
+  restIsIncome = false,
   initial,
   inQueue,
   reviewHref,
   loading = false,
+  heading = true,
 }: {
   payment: Payment;
   /** Who sent it, as "Who is this?" says (`WhoIsThis`): one of your people, someone new by name, or not said yet. */
@@ -93,8 +99,8 @@ export function PaidBackFor({
   onAsked: (asked: Asked) => void;
   /** You changed something here (a tick, an amount): never called for what it opened with. */
   onEdit?: () => void;
-  /** What the rest of the payment is, when the picks leave some: chosen in the footer (`RestOfPayment`), not here. */
-  restIsIncome: boolean;
+  /** What the rest of the payment is, when the picks leave some: chosen in the footer (`RestOfPayment`), not here (left on it, unless said). */
+  restIsIncome?: boolean;
   /** Where to start: a drafted answer reopened in To review (what was picked and the amounts). */
   initial?: { picked: Picked[] };
   /**
@@ -106,6 +112,8 @@ export function PaidBackFor({
   reviewHref?: (purchaseId: string, person: string) => string;
   /** Your purchases are still on their way from the server: the list says so, rather than that there are none. */
   loading?: boolean;
+  /** "What did Sam pay you back for?" over the list: off where the screen's own title already asks it (the Link sheet). */
+  heading?: boolean;
 }) {
   const thisYear = useThisYear();
   const [q, setQ] = useState("");
@@ -202,7 +210,12 @@ export function PaidBackFor({
       words,
     };
   }
-  const asked: Asked = { ...answer, picked: live.length > 0, short };
+  const asked: Asked = {
+    ...answer,
+    picked: live.length > 0,
+    short,
+    paysOwed: owedPaid(live.map((p, i) => ({ amount: amounts[i] ?? 0, item: byId.get(p.id) }))),
+  };
   // Told in the same commit as the change that made it, so whoever saves (Enter, the main button) has it at once.
   const key = JSON.stringify(asked);
   useLayoutEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
@@ -258,6 +271,11 @@ export function PaidBackFor({
               {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
             </span>
             {p.drafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
+            {on && amount !== null && amount > 0 && p.owed > 0 && (
+              <span data-testid="pays" className="text-caption font-medium text-positive">
+                {amount >= p.owed ? "Pays it off" : `Pays ${formatCents(amount)} of ${formatCents(p.owed)}`}
+              </span>
+            )}
           </span>
           {!on && !p.newBalance && <Money cents={p.owed > 0 ? p.owed : p.amount} className="text-muted-foreground tabular-nums" />}
         </button>
@@ -289,11 +307,11 @@ export function PaidBackFor({
 
   return (
     <div className="flex flex-col gap-4">
-      <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>
+      {heading && <h3 className="text-title font-semibold">What did {first} pay you back for?</h3>}
       {open.length > 0 && (
         <section aria-labelledby="open-shares" className="flex flex-col gap-1">
           <h4 id="open-shares" className="text-caption font-semibold text-muted-foreground">
-            {first}&apos;s open shares
+            Something {first} already owes you for
           </h4>
           <ul aria-label={`${first}'s open shares`} data-testid="open-shares" className="-mx-1 flex flex-col divide-y px-1">
             {open.map(line)}
@@ -307,8 +325,12 @@ export function PaidBackFor({
       )}
       <section aria-labelledby="all-purchases" className="flex flex-col gap-2">
         <h4 id="all-purchases" className="text-caption font-semibold text-muted-foreground">
-          Purchases up to {formatDay(payment.date, thisYear)}
+          {open.length > 0 ? "Or something" : "Something"} {first} wasn&apos;t on yet
         </h4>
+        <p className="text-caption text-muted-foreground">
+          Picking one adds {first} to it for that much and marks it paid back: what {first} owes stays the same. Purchases up to{" "}
+          {formatDay(payment.date, thisYear)}, newest first.
+        </p>
         <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
@@ -372,6 +394,19 @@ export function PaidBackFor({
       )}
     </div>
   );
+}
+
+/**
+ * Of what's picked, how much pays what the sender already owes you, so what Save takes off what they owe
+ * (`personCard`'s owesYou): on a purchase, only what they still owe on it (the rest grows their share by as much as
+ * it pays, `paidBackFor`); a balance from before Tab, all of it (up to what's open, which the pick can't pass); what
+ * they owed before Tab that's new here, nothing (it's added and paid in the same save).
+ */
+export function owedPaid(picks: readonly { amount: number; item: Pick<Item, "owed" | "balanceId" | "newBalance"> | undefined }[]): number {
+  return picks.reduce((sum, { amount, item }) => {
+    const paid = Math.max(0, amount);
+    return sum + (!item || item.newBalance ? 0 : item.balanceId ? paid : Math.min(paid, item.owed));
+  }, 0);
 }
 
 /** Purchases shown at a time in the list of every purchase. */

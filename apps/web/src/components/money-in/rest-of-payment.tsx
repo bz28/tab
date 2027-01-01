@@ -11,13 +11,14 @@ export const restWords = (cents: number, income: boolean): string =>
 /**
  * The one place that says what happens to the rest of a payment, in the sticky footer next to Save, wherever
  * "What did Sam pay you back for?" is asked (the Link sheet, the money-in card). When something is left once
- * Save is done (after what it's linked to already and what you ticked), it says how much and asks: Leave it
+ * Save is done (after what you ticked), it says how much and asks: Leave it
  * (the default: it stays on the payment as "$X left", to link later) or Count it as income. So Save always
  * works in one tap. Otherwise it says what Save would do, or what's missing (loud once Save was pressed).
  */
 export function RestOfPayment({
   status,
   tried,
+  owes = null,
   rest,
   restIsIncome,
   onRestIsIncome,
@@ -26,6 +27,8 @@ export function RestOfPayment({
   status: { words: string } | { problem: string };
   /** Save was pressed: a problem is said as one. */
   tried: boolean;
+  /** What the sender owes you today and after Save (`personCard`'s owesYou, less what the picks pay of it); none for someone new. */
+  owes?: { first: string; now: number; after: number } | null;
   /** What's left on the payment once Save is done, in cents: nothing (0 or less) asks nothing. */
   rest: number;
   restIsIncome: boolean;
@@ -45,6 +48,19 @@ export function RestOfPayment({
     );
   return (
     <div data-testid="rest-of-payment" className="flex min-w-0 flex-col gap-2 text-caption">
+      {owes && (
+        <p data-testid="owes-after" className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <span>{owes.after === owes.now ? `${owes.first} owes you` : `After Save, ${owes.first} owes you`}</span>
+          <span className="tabular-nums">
+            {owes.after !== owes.now && (
+              <>
+                <s className="text-muted-foreground">{formatCents(owes.now)}</s>{" "}
+              </>
+            )}
+            <span className={owes.after !== owes.now ? "font-semibold text-positive" : "font-semibold"}>{formatCents(owes.after)}</span>
+          </span>
+        </p>
+      )}
       {rest > 0 && (
         <>
           <p data-testid="rest-left" className="font-medium">
