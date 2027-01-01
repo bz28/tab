@@ -82,6 +82,10 @@ test("Z6 a purchase's screen shows what paid each share back, with Unlink: Just 
   await expect(paidBy).toContainText("Sam Park · Venmo");
   await expect(paidBy).toContainText("$20.00");
   await expect(paidBy.getByRole("link")).toHaveAttribute("href", `/activity/${venmo}`);
+  // The day is whole on a phone, on its own line: never cut off (walk-through).
+  const day = paidBy.getByTestId("paid-back-day");
+  await expect(day).toHaveText("Tue, Dec 22");
+  expect(await day.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "unlink-purchase");
   await paidBy.getByRole("button", { name: /^Unlink/ }).click();

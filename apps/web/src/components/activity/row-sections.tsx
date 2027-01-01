@@ -204,11 +204,17 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-caption text-muted-foreground">Paid back by</span>
                       {fromView ? (
-                        <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit block min-w-0 text-caption font-medium text-link">
-                          <span className="block truncate">
-                            {fromView.row.name} · {accountLabel(fromView)} · {formatDay(fromView.date, thisYear, { weekday: true })}
+                        <>
+                          {/* The payment on one line (a long name truncates), its day on its own, so the day is never cut off. */}
+                          <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit block min-w-0 text-caption font-medium text-link">
+                            <span className="block truncate">
+                              {fromView.row.name} · {accountLabel(fromView)}
+                            </span>
+                          </Link>
+                          <span data-testid="paid-back-day" className="text-caption whitespace-nowrap text-muted-foreground">
+                            {formatDay(fromView.date, thisYear, { weekday: true })}
                           </span>
-                        </Link>
+                        </>
                       ) : (
                         <span className="truncate text-caption">A payment</span>
                       )}
