@@ -3,9 +3,9 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { check, ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { peopleList, personSheet, rowSheet } from "@/lib/labels/sheets";
+import { peopleList, personSheet, rowLinks, rowSheet } from "@/lib/labels/sheets";
 import { readTab } from "@/lib/server/labels/read";
-import { change } from "@/lib/server/labels/write-path";
+import { change, history, undo } from "@/lib/server/labels/write-path";
 import { homeView } from "@/lib/server/screens/home";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 
@@ -87,13 +87,55 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
     expect(flag.map((l) => [l.words, l.relink])).toEqual([["The bank dropped Made-up Bistro: relink Sam Park's $30.00", `/activity/${x.zelle}/link`]]);
     expect(rowSheet(tab.state, x.zelle)!.linkedTo).toEqual([]);
     expect(personSheet(tab.state, x.sam)!.dropped.map((l) => l.words)).toEqual(["The bank dropped Made-up Bistro: relink Sam Park's $30.00"]);
-    // Sam's page lists no payback that no longer counts.
+    // Sam's page lists no payback that no longer counts, and neither does the Zelle's own screen (its Links say the same as its "$X left").
     expect(personSheet(tab.state, x.sam)!.items.filter((i) => i.kind === "link")).toEqual([]);
+    const links = rowLinks(tab.state, x.zelle);
+    expect([links.fromThis, links.toThis, links.dropped.map((l) => l.words)]).toEqual([[], [], ["The bank dropped Made-up Bistro: relink Sam Park's $30.00"]]);
+    expect(flag[0]?.dropped).toBe(true);
 
     // "It's handled" takes the link off: no number moves, and the flag is gone.
     await x.ok(flag[0]!.handled);
     expect(await show(x.userId, x.sam)).toEqual({ card: 0, home: 0, homeList: [], people: [0, [0]], notLinked: { cents: 3000, payments: 1 }, problems: [] });
     expect(personSheet((await readTab(db, x.userId)).state, x.sam)!.dropped).toEqual([]);
+    // It can't be put back (a link through a dropped row is refused), so the screen offers no Undo; if asked, it says why.
+    const [handled] = (await history(db, x.userId, x.zelle)).slice(-1);
+    expect(await undo(db, x.userId, "user", handled!.id)).toEqual({ ok: false, error: "The bank dropped that purchase, so nothing can be paid back on it now" });
+  });
+
+  test("E14 a payment another way on a dropped charge: It's handled takes that piece off the payment, which keeps covering the rest", async () => {
+    const x = await setup();
+    const tacos = await withUser(db, x.userId, async (tx) => {
+      const [r] = await tx.insert(s.transactions).values({ userId: x.userId, accountId: (await tx.select().from(s.accounts))[0]!.id, provider: "fixture", providerTransactionId: `t-${crypto.randomUUID()}`, amountCents: -4000, currency: "USD", postedDate: "2026-12-12", pending: false, merchant: "Made-up Tacos", bankCategory: "FOOD_AND_DRINK", raw: { fixture: true } }).returning({ id: s.transactions.id });
+      return r!.id;
+    });
+    await x.ok({ kind: "unlink", paymentRowId: x.zelle, share: { rowId: x.dinner, person: x.sam } });
+    await x.ok({ kind: "splitEven", rowId: tacos, people: [ME, x.sam] });
+    // Sam paid $50.00 in cash: $30.00 of the dinner, $20.00 of the tacos.
+    await x.ok({ kind: "paidAnotherWay", person: x.sam, amount: 5000, date: "2026-12-13", how: "Cash", shares: [{ rowId: x.dinner, person: x.sam }, { rowId: tacos, person: x.sam }] });
+    x.bank.remove("pend-dinner");
+    await x.sync();
+    let tab = await readTab(db, x.userId);
+    const [flag] = personSheet(tab.state, x.sam)!.dropped;
+    expect(flag?.words).toBe("The bank dropped Made-up Bistro, so Sam Park's $30.00 paid in cash isn't on anything now");
+    expect(flag?.handled).toMatchObject({ kind: "paidAnotherWay", amount: 2000, shares: [{ rowId: tacos, person: x.sam }] });
+    await x.ok(flag!.handled);
+    tab = await readTab(db, x.userId);
+    expect(personSheet(tab.state, x.sam)!.dropped).toEqual([]);
+    expect(personSheet(tab.state, x.sam)!.items.filter((i) => i.kind === "cashPayment").map((i) => i.amount)).toEqual([2000]);
+    expect(check(tab.state.ledger)).toEqual([]);
+  });
+
+  test("E14 a payment another way whose only piece is on a dropped charge: It's handled removes the payment", async () => {
+    const x = await setup();
+    await x.ok({ kind: "unlink", paymentRowId: x.zelle, share: { rowId: x.dinner, person: x.sam } });
+    await x.ok({ kind: "paidAnotherWay", person: x.sam, amount: 3000, date: "2026-12-13", how: "Cash" });
+    x.bank.remove("pend-dinner");
+    await x.sync();
+    const [flag] = personSheet((await readTab(db, x.userId)).state, x.sam)!.dropped;
+    expect(flag?.handled?.kind).toBe("removeCashPayment");
+    await x.ok(flag!.handled);
+    const tab = await readTab(db, x.userId);
+    expect([personSheet(tab.state, x.sam)!.dropped, tab.state.cashPayments, check(tab.state.ledger)]).toEqual([[], [], []]);
   });
 
   test("E14 the payment is dropped (a Zelle reversed): Sam owes $30.00 again, flagged on the dinner to link other money", async () => {
@@ -106,6 +148,8 @@ describe.skipIf(!serverUrl)("the bank drops a row a payback goes through", () =>
       ["The bank dropped Zelle from Sam Park, so Sam Park's $30.00 on Made-up Bistro isn't paid back now", `/activity/${x.dinner}/share/${x.sam}`],
     ]);
     expect(rowSheet(tab.state, x.dinner)!.shares.find((sh) => sh.person === x.sam)).toMatchObject({ open: 3000, settled: [] });
+    // The dinner's own screen lists no payback from it, as its share reads open.
+    expect(rowLinks(tab.state, x.dinner).toThis).toEqual([]);
   });
 
   test("E14 the pending charge posts under a new id: the link moves there and counts again, with no flag", async () => {

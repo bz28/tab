@@ -87,7 +87,7 @@ export function problemWords(problem: Problem, state: TabState): string {
     case "wrong-sign":
       return "A share is part of its row, so it can't go the other way";
     case "link-from-gone-payment":
-      return "A link would point at a payment that's gone";
+      return "That payment is gone (the bank dropped it), so it can't pay anything back now";
     case "refund-of-gone-charge":
       return "A refund would point at a charge that isn't spending any more";
     case "refund-over":
@@ -99,7 +99,7 @@ export function problemWords(problem: Problem, state: TabState): string {
     case "refund-of-added-row":
       return "A payment you added can't be refunded: change or delete it instead";
     case "settlement-on-dropped-row":
-      return "The bank dropped that payment, so nothing on it can be paid back";
+      return "The bank dropped that purchase, so nothing can be paid back on it now";
     case "settlement-on-gone-share": {
       const { settlement: s } = problem;
       const share = refWords(state, s.share, s.amount);

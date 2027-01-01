@@ -19,7 +19,7 @@ export function DroppedFlags({ flags, back }: { flags: LooseLine[]; back: string
             item={item}
             back={back}
             onHandled={(flag) => {
-              if (flag.handled) void save(flag.handled, "Marked handled");
+              if (flag.handled) void save(flag.handled, "Marked handled", { undo: !flag.dropped });
             }}
           />
         ))}

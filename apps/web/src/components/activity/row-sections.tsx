@@ -13,6 +13,7 @@ import { SaveNotice, type Notice } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
+import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
@@ -220,8 +221,8 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   const thisYear = useThisYear();
   const state = tab.state;
   const { row } = view;
-  const fromThis = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === row.id);
-  const toThis = state.ledger.settlements.filter((s) => s.kind === "link" && "rowId" in s.share && s.share.rowId === row.id);
+  // Only what counts is listed, as "$X left" below counts it; a link through a row the bank dropped is a flag.
+  const { fromThis, toThis, dropped } = rowLinks(state, row.id);
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
   // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
@@ -231,7 +232,7 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   // Money in whose To review card is its payback card opens that card, where answers compose (`linkHref`); a tie, a
   // pending pick or a row out of To review opens the Link sheet.
   const linkTo = linkHref(tab, row.id, back ?? here);
-  if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
+  if (fromThis.length === 0 && toThis.length === 0 && dropped.length === 0 && left <= 0 && !linkable) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={linkTo}>Link</Link>
@@ -239,6 +240,16 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   ) : undefined;
   return (
     <Section title={<Term name="link" label="Links" />} action={linkButton}>
+      {dropped.map((flag) => (
+        <p key={flag.words} role="note" data-testid="dropped-link" className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
+          {flag.words}.{" "}
+          {flag.relink && (
+            <Link href={flag.relink} className="hit font-semibold text-link">
+              Relink it
+            </Link>
+          )}
+        </p>
+      ))}
       {fromThis.length + toThis.length === 0 && left <= 0 ? (
         <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
       ) : (

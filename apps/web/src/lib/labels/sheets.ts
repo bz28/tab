@@ -89,6 +89,8 @@ export interface LooseLine {
   words: string;
   /** What it did to the numbers, and what to do: a flag the write path left changes no total; one the bank's drop made already has. */
   note: string;
+  /** Through a row the bank dropped (`droppedLines`): once handled, it can't be put back (the write path refuses a settlement through a dropped row), so no Undo is offered. */
+  dropped?: true;
   /**
    * Where to relink it (a link that came loose): the payment's Link sheet while
    * it can still pay shares back, or else the share's own sheet, to link other money.
@@ -222,14 +224,44 @@ export function droppedLines(state: TabState, on?: (s: Settlement) => boolean): 
         const words = shareGone
           ? `The bank dropped ${what}: relink ${who}'s ${money(s.amount)}`
           : `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${money(s.amount)} on ${what} isn't paid back now`;
-        return { kind: "link", words, note: DROPPED_NOTE, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: { kind: "unlink", paymentRowId: s.paymentRowId, share: s.share } };
+        return { kind: "link", words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: { kind: "unlink", paymentRowId: s.paymentRowId, share: s.share } };
       }
       const rowId = "rowId" in s.share ? s.share.rowId : "";
       const words = `The bank dropped ${what}, so ${who}'s ${money(s.amount)} paid in cash isn't on anything now`;
-      // A piece of a payment another way is changed with that payment, on the person's page.
-      const piece = s.kind === "cash" && s.cashPaymentId !== undefined;
-      return { kind: "cash", words, note: piece ? `It counts nowhere now: change that payment on ${who}'s page.` : DROPPED_NOTE, rowId, item, ...(piece ? {} : { handled: { kind: "unsettle", settlement: "cash", share: s.share } }) };
+      return { kind: "cash", words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOffCash(state, s) };
     });
+}
+
+/**
+ * A row's links as its own screen lists them, by the one definition (`settlementCounts`): what money in pays back,
+ * and what paid back a purchase's shares, only while they count; and, flagged, those through a row the bank dropped.
+ */
+export function rowLinks(state: TabState, rowId: RowId): { fromThis: LinkSettlement[]; toThis: LinkSettlement[]; dropped: LooseLine[] } {
+  const ledger = state.ledger;
+  const counting = (s: Settlement): s is LinkSettlement => s.kind === "link" && settlementCounts(s, (id) => findRow(ledger, id));
+  const links = ledger.settlements.filter(counting);
+  return {
+    fromThis: links.filter((s) => s.paymentRowId === rowId),
+    toThis: links.filter((s) => "rowId" in s.share && s.share.rowId === rowId),
+    dropped: droppedLines(state, (s) => s.kind === "link" && (s.paymentRowId === rowId || ("rowId" in s.share && s.share.rowId === rowId))),
+  };
+}
+type LinkSettlement = Extract<Settlement, { kind: "link" }>;
+
+/**
+ * "It's handled" on cash through a row the bank dropped: it comes off. A mark of its own is unsettled; a piece of a
+ * payment another way comes off that payment, which keeps covering what it still counts on (same day, how and note),
+ * or goes when that was its last piece that counts.
+ */
+function takeOffCash(state: TabState, s: Extract<Settlement, { kind: "cash" }>): Change {
+  const payment = s.cashPaymentId === undefined ? undefined : state.cashPayments.find((c) => c.id === s.cashPaymentId);
+  if (!payment) return { kind: "unsettle", settlement: "cash", share: s.share };
+  const still = state.ledger.settlements.filter(
+    (x): x is Extract<Settlement, { kind: "cash" }> => x.kind === "cash" && x.cashPaymentId === payment.id && settlementCounts(x, (id) => findRow(state.ledger, id)),
+  );
+  if (still.length === 0) return { kind: "removeCashPayment", id: payment.id };
+  const amount = still.reduce((total, x) => total + x.amount, 0);
+  return { kind: "paidAnotherWay", id: payment.id, person: payment.person, amount, date: payment.date, how: payment.how, ...(payment.note ? { note: payment.note } : {}), shares: still.map((x) => x.share) };
 }
 
 /** Everything the Split and Link sheets show about one row. Null if it isn't yours (or isn't there). */

@@ -93,7 +93,7 @@ export function LinkSheet({
   // What came loose stays in view whatever this row is now, with where to relink it.
   const flags = sheet.loose.map((item) => (
     <LooseCard key={item.words} item={item} onHandled={(flag) => {
-      if (flag.handled) void save(flag.handled, "Marked handled");
+      if (flag.handled) void save(flag.handled, "Marked handled", { undo: !flag.dropped });
     }} />
   ));
   if (sheet.refundOf || sheet.row.type === "Refund") {

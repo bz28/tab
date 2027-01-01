@@ -204,8 +204,8 @@ export function settlementCounts(s: Settlement, row: (rowId: RowId) => Row | und
  * purchase the bank dropped. What they settled is open again, and what they linked is "$X left" again; screens
  * show each so you can relink it. On me isn't listed: it moved your own spend on a row that counts nowhere now.
  */
-export function droppedSettlements(ledger: Ledger, at: LedgerIndex = indexLedger(ledger)): Settlement[] {
-  return ledger.settlements.filter((s) => s.kind !== "onMe" && !settlementCounts(s, at.row));
+export function droppedSettlements(ledger: Ledger, at: LedgerIndex = indexLedger(ledger)): Exclude<Settlement, { kind: "onMe" }>[] {
+  return ledger.settlements.filter((s): s is Exclude<Settlement, { kind: "onMe" }> => s.kind !== "onMe" && !settlementCounts(s, at.row));
 }
 
 /** A share's key: one per row and person, or per starting balance. */
