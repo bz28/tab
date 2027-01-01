@@ -6,6 +6,7 @@ import { effectiveLabels, findRow, madeShare, ME, owedOn, refPerson, type RowTyp
 import { applyChange } from "@/lib/labels/apply";
 import { linksOff } from "@/lib/labels/retype";
 import { settlementKey } from "@/lib/labels/state";
+import { OWED_BEFORE_TAB } from "@/lib/labels/words";
 import type { TabView } from "@/lib/tab/screen";
 import { personName, rowById } from "@/lib/tab/views";
 
@@ -63,7 +64,7 @@ export function LinksOff({
   const as = type === "Transfer" ? "a transfer" : type === "Refund" ? "a refund" : type;
   const first = (name: string) => name.split(" ")[0] || name;
   const nameOf = (s: Settlement) => personName(state, refPerson(state.ledger, s.share) ?? "");
-  const purchaseOf = (s: Settlement) => ("rowId" in s.share ? (rowById(tab, s.share.rowId)?.row.name ?? "a purchase") : "what they owed before Tab");
+  const purchaseOf = (s: Settlement) => ("rowId" in s.share ? (rowById(tab, s.share.rowId)?.row.name ?? "a purchase") : OWED_BEFORE_TAB);
   const own = effects.off.filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && s.paymentRowId === rowId);
   const onThis = effects.off.filter((s) => !own.includes(s as Extract<Settlement, { kind: "link" }>));
   const made = own.filter((s) => madeShare(state.ledger, rowId, s.share));
