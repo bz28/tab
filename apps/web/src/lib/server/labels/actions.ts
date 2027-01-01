@@ -53,6 +53,7 @@ export const linkToPerson = authedAction(act("linkToPerson"));
 export const unlink = authedAction(act("unlink"));
 export const paidInCash = authedAction(act("paidInCash"));
 export const onMe = authedAction(act("onMe"));
+export const onMeFor = authedAction(act("onMeFor"));
 export const unsettle = authedAction(act("unsettle"));
 export const setRestIsIncome = authedAction(act("setRestIsIncome"));
 export const notPayback = authedAction(act("notPayback"));

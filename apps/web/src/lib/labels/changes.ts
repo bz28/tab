@@ -23,6 +23,7 @@ import {
   notMine,
   notPayback,
   onMe,
+  onMeFor,
   paidAnotherWay,
   paidBackFor,
   possibleMatches,
@@ -129,6 +130,12 @@ export type Change =
   | { kind: "unlink"; paymentRowId: RowId; share: ShareRef; takeShare?: boolean | undefined }
   | { kind: "paidInCash"; share: ShareRef; amount?: Cents | undefined }
   | { kind: "onMe"; share: ShareRef; amount?: Cents | undefined }
+  /**
+   * "I covered it" on a person's page: `amount` of what they owe is on you, over their purchases' open shares oldest
+   * first, or the shares you pick in that order (`onMeFor`, the same spread as a payment another way). One "On me"
+   * settlement per share it reaches, all in this one change: one history entry, one Undo.
+   */
+  | { kind: "onMeFor"; person: PersonId; amount: Cents; shares?: ShareRef[] | undefined }
   | { kind: "unsettle"; settlement: "cash" | "onMe"; share: ShareRef }
   | { kind: "setRestIsIncome"; paymentRowId: RowId; restIsIncome: boolean }
   | { kind: "notPayback"; paymentRowId: RowId }
@@ -599,6 +606,26 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       return change.kind === "paidInCash"
         ? settleChange(clearLooseFor(state, [change.share]), change.share, result, "Paid in cash", "paid back in cash", words)
         : settleChange(clearLooseFor(state, [change.share]), change.share, result, "On me", "now your spend", words);
+    }
+    case "onMeFor": {
+      const person = ledger.people.find((p) => p.id === change.person && p.id !== ME);
+      if (!person) return "That person isn't here";
+      for (const share of change.shares ?? []) {
+        const known = knownShare(state, share);
+        if (known) return known;
+      }
+      const result = onMeFor(ledger, person.id, change.amount, NEW_YORK, change.shares);
+      if (!result.ok) return fail(result.error);
+      const { pieces } = result.value;
+      // "On me: Alex Chen's $20.00 on Los Tacos, Alex Chen's $9.45 on Uber → now your spend".
+      return {
+        next: withLedger(clearLooseFor(state, pieces.map((p) => p.share)), result.value.ledger),
+        what: "On me",
+        before: pieces.map((p) => refWords(state, p.share, p.amount)).join(", "),
+        after: `now your spend, ${money(change.amount)}`,
+        entityId: person.id,
+        loose: [],
+      };
     }
     case "unsettle": {
       // A piece of a payment another way isn't undone here: it's that payment's, edited or removed as one.

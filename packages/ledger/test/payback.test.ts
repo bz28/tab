@@ -1,7 +1,7 @@
 import * as fc from "fast-check";
 import { describe, expect, test } from "vitest";
 
-import { applyRefund, check, leftOnPayment, ME, openOn, paidAnotherWay, paidBackFor, personCard, splitCustom, totals, UTC, type Ledger } from "../src";
+import { applyRefund, check, leftOnPayment, ME, onMeFor, openOn, paidAnotherWay, paidBackFor, personCard, splitCustom, totals, UTC, type Ledger } from "../src";
 import { labelsOf, ledgerOf, must, row } from "./helpers";
 
 const islandGrind = () => ledgerOf([row({ id: "island", amount: -17365, name: "Island Grind" }), row({ id: "sean-47", amount: 4700, name: "Sean Diaz" })]);
@@ -121,5 +121,71 @@ describe("N. Paid me back another way", () => {
     expect(paidAnotherWay(owing(), "c1", "alex", 5001, UTC)).toMatchObject({ ok: false, error: { code: "paid-over", over: 1 } });
     expect(paidAnotherWay(owing(), "c1", "sam", 100, UTC, [{ rowId: "newer", person: "alex" }])).toMatchObject({ ok: false, error: { code: "not-owed" } });
     expect(paidAnotherWay(owing(), "c1", "alex", 0, UTC)).toMatchObject({ ok: false, error: { code: "not-cents" } });
+  });
+});
+
+describe("N. I covered it: what someone owes, on you", () => {
+  // Alex owes $20.00 on the older purchase and $30.00 on the newer one, and $15.00 from before Tab.
+  const owing = (): Ledger => {
+    const l = ledgerOf([row({ id: "older", amount: -4000, postedDate: "2026-12-01" }), row({ id: "newer", amount: -6000, postedDate: "2026-12-05" })]);
+    const a = must(splitCustom(l, "older", [{ person: ME, amount: -2000 }, { person: "alex", amount: -2000 }])).ledger;
+    const b = must(splitCustom(a, "newer", [{ person: ME, amount: -3000 }, { person: "alex", amount: -3000 }])).ledger;
+    return { ...b, startingBalances: [{ id: "before", person: "alex", amount: 1500, date: "2026-11-30" }] };
+  };
+
+  test("N18 covering moves exactly the covered cents into your spend and out of paid for others; owes you drops by the same; total paid never moves", () => {
+    const before = owing();
+    const out = must(onMeFor(before, "alex", 5000, UTC));
+    const was = totals(before, { tz: UTC });
+    const now = totals(out.ledger, { tz: UTC });
+    expect(now.yourSpend - was.yourSpend).toBe(5000);
+    expect(was.paidForOthers - now.paidForOthers).toBe(5000);
+    expect(now.totalPaid).toBe(was.totalPaid);
+    expect(personCard(before, "alex").owesYou - personCard(out.ledger, "alex").owesYou).toBe(5000);
+    // The card's On me is what was covered; what they owed before Tab stays owed.
+    expect(personCard(out.ledger, "alex")).toMatchObject({ onMe: 5000, owesYou: 1500 });
+    // Each piece is the one On me settlement on its share (no other kind).
+    expect(out.pieces.every((p) => p.kind === "onMe")).toBe(true);
+    expect(check(out.ledger)).toEqual([]);
+  });
+
+  test("N18 a part covers their oldest shares first; picked shares in the order picked", () => {
+    const out = must(onMeFor(owing(), "alex", 2500, UTC));
+    expect(out.pieces).toEqual([
+      { kind: "onMe", share: { rowId: "older", person: "alex" }, amount: 2000 },
+      { kind: "onMe", share: { rowId: "newer", person: "alex" }, amount: 500 },
+    ]);
+    const picked = must(onMeFor(owing(), "alex", 3500, UTC, [{ rowId: "newer", person: "alex" }, { rowId: "older", person: "alex" }]));
+    expect(picked.pieces).toEqual([
+      { kind: "onMe", share: { rowId: "newer", person: "alex" }, amount: 3000 },
+      { kind: "onMe", share: { rowId: "older", person: "alex" }, amount: 500 },
+    ]);
+    // On a share already partly on you, the piece adds to its one On me.
+    const again = must(onMeFor(out.ledger, "alex", 1000, UTC));
+    expect(again.ledger.settlements.filter((s) => s.kind === "onMe")).toEqual([
+      { kind: "onMe", share: { rowId: "older", person: "alex" }, amount: 2000 },
+      { kind: "onMe", share: { rowId: "newer", person: "alex" }, amount: 1500 },
+    ]);
+  });
+
+  test("N18 what they owed before Tab can't be on you; more than their shares have open, someone else's share, or nothing, is refused", () => {
+    // $50.00 open on purchases: the $15.00 from before Tab isn't reached oldest first, though it's older.
+    expect(onMeFor(owing(), "alex", 5001, UTC)).toMatchObject({ ok: false, error: { code: "on-me-over", over: 1, picked: false } });
+    expect(onMeFor(owing(), "alex", 100, UTC, [{ startingBalanceId: "before" }])).toMatchObject({ ok: false, error: { code: "starting-balance-not-on-me" } });
+    expect(onMeFor(owing(), "alex", 3001, UTC, [{ rowId: "newer", person: "alex" }])).toMatchObject({ ok: false, error: { code: "on-me-over", over: 1, picked: true } });
+    expect(onMeFor(owing(), "sam", 100, UTC, [{ rowId: "newer", person: "alex" }])).toMatchObject({ ok: false, error: { code: "not-owed" } });
+    expect(onMeFor(owing(), "alex", 0, UTC)).toMatchObject({ ok: false, error: { code: "not-cents" } });
+  });
+
+  test("N18 random amounts: covering and paying another way spread the same way, and shares always add up", async () => {
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: 5000 }), (amount) => {
+        const covered = must(onMeFor(owing(), "alex", amount, UTC));
+        const paid = must(paidAnotherWay({ ...owing(), startingBalances: [] }, "c1", "alex", amount, UTC));
+        expect(covered.pieces.map((p) => [p.share, p.amount])).toEqual(paid.pieces.map((p) => [p.share, p.amount]));
+        expect(covered.pieces.reduce((sum, p) => sum + p.amount, 0)).toBe(amount);
+        expect(check(covered.ledger)).toEqual([]);
+      }),
+    );
   });
 });
