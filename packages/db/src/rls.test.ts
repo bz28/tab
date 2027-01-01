@@ -19,6 +19,7 @@ const dataTables: PgTable[] = [
   s.labels,
   s.people,
   s.personNames,
+  s.payeeRules,
   s.startingBalances,
   s.shares,
   s.cashPayments,
@@ -93,6 +94,7 @@ async function fillEverything(db: Db, userId: string) {
     const alex = one(await tx.insert(s.people).values({ userId, name: "Alex", venmoHandle: "alex-example" }).returning());
     await tx.insert(s.startingBalances).values({ userId, personId: alex.id, amountCents: 2500, currency: "USD", asOf: "2026-12-01" });
     await tx.insert(s.personNames).values({ userId, personId: alex.id, name: "Alex C", nameKey: "alex c" });
+    await tx.insert(s.payeeRules).values({ userId, payeeName: "Ticketmaster", payeeKey: "ticketmaster", accountId: account.id, setsCategory: true, categoryId: category.id });
     const [, alexShare] = await tx
       .insert(s.shares)
       .values([
