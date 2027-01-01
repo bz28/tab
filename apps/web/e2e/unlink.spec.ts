@@ -129,6 +129,10 @@ test("O7 a person's page shows what each payment from them is linked to, with Un
   await page.getByTestId("row-notice").getByRole("button", { name: "Undo" }).click();
   await saved(page, "Undone");
   await expect(page.locator('[data-testid="person-item"][data-kind="link"]').filter({ hasText: "linked to Pietro's Pizzeria" })).toHaveCount(1);
+  // The page's one notice goes after 5 seconds, as the row screen's does, so it never stays over the history's last line.
+  await expect(page.getByTestId("row-notice")).not.toContainText("Undone", { timeout: 8000 });
+  await page.locator('[data-testid="person-item"]').last().scrollIntoViewIfNeeded();
+  await page.locator('[data-testid="person-item"]').last().getByRole("button").or(page.locator('[data-testid="person-item"]').last().getByRole("link")).first().click({ trial: true });
 });
 
 test("O8 making Sam's Venmo Income says what happens to its link first, and does it in the same change", async ({ page }, testInfo) => {

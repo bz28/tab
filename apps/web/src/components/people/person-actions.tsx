@@ -3,7 +3,7 @@
 import { Check, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
 import { Money } from "@/components/money";
 import { Sheet } from "@/components/sheet";
@@ -69,6 +69,15 @@ const ActionsContext = createContext<Actions | null>(null);
 export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();
   const { busy, notice, save, undo } = useSave();
+  // The notice lives as the row screen's does (DESIGN.md): what a change did, with Undo, for 5 seconds; a refusal until
+  // the next change. It floats over the page's end, so it never stays over the history's last line.
+  const [gone, setGone] = useState<typeof notice>(null);
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = setTimeout(() => setGone(notice), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  const shown = notice && notice !== gone ? notice : null;
   const [open, setOpen] = useState<Opened | null>(opened);
   const [editing, setEditing] = useState<Editing>(null);
   // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
@@ -115,7 +124,7 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
       {children}
       {/* The page's one notice, for every change on it (its buttons, a payment's Edit, Unlink far down the history): above
           the tab bar, where it's seen wherever you are on the page, as on a row's screen. */}
-      <RowNotice notice={notice} onUndo={(id) => void undo(id)} />
+      <RowNotice notice={shown} onUndo={(id) => void undo(id)} />
 
       <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
         <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />
@@ -167,7 +176,7 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
   );
 }
 
-/** The buttons, where the page puts them (under the person's card), and what the last one did, with Undo. */
+/** The buttons, where the page puts them (under the person's card); what each did shows in the page's one notice (`PersonActions`). */
 export function PersonButtons() {
   const actions = useContext(ActionsContext);
   if (!actions) return null;
