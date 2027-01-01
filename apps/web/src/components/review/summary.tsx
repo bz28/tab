@@ -204,7 +204,7 @@ export function Saved({
       <div className="flex flex-wrap gap-2.5">
         {left > 0 ? (
           <Button data-testid="keep-reviewing" onClick={onNext}>
-            Keep reviewing · {left} left
+            Keep reviewing · {formatCount(left)} left
           </Button>
         ) : (
           <Button asChild>
