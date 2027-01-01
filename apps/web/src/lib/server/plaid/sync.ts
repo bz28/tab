@@ -2,7 +2,7 @@ import "server-only";
 import { type Db, decryptToken, schema as s, type UserTx, withUser } from "@tab/db";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
-import { ensureDefaultCategories, unmapArchived } from "@/lib/server/labels/defaults";
+import { backToAsIs, ensureDefaultCategories, unmapArchived } from "@/lib/server/labels/defaults";
 import { lockUser, runPairingIn } from "@/lib/server/labels/write-path";
 import { errorKind, TOKEN_UNREADABLE, UNKNOWN } from "@/lib/plaid/login-state";
 import { MUTATION_DURING_PAGINATION, type PlaidApi, PlaidApiError, type PlaidTransaction, type SyncPage } from "./api";
@@ -168,6 +168,8 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
   await ensureDefaultCategories(tx, item.userId);
   // New rows never land in an archived category: a map from before that rule moves to No category first.
   await unmapArchived(tx, item.userId);
+  // Labels an older remap wrote on rows you never labeled come off (their category stays), so their type is the bank's again.
+  await backToAsIs(tx, item.userId);
   const venmo = item.institutionId === VENMO_INSTITUTION;
   // Map fees first, so this sync's own fee rows arrive with the mapping in place (rows already here keep theirs).
   if (venmo && pages.some((p) => [...p.added, ...p.modified].some(isVenmoFee))) await ensureFeesMapping(tx, item.userId);

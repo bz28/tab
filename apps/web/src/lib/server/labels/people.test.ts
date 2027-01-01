@@ -1,5 +1,5 @@
 import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
-import { ME, personCard, suggestPayback, NEW_YORK } from "@tab/ledger";
+import { ME, openOn, personCard, suggestPayback, NEW_YORK, totals } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { purchasesFor } from "@/lib/labels/lists";
@@ -187,6 +187,65 @@ describe.skipIf(!serverUrl)("people and money in", () => {
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("jordan")] });
     const why = await d.refused({ kind: "paidAnotherWay", person: d.person("jordan"), amount: 5000, date: "2026-12-30", how: "Cash", shares: [d.share("dinner-tacos", "jordan")] });
     expect(why).toBe("That's $10.00 more than the shares you ticked have open: tick more, or lower the amount");
+  });
+
+  test("N18 I covered it: one change moves exactly the covered cents into your spend, oldest shares first; the card's On me shows it; one Undo puts it all back", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("jordan")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("jordan")] });
+    const jordan = d.person("jordan");
+    const wholeFoods = await d.open(d.share("whole-foods", "jordan"));
+    const tacos = await d.open(d.share("dinner-tacos", "jordan"));
+    const before = await d.state();
+    const spent = totals(before.ledger, { tz: NEW_YORK });
+    const card = personCard(before.ledger, jordan);
+    const { history } = await import("./write-path");
+    const entries = (await history(testDb.db, d.userId)).length;
+    // A part: all of Whole Foods (Dec 8, the older) and $5.00 of the tacos.
+    const amount = wholeFoods + 500;
+    const entry = await d.ok({ kind: "onMeFor", person: jordan, amount });
+    const after = await d.state();
+    const now = totals(after.ledger, { tz: NEW_YORK });
+    expect(now.yourSpend - spent.yourSpend).toBe(amount);
+    expect(spent.paidForOthers - now.paidForOthers).toBe(amount);
+    expect(now.totalPaid).toBe(spent.totalPaid);
+    expect(personCard(after.ledger, jordan)).toMatchObject({ onMe: card.onMe + amount, owesYou: card.owesYou - amount, paidBack: card.paidBack });
+    expect(await d.open(d.share("whole-foods", "jordan"))).toBe(0);
+    expect(await d.open(d.share("dinner-tacos", "jordan"))).toBe(tacos - 500);
+    // The existing On me, one per share; one history entry, about Jordan.
+    expect(after.ledger.settlements.filter((s) => s.kind === "onMe")).toEqual([
+      { kind: "onMe", share: d.share("whole-foods", "jordan"), amount: wholeFoods },
+      { kind: "onMe", share: d.share("dinner-tacos", "jordan"), amount: 500 },
+    ]);
+    expect(await history(testDb.db, d.userId)).toHaveLength(entries + 1);
+    expect(entry).toMatchObject({ what: "On me", entityId: jordan });
+    const { personSheet } = await import("@/lib/labels/sheets");
+    expect(personSheet(after, jordan)?.card.onMe).toBe(card.onMe + amount);
+    expect((await d.undo(entry.id)).ok).toBe(true);
+    const undone = await d.state();
+    expect(undone.ledger.settlements).toEqual(before.ledger.settlements);
+    expect(totals(undone.ledger, { tz: NEW_YORK })).toEqual(spent);
+    expect(personCard(undone.ledger, jordan)).toEqual(card);
+  });
+
+  test("N18 I covered it: only what the shares have open, never what they owed before Tab; the ticked shares in order", async () => {
+    await fresh();
+    await d.ok({ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("jordan")] });
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("jordan")] });
+    const jordan = d.person("jordan");
+    const tacos = await d.open(d.share("dinner-tacos", "jordan"));
+    expect(await d.refused({ kind: "onMeFor", person: jordan, amount: tacos + 1, shares: [d.share("dinner-tacos", "jordan")] })).toBe(
+      "That's $0.01 more than the shares you ticked have open: tick more, or lower the amount",
+    );
+    const balance = await d.ok({ kind: "setStartingBalance", person: jordan, amount: 1500, date: "2026-11-30" });
+    expect(await d.refused({ kind: "onMeFor", person: jordan, amount: 100, shares: [{ startingBalanceId: balance.entityId }] })).toMatch(/can't be on you/);
+    const open = (await d.state()).ledger;
+    const all = (await d.open(d.share("whole-foods", "jordan"))) + tacos;
+    expect(await d.refused({ kind: "onMeFor", person: jordan, amount: all + 1 })).toBe("That's $0.01 more than their shares have open");
+    await d.ok({ kind: "onMeFor", person: jordan, amount: 500, shares: [d.share("dinner-tacos", "jordan")] });
+    expect(await d.open(d.share("dinner-tacos", "jordan"))).toBe(tacos - 500);
+    expect(openOn(open, { startingBalanceId: balance.entityId })).toBe(1500);
+    expect(await d.open({ startingBalanceId: balance.entityId })).toBe(1500);
   });
 
   test("N8 remove someone only when nothing mentions them; Undo brings them back", async () => {

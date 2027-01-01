@@ -3,7 +3,7 @@ import * as actions from "@/lib/server/labels/actions";
 import type { ChangeResult } from "@/lib/server/labels/write-path";
 
 /** The changes only Tab makes (the sync): no screen sends them, so no action takes them. */
-type TabsOwn = "carryOver" | "addDefaultCategories";
+type TabsOwn = "carryOver" | "addDefaultCategories" | "backToAsIs";
 
 /**
  * The server action (the one write path) for every change a screen or sheet can make: one map, complete by type, so a
@@ -27,6 +27,7 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
   unlink: actions.unlink,
   paidInCash: actions.paidInCash,
   onMe: actions.onMe,
+  onMeFor: actions.onMeFor,
   unsettle: actions.unsettle,
   setRestIsIncome: actions.setRestIsIncome,
   notPayback: actions.notPayback,
@@ -60,7 +61,7 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
 
 /** Sends a change through its action: one function, the kind picked here and the rest passed as its input. */
 export function sendChange(change: Change): Promise<ChangeResult> {
-  if (change.kind === "carryOver" || change.kind === "addDefaultCategories") return Promise.resolve({ ok: false, error: "Only Tab makes that change" });
+  if (change.kind === "carryOver" || change.kind === "addDefaultCategories" || change.kind === "backToAsIs") return Promise.resolve({ ok: false, error: "Only Tab makes that change" });
   const { kind, ...input } = change;
   return (actionFor[kind] as (input: unknown) => Promise<ChangeResult>)(input);
 }

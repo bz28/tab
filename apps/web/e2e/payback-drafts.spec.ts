@@ -97,3 +97,15 @@ test("S18 Sam's Paid me back lists his open shares, the drafted one marked, with
   await sheet.getByText(/drafted in To review, not saved yet/).getByRole("link", { name: "Open in To review" }).click();
   await page.waitForURL((url) => url.pathname === "/review" && url.searchParams.get("row") === dinner);
 });
+
+test("S18 N18 I covered it lists the drafted share too, and tapping it says it can't be covered yet, never paid", async ({ page, december }) => {
+  await draftedDinner(page);
+  await open(page, `/people/${december.people["sam"]}`);
+  await page.getByRole("button", { name: "I covered it" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("checkbox", { name: /Dinner at Lupa/ }).click();
+  const why = sheet.getByRole("alert").filter({ hasText: "drafted in To review, not saved yet" });
+  await expect(why).toContainText("so it can't be covered here");
+  await expect(why).not.toContainText(/\bpa(y|id)\b/);
+  await expect(sheet.getByRole("checkbox", { name: /Dinner at Lupa/ })).toHaveAttribute("aria-checked", "false");
+});

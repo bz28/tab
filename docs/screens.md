@@ -582,3 +582,21 @@ A person's page starts with their money in that isn't linked yet ("Waiting to li
 | Paid me back, Another way | ![](design/before-people-waiting-paid-me-back-phone.png) | ![](design/person-another-way-phone.png) | ![](design/person-another-way-laptop.png) | ![](design/people-waiting-paid-me-back-dark-phone.png) | ![](design/people-waiting-paid-me-back-dark-laptop.png) |
 | Home's Owed to you, one Venmo line | ![](design/before-people-waiting-home-owed-phone.png) | ![](design/home-add-venmo-phone.png) | ![](design/home-add-venmo-laptop.png) | ![](design/people-waiting-home-owed-dark-phone.png) | ![](design/people-waiting-home-owed-dark-laptop.png) |
 | The hidden side of a pair | | ![](design/people-waiting-hidden-pair-phone.png) | ![](design/people-waiting-hidden-pair-laptop.png) | ![](design/people-waiting-hidden-pair-dark-phone.png) | ![](design/people-waiting-hidden-pair-dark-laptop.png) |
+
+## I covered it, from a person's page
+
+Beside **Paid me back**, **I covered it** opens "You're covering Sam": an amount that starts at what they owe on purchases, the same list as Another way ("Covers their oldest shares first, or tick which"), and one line that says what happens before you save: "$50.00 moves into your spend · Sam owes you $50.00 after". It saves as On me on each share it reaches, with one Undo. What they owed before Tab stays, and the sheet says so (case N18, [decision](decisions/2027-01-01_i_covered_it.md)). Made-up December.
+
+```mermaid
+flowchart LR
+  P["Sam's page"] -->|I covered it| S["You're covering Sam: amount, shares, what moves"]
+  S -->|Save| D["On me on each share, oldest first · You covered $50.00 for Sam · Undo"]
+  S -->|tick a share| S
+```
+
+| | Before (phone) | Phone | Laptop | Phone, Night | Laptop, Night |
+| --- | --- | --- | --- | --- | --- |
+| The two buttons | ![](design/before-person-cover-phone.png) | ![](design/person-cover-button-phone.png) | ![](design/person-cover-button-laptop.png) | | |
+| You're covering Sam | | ![](design/person-cover-sheet-phone.png) | ![](design/person-cover-sheet-laptop.png) | ![](design/person-cover-sheet-dark-phone.png) | ![](design/person-cover-sheet-dark-laptop.png) |
+| A part, $50.00 | | ![](design/person-cover-part-phone.png) | ![](design/person-cover-saved-laptop.png) | | |
+| What Alex owed before Tab stays | | ![](design/person-cover-before-tab-phone.png) | | | |

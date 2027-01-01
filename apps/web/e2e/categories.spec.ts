@@ -93,3 +93,19 @@ test("P42 archiving Bars, which sits under Food & drink, starts Move it to on Fo
   await sheet(page).getByRole("button", { name: "Archive Bars" }).click();
   await expect(history(page).first()).toContainText("the bank's Bars now lands in Food & drink");
 });
+
+test("P43 sending the bank's Groceries to Restaurants keeps Whole Foods in Groceries, as the bank labeled it, with the change in its history", async ({ page, december }, testInfo) => {
+  await open(page, "/accounts/categories");
+  await page.getByLabel("Bank's Groceries becomes").selectOption({ label: "Restaurants" });
+  await expect(history(page).first()).toContainText("Bank's Groceries: Groceries → Restaurants");
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "categories-remap");
+  // Whole Foods was here already and you never labeled it: it keeps Groceries, and its own history shows why.
+  await open(page, `/activity/${december.rows["whole-foods"]}`);
+  await expect(page.getByRole("button", { name: /^Category: Groceries/ })).toBeVisible();
+  await expect(history(page).first()).toContainText("Bank's Groceries: Groceries → Restaurants");
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "row-after-remap");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await screenshot(page, testInfo, "row-after-remap-dark");
+});
