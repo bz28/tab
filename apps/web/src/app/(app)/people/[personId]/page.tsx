@@ -12,6 +12,7 @@ import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 
 import { formatDay, todayIn, yearIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export default async function PersonPage({
   const first = name.split(" ")[0] ?? name;
   const here = `/people/${personId}`;
   // The clock, read once here: days in this year show without it.
-  const now = new Date();
+  const now = calendarNow();
   const year = yearIn(now);
   const today = todayIn(now);
   const request = venmoRequestUrl(sheet.venmoHandle, card.owesYou, REQUEST_NOTE);

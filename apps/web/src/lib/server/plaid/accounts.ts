@@ -4,6 +4,7 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
 import type { AccountKind, LoginStatus, LoginView } from "@/components/accounts/account";
 import { formatDay, formatTime, yearIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import { errorWords, loginState, type StoredLogin } from "@/lib/plaid/login-state";
 import { accountKind } from "./kind";
 import { labelsLeftBehind } from "./questions";
@@ -48,7 +49,7 @@ export async function loginsFor(db: Db, userId: string, now: Date = new Date(), 
     ]),
   );
   // Days and times in this year are written without it.
-  const thisYear = yearIn(now);
+  const thisYear = yearIn(calendarNow());
   const kind = (r: (typeof rows)[number]): AccountKind => {
     const k = accountKind(r);
     return k === "credit" ? "card" : k;

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { SignInForm } from "@/app/sign-in/sign-in-form";
 import { monthName, todayIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import { currentUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Sign in · Tab" };
@@ -11,7 +12,7 @@ export default async function SignInPage() {
   // Already signed in: straight to Home.
   if (await currentUser()) redirect("/");
   // This month's name in New York, for the one line that says what Tab is for.
-  const month = monthName(todayIn(new Date()));
+  const month = monthName(todayIn(calendarNow()));
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-8 px-6 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col gap-3">

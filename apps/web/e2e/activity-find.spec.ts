@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { E2E_TODAY } from "./clock";
 import { expect, isPhone, screenshot, test } from "./december";
 import { putInSplit } from "./fixtures";
 import { addRows } from "./seed-accounts";
@@ -18,8 +19,8 @@ async function open(page: Page, path: string) {
 const rows = (page: Page) => page.getByTestId("activity-row");
 const row = (page: Page, id: string | undefined) => page.locator(`[data-row-id="${id}"]`);
 
-/** Today in New York, as the app reads it (`YYYY-MM-DD`). */
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+/** Today in New York, as the app reads it (`YYYY-MM-DD`): the screen tests' fixed day (e2e/clock.ts). */
+const today = () => E2E_TODAY;
 
 /**
  * Every time `day` ("Jan 14") is written on the page, it's followed by its year: a date from another year

@@ -158,6 +158,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | I3 | Search the logs for account numbers | None |
 | I4 | Commit a fake secret | CI blocks it |
 | I5 | Call every API route signed out | All refused |
+| I6 | Screen tests' fixed "today" (`TAB_E2E_NOW`) set on a deployed server | Ignored: on Vercel (any `VERCEL_ENV`) or without `TAB_E2E=1`, every screen reads the real clock |
 
 **J. Screens, clicked end to end**
 

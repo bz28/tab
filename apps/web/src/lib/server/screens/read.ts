@@ -4,6 +4,7 @@ import { isLocalDate } from "@tab/ledger";
 import { cache } from "react";
 
 import { todayIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import { ownerDb } from "@/lib/server/db";
 import { readTab } from "@/lib/server/labels/read";
 import { freshness } from "@/lib/server/plaid/status";
@@ -23,7 +24,7 @@ export const readWhole = cache(async (userId: string) => {
   const now = new Date();
   const fresh = await freshness(ownerDb(), userId, now);
   const tab = await readTab(ownerDb(), userId);
-  return { now, fresh, tab, today: todayIn(now) };
+  return { now, fresh, tab, today: todayIn(calendarNow()) };
 });
 
 /** What `key`'s screen shows, read as you. */
