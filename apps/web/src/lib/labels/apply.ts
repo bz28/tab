@@ -281,7 +281,7 @@ export function applyUnit(state: TabState, unit: readonly Change[], ctx: ApplyCo
 }
 
 /** The changes the bank sync makes in bulk (labels moving to a row's next version, pairs made and taken apart). None of their plans reads ties. */
-export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" }>;
+export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" | "turnPair" }>;
 
 /** What a batch did: each unit's own entry (or why it was refused), and the state after all of them. */
 export interface BatchOutcome {

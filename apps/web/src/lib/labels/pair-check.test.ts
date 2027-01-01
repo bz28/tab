@@ -1,6 +1,7 @@
-import type { Ledger } from "@tab/ledger";
+import { ME, owedToYou, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
+import { applyChange } from "./apply";
 import { pairChecks, pairQuestions } from "./pair-check";
 import type { TabState } from "./state";
 
@@ -41,4 +42,56 @@ describe("D15 when a pair whose pending side never went through asks", () => {
     const s = state(ledger({}, { pending: true, removed: true, removedAt: DROPPED }));
     expect(pairChecks(s, "2027-01-15T00:00:00.000Z")).toEqual({ chase: { hiddenRowId: "chase", hidden: -3200, counted: -3200, dropped: { rowId: "venmo", at: DROPPED } } });
   });
+});
+
+/**
+ * D15 Keep paired on a pair the sync hasn't turned around yet (its counted side dropped before that rule): the split
+ * moves to the side still here in the same change, and it counts as the dropped one did, never as a transfer.
+ */
+describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
+  const base = (chaseDetail?: string): TabState =>
+    ({
+      startDate: "2026-12-01",
+      ledger: {
+        rows: [
+          { id: "chase", accountId: "chk", amount: -8200, currency: "USD", name: "Online payment", postedDate: "2026-12-12", pending: false, bankCategoryId: null, bankCategory: "TRANSFER_OUT", ...(chaseDetail ? { bankDetail: chaseDetail } : {}), beforeTab: false },
+          { id: "venmo", accountId: "ven", amount: -8200, currency: "USD", name: "Venmo", postedDate: "2026-12-11", pending: true, removed: true, removedAt: "2026-12-14T14:00:00.000Z", bankCategoryId: null, bankCategory: null, beforeTab: false },
+        ],
+        labels: {
+          chase: { type: "Transfer", categoryId: null, mode: "even", shares: [{ person: ME, amount: -8200 }] },
+          venmo: { type: "Spending", categoryId: null, mode: "even", shares: [{ person: ME, amount: -4100 }, { person: "alex", amount: -4100 }] },
+        },
+        people: [{ id: "alex", name: "Alex Chen" }],
+        startingBalances: [],
+        settlements: [],
+        senderNames: [],
+      },
+      accounts: [],
+      categories: [],
+      bankMap: {},
+      reviewed: { venmo: true },
+      notes: {},
+      pairs: { chase: "venmo" },
+      apart: {},
+      pairKept: {},
+      ties: {},
+      loose: {},
+      settledAt: {},
+      cashPayments: [],
+    }) as unknown as TabState;
+  const keep = { kind: "keepPair" as const, hiddenRowId: "chase", amounts: { hidden: -8200, counted: -8200 } };
+  const ctx = { who: "user" as const, at: "2026-12-31T12:00:00.000Z", newId: () => "x" };
+
+  for (const detail of [undefined, "TRANSFER_OUT_SAVINGS"]) {
+    test(`D15 the split moves to the Chase row, which counts as the Venmo did${detail ? " (the bank files it as savings)" : ""}`, () => {
+      const out = applyChange(base(detail), keep, ctx);
+      if (!out.ok) throw new Error(out.error);
+      const { ledger, pairs, pairKept } = out.state;
+      expect(pairs).toEqual({ venmo: "chase" });
+      expect(pairKept).toEqual({ venmo: { hidden: -8200, counted: -8200, dropped: true } });
+      expect(ledger.labels["chase"]).toMatchObject({ type: "Spending", shares: [{ person: ME, amount: -4100 }, { person: "alex", amount: -4100 }] });
+      expect(ledger.labels["venmo"]?.type).toBe("Transfer");
+      expect(owedToYou(ledger).byPerson["alex"]).toBe(4100);
+    });
+  }
 });

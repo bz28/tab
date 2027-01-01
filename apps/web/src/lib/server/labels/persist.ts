@@ -91,8 +91,8 @@ async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | u
 /**
  * Who made each pair `steps` leave: you, or Tab. Worked out change by change,
  * in order, from the pairs stored before: a pair a change only moves to a row's
- * next version (carryOver moves the hidden row, the counted one, or both) keeps
- * who made it, so a pair you picked never turns into one Tab's rules may take
+ * next version (carryOver moves the hidden row, the counted one, or both), or
+ * turns around (`turnPair`, the same two rows swapped), keeps who made it, so a pair you picked never turns into one Tab's rules may take
  * apart later; any other pair is the maker's (`who`). Step by step, so a batch
  * that moves both rows of a pair (two carries in one sync) keeps it too.
  */
@@ -107,7 +107,8 @@ export function pairOwners(prior: { hidden: string; counted: string; pairedBy: P
       next.delete(hidden);
       if (typeof p.after !== "string") continue;
       const counted = p.after;
-      const moved = before.find(([h, old]) => h === hidden || old.counted === counted)?.[1];
+      // Moved to a row's next version (one side the same), or turned around (the same two rows, swapped: D15).
+      const moved = before.find(([h, old]) => h === hidden || old.counted === counted || (h === counted && old.counted === hidden))?.[1];
       next.set(hidden, { counted, by: who === "user" ? "user" : (moved?.by ?? "rule") });
     }
     live = next;

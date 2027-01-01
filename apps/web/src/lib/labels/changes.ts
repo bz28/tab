@@ -168,6 +168,11 @@ export type Change =
    * paired, the side still here the one that counts, and Tab doesn't ask again, D15). `askedOn` as for unpair.
    */
   | { kind: "keepPair"; hiddenRowId: RowId; amounts: PairAmounts; askedOn?: RowId }
+  /**
+   * The sync's only (never from the browser): a pair whose counted side the bank dropped while pending, its hidden side
+   * still here, turns around so the live side counts at once (`turnAround`, D15).
+   */
+  | { kind: "turnPair"; hiddenRowId: RowId }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
@@ -767,6 +772,21 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const words = `${hiddenRow?.name ?? "this row"} ${signedMoney(amounts.hidden)}, ${countedRow?.name ?? "its pair"} ${signedMoney(amounts.counted)}`;
       return { next, what: "Same money", before: `amounts differ: ${words}`, after: "kept paired", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
+    case "turnPair": {
+      if (ctx.who !== "sync") return "Only the bank sync turns a pair around";
+      const turned = turnAround(state, change.hiddenRowId);
+      if (typeof turned === "string") return turned;
+      const { live, dropped } = turned;
+      return {
+        next: turned.next,
+        what: "Counts instead",
+        before: `${dropped.name} ${signedMoney(dropped.amount)}, dropped by the bank`,
+        after: `${live.name} ${signedMoney(live.amount)}`,
+        entityId: dropped.id,
+        rowId: live.id,
+        loose: turned.loose,
+      };
+    }
     case "dismissLoose": {
       const items = state.loose[change.rowId] ?? [];
       const at = items.findIndex((x) => deepEqual(x, change.item));
@@ -986,43 +1006,82 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
 
 /**
  * Keep paired, when the pair's pending side never went through (D15): it's still the same money, so it stays paired
- * and Tab doesn't ask again (`pairKept` with `dropped`). The side still here is the one that counts: when the bank
- * dropped the counted side, the pair turns around in the same change (the dropped row hidden, the live one counted by
- * the type it has as it is), so the money counts once, never nowhere. One history entry, one Undo.
+ * and Tab doesn't ask again (`pairKept` with `dropped`), the side still here the one that counts. A pair whose
+ * counted side dropped is turned around by the sync the moment it sees the drop (`turnPair`); one it hasn't yet (from
+ * before that rule) turns around here, in the same change. One history entry, one Undo.
  */
 function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, droppedId: RowId): Outcome {
-  const ledger = state.ledger;
-  const dropped = findRow(ledger, droppedId);
+  const dropped = findRow(state.ledger, droppedId);
   const liveId = droppedId === hiddenId ? countedId : hiddenId;
-  const live = findRow(ledger, liveId);
+  const live = findRow(state.ledger, liveId);
   if (!dropped || !live) return "That row isn't paired";
-  const before = `never went through: ${dropped.name} ${signedMoney(dropped.amount)}`;
-  const pairKept = { ...state.pairKept };
-  delete pairKept[hiddenId];
-  if (droppedId === hiddenId) {
-    pairKept[hiddenId] = { hidden: dropped.amount, counted: live.amount, dropped: true };
-    const next = markReviewed({ ...state, pairKept }, liveId);
-    return { next, what: "Same money", before, after: `kept paired; ${live.name} counts`, entityId: hiddenId, rowId: liveId, loose: [] };
+  // Turned around first when it hasn't been (its split moves with it, and To review asks who it was for if you hadn't
+  // said); otherwise the live row already counts, and answering the card is checking it.
+  let next = markReviewed(state, liveId);
+  let loose: Loose[] = [];
+  if (droppedId === countedId) {
+    const turned = turnAround(state, hiddenId);
+    if (typeof turned === "string") return turned;
+    next = turned.next;
+    loose = turned.loose;
   }
-  // Turned around: the dropped counted row is hidden now, behind the live one.
+  // Now the dropped row is the hidden one.
+  next = { ...next, pairKept: { ...next.pairKept, [droppedId]: { hidden: dropped.amount, counted: live.amount, dropped: true } } };
+  const before = `never went through: ${dropped.name} ${signedMoney(dropped.amount)}`;
+  return { next, what: "Same money", before, after: `kept paired; ${live.name} counts`, entityId: droppedId, rowId: liveId, loose };
+}
+
+/**
+ * A pair whose counted side is a pending row the bank dropped, the hidden side still here, turned around (D15): the
+ * dropped row hidden behind the live one, so the money counts once, never nowhere, from the sync that sees the drop
+ * (`turnPair`) or Keep paired. Nothing about the pair is decided: it still waits for the posted row and asks after a week.
+ *
+ * The same payment seen twice (a Venmo and the bank row that funded it): the money counted as the dropped row, so what
+ * it counted as moves to the live row, the way a pending row's labels move to its posted row (`carryOver`): its type,
+ * category and split, and what settles its shares; what can't fit comes loose, flagged. The live row's own labels were
+ * only the pair's (hidden, a transfer). Money between two of your accounts (opposite ways) is a transfer on both sides,
+ * and stays one. Refused, in words, when the live row has links or refunds of its own, or would count nowhere.
+ */
+function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: Loose[]; live: Row; dropped: Row } | string {
+  const ledger = state.ledger;
+  const droppedId = state.pairs[hiddenId];
+  const live = findRow(ledger, hiddenId);
+  const dropped = droppedId ? findRow(ledger, droppedId) : undefined;
+  if (!live || !dropped || live.removed || !dropped.removed || !dropped.pending) return "That pair isn't waiting on a row the bank dropped";
   const pairs = { ...state.pairs };
   delete pairs[hiddenId];
-  pairs[droppedId] = liveId;
-  pairKept[droppedId] = { hidden: dropped.amount, counted: live.amount, dropped: true };
+  pairs[dropped.id] = live.id;
+  const pairKept = { ...state.pairKept };
+  delete pairKept[hiddenId];
+  let next: TabState = { ...state, pairs, pairKept };
+  const loose: Loose[] = [];
+  let reviewed = true;
+  if (live.amount * dropped.amount > 0) {
+    const { [live.id]: _hiddenLabels, ...others } = ledger.labels;
+    const carried = carryOver({ ...ledger, labels: { ...others, [dropped.id]: effectiveLabels(ledger, dropped) } }, dropped.id, live.id);
+    if (!carried.ok) return `${live.name} has links or refunds of its own, so ${dropped.name}'s split can't move to it: pick Not the same money`;
+    if (effectiveLabels(carried.value.ledger, live).type === "Transfer") {
+      return `${dropped.name} counted as a transfer, so ${live.name} would count nowhere: pick Not the same money`;
+    }
+    const flagged = flagLoose(
+      withLedger(next, carried.value.ledger),
+      carried.value.loose,
+      carried.value.looseRefunds.map((rowId) => ({ rowId, of: live.id })),
+    );
+    next = flagged.state;
+    loose.push(...flagged.loose);
+    // Its split is yours already only if you'd checked the dropped row; otherwise To review asks who it was for.
+    reviewed = state.reviewed[dropped.id] === true;
+  }
   // A hidden row is a transfer (as pairing one by hand makes it), so the pair still holds when the dropped row posts
   // later and its labels move to the posted row.
-  const hidden = retypeRow({ ...state, pairs, pairKept }, droppedId, "Transfer");
-  let next: TabState = hidden.state;
-  const loose: Loose[] = [...hidden.loose];
-  // Hidden, the live row was a transfer for the pair's sake (a Venmo and the bank row that funded it): counted, it
-  // counts by its type as it is. Money between two of your accounts is a transfer on both sides, and stays one.
-  if (live.amount * dropped.amount > 0 && effectiveLabels(next.ledger, live).type === "Transfer") {
-    const retyped = retypeRow(next, liveId, asIsType(live));
-    next = retyped.state;
-    loose.push(...retyped.loose);
-  }
-  next = markReviewed(next, liveId);
-  return { next, what: "Same money", before, after: `kept paired; ${live.name} counts`, entityId: droppedId, rowId: liveId, loose };
+  const hidden = retypeRow(next, dropped.id, "Transfer");
+  next = hidden.state;
+  loose.push(...hidden.loose);
+  const marks = { ...next.reviewed };
+  if (reviewed) marks[live.id] = true;
+  else delete marks[live.id];
+  return { next: { ...next, reviewed: marks }, loose, live, dropped };
 }
 
 /**

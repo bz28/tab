@@ -266,7 +266,10 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
       // A pair you made by hand stays on a pending row the bank dropped, like the rest of your labels on it: the sync
       // moves it to the posted row (by name, or by the pending rule). Any other dropped or replaced side comes apart.
       const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waitsForPosted(hidden, counted);
-      return handMadeOnPending ? [] : [{ kind: "unpair", hiddenRowId: h }];
+      if (!handMadeOnPending) return [{ kind: "unpair", hiddenRowId: h }];
+      // While it waits, the money counts once, never nowhere: a dropped counted side hands over to the side still
+      // here, at once (D15). If that can't be done in words Tab can keep, it waits as it is and asks after a week.
+      return counted.removed && !hidden.removed ? [{ kind: "turnPair", hiddenRowId: h }] : [];
     }
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;
     return ruleMade.has(h) && cardShaped && !cardPaymentShape(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
