@@ -224,11 +224,9 @@ export function MonthBars({
               data-testid="average-line"
               className="pointer-events-none absolute inset-x-0 border-t-[1.5px] border-dashed border-muted-foreground"
               style={{ bottom: `calc(100% * ${year.average} / ${most})` }}
-            >
-              {/* The line ends in its name and number. */}
-              <span className="absolute right-0 bottom-1 rounded-sm bg-card px-1 text-[0.6875rem] text-muted-foreground tabular-nums">avg {formatCents(year.average)}</span>
-            </li>
+            />
           )}
+          {/* Its name and number are in the key under the chart, beside the same dash: a label on the line would sit on a bar. */}
         </ol>
         <ol aria-hidden className="mt-1.5 grid grid-cols-12 text-center text-[0.6875rem] text-muted-foreground">
           {year.months.map((m) => (
