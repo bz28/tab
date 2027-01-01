@@ -3,7 +3,7 @@ import type { RowId } from "@tab/ledger";
 /** The changes that, before they stopped, wrote labels on rows you never labeled: a remap, an archive and a merge. */
 export const REMAP_KINDS: ReadonlySet<string> = new Set(["mapBankCategory", "archiveCategory", "mergeCategory"]);
 
-/** One history entry, as `remapOnly` reads it: its kind, what it undid, and each row whose labels it touched. */
+/** One history entry, as `remapOnly` reads it: its kind, and each row whose labels it touched. */
 export interface LabelsEvent {
   id: string;
   /** The change's kind (`label_events.entity`): "split", "mapBankCategory", "carryOver", "undo"… */
