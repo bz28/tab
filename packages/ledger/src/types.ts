@@ -249,6 +249,8 @@ export type LedgerError =
   | { code: "starting-balance-not-on-me" }
   /** A payment another way covers more than the shares it can go to have open. */
   | { code: "paid-over"; over: Cents; picked: boolean }
+  /** "I covered it" for more than their purchases' shares have open (what they owed before Tab can't be on you). */
+  | { code: "on-me-over"; over: Cents; picked: boolean }
   /** A payback for more than they owe on a purchase with a refund (`over`): a bigger share there is set on its own screen. */
   | { code: "purchase-refunded"; rowId: RowId; over: Cents }
   /** Only a purchase (money out, Spending) can be what a payback paid for. */

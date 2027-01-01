@@ -27,6 +27,7 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
   unlink: actions.unlink,
   paidInCash: actions.paidInCash,
   onMe: actions.onMe,
+  onMeFor: actions.onMeFor,
   unsettle: actions.unsettle,
   setRestIsIncome: actions.setRestIsIncome,
   notPayback: actions.notPayback,

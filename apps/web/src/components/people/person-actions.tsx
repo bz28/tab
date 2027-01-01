@@ -1,9 +1,8 @@
 "use client";
 
-import { Check, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useContext, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -12,17 +11,16 @@ import { AmountInput, Segments } from "@/components/sheets/parts";
 import { useSave } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
-import { onlyDrafted } from "@/lib/labels/lists";
-import { openShares, type MoneyIn, type OpenShare } from "@/lib/labels/sheets";
+import type { MoneyIn, OpenShare } from "@/lib/labels/sheets";
 import type { CashPayment } from "@/lib/labels/state";
 import { linkedWords, OWED_BEFORE_TAB, owedBeforeTabLabel, PAID_WAYS, paidHow, paidHowWords, paidWay, sentence, type PaidWay } from "@/lib/labels/words";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
-import { draftCardFor, plannedState } from "@/lib/tab/review";
-import { useTabView } from "@/lib/tab/store";
 import { RowNotice } from "@/components/activity/row-sections";
 import { usePassingNotice } from "@/components/people/passing-notice";
+import { CoverIt, onAPurchase } from "@/components/people/cover-it";
+import { DraftedNote, keyOf, ShareTicks, tickedOpen, useDrafted } from "@/components/people/share-ticks";
 import { Unlink, type SaveUnlink } from "@/components/links/unlink";
 import { cn } from "@/lib/utils";
 
@@ -46,11 +44,13 @@ export interface PersonFacts {
 }
 
 type Editing = (CashPayment & { amount: number; shares: OpenShare["share"][] }) | null;
-type Opened = "paid" | "before" | "rename" | "venmo" | "remove";
+type Opened = "paid" | "cover" | "before" | "rename" | "venmo" | "remove";
 interface Actions {
   edit: (payment: NonNullable<Editing>) => void;
   open: (what: Opened) => void;
   busy: boolean;
+  /** They have a purchase's share open, so some of it can be on you (I covered it). */
+  canCover: boolean;
   removable: boolean;
   venmoHandle: string | null;
   goesBy: string[];
@@ -63,7 +63,7 @@ const ActionsContext = createContext<Actions | null>(null);
 
 /**
  * A person's buttons: Paid me back (link a transaction, or another way:
- * cash, Zelle or in your words), Add what they owed before Tab, Rename, their Venmo username, and
+ * cash, Zelle or in your words), I covered it (some or all of it is on you), Add what they owed before Tab, Rename, their Venmo username, and
  * Remove (only for someone nothing in Tab mentions). Every one is one change
  * through the write path, says what it did, and has Undo. Wraps the page so a
  * payment in the history below can open its own edit. `opened`: a sheet open
@@ -109,6 +109,7 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
         },
         open: setOpen,
         busy,
+        canCover: facts.open.some(onAPurchase),
         removable: facts.removable,
         venmoHandle: facts.venmoHandle,
         goesBy: facts.goesBy,
@@ -123,6 +124,10 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
 
       <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
         <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />
+        {why}
+      </Sheet>
+      <Sheet open={open === "cover"} onOpenChange={(o) => !o && close()} title={`You're covering ${first}`}>
+        <CoverIt facts={facts} busy={busy} run={run} />
         {why}
       </Sheet>
       <Sheet
@@ -179,12 +184,20 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
 export function PersonButtons() {
   const actions = useContext(ActionsContext);
   if (!actions) return null;
-  const { open, busy, removable, venmoHandle } = actions;
+  const { open, busy, canCover, removable, venmoHandle } = actions;
   return (
     <div className="flex flex-col gap-3">
-      <Button size="lg" className="w-full" onClick={() => open("paid")} disabled={busy}>
-        Paid me back
-      </Button>
+      {/* The two ways what they owe ends on this page: they paid you back, or you covered it (it's on you). */}
+      <div className="flex gap-2">
+        <Button size="lg" className="flex-1" onClick={() => open("paid")} disabled={busy}>
+          Paid me back
+        </Button>
+        {canCover && (
+          <Button size="lg" variant="secondary" className="flex-1" onClick={() => open("cover")} disabled={busy}>
+            I covered it
+          </Button>
+        )}
+      </div>
       <div className="flex flex-wrap justify-center gap-x-1">
         <Button variant="ghost" size="sm" className="text-link" onClick={() => open("before")} disabled={busy}>
           Add {OWED_BEFORE_TAB}
@@ -231,29 +244,6 @@ export function GoesBy({ first }: { first: string }) {
   );
 }
 
-/**
- * A share only drafted in To review can't be paid here yet: says so, and opens the card whose draft makes it.
- * `alert` when it answers a tap; a plain line when it's explaining the list.
- */
-function DraftedNote({ first, share, alert = false }: { first: string; share: OpenShare | undefined; alert?: boolean }) {
-  const tab = useTabView();
-  if (!share) return null;
-  const ref = "rowId" in share.share ? share.share : null;
-  return (
-    <p role={alert ? "alert" : undefined} className={cn("text-caption", alert ? "font-medium text-attention" : "text-muted-foreground")}>
-      {first}&apos;s share of {share.what} is drafted in To review, not saved yet, so nothing can pay it here.{" "}
-      {ref && (
-        <Link
-          href={`/review?row=${encodeURIComponent(draftCardFor(tab, ref))}`}
-          className="hit rounded-md font-semibold text-link underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
-        >
-          Open in To review
-        </Link>
-      )}
-    </p>
-  );
-}
-
 /** Unlink on a payment's line in the person's history (`Unlink`: it asks first when the payment made the share). */
 export function PersonUnlink(props: Omit<React.ComponentProps<typeof Unlink>, "save" | "busy">) {
   const actions = useContext(ActionsContext);
@@ -293,18 +283,10 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
   // Shares you picked, in the order picked; none: oldest first.
   const [picked, setPicked] = useState<OpenShare["share"][]>(editing?.shares ?? []);
   const [problem, setProblem] = useState("");
-  const keyOf = (s: OpenShare["share"]) => JSON.stringify(s);
   // Their open shares with To review's drafts on top: a split drafted there shows, marked, but nothing pays it until
-  // it's saved (a payment here would link to a share that doesn't exist yet).
-  const tab = useTabView();
-  // Only shares that aren't saved at all are drafted (`onlyDrafted`); a saved one shows as saved, payable as saved.
-  const drafted = useMemo(
-    () => (openShares(plannedState(tab)).find((p) => p.person === facts.person)?.shares ?? []).filter((s) => onlyDrafted(tab.state, s.share)),
-    [tab, facts.person],
-  );
+  // it's saved (`useDrafted`).
+  const drafted = useDrafted(facts.person);
   const theirs = [...facts.open, ...drafted].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
-  // The drafted share you tapped in Another way: why it can't be ticked (cleared by any other tap, or another way).
-  const [blocked, setBlocked] = useState<OpenShare | null>(null);
   // An edit can also cover the shares it already covers.
   const coverable = [
     ...facts.open,
@@ -326,7 +308,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
 
   // Until you type one, the amount is what this payment would cover: the open amounts of the shares you ticked, in
   // whole cents, or everything they owe you now (nothing owed: empty, for you to type).
-  const covers = picked.length ? picked.reduce((sum, p) => sum + (coverable.find((c) => keyOf(c.share) === keyOf(p))?.open ?? 0), 0) : facts.owesYou;
+  const covers = tickedOpen(picked, coverable, facts.owesYou);
   const amount = typed ?? (covers > 0 ? centsInput(covers) : "");
 
   const record = () => {
@@ -358,7 +340,6 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
           onChange={(w) => {
             setWay(w);
             setProblem("");
-            setBlocked(null);
           }}
           options={[
             { value: "link", label: "Link a transaction" },
@@ -394,7 +375,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             })}
           </ul>
           {drafted.map((d) => (
-            <DraftedNote key={keyOf(d.share)} first={first} share={d} />
+            <DraftedNote key={keyOf(d.share)} first={first} share={d} does="paid" />
           ))}
         </section>
       )}
@@ -528,50 +509,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
             Note (optional)
             <input aria-label="Note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={cn(inputClass, "text-foreground")} />
           </label>
-          {coverable.length > 0 && (
-            <fieldset className="flex flex-col gap-1">
-              <legend className="mb-1 text-caption text-muted-foreground">
-                {picked.length ? "Covers what you ticked, in order" : "Covers their oldest shares first, or tick which"}
-              </legend>
-              <ul className="flex max-h-[14rem] flex-col divide-y overflow-y-auto">
-                {coverable.map((s) => {
-                  const on = picked.some((p) => keyOf(p) === keyOf(s.share));
-                  const isDrafted = drafted.some((d) => keyOf(d.share) === keyOf(s.share));
-                  return (
-                    <li key={keyOf(s.share)}>
-                      <button
-                        type="button"
-                        role="checkbox"
-                        aria-checked={on}
-                        onClick={() => {
-                          setBlocked(isDrafted && !on ? s : null);
-                          if (!isDrafted || on) setPicked((now) => (on ? now.filter((p) => keyOf(p) !== keyOf(s.share)) : [...now, s.share]));
-                        }}
-                        className="tap flex min-h-12 w-full items-center gap-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-                      >
-                        <span
-                          aria-hidden
-                          className={cn(
-                            "flex size-6 shrink-0 items-center justify-center rounded-md border",
-                            on ? "border-positive bg-positive text-white" : "bg-card",
-                          )}
-                        >
-                          {on && <Check className="size-4" strokeWidth={3} />}
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate">{s.what}</span>
-                          {s.date && <span className="text-caption text-muted-foreground">{formatDay(s.date, thisYear, { weekday: true })}</span>}
-                          {isDrafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
-                        </span>
-                        {s.open > 0 && <Money cents={s.open} className="tabular-nums text-muted-foreground" />}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-              {blocked && <DraftedNote first={first} share={blocked} alert />}
-            </fieldset>
-          )}
+          {coverable.length > 0 && <ShareTicks first={first} does="paid" shares={coverable} drafted={drafted} picked={picked} onPick={setPicked} />}
           {problem && (
             <p role="alert" className="text-caption font-medium text-destructive">
               {problem}

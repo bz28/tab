@@ -285,7 +285,7 @@ On a purchase's screen, each open share shows **Paid in cash** and **On me** as 
 
 - **Paid in cash**: the share is settled. There's nothing to link.
 - **Paid back another way**: on a person's page, Paid me back · **Another way**, with **How**: Cash, Zelle, or Other (in your words: Apple Cash, a check). An amount, a day and a note; the amount starts at what they owe you now, or at what the shares you tick have open. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
-- **On me**: their share becomes yours, so your spend goes up.
+- **On me**: their share becomes yours, so your spend goes up. From a person's page, **I covered it** does this for what they owe in one go: "You're covering Sam", an amount that starts at what they owe on purchases, over their oldest shares first or the ones you tick (the same rule as Another way), and "$50.00 moves into your spend · Sam owes you $50.00 after" before you save. One Save, one Undo. What they owed before Tab can't be on you (it has no purchase to count in your spend), so it stays.
 - **Leave it open**: it stays in what's owed to you.
 
 ### Rules: one payee, every payment
@@ -452,6 +452,7 @@ Below the card, first **Open**: what Alex still owes you for, newest first, each
 On the page:
 
 - **Waiting to link**, at the top: their money in that isn't linked yet (a payment Tab knows is theirs, by their name or a name they go by, with "$X left"), newest first: "$83.40 from Sam, Dec 28 · Venmo" with **Link**. Nothing waiting, nothing shown.
+- **I covered it**, beside Paid me back: some or all of what they owe is on you (see "Other ways a share ends"). Shown while they owe something on a purchase.
 - **Paid me back**: Link a transaction, or Another way (see "Other ways a share ends"). Link a transaction lists their payments first, then other money in, then money you said is Income last (so two years of paychecks never bury a payback). Linking from here says what it linked: "Linked $83.40 from Sam".
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.

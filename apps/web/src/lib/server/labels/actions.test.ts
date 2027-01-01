@@ -102,6 +102,7 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     unlink: { paymentRowId: a.row("venmo-alex-tickets"), share: a.share("tickets", "alex") },
     paidInCash: { share: a.share("tickets", "alex") },
     onMe: { share: a.share("tickets", "alex") },
+    onMeFor: { person: a.person("alex"), amount: 100 },
     unsettle: { settlement: "cash", share: a.share("tickets", "sam") },
     setRestIsIncome: { paymentRowId: a.row("venmo-alex-tickets"), restIsIncome: true },
     notPayback: { paymentRowId: a.row("venmo-alex-tickets") },
