@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, test, vi } from "vitest";
 
 // T8: the sidebar's counts have their commas.
-vi.mock("next/navigation", () => ({ usePathname: () => "/activity", useSelectedLayoutSegments: () => ["activity"] }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/activity", useSearchParams: () => new URLSearchParams(), useSelectedLayoutSegments: () => ["activity"] }));
 vi.mock("@/lib/tab/store", () => ({ useTabView: () => ({}) }));
 const cards = Array.from({ length: 2_491 }, (_, i) => ({ rowId: `r${i}`, state: i < 1_200 ? "drafted" : "todo", draft: i < 1_200 ? { status: "ready" } : null }));
 vi.mock("@/lib/tab/review", async (real) => ({ ...(await real<object>()), reviewQueue: () => cards }));
