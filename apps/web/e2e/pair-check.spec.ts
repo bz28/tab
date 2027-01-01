@@ -26,6 +26,16 @@ test("D14 To review asks whether a pair whose amounts differ is still the same m
   await expect(ask(page)).toBeVisible();
   await expect(page.getByTestId("pair-check-amounts")).toHaveText(/shows \$34\.00, .* shows \$32\.00\./);
   await expectFitsWidth(page);
+  if (testInfo.project.name === "laptop") {
+    // W12: its keys line has only the queue's keys (it has no ↵ of its own).
+    await expect(page.getByTestId("key-hints")).toHaveText("← back · → skip · Esc close");
+    // W10: picked from the list, it takes the keys like any card.
+    const column = page.getByRole("complementary", { name: "Queue" });
+    await column.locator('[data-testid="queue-card"]').filter({ hasNot: page.locator(`[data-row-id="${chase}"]`) }).first().getByRole("button").click();
+    await expect(page.getByTestId("card-slot")).not.toHaveAttribute("data-row-id", chase);
+    await column.locator(`[data-testid="queue-card"][data-row-id="${chase}"]`).getByRole("button").click();
+    await expect(ask(page)).toBeFocused();
+  }
   await screenshot(page, testInfo, "pair-check-review", { fullPage: false });
   await ask(page).getByRole("button", { name: "Keep paired · Next" }).click();
   await draftsLanded(page);
