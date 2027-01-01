@@ -10,6 +10,7 @@ const actions = vi.hoisted(() => {
   const names = ["setType", "setCategory", "setNote", "review", "splitEven", "splitCustom", "justMe", "notMine", "addPerson", "removePerson", "refund", "link", "linkToPerson", "unlink", "paidInCash", "onMe", "unsettle", "setRestIsIncome", "notPayback", "paidBackFor", "paidAnotherWay", "removeCashPayment", "pairTransfer", "unpair", "pickTie", "dismissLoose", "createCategory", "renameCategory", "setParent", "setColor", "archiveCategory", "mergeCategory", "mapBankCategory", "createPerson", "forgetName", "renamePerson", "setVenmoHandle", "deletePerson", "setStartingBalance", "removeStartingBalance", "addRow", "editRow", "deleteRow", "readScreen", "moreActivity", "moneyIn", "undo", "history", "saveDraft", "clearDraft", "previewConfirm", "confirm", "readDrafts", "undoSave"];
   return Object.fromEntries(names.map((n) => [n, vi.fn()])) as Record<string, ServerAction> & {
     review: ServerAction;
+    unlink: ServerAction;
     undo: ServerAction;
     readScreen: ServerAction;
     moreActivity: ServerAction;
