@@ -4,7 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as RadioGroup from "@radix-ui/react-radio-group";
 import { useState } from "react";
 
-import { displayName, type AccountView } from "@/components/accounts/account";
+import { accountNames, type LoginView } from "@/components/accounts/account";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -24,20 +24,20 @@ const choices: { value: HistoryChoice; title: string; detail: string }[] = [
 ];
 
 /**
- * Disconnecting an account: one sheet, one choice (keep or delete its
- * history). A sheet from the bottom on a phone, a centered window on a laptop.
+ * Disconnecting a bank login (every account on it goes together): one
+ * sheet, one choice (keep or delete its history). A sheet from the bottom on a phone, a centered window on a laptop.
  */
 export function DisconnectDialog({
-  account,
+  login,
   onCancel,
   onConfirm,
 }: {
-  account: AccountView | null;
+  login: LoginView | null;
   onCancel: () => void;
-  onConfirm: (account: AccountView, history: HistoryChoice) => void;
+  onConfirm: (login: LoginView, history: HistoryChoice) => void;
 }) {
   return (
-    <Dialog.Root open={account !== null} onOpenChange={(open) => !open && onCancel()}>
+    <Dialog.Root open={login !== null} onOpenChange={(open) => !open && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/40 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
@@ -47,8 +47,8 @@ export function DisconnectDialog({
             "sm:inset-x-auto sm:bottom-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:pb-6 sm:data-[state=open]:slide-in-from-bottom-0 sm:data-[state=open]:zoom-in-95",
           )}
         >
-          {/* Keyed by account so each opening starts from "keep". */}
-          {account && <DisconnectForm key={account.id} account={account} onCancel={onCancel} onConfirm={onConfirm} />}
+          {/* Keyed by login so each opening starts from "keep". */}
+          {login && <DisconnectForm key={login.itemId} login={login} onCancel={onCancel} onConfirm={onConfirm} />}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -56,31 +56,32 @@ export function DisconnectDialog({
 }
 
 function DisconnectForm({
-  account,
+  login,
   onCancel,
   onConfirm,
 }: {
-  account: AccountView;
+  login: LoginView;
   onCancel: () => void;
-  onConfirm: (account: AccountView, history: HistoryChoice) => void;
+  onConfirm: (login: LoginView, history: HistoryChoice) => void;
 }) {
   const [history, setHistory] = useState<HistoryChoice>("keep");
   // Already disconnected with its history kept: the one thing left is deleting that history.
-  if (account.state.kind === "disconnected") {
+  const names = accountNames(login);
+  const several = login.accounts.length > 1;
+  if (login.status.kind === "disconnected") {
     return (
       <>
         <div className="flex flex-col gap-1.5">
-          <Dialog.Title className="text-title font-semibold">Delete {displayName(account)}&apos;s history?</Dialog.Title>
+          <Dialog.Title className="text-title font-semibold">Delete {login.bank}&apos;s history?</Dialog.Title>
           <Dialog.Description className="text-muted-foreground">
-            Its payments and everything on them (splits, links, history) leave Tab. This can&apos;t be undone.
-            {account.sameLogin.length > 0 && ` ${account.sameLogin.join(" and ")}'s history goes too: same bank login.`}
+            Payments from {names} and everything on them (splits, links, history) leave Tab. This can&apos;t be undone.
           </Dialog.Description>
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onCancel}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => onConfirm(account, "delete")}>
+          <Button variant="destructive" onClick={() => onConfirm(login, "delete")}>
             Delete history
           </Button>
         </div>
@@ -90,11 +91,9 @@ function DisconnectForm({
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <Dialog.Title className="text-title font-semibold">Disconnect {displayName(account)}?</Dialog.Title>
+        <Dialog.Title className="text-title font-semibold">Disconnect {login.bank}?</Dialog.Title>
         <Dialog.Description className="text-muted-foreground">
-          Tab stops syncing it and gives up its Plaid access. You can connect it again later.
-          {account.sameLogin.length > 0 &&
-            ` ${account.sameLogin.join(" and ")} ${account.sameLogin.length > 1 ? "are" : "is"} on the same bank login, so ${account.sameLogin.length > 1 ? "they disconnect" : "it disconnects"} too.`}
+          Tab stops syncing {names} and gives up its Plaid access. You can connect {several ? "them" : "it"} again later.
         </Dialog.Description>
       </div>
 
@@ -132,7 +131,7 @@ function DisconnectForm({
         </Button>
         <Button
           variant={history === "delete" ? "destructive" : "default"}
-          onClick={() => onConfirm(account, history)}
+          onClick={() => onConfirm(login, history)}
         >
           {history === "delete" ? "Disconnect and delete" : "Disconnect"}
         </Button>

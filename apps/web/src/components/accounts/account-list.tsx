@@ -4,8 +4,9 @@ import { CreditCard, Landmark, Plus, RefreshCw, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { type AccountKind, displayName, type AccountView } from "@/components/accounts/account";
+import { type AccountKind, type AccountView, loginPayments, type LoginView } from "@/components/accounts/account";
 import { DisconnectDialog, type HistoryChoice } from "@/components/accounts/disconnect-dialog";
+import { syncNotice, type SyncResult } from "@/components/accounts/sync-words";
 import { usePlaidWindow } from "@/components/accounts/use-plaid-window";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/states";
@@ -20,62 +21,43 @@ async function post(path: string, body: unknown): Promise<boolean> {
   return res?.ok ?? false;
 }
 
-/** What asking one login to sync now came to (the sync route's answer). */
-type SyncAnswer = { ok: true; added: number } | { ok: false; wait?: number; reconnect?: boolean; retrying?: boolean };
-
-async function syncLogin(itemId: string): Promise<SyncAnswer> {
-  const res = await fetch("/api/plaid/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId }) }).catch(() => null);
-  const body = (await res?.json().catch(() => null)) as { added?: unknown; wait?: unknown; reconnect?: unknown; retrying?: unknown } | null;
-  if (res?.ok) return { ok: true, added: typeof body?.added === "number" ? body.added : 0 };
+/** Asks one login to sync now; the route answers with the login as its row will show it (sync-words.ts). */
+async function syncLogin(login: LoginView): Promise<SyncResult> {
+  const res = await fetch("/api/plaid/sync", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ itemId: login.itemId }) }).catch(() => null);
+  const body = (await res?.json().catch(() => null)) as { added?: unknown; wait?: unknown; login?: LoginView } | null;
   return {
-    ok: false,
+    bank: login.bank,
+    added: typeof body?.added === "number" ? body.added : 0,
     ...(typeof body?.wait === "number" ? { wait: body.wait } : {}),
-    ...(body?.reconnect === true ? { reconnect: true } : {}),
-    // No answer at all (offline): a try that can be made again.
-    retrying: body?.retrying !== false,
+    // 404: disconnected meanwhile (another tab). No answer at all (offline): a try that can be made again.
+    status: res?.status === 404 ? undefined : (body?.login?.status ?? null),
   };
 }
 
-/** "3 new payments", "1 new payment". */
-const newPayments = (n: number) => `${n} new ${n === 1 ? "payment" : "payments"}`;
-
-/** "Chase Checking", "Chase Checking and Chase Sapphire": the accounts a login's answer is about, as the list names them. */
-const namesOf = (accounts: AccountView[], itemId: string) => {
-  const names = accounts.filter((a) => a.itemId === itemId).map((a) => a.name);
-  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "Your bank");
-};
-
-/** What Sync now's notice says for one login's answer; the account's own row says why. */
-function answerWords(names: string, answer: SyncAnswer): string | null {
-  if (answer.ok) return null;
-  if (answer.wait) return `${names} was just checked: try again in ${answer.wait} ${answer.wait === 1 ? "second" : "seconds"}.`;
-  if (answer.reconnect) return `${names} needs you to sign in again.`;
-  return answer.retrying ? `${names} didn't sync. Tab tries again on its own.` : `${names} can't sync any more: see below.`;
-}
-
 /** A login Sync now can help: connected, not waiting on your sign-in, and not one that can't sync again. */
-const syncable = (a: AccountView) =>
-  a.state.kind !== "disconnected" && a.state.kind !== "signInAgain" && !(a.state.kind === "failed" && !a.state.retrying);
+const syncable = (l: LoginView) =>
+  l.status.kind !== "disconnected" && l.status.kind !== "signInAgain" && !(l.status.kind === "failed" && !l.status.retrying);
 
 /**
- * Every connected account, with its login's state (login-state.ts: up to
- * date, pulling, checking now, sign in again, failed, or disconnected), which
- * stays until a later sync changes it. Connect a bank and Reconnect open
- * Plaid's own window; the server keeps what Plaid hands back, and the screen
- * just refreshes.
+ * Every bank login, under its bank's name, with its accounts: the login's
+ * state (login-state.ts: up to date, pulling, checking now, sign in again,
+ * failed, or disconnected) and its one action, since a login syncs, signs in
+ * again and disconnects as one. A state stays until a later sync changes it.
+ * Connect a bank and Reconnect open Plaid's own window; the server keeps what
+ * Plaid hands back, and the screen just refreshes.
  */
-export function AccountList({ accounts }: { accounts: AccountView[] }) {
+export function AccountList({ logins }: { logins: LoginView[] }) {
   const router = useRouter();
-  const [disconnecting, setDisconnecting] = useState<AccountView | null>(null);
+  const [disconnecting, setDisconnecting] = useState<LoginView | null>(null);
   const [notice, setNotice] = useState("");
   const plaid = usePlaidWindow({
-    accounts,
+    logins,
     onConnected: () => {
       setNotice("Connected. Your payments are on their way.");
       router.refresh();
     },
-    onReconnected: (account) => {
-      setNotice(`${account.name} is syncing again. Nothing was lost.`);
+    onReconnected: (login) => {
+      setNotice(`${login.bank} is syncing again. Nothing was lost.`);
       router.refresh();
     },
     onError: (message, changed) => {
@@ -87,56 +69,53 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
 
   // Logins being checked right now (Sync now, or one login's Retry).
   const [checking, setChecking] = useState<Set<string>>(new Set());
-  const syncing = accounts.filter((account) => account.state.kind !== "disconnected");
-  const logins = [...new Set(syncing.filter(syncable).map((a) => a.itemId))];
+  const syncing = logins.filter((l) => l.status.kind !== "disconnected");
+  const stopped = logins.filter((l) => l.status.kind === "disconnected");
+  const toSync = syncing.filter(syncable);
 
-  /** Asks each login for what Plaid has, all at once; each row says "Checking now…" until its answer is back. */
-  const syncLogins = async (items: string[]) => {
-    setChecking((c) => new Set([...c, ...items]));
+  /** Asks each login for what Plaid has, all at once; each says "Checking now…" until its answer is back. */
+  const syncLogins = async (items: LoginView[]) => {
+    setChecking((c) => new Set([...c, ...items.map((l) => l.itemId)]));
     setNotice("");
-    const answers = await Promise.all(
-      items.map(async (id) => {
-        const answer = await syncLogin(id);
-        setChecking((c) => new Set([...c].filter((x) => x !== id)));
-        return { id, answer };
+    const results = await Promise.all(
+      items.map(async (login) => {
+        const result = await syncLogin(login);
+        setChecking((c) => new Set([...c].filter((x) => x !== login.itemId)));
+        return result;
       }),
     );
-    const added = answers.reduce((n, a) => n + (a.answer.ok ? a.answer.added : 0), 0);
-    const problems = answers.flatMap(({ id, answer }) => answerWords(namesOf(accounts, id), answer) ?? []);
-    const synced = answers.some((a) => a.answer.ok);
-    setNotice([synced ? (added > 0 ? `${newPayments(added)}.` : "Up to date: nothing new yet.") : null, ...problems].filter(Boolean).join(" "));
+    setNotice(syncNotice(results));
     router.refresh();
   };
-  const stopped = accounts.filter((account) => account.state.kind === "disconnected");
 
-  const disconnect = async (account: AccountView, history: HistoryChoice) => {
+  const disconnect = async (login: LoginView, history: HistoryChoice) => {
     setDisconnecting(null);
-    if (!(await post("/api/plaid/disconnect", { itemId: account.itemId, history }))) {
+    if (!(await post("/api/plaid/disconnect", { itemId: login.itemId, history }))) {
       // Only Tab's own save can fail (Plaid's part never stops it): show where things stand.
-      setNotice(`Couldn't finish for ${account.name}: Tab didn't answer. Try again.`);
+      setNotice(`Couldn't finish for ${login.bank}: Tab didn't answer. Try again.`);
       router.refresh();
       return;
     }
     setNotice(
-      account.state.kind === "disconnected"
-        ? `${account.name}'s history is deleted.`
+      login.status.kind === "disconnected"
+        ? `${login.bank}'s history is deleted.`
         : history === "delete"
-          ? `${account.name} is disconnected and its history is deleted.`
-          : `${account.name} is disconnected. Its history stays in Tab.`,
+          ? `${login.bank} is disconnected and its history is deleted.`
+          : `${login.bank} is disconnected. Its history stays in Tab.`,
     );
     router.refresh();
   };
 
   const busy = checking.size > 0;
   const connectButton = (
-    <Button variant={logins.length > 0 ? "secondary" : "default"} onClick={() => plaid.connect()} disabled={plaid.busy}>
+    <Button variant={toSync.length > 0 ? "secondary" : "default"} onClick={() => plaid.connect()} disabled={plaid.busy}>
       <Plus aria-hidden />
       Connect a bank
     </Button>
   );
   // Never disabled: tapped while checking, it says so.
   const syncButton = (
-    <Button onClick={() => (busy ? setNotice("Checking your banks now…") : void syncLogins(logins))} data-testid="sync-now">
+    <Button onClick={() => (busy ? setNotice("Checking your banks now…") : void syncLogins(toSync))} data-testid="sync-now">
       <RefreshCw aria-hidden className={cn(busy && "animate-spin motion-reduce:animate-none")} />
       {busy ? "Checking…" : "Sync now"}
     </Button>
@@ -147,10 +126,10 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
       <PageHeader
         title="Accounts"
         action={
-          accounts.length > 0 ? (
+          logins.length > 0 ? (
             <span className="hidden gap-2 md:flex">
               {connectButton}
-              {logins.length > 0 && syncButton}
+              {toSync.length > 0 && syncButton}
             </span>
           ) : undefined
         }
@@ -160,32 +139,32 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
         {notice}
       </p>
 
-      {accounts.length === 0 ? (
+      {logins.length === 0 ? (
         <EmptyState title="Connect your first account" action={connectButton}>
           <p>Tab pulls in your bank, card and Venmo payments, read-only.</p>
         </EmptyState>
       ) : (
         <>
           {syncing.length > 0 && (
-            <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-              {syncing.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  checking={checking.has(account.itemId)}
-                  onRetry={() => void syncLogins([account.itemId])}
-                  onReconnect={() => plaid.reconnect(account)}
-                  onDisconnect={() => setDisconnecting(account)}
+            <ul className="flex flex-col gap-3">
+              {syncing.map((login) => (
+                <LoginCard
+                  key={login.itemId}
+                  login={login}
+                  checking={checking.has(login.itemId)}
+                  onRetry={() => void syncLogins([login])}
+                  onReconnect={() => plaid.reconnect(login)}
+                  onDisconnect={() => setDisconnecting(login)}
                 />
               ))}
             </ul>
           )}
           {/* On a phone the buttons sit under the list, in thumb's reach. */}
           <div className="grid grid-cols-2 gap-2 md:hidden [&>*]:w-full">
-            {logins.length > 0 ? syncButton : null}
+            {toSync.length > 0 ? syncButton : null}
             {connectButton}
           </div>
-          {logins.length > 0 && (
+          {toSync.length > 0 && (
             <p data-testid="sync-copy" className="text-caption text-muted-foreground">
               Tab checks your bank a few times a day and every morning; Sync now checks right away. A new purchase can still take a day to reach your bank&apos;s feed.
             </p>
@@ -193,9 +172,9 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
           {stopped.length > 0 && (
             <section aria-labelledby="not-syncing" className="flex flex-col gap-2">
               <h2 id="not-syncing" className="px-1 text-caption font-medium text-muted-foreground">No longer syncing</h2>
-              <ul className="divide-y overflow-hidden rounded-xl border bg-card">
-                {stopped.map((account) => (
-                  <AccountRow key={account.id} account={account} onDisconnect={() => setDisconnecting(account)} />
+              <ul className="flex flex-col gap-3">
+                {stopped.map((login) => (
+                  <LoginCard key={login.itemId} login={login} heading="h3" onDisconnect={() => setDisconnecting(login)} />
                 ))}
               </ul>
             </section>
@@ -205,31 +184,35 @@ export function AccountList({ accounts }: { accounts: AccountView[] }) {
 
       {plaid.window}
 
-      <DisconnectDialog account={disconnecting} onCancel={() => setDisconnecting(null)} onConfirm={(account, history) => void disconnect(account, history)} />
+      <DisconnectDialog login={disconnecting} onCancel={() => setDisconnecting(null)} onConfirm={(login, history) => void disconnect(login, history)} />
     </div>
   );
 }
 
-function AccountRow({
-  account,
+/**
+ * One bank login: its bank's name, its state and its one action (Retry,
+ * Reconnect or Disconnect), then each account on it with its payments.
+ */
+function LoginCard({
+  login,
+  heading: Heading = "h2",
   checking = false,
   onRetry,
   onReconnect,
   onDisconnect,
 }: {
-  account: AccountView;
+  login: LoginView;
+  heading?: "h2" | "h3";
   checking?: boolean;
   onRetry?: () => void;
   onReconnect?: () => void;
   onDisconnect: () => void;
 }) {
-  const Icon = icons[account.kind];
-  const name = displayName(account);
-  const { state } = account;
-  const gone = state.kind === "disconnected";
-  // A login that can't sync again: Disconnect is the way on, so it's the row's button, not the quiet one on the right.
-  const lost = state.kind === "failed" && !state.retrying;
-  const retry = state.kind === "failed" && state.retrying && !checking;
+  const { status, bank } = login;
+  const gone = status.kind === "disconnected";
+  // A login that can't sync again: Disconnect is the way on, so it's the login's button, not the quiet one on the right.
+  const lost = status.kind === "failed" && !status.retrying;
+  const retry = status.kind === "failed" && status.retrying && !checking;
   const disconnectLabel = gone ? "Delete history" : "Disconnect";
   const disconnectButton = (quiet: boolean) => (
     <Button
@@ -237,14 +220,66 @@ function AccountRow({
       size="sm"
       className={cn(quiet && "text-muted-foreground hover:text-destructive md:-mr-2")}
       onClick={onDisconnect}
-      aria-label={`${disconnectLabel} ${name}`}
+      aria-label={gone ? `Delete history for ${bank}` : `Disconnect ${bank}`}
     >
       {disconnectLabel}
     </Button>
   );
-  // Icon, text and button all start at the top, so a taller row (Reconnect) keeps them level with the name.
+  const headingId = `login-${login.itemId}`;
   return (
-    <li className="flex items-start gap-3 p-4" data-testid="account-row">
+    <li className="overflow-hidden rounded-xl border bg-card" data-testid="login" aria-labelledby={headingId}>
+      <div className="flex items-start gap-3 p-4">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Heading id={headingId} data-testid="login-bank" className={cn("text-title font-semibold", gone && "text-muted-foreground")}>
+            {bank}
+          </Heading>
+          {checking ? (
+            <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
+              Checking now…
+            </span>
+          ) : (
+            <Status login={login} />
+          )}
+          {(status.kind === "failed" || status.kind === "signInAgain") && (
+            <span data-testid="sync-why" className="mt-1 text-caption text-muted-foreground">
+              {status.why}
+              {status.kind === "failed" && ` Last tried ${status.tried}.`}
+            </span>
+          )}
+          {/* What to do, in one row; on a phone the quiet Disconnect joins it, so the text keeps the card's width. */}
+          <span className={cn("mt-2 flex flex-wrap items-center gap-2", !(retry || status.kind === "signInAgain" || lost) && "md:hidden")}>
+            {retry && (
+              <Button variant="outline" size="sm" onClick={onRetry} aria-label={`Retry syncing ${bank}`}>
+                Retry
+              </Button>
+            )}
+            {status.kind === "signInAgain" && (
+              <Button variant="outline" size="sm" onClick={onReconnect} aria-label={`Reconnect ${bank}`}>
+                Reconnect
+              </Button>
+            )}
+            {lost && disconnectButton(false)}
+            {/* Alone in the row, its label lines up with the text above (pulled left by its padding); after Retry or Reconnect it keeps the gap. */}
+            {!lost && <span className="first:-ml-3 md:hidden">{disconnectButton(true)}</span>}
+          </span>
+        </div>
+        {!lost && <span className="hidden md:block">{disconnectButton(true)}</span>}
+      </div>
+      <ul className="divide-y border-t" aria-label={`${bank}'s accounts`}>
+        {login.accounts.map((account) => (
+          <AccountRow key={account.id} account={account} gone={gone} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+/** One account on a login: what it is and its payments so far, and any rows Tab couldn't read. */
+function AccountRow({ account, gone }: { account: AccountView; gone: boolean }) {
+  const Icon = icons[account.kind];
+  // Icon and text start at the top, so a taller account (a note under it) keeps them level with the name.
+  return (
+    <li className="flex items-start gap-3 px-4 py-3" data-testid="account-row">
       <span
         data-testid="account-icon"
         className={cn("flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary", gone && "text-muted-foreground")}
@@ -252,46 +287,17 @@ function AccountRow({
         <Icon className="size-[18px]" aria-hidden />
       </span>
       <div className="flex min-w-0 flex-1 flex-col">
-        <span data-testid="account-name" className={cn("font-medium", gone && "text-muted-foreground")}>
+        <span data-testid="account-name" className={cn("truncate font-medium", gone && "text-muted-foreground")}>
           {account.name}
           {account.mask && <span className="font-normal text-muted-foreground"> ··{account.mask}</span>}
         </span>
-        {checking ? (
-          <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
-            Checking now…
-          </span>
-        ) : (
-          <Status account={account} />
-        )}
-        {(state.kind === "failed" || state.kind === "signInAgain") && (
-          <span data-testid="sync-why" className="mt-1 text-caption text-muted-foreground">
-            {state.why}
-            {state.kind === "failed" && ` Last tried ${state.tried}.`}
-          </span>
-        )}
+        <span className="text-caption tabular-nums text-muted-foreground">{paymentsWord(account.payments)}</span>
         {account.attention.map((line) => (
           <span key={line} role="note" className="mt-1 text-caption text-attention">
             {line}
           </span>
         ))}
-        {/* What to do, in one row; on a phone the quiet Disconnect joins it, so the text keeps the row's width. */}
-        <span className={cn("mt-2 flex flex-wrap items-center gap-2", !(retry || state.kind === "signInAgain" || lost) && "md:hidden")}>
-          {retry && (
-            <Button variant="outline" size="sm" onClick={onRetry} aria-label={`Retry syncing ${name}`}>
-              Retry
-            </Button>
-          )}
-          {state.kind === "signInAgain" && (
-            <Button variant="outline" size="sm" onClick={onReconnect} aria-label={`Reconnect ${name}`}>
-              Reconnect
-            </Button>
-          )}
-          {lost && disconnectButton(false)}
-          {/* Alone in the row, its label lines up with the text above (pulled left by its padding); after Retry or Reconnect it keeps the gap. */}
-          {!lost && <span className="first:-ml-3 md:hidden">{disconnectButton(true)}</span>}
-        </span>
       </div>
-      {!lost && <span className="hidden md:block">{disconnectButton(true)}</span>}
     </li>
   );
 }
@@ -303,9 +309,9 @@ const dot = "mt-[0.4em] inline-block size-1.5 shrink-0 rounded-full";
  * goes with it (the last good sync, payments so far) on the next, so a phone
  * never breaks a phrase across the dot.
  */
-function Status({ account }: { account: AccountView }) {
-  const { state } = account;
-  const block = (word: string, tone: "attention" | "positive" | "quiet" | "pulse", detail: string, live = false) => (
+function Status({ login }: { login: LoginView }) {
+  const { status } = login;
+  const block = (word: string, tone: "attention" | "positive" | "quiet" | "pulse", detail: string | null, live = false) => (
     <span className="flex flex-col text-caption text-muted-foreground" data-testid="sync-status" role={live ? "status" : undefined}>
       <span className={cn("flex items-start gap-1.5 font-medium", tone === "attention" ? "text-attention" : "text-foreground")}>
         <span
@@ -314,29 +320,29 @@ function Status({ account }: { account: AccountView }) {
         />
         {word}
       </span>
-      <span className="tabular-nums">{detail}</span>
+      {detail && <span className="tabular-nums">{detail}</span>}
     </span>
   );
-  switch (state.kind) {
+  switch (status.kind) {
     case "disconnected":
-      return <span className="text-caption text-muted-foreground">History kept · last synced {account.lastSynced}</span>;
+      return <span className="text-caption text-muted-foreground" data-testid="sync-status">History kept · last synced {login.lastSynced}</span>;
     case "signInAgain":
-      return block("Sign in again to keep syncing", "attention", `Last synced ${account.lastSynced}`);
+      return block("Sign in again to keep syncing", "attention", `Last synced ${login.lastSynced}`);
     case "failed":
-      return block(state.retrying ? "Couldn't sync" : "Can't sync any more", "attention", `Last synced ${account.lastSynced}`);
+      return block(status.retrying ? "Couldn't sync" : "Can't sync any more", "attention", `Last synced ${login.lastSynced}`);
     case "syncing":
       return (
         <span className="text-caption text-muted-foreground" data-testid="sync-status" role="status">
           Checking now…
         </span>
       );
-    case "pulling":
+    case "pulling": {
       // Plaid's first pull takes a few minutes and arrives in parts; that's normal, not an error.
-      return block(`Pulling your ${account.institution} history…`, "pulse", account.payments > 0 ? `${paymentsWord(account.payments)} so far` : "This can take a few minutes", true);
+      const payments = loginPayments(login);
+      return block(`Pulling your ${login.bank} history…`, "pulse", payments > 0 ? `${paymentsWord(payments)} so far` : "This can take a few minutes", true);
+    }
     case "ok":
-      return state.upToDate
-        ? block("Up to date", "positive", `${paymentsWord(account.payments)} · Synced ${account.lastSynced}`)
-        : block(`Last synced ${account.lastSynced}`, "quiet", paymentsWord(account.payments));
+      return status.upToDate ? block("Up to date", "positive", `Synced ${login.lastSynced}`) : block(`Last synced ${login.lastSynced}`, "quiet", null);
   }
 }
 

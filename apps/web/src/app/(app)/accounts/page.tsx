@@ -7,19 +7,19 @@ import { AccountList } from "@/components/accounts/account-list";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Term } from "@/components/info-tip";
 import { ownerDb } from "@/lib/server/db";
-import { accountsFor } from "@/lib/server/plaid/accounts";
+import { loginsFor } from "@/lib/server/plaid/accounts";
 import { requireUser } from "@/lib/server/session";
 
 export const metadata: Metadata = { title: "Accounts · Tab" };
 
 export default async function AccountsPage() {
   const user = await requireUser();
-  const accounts = await accountsFor(ownerDb(), user.id);
+  const logins = await loginsFor(ownerDb(), user.id);
 
   return (
     <Screen screen={{ screen: "shell" }}>
       <div className="flex flex-col gap-6">
-        <AccountList accounts={accounts} />
+        <AccountList logins={logins} />
 
         <Link
           href="/accounts/categories"
