@@ -222,7 +222,9 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
   }, [waiting, checking]);
 
 
-  const flags = sheet.loose.map((item) => <LooseCard key={item.words} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(flag) => void save({ kind: "dismissLoose", rowId: flag.rowId, item: flag.item }, "Marked handled")} />);
+  const flags = sheet.loose.map((item) => <LooseCard key={item.key} item={item} back={`/activity/${sheet.row.id}/split`} onHandled={(flag) => {
+      if (flag.handled) void save(flag.handled, "Marked handled", { undo: !flag.dropped });
+    }} />);
   // Rows with nothing to split say why; what came loose stays in view either way.
   const why = sheet.refundOf ? (
     <p className="rounded-xl border bg-card p-4 text-muted-foreground">
@@ -253,7 +255,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
     );
   }
 
-  const coming = preview?.ok && preview.sheet ? preview.sheet.loose.filter((l) => !sheet.loose.some((s) => s.words === l.words)) : [];
+  const coming = preview?.ok && preview.sheet ? preview.sheet.loose.filter((l) => !sheet.loose.some((s) => s.key === l.key)) : [];
 
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
@@ -333,7 +335,7 @@ export function SplitSheet({ sheet, people }: { sheet: RowSheet; people: PersonO
       </Section>
 
       {coming.map((item) => (
-        <p key={item.words} className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
+        <p key={item.key} className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
           When you save: {item.words}. You can relink it after.
         </p>
       ))}

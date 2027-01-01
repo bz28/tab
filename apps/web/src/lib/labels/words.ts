@@ -6,6 +6,9 @@ import type { Cents, LedgerError, Problem } from "@tab/ledger";
 
 import { formatCents } from "@/lib/money";
 
+import { refWords } from "./plan-parts";
+import type { TabState } from "./state";
+
 export const money = (cents: number) => formatCents(cents);
 export const signedMoney = (cents: number) => formatCents(cents, "USD", { signed: true });
 
@@ -67,8 +70,11 @@ export function ledgerErrorWords(error: LedgerError): string {
   }
 }
 
-/** A broken rule `check` found, in words. Seeing one means the change would break the math, so it's refused. */
-export function problemWords(problem: Problem): string {
+/**
+ * A broken rule `check` found, in words. Seeing one means the change would break the math, so it's refused.
+ * `state` is the one before the change: where what the change would take away is still there to name.
+ */
+export function problemWords(problem: Problem, state: TabState): string {
   switch (problem.code) {
     case "shares-dont-add-up":
       return `The shares don't add up to the row: ${money(Math.abs(problem.gap))} gap`;
@@ -83,7 +89,7 @@ export function problemWords(problem: Problem): string {
     case "wrong-sign":
       return "A share is part of its row, so it can't go the other way";
     case "link-from-gone-payment":
-      return "A link would point at a payment that's gone";
+      return "That payment is gone (the bank dropped it), so it can't pay anything back now";
     case "refund-of-gone-charge":
       return "A refund would point at a charge that isn't spending any more";
     case "refund-over":
@@ -94,6 +100,14 @@ export function problemWords(problem: Problem): string {
       return "A payment you added is Spending, Income or a Payback: never a transfer or a refund";
     case "refund-of-added-row":
       return "A payment you added can't be refunded: change or delete it instead";
+    case "settlement-on-dropped-row":
+      return "The bank dropped that purchase, so nothing can be paid back on it now";
+    case "settlement-on-gone-share": {
+      const { settlement: s } = problem;
+      const share = refWords(state, s.share, s.amount);
+      if (s.kind === "link") return `${share} is paid back: unlink it first`;
+      return s.kind === "cash" ? `${share} is marked paid in cash: take that off first` : `${share} is on you: take that off first`;
+    }
   }
 }
 

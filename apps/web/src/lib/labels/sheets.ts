@@ -7,6 +7,7 @@
 import {
   canPayBack,
   daysBetween,
+  droppedSettlements,
   effectiveLabels,
   findRow,
   leftOnPayment,
@@ -24,6 +25,7 @@ import {
   sameRef,
   scanLedger,
   senderOf,
+  settlementCounts,
   suggestSplits,
   indexLedger,
   type LedgerIndex,
@@ -40,8 +42,9 @@ import {
 
 import { inSplitOrder } from "../people";
 
+import type { Change } from "./changes";
 import { pairOf, typesFor } from "./retype";
-import { personName } from "./plan-parts";
+import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
 
@@ -87,14 +90,30 @@ export interface LooseLine {
   kind: Loose["kind"];
   /** "Jordan Lee's $21.60 payback is no longer linked". */
   words: string;
+  /** What it did to the numbers, and what to do: a flag the write path left changes no total; one the bank's drop made already has. */
+  note: string;
+  /** Through a row the bank dropped (`droppedLines`): once handled, it can't be put back (the write path refuses a settlement through a dropped row), so no Undo is offered. */
+  dropped?: true;
   /**
    * Where to relink it (a link that came loose): the payment's Link sheet while
    * it can still pay shares back, or else the share's own sheet, to link other money.
    */
   relink?: string | undefined;
-  /** The row the flag sits on, and the flag itself: "It's handled" answers just this one (`dismissLoose`). */
+  /**
+   * Which flag this is, unique among a screen's flags (two can read the same: two $30.00 Zelles on one dropped
+   * dinner): what a list keys it by, never its words.
+   */
+  key: string;
+  /** The row the flag sits on, and the flag itself. */
   rowId: RowId;
   item: Loose;
+  /**
+   * What "It's handled" saves: for a flag the write path left (`state.loose`), answering just this one
+   * (`dismissLoose`); for a payback through a row the bank dropped (`droppedSettlements`), taking it off, which
+   * changes no number (it already counts nowhere). None where it's taken off elsewhere (a piece of a payment
+   * another way: on the person's page).
+   */
+  handled?: Change;
 }
 
 export interface RowSheet {
@@ -133,8 +152,9 @@ export function rowLine(state: TabState, row: SourceRow): RowLine {
 }
 
 function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
+  // What counts only (`settlementCounts`): a payback through a row the bank dropped is a flag (`droppedLines`), not a line.
   return state.ledger.settlements
-    .filter((s) => sameRef(s.share, share))
+    .filter((s) => sameRef(s.share, share) && settlementCounts(s, (id) => findRow(state.ledger, id)))
     .flatMap((s): SettlementLine[] => {
       if (s.kind === "cash" && s.cashPaymentId) {
         const paid = state.cashPayments.find((c) => c.id === s.cashPaymentId);
@@ -157,17 +177,12 @@ export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = sc
   return row ? purchaseWords(state, row) : "a payment that's gone";
 }
 
-/**
- * A purchase in a few words, the one way every screen names what a share is part of: the merchant
- * ("Los Tacos No. 1"), or for money you sent a person on Venmo (a row that names one: `party`), "your $30.00 Venmo to Jordan Lee", so
- * Alex's share of it never reads as if it were Jordan's.
- */
-export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string | null; party?: string }): string {
-  const venmo = state.accounts.find((a) => a.id === row.accountId)?.kind === "venmo";
-  return venmo && row.amount < 0 && row.party ? `your ${money(-row.amount)} Venmo to ${row.party}` : row.name;
-}
+export { purchaseWords } from "./plan-parts";
 
-function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item"> {
+const LEFT_NOTE = "No total changes on its own: relink it, or say it's handled.";
+const DROPPED_NOTE = "It counts nowhere now: relink it, or say it's handled.";
+
+function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item" | "note" | "key"> {
   if (item.kind === "refund") {
     const of = findRow(state.ledger, item.of);
     return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
@@ -188,6 +203,52 @@ function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine,
   }
   const how = item.kind === "cash" ? "paid in cash" : "on you";
   return { kind: item.kind, rowId, words: `${who}'s ${money(item.amount)} ${how} came off: their share of ${what} changed` };
+}
+
+/**
+ * Paybacks through a row the bank dropped (`droppedSettlements`), as flags: they count nowhere now, so what they
+ * paid is open again and what they linked is "$X left" again, and each says what to relink. `on` keeps the ones
+ * about that row (the payment still here, or the purchase still here); without it, every one.
+ */
+export function droppedLines(state: TabState, on?: (s: Settlement) => boolean): LooseLine[] {
+  const ledger = state.ledger;
+  return droppedSettlements(ledger)
+    .filter((s) => on?.(s) ?? true)
+    .map((s): LooseLine => {
+      const words = droppedWords(state, s);
+      const item: Loose = { kind: s.kind === "link" ? "link" : "cash", share: s.share, amount: s.amount };
+      if (s.kind === "link") {
+        // The flag sits on the side still here: the payment (the purchase was dropped), or else the purchase.
+        const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
+        const rowId = shareRow?.removed || !("rowId" in s.share) ? s.paymentRowId : s.share.rowId;
+        return { kind: "link", key: `dropped|${settlementKey(s)}`, words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: takeOff(s) };
+      }
+      const rowId = "rowId" in s.share ? s.share.rowId : "";
+      return { kind: "cash", key: `dropped|${settlementKey(s)}`, words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOff(s) };
+    });
+}
+
+/**
+ * A row's links as its own screen lists them, by the one definition (`settlementCounts`): what money in pays back,
+ * and what paid back a purchase's shares, only while they count; and, flagged, those through a row the bank dropped.
+ */
+export function rowLinks(state: TabState, rowId: RowId): { fromThis: LinkSettlement[]; toThis: LinkSettlement[]; dropped: LooseLine[] } {
+  const ledger = state.ledger;
+  const counting = (s: Settlement): s is LinkSettlement => s.kind === "link" && settlementCounts(s, (id) => findRow(ledger, id));
+  const links = ledger.settlements.filter(counting);
+  return {
+    fromThis: links.filter((s) => s.paymentRowId === rowId),
+    toThis: links.filter((s) => "rowId" in s.share && s.share.rowId === rowId),
+    dropped: droppedLines(state, (s) => s.kind === "link" && (s.paymentRowId === rowId || ("rowId" in s.share && s.share.rowId === rowId))),
+  };
+}
+type LinkSettlement = Extract<Settlement, { kind: "link" }>;
+
+/** "It's handled" on a payback through a row the bank dropped: exactly that settlement comes off (`takeOffDropped`). */
+function takeOff(s: Exclude<Settlement, { kind: "onMe" }>): Change {
+  return s.kind === "link"
+    ? { kind: "takeOffDropped", settlement: "link", share: s.share, paymentRowId: s.paymentRowId }
+    : { kind: "takeOffDropped", settlement: "cash", share: s.share, ...(s.cashPaymentId ? { cashPaymentId: s.cashPaymentId } : {}) };
 }
 
 /** Everything the Split and Link sheets show about one row. Null if it isn't yours (or isn't there). */
@@ -225,17 +286,26 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
     left: row.amount > 0 ? leftOnPayment(ledger, rowId) : null,
     canPayBack: canPayBack(ledger, row) && !(rowId in state.pairs) && !Object.values(state.pairs).includes(rowId),
     restIsIncome: !!labels.restIsIncome,
-    linkedTo: ledger.settlements.filter(isLinkFrom).map((s) => ({
+    // What counts only: a link to a purchase the bank dropped is a flag (`droppedLines`), and its money "$X left".
+    linkedTo: ledger.settlements.filter((s): s is Extract<Settlement, { kind: "link" }> => isLinkFrom(s) && settlementCounts(s, (id) => findRow(ledger, id))).map((s) => ({
       share: s.share,
       name: personName(state, startingPerson(state, s.share) ?? ""),
       what: shareWhat(state, s.share),
       amount: s.amount,
       made: madeShare(ledger, s.paymentRowId, s.share),
     })),
-    loose: loose.map((item) => {
-      const on = paymentOfLoose(state, item) ?? rowId;
-      return { ...looseWords(state, item, on), item, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
-    }),
+    loose: [
+      ...loose.map((item, i) => {
+        const on = paymentOfLoose(state, item) ?? rowId;
+        const handled: Change = { kind: "dismissLoose", rowId: on, item };
+        // The same flag can sit on a row twice (two links of one payment that came loose alike): the how-manieth.
+        const same = loose.slice(0, i).filter((x) => paymentOfLoose(state, x) === paymentOfLoose(state, item) && JSON.stringify(x) === JSON.stringify(item)).length;
+        const key = `loose|${on}|${JSON.stringify(item)}|${same}`;
+        return { ...looseWords(state, item, on), key, note: LEFT_NOTE, item, handled, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
+      }),
+      // A payback through a row the bank dropped, on the side still here: from this payment, or on a share of this row.
+      ...droppedLines(state, (s) => (s.kind === "link" && s.paymentRowId === rowId) || ("rowId" in s.share && s.share.rowId === rowId)),
+    ],
   };
 }
 
@@ -378,6 +448,8 @@ export interface PersonSheet {
   removable: boolean;
   /** Names they go by on payments ("Sam P"), remembered when you said who sent one: payments from these match them. */
   goesBy: string[];
+  /** Their paybacks through a row the bank dropped (`droppedLines`): counted nowhere, each with what to relink. */
+  dropped: LooseLine[];
 }
 
 /** A person's card (paid for them, paid back, on me, owes you today) and every share and payback with them, newest first. */
@@ -399,8 +471,11 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
     items.push({ kind: "startingBalance", key: `balance:${b.id}`, date: b.date, amount: b.amount, open: openOn(ledger, { startingBalanceId: b.id }) });
   }
   const paidAnotherWay = new Map<string, Extract<PersonItem, { kind: "cashPayment" }>>();
+  const at = indexLedger(ledger);
+  // What counts (`settlementCounts`), as the card adds it up; a payback through a row the bank dropped is in `dropped`.
+  const counting = (s: Settlement) => startingPerson(state, s.share) === person && settlementCounts(s, at.row);
   ledger.settlements.forEach((s, i) => {
-    if (startingPerson(state, s.share) !== person) return;
+    if (!counting(s)) return;
     const what = shareWhat(state, s.share);
     const payment = s.kind === "cash" && s.cashPaymentId ? state.cashPayments.find((c) => c.id === s.cashPaymentId) : undefined;
     if (payment) {
@@ -438,13 +513,14 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   const rank = (item: PersonItem) => (item.kind === "share" || item.kind === "startingBalance" ? 1 : 0);
   items.sort((a, b) => (a.date === b.date ? rank(a) - rank(b) : a.date < b.date ? 1 : -1));
   // Settlements are kept in the order they were made (sortSettlements), so the last one of theirs is the newest.
-  const last = ledger.settlements.filter((s) => startingPerson(state, s.share) === person).at(-1);
+  const last = ledger.settlements.filter(counting).at(-1);
   const closedBy = !last ? null : last.kind === "link" ? { kind: "link" as const, paymentRowId: last.paymentRowId } : { kind: last.kind };
   const onARow = ledger.rows.some((r) => effectiveLabels(ledger, r).shares.some((x) => x.person === person));
   const removable = !onARow && !ledger.startingBalances.some((b) => b.person === person) && !state.cashPayments.some((c) => c.person === person);
   const open = openShares(state).find((o) => o.person === person)?.shares ?? [];
   const goesBy = (ledger.senderNames ?? []).filter((n) => n.person === person).map((n) => n.name);
-  return { person, name: p.name, card: personCard(ledger, person), items, closedBy, open, removable, goesBy };
+  const dropped = droppedLines(state, (s) => startingPerson(state, s.share) === person);
+  return { person, name: p.name, card: personCard(ledger, person, at), items, closedBy, open, removable, goesBy, dropped };
 }
 
 /**

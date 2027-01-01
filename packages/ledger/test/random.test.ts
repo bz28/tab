@@ -11,6 +11,8 @@ import {
   check,
   effectiveLabels,
   findRow,
+  settlementCounts,
+  refundsOf,
   indexLedger,
   openOn,
   openSharesOf,
@@ -76,7 +78,9 @@ const op = fc.oneof(
   fc.record({ k: fc.constant("unlink"), pay: pick(PAYMENTS), share: ref }),
   fc.record({ k: fc.constant("unsettle"), kind: pick(["cash", "onMe"] as const), share: ref }),
   fc.record({ k: fc.constant("refund"), refund: pick(PAYMENTS), of: pick(CHARGES) }),
-  fc.record({ k: fc.constant("post"), pending: pick(["pending", "pendingPay"] as const) }),
+  fc.record({ k: fc.constant("post"), pending: pick(["pending", "pendingPay"] as const), dropFirst: fc.boolean() }),
+  // The bank drops a row and never sends it again (a pending charge that never posts, a reversed Zelle).
+  fc.record({ k: fc.constant("drop"), row: pick(ALL_ROWS) }),
   fc.record({ k: fc.constant("rest"), pay: pick(PAYMENTS), on: fc.boolean() }),
   fc.record({ k: fc.constant("notPayback"), pay: pick(PAYMENTS) }),
 );
@@ -111,6 +115,8 @@ const start = fc
 
 const value = (r: Result<Ledger | { ledger: Ledger }>, before: Ledger): Ledger =>
   !r.ok ? before : "rows" in r.value ? (r.value as Ledger) : r.value.ledger;
+
+const drop = (l: Ledger, id: string): Ledger => ({ ...l, rows: l.rows.map((r) => (r.id === id ? { ...r, removed: true } : r)) });
 
 function apply(l: Ledger, o: Op): Ledger {
   const rowAmount = (id: string) => l.rows.find((r) => r.id === id)?.amount ?? 0;
@@ -147,11 +153,18 @@ function apply(l: Ledger, o: Op): Ledger {
     case "post": {
       // Sometimes posting again, which must change nothing.
       const posted = o.pending === "pending" ? "posted" : "postedPay";
-      const result = carryOver(l, o.pending, posted);
-      if (!result.ok) return l;
-      // The sync marks the replaced pending row removed.
-      return { ...result.value.ledger, rows: result.value.ledger.rows.map((r) => (r.id === o.pending ? { ...r, removed: true } : r)) };
+      // The sync marks the replaced pending row removed: before its labels move (as the sync does), or after.
+      // The bank never sends a posted row it dropped: nothing moves onto one.
+      if (findRow(l, posted)?.removed) return l;
+      const dropped = o.dropFirst ? drop(l, o.pending) : l;
+      const result = carryOver(dropped, o.pending, posted);
+      // Left on a dropped charge, a refund is its own open question (refund-of-gone-charge): not this test's.
+      if (!result.ok) return refundsOf(l, o.pending).length > 0 ? l : dropped;
+      return drop(result.value.ledger, o.pending);
     }
+    case "drop":
+      // A charge with a refund isn't dropped here: that's its own open question (check() names it, refund-of-gone-charge).
+      return refundsOf(l, o.row).length > 0 ? l : drop(l, o.row);
     case "rest":
       return value(setRestIsIncome(l, o.pay, o.on), l);
     case "notPayback":
@@ -159,9 +172,21 @@ function apply(l: Ledger, o: Op): Ledger {
   }
 }
 
+/**
+ * What check() finds, less what the bank's drops leave (the sync's doing, never a change's): a settlement through
+ * a row the bank dropped. Those count nowhere; everything else must be sound.
+ */
+function soundBesidesDropped(l: Ledger) {
+  const dropped = (id: string) => findRow(l, id)?.removed === true;
+  return check(l).filter(
+    (p) =>
+      !(p.code === "settlement-on-dropped-row" || (p.code === "link-from-gone-payment" && dropped(p.paymentRowId))),
+  );
+}
+
 function invariants(l: Ledger): void {
   // 1 and 2: shares always add up to their row; links never exceed a payment (and no share is over-settled).
-  expect(check(l)).toEqual([]);
+  expect(soundBesidesDropped(l)).toEqual([]);
   // 3: your spend + paid for others = total paid, for all time and for a slice of it.
   for (const range of [{ tz: UTC }, { from: "2026-12-10", to: "2026-12-20", tz: UTC }]) {
     const t = totals(l, range);
@@ -169,7 +194,7 @@ function invariants(l: Ledger): void {
   }
   // 4: owed to you = paid for others − paid back (linked or cash), all time, with starting balances.
   const all = totals(l, { tz: UTC });
-  const paidBack = sum(l.settlements.filter((s) => s.kind !== "onMe").map((s) => s.amount));
+  const paidBack = sum(l.settlements.filter((s) => s.kind !== "onMe" && settlementCounts(s, (id) => findRow(l, id))).map((s) => s.amount));
   const starting = sum(l.startingBalances.map((b) => b.amount));
   expect(owedToYou(l).total).toBe(all.paidForOthers + starting - paidBack);
 }
@@ -252,7 +277,8 @@ describe("E11 the checks read one index of the ledger", () => {
       }),
       { numRuns: 2_000 },
     );
-  });
+    // 2,000 random ledgers, each asked every question both ways: seconds, not the default 5.
+  }, 20_000);
 
   test("E11 checking a ledger reads its rows a few times over, never once per row: 2,000 rows, with refunds and links", () => {
     const n = 2_000;
@@ -380,14 +406,14 @@ describe("Q. Rows you add (option A)", () => {
             expect(spendOf(totals(withAdded, range))).toEqual(spendOf(totals(l, range)));
           }
           // The money rules hold, and it adds nothing to any of Home's numbers.
-          expect(check(withAdded)).toEqual([]);
+          expect(soundBesidesDropped(withAdded)).toEqual([]);
           for (const c of COUNTED) expect(addsTo(rowTotals(withAdded, added), c)).toBe(0);
           // Owed to you counts other people's shares of it: paid for others + their shares of rows you added + starting − paid back.
           const all = totals(withAdded, { tz: UTC });
           const theirs = sum(
             (withAdded.labels.added?.shares ?? []).filter((s) => s.person !== ME && s.amount < 0).map((s) => -s.amount),
           ) - sum(withAdded.settlements.filter((s) => s.kind === "onMe" && "rowId" in s.share && s.share.rowId === "added").map((s) => s.amount));
-          const paidBack = sum(withAdded.settlements.filter((s) => s.kind !== "onMe").map((s) => s.amount));
+          const paidBack = sum(withAdded.settlements.filter((s) => s.kind !== "onMe" && settlementCounts(s, (id) => findRow(withAdded, id))).map((s) => s.amount));
           const starting = sum(withAdded.startingBalances.map((b) => b.amount));
           expect(owedToYou(withAdded).total).toBe(all.paidForOthers + theirs + starting - paidBack);
         },

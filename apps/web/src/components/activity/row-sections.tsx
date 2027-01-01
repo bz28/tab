@@ -16,6 +16,7 @@ import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, typ
 import type { Change } from "@/lib/labels/changes";
 import { settlementKey } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
+import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
@@ -119,8 +120,9 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
   const splitOf = labels.refundOf ?? row.id;
   const refunds = labels.type === "Spending" ? refundsOf(state.ledger, row.id) : [];
   // The payments linked to each share: what paid it back, each with Unlink.
-  const paidBy = (person: string) =>
-    state.ledger.settlements.filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && "rowId" in s.share && s.share.rowId === row.id && s.share.person === person);
+  // Only what counts, the one definition Links uses (`rowLinks`): a payback through a row the bank dropped is its flag.
+  const { toThis } = rowLinks(state, row.id);
+  const paidBy = (person: string) => toThis.filter((s) => "rowId" in s.share && s.share.person === person);
   const splitButton = (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={`/activity/${encodeURIComponent(splitOf)}/split${back}`}>
@@ -253,7 +255,8 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
 export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab: TabView; onChange: RowChange; back?: string }) {
   const state = tab.state;
   const { row } = view;
-  const fromThis = state.ledger.settlements.filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && s.paymentRowId === row.id);
+  // Only what counts is listed, as "$X left" below counts it; a link through a row the bank dropped is a flag (`rowLinks`).
+  const { fromThis, dropped } = rowLinks(state, row.id);
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
   // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
@@ -263,15 +266,26 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
   // Money in whose To review card is its payback card opens that card, where answers compose (`linkHref`); a tie, a
   // pending pick or a row out of To review opens the Link sheet.
   const linkTo = linkHref(tab, row.id, back ?? here);
-  if (row.amount <= 0 || (fromThis.length === 0 && left <= 0 && !linkable)) return null;
+  // A purchase lists what paid each share back on the share (`SharesSection`); here only the flags for what the bank dropped.
+  if ((row.amount <= 0 && dropped.length === 0) || (fromThis.length === 0 && dropped.length === 0 && left <= 0 && !linkable)) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={linkTo}>Link</Link>
     </Button>
   ) : undefined;
   return (
-    <Section id="linked-to" title={<Term name="link" label="Linked to" />} action={linkButton}>
-      {fromThis.length === 0 && left <= 0 ? (
+    <Section id="linked-to" title={<Term name="link" label={row.amount > 0 ? "Linked to" : "Links"} />} action={linkButton}>
+      {dropped.map((flag) => (
+        <p key={flag.key} role="note" data-testid="dropped-link" className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
+          {flag.words}.{" "}
+          {flag.relink && (
+            <Link href={flag.relink} className="hit font-semibold text-link">
+              Relink it
+            </Link>
+          )}
+        </p>
+      ))}
+      {row.amount <= 0 ? null : fromThis.length === 0 && left <= 0 ? (
         <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
       ) : (
         <ul className="divide-y border-y">

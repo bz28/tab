@@ -191,7 +191,7 @@ function refusal(before: TabState, next: TabState): string | null {
   if (added) return added.words;
   // A ledger problem names exactly what it's about; two links from one dropped payment are two of the same, so count them.
   const broken = addedOne(check(before.ledger), check(next.ledger), (p) => JSON.stringify(p));
-  return broken ? problemWords(broken) : null;
+  return broken ? problemWords(broken, before) : null;
 }
 
 export interface ApplyContext extends PlanContext {
@@ -383,6 +383,17 @@ export function undoProblem(state: TabState, patches: Patch[]): string | null {
  * result), so History's Undo button shows only when Undo works. Pure, on the state the screen already holds.
  */
 export const canUndo = (state: TabState, patches: Patch[]): boolean => undoEntry(state, { what: "", before: "", after: "", entityId: "", patches }).ok;
+
+/**
+ * Why Undo is held back on an entry that's still as it left it: something done since needs what it would take away
+ * ("Jordan Lee's $43.20 on Whole Foods is paid back: unlink it first"), so History can say what to do first. Null
+ * when Undo works, and when the entry changed again since (a newer change on the same things comes off first).
+ */
+export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
+  if (undoProblem(state, patches)) return null;
+  const outcome = undoEntry(state, { what: "", before: "", after: "", entityId: "", patches });
+  return outcome.ok ? null : outcome.error;
+}
 
 
 /**

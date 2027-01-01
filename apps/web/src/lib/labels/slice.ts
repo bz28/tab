@@ -7,7 +7,8 @@
  * them (the other side of a pair, a match to pick, the pending rows a posted
  * one could be, a refund and its charge, the payments linked to their shares
  * and the purchases a payment pays back, what came loose), and the refunds
- * of those, with every label, settlement and mark on any of them. Your
+ * of those, with every label, settlement and mark on any of them, and the
+ * rows the bank dropped that those settlements go through. Your
  * people, categories, accounts and starting balances are small and always
  * whole.
  *
@@ -68,6 +69,15 @@ export function sliceRows(state: TabState, seeds: Iterable<RowId>, more: Record<
   for (const id of [...rows]) for (const r of refundOf.get(id) ?? []) rows.add(r);
   // A payment linked to a starting balance: the balance is always whole, so is what pays it.
   for (const s of state.ledger.settlements) if (s.kind === "link" && "startingBalanceId" in s.share) rows.add(s.paymentRowId);
+  // A row the bank dropped that a settlement on these rows goes through: it's what says that settlement counts nowhere
+  // (`settlementCounts`; a row left out of the slice would read as one that counts).
+  const dropped = new Set(state.ledger.rows.flatMap((r) => (r.removed ? [r.id] : [])));
+  if (dropped.size > 0) {
+    for (const s of state.ledger.settlements) {
+      const ends = [...("rowId" in s.share ? [s.share.rowId] : []), ...(s.kind === "link" ? [s.paymentRowId] : [])];
+      if (ends.some((id) => rows.has(id))) for (const id of ends) if (dropped.has(id)) rows.add(id);
+    }
+  }
   return rows;
 }
 

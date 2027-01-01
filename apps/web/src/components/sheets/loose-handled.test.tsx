@@ -40,9 +40,12 @@ const refund: RowSheet = {
   loose: [
     {
       kind: "link",
+      key: "loose|p|t|0",
       rowId: "p",
       item: { kind: "link", share: { rowId: "t", person: "alex" }, amount: 4000 },
       words: "Alex Chen's $40.00 payback is no longer linked: the share it paid (Ticketmaster) changed",
+      note: "No total changes on its own: relink it, or say it's handled.",
+      handled: { kind: "dismissLoose", rowId: "p", item: { kind: "link", share: { rowId: "t", person: "alex" }, amount: 4000 } },
     },
   ],
 };

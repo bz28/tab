@@ -40,16 +40,15 @@ export function homeView(tab: TabRead, period: Period, today: LocalDate): HomeVi
     recent: filterRows(tab, periodFilters(period)).filter((v) => !v.hidden).slice(0, RECENT_ROWS),
     beforeTab: before,
     noAccounts: state.accounts.length === 0,
-    owing: open
-      .filter((p) => p.owes > 0)
-      .sort((a, b) => b.owes - a.owes || a.name.localeCompare(b.name))
-      .map((p) => ({
-        person: p.person,
-        name: p.name,
-        owes: p.owes,
-        what: [...new Set(p.shares.map((x) => x.what))].join(" + "),
-        venmoHandle: tab.venmoHandles[p.person] ?? null,
-      })),
+    // Every balance that isn't $0, so the list adds up to the number over it (the ledger's net: People's total too).
+    owing: state.ledger.people
+      .flatMap((p) => {
+        const owes = tab.owedToYou.byPerson[p.id] ?? 0;
+        if (owes === 0) return [];
+        const shares = open.find((o) => o.person === p.id)?.shares ?? [];
+        return [{ person: p.id, name: p.name, owes, what: [...new Set(shares.map((x) => x.what))].join(" + "), venmoHandle: tab.venmoHandles[p.id] ?? null }];
+      })
+      .sort((a, b) => b.owes - a.owes || a.name.localeCompare(b.name)),
     oldest: oldest ? { what: oldest.what, date: oldest.date, daysAgo: daysBetween(oldest.date, today) } : null,
     needCategory: needCategory(tab, period),
   };

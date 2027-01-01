@@ -7,6 +7,7 @@ import {
   COUNTED,
   ME,
   NEW_YORK,
+  refPerson,
   purchaseDate,
   rememberedAs,
   sameName,
@@ -20,6 +21,7 @@ import {
 import type { RowBadgeKind } from "@/components/row-badge";
 import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
 import { bankWords } from "@/lib/labels/words";
+import { dayRange } from "@/lib/tab/period";
 import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
@@ -184,12 +186,13 @@ export const noFilters: Filters = {
 
 const filterKeys = ["q", "account", "type", "category", "person", "from", "to"] as const;
 const rowTypes: RowType[] = ["Spending", "Income", "Transfer", "Payback", "Refund"];
-const isDay = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
 
 /** Filters from the address bar, so Back from a row lands on the same list. */
 export function filtersFrom(params: URLSearchParams): Filters {
   const view = views.find((v) => v.value === params.get("view"))?.value ?? "all";
   const type = rowTypes.find((t) => t === params.get("type")) ?? null;
+  // Home's reader: real days only, the earlier first.
+  const days = dayRange(params.get("from"), params.get("to"));
   return {
     view,
     q: params.get("q") ?? "",
@@ -197,8 +200,8 @@ export function filtersFrom(params: URLSearchParams): Filters {
     type,
     category: params.get("category"),
     person: params.get("person"),
-    from: isDay(params.get("from")),
-    to: isDay(params.get("to")),
+    from: days.from,
+    to: days.to,
     counts: COUNTED.find((c) => c === params.get("counts")) ?? null,
     groups: params.get("groups")?.split(",").filter(Boolean) ?? null,
     own: params.get("own") === "1",
@@ -243,7 +246,10 @@ export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category,
 export function peopleOn(state: TabState, view: Pick<RowView, "row" | "labels">): string[] {
   const ids = new Set(view.labels.shares.map((s) => s.person));
   for (const s of state.ledger.settlements) {
-    if ("rowId" in s.share && ((s.kind === "link" && s.paymentRowId === view.row.id) || s.share.rowId === view.row.id)) ids.add(s.share.person);
+    // A payment pays back whoever's share it's linked to, a starting balance's person too (`refPerson`).
+    const paysBack = s.kind === "link" && s.paymentRowId === view.row.id;
+    const person = paysBack ? refPerson(state.ledger, s.share) : "rowId" in s.share && s.share.rowId === view.row.id ? s.share.person : undefined;
+    if (person) ids.add(person);
   }
   ids.delete(ME);
   return [...ids];

@@ -37,6 +37,7 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
   unpair: actions.unpair,
   pickTie: actions.pickTie,
   dismissLoose: actions.dismissLoose,
+  takeOffDropped: actions.takeOffDropped,
   createCategory: actions.createCategory,
   renameCategory: actions.renameCategory,
   setParent: actions.setParent,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { beforeTab, datePresets, dayNearest, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { beforeTab, datePresets, dayNearest, dayRange, periodAround, periodFrom, periodHref, periodLabel, periodOf, rangeWords, shiftPeriod, switchPeriod } from "./period";
+import { filtersFrom } from "./views";
 
 const TODAY = "2026-12-29";
 const from = (query: string) => periodFrom(new URLSearchParams(query), TODAY);
@@ -124,5 +125,30 @@ describe("T7 switching kind lands around today", () => {
     expect(dayNearest(december, "2026-12-15")).toBe("2026-12-15");
     expect(dayNearest(december, "2027-01-01")).toBe("2026-12-31");
     expect(dayNearest(december, "2026-11-30")).toBe("2026-12-01");
+  });
+});
+
+describe("R14 Activity and Home read dates from the address the same way", () => {
+  const activity = (query: string) => {
+    const f = filtersFrom(new URLSearchParams(query));
+    return [f.from, f.to];
+  };
+
+  test("R14 a backwards range: Activity lists Dec 5 – Dec 20, as Home shows it, not nothing", () => {
+    expect(activity("from=2026-12-20&to=2026-12-05")).toEqual(["2026-12-05", "2026-12-20"]);
+    expect(from("p=custom&from=2026-12-20&to=2026-12-05")).toEqual({ kind: "custom", from: "2026-12-05", to: "2026-12-20" });
+  });
+
+  test("R14 a day that doesn't exist (Feb 31) is no day on Activity, as on Home; the other end still holds", () => {
+    expect(activity("from=2026-02-31")).toEqual([null, null]);
+    expect(activity("from=2026-02-31&to=2026-12-05")).toEqual([null, "2026-12-05"]);
+    expect(from("p=custom&from=2026-02-31&to=2026-12-05")).toEqual({ kind: "month", from: "2026-12-01", to: "2026-12-31" });
+  });
+
+  test("R14 one end only, in order, or the same day: kept as given", () => {
+    expect(dayRange("2026-12-05", null)).toEqual({ from: "2026-12-05", to: null });
+    expect(dayRange(null, "2026-12-05")).toEqual({ from: null, to: "2026-12-05" });
+    expect(dayRange("2026-12-05", "2026-12-05")).toEqual({ from: "2026-12-05", to: "2026-12-05" });
+    expect(dayRange("2024-02-29", "2026-12-31")).toEqual({ from: "2024-02-29", to: "2026-12-31" });
   });
 });

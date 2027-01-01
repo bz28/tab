@@ -3,7 +3,9 @@
  * a state with the ledger's new labels, names in words, what came loose,
  * review marks, and what moves with a row that's replaced. Pure.
  */
-import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type CategoryId, type Ledger, type PersonId, type RowId, type Settlement } from "@tab/ledger";
+import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type CategoryId, type Cents, type Ledger, type PersonId, type RowId, type Settlement, type ShareRef } from "@tab/ledger";
+
+import { formatCents } from "@/lib/money";
 
 import { deepEqual, type Loose, type TabState } from "./state";
 import { money } from "./words";
@@ -17,6 +19,18 @@ export const categoryName = (state: TabState, id: CategoryId | null | undefined)
   (id && state.categories.find((c) => c.id === id)?.name) || "No category";
 export const personName = (state: TabState, id: PersonId) =>
   id === ME ? "you" : (state.ledger.people.find((p) => p.id === id)?.name ?? "someone");
+/** A share in words, with its amount when given: "Jordan Lee's $43.20 on Whole Foods", "Morgan's starting balance". */
+export function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
+  if ("startingBalanceId" in ref) {
+    const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
+    const whose = b ? `${personName(state, b.person)}'s` : "a";
+    return amount === undefined ? `${whose} starting balance` : `${whose} ${formatCents(amount)} starting balance`;
+  }
+  const row = findRow(state.ledger, ref.rowId);
+  const whose = `${personName(state, ref.person)}'s`;
+  return amount === undefined ? `${whose} share of ${row?.name ?? "a row"}` : `${whose} ${formatCents(amount)} on ${row?.name ?? "a row"}`;
+}
+
 export const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
 export const liveCategory = (state: TabState, id: CategoryId) => activeCategories(state).find((c) => c.id === id);
 
@@ -75,9 +89,11 @@ export function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState 
 
 /**
  * The one step that lets go of what no longer fits after shares changed, whatever changed them (a split, just me, a
- * new type, an Undo): every settlement on a row whose labels differ from `before`'s that its share no longer holds
- * (the share is gone, or smaller than what's settled on it) comes loose, newest first, and is flagged where you'll
- * see it (`flagLoose`). Nothing is dropped silently, and nothing is left pointing at a share that isn't there.
+ * new type, a refund, an Undo putting a split back): every settlement on a row whose labels differ from `before`'s that
+ * its share no longer holds (the share is gone, or smaller than what's settled on it) comes loose, newest first, and is
+ * flagged where you'll see it (`flagLoose`); a share's mark of the payback that made it holds only while that link does.
+ * Nothing is dropped silently, and nothing is left on a share that isn't there (`check()`'s settlement-on-gone-share
+ * refuses whatever would be).
  */
 export function letGo(before: TabState, next: TabState): { state: TabState; loose: Loose[] } {
   const rows = new Set([...Object.keys(before.ledger.labels), ...Object.keys(next.ledger.labels)]);
@@ -104,4 +120,31 @@ export function looseSaid(state: TabState, loose: readonly Loose[], verb = "came
     return item.kind === "link" ? `${whose} ${money(item.amount)} link ${verb}` : `${whose} ${money(item.amount)} ${item.kind === "cash" ? "paid in cash" : "on me"} ${verb}`;
   });
   return words.length ? `, ${words.join(", ")}` : "";
+}
+
+/**
+ * A purchase in a few words, the one way every screen names what a share is part of: the merchant
+ * ("Los Tacos No. 1"), or for money you sent a person on Venmo (a row that names one: `party`), "your $30.00 Venmo to Jordan Lee", so
+ * Alex's share of it never reads as if it were Jordan's.
+ */
+export function purchaseWords(state: Pick<TabState, "accounts">, row: { name: string; amount: Cents; accountId: string | null; party?: string }): string {
+  const venmo = state.accounts.find((a) => a.id === row.accountId)?.kind === "venmo";
+  return venmo && row.amount < 0 && row.party ? `your ${formatCents(-row.amount)} Venmo to ${row.party}` : row.name;
+}
+
+/**
+ * A payback through a row the bank dropped, in words, naming what was dropped: the one wording its flag and its
+ * history ("It's handled") both use. "The bank dropped Made-up Bistro: relink Sam Park's $30.00".
+ */
+export function droppedWords(state: TabState, s: Exclude<Settlement, { kind: "onMe" }>): string {
+  const ledger = state.ledger;
+  const share = s.share;
+  const person = "rowId" in share ? share.person : ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
+  const who = personName(state, person ?? "");
+  const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
+  const what = shareRow ? purchaseWords(state, shareRow) : "a starting balance";
+  if (s.kind === "cash") return `The bank dropped ${what}, so ${who}'s ${formatCents(s.amount)} paid in cash isn't on anything now`;
+  if (shareRow?.removed) return `The bank dropped ${what}: relink ${who}'s ${formatCents(s.amount)}`;
+  const payment = findRow(ledger, s.paymentRowId);
+  return `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${formatCents(s.amount)} on ${what} isn't paid back now`;
 }

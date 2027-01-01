@@ -121,8 +121,8 @@ export const sameScreen = (a: ScreenKey, b: ScreenKey) => keyText(a) === keyText
 export type HistoryAsk = { rowId?: string; about?: "categories"; limit?: number };
 
 /** A change as a history list shows it: with whether Undo would work on it now (the write path's answer, on the server). */
-/** `on`: the row the change was made on, by name, when it isn't the row whose history this is (a purchase retyped, on its payment's history). */
-export type ShownEntry = HistoryEntry & { undoable: boolean; on?: string };
+/** `on`: the row the change was made on, by name, when it isn't the row whose history this is (a purchase retyped, on its payment's history). `heldBack`: why Undo isn't offered on an entry still as it left it (`undoHeldBack`): what to do first. */
+export type ShownEntry = HistoryEntry & { undoable: boolean; on?: string; heldBack?: string };
 
 export interface ShownHistory {
   entries: ShownEntry[];
