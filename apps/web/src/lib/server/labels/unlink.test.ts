@@ -106,7 +106,7 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     expect(openOn(state.ledger, sam)).toBe(2000);
     await d.undo(kept.id);
     const taken = await d.ok({ kind: "setType", rowId: venmo, type: "Income", takeShares: true });
-    expect(taken.after).toBe("Income, Sam Park taken off Pietro's Pizzeria");
+    expect(taken.after).toBe("Income, filed under Income, Sam Park taken off Pietro's Pizzeria");
     state = await d.state();
     expect(state.ledger.labels[pietros]?.shares).toEqual([{ person: ME, amount: -6000 }]);
     expect(state.ledger.labels[venmo]?.type).toBe("Income");
@@ -153,6 +153,12 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     // The split's own words, in their order, and what undoing it let go of, said as the undo's doing (G23).
     expect(undone.entry).toMatchObject({ what: "Undid: Split", before: "just you" });
     expect(undone.entry?.after).toMatch(/; undoing it, Sam Park's \$22\.50 link came loose$/);
+    // Undoing the undo is the split again, in its own words: the link comes back, and nothing says it came loose.
+    const redo = await d.undo(undone.entry?.id ?? "");
+    if (!redo.ok || !redo.entry) throw new Error("redo refused");
+    expect(redo.entry).toMatchObject({ what: "Split", before: split.before, after: split.after });
+    expect((await d.state()).ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(true);
+    await d.undo(redo.entry.id);
     const state = await d.state();
     expect(state.ledger.labels[carota]).toBeUndefined();
     expect(state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === venmo)).toEqual([]);
@@ -176,7 +182,7 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     const after = await d.state();
     expect(after.ledger.labels[pietros]?.shares[1]).toEqual({ person: d.person("sam"), amount: -2000 });
     // What the history says came loose is flagged, to link again: the same as a refund's (round 2).
-    expect(income.after).toBe("Income, Sam Park's $20.00 link came loose");
+    expect(income.after).toBe("Income, filed under Income, Sam Park's $20.00 link came loose");
     expect(after.loose[venmo]).toEqual([{ kind: "link", share: sam, amount: 2000 }]);
     await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: sam }] });
     expect(await d.refused({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true })).toMatch(/wasn't added by this payment/);

@@ -423,10 +423,12 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   // loose"). Undoing an undo is the change again, in the same words.
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
   const lost = looseSaid(next, gone.loose).replace(/^, /, "");
+  // An undo's own "; undoing it, …" was that undo's doing, not the change's: undoing the undo leaves it behind.
+  const words = entry.what.startsWith("Undid: ") ? entry.after.replace(/; undoing it, .*$/s, "") : entry.after;
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.before, after: lost ? `${entry.after}; undoing it, ${lost}` : entry.after, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: { what, before: entry.before, after: lost ? `${words}; undoing it, ${lost}` : words, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
     loose: gone.loose,
   };
 }

@@ -458,11 +458,12 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const taken = off.words;
       const loose = off.loose;
       const retyped = retypeRow(off.state, row.id, change.type);
+      const filed = change.type === "Income" ? fileAsIncome(retyped.state, row.id) : { state: retyped.state, words: "" };
       return {
-        next: markReviewed(retyped.state, row.id),
+        next: markReviewed(filed.state, row.id),
         what: "Type",
         before,
-        after: `${change.type}${unpaired}${taken}`,
+        after: `${change.type}${filed.words}${unpaired}${taken}`,
         entityId: row.id,
         rowId: row.id,
         loose: [...loose, ...retyped.loose],
@@ -620,7 +621,8 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const result = notPayback(ledger, row.id);
       if (!result.ok) return fail(result.error);
       const flagged = flagLoose(withLedger(clearLoose(state, row.id), result.value.ledger), result.value.loose);
-      return { next: markReviewed(fileAsIncome(flagged.state, row.id), row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: "Income", entityId: row.id, rowId: row.id, loose: flagged.loose };
+      const filed = fileAsIncome(flagged.state, row.id);
+      return { next: markReviewed(filed.state, row.id), what: "Not a payback", before: effectiveLabels(ledger, row).type, after: `Income${filed.words}`, entityId: row.id, rowId: row.id, loose: flagged.loose };
     }
     case "paidBackFor": {
       const payment = editableRow(state, change.paymentRowId);

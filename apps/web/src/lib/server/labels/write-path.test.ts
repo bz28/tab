@@ -181,7 +181,9 @@ describe.skipIf(!serverUrl)("the write path", () => {
       ] as const) {
         // No category of its own (as a bank's "Transfer in" comes): Income files it under Income, never No category.
         await d.ok({ kind: "setCategory", rowId, categoryId: null });
-        await d.ok(change);
+        const entry = await d.ok(change);
+        // Said in the change's history, as everything a change does is.
+        expect(entry.after).toMatch(/^Income, filed under Income/);
         const labels = (await d.view()).rows.find((r) => r.row.id === rowId)?.labels;
         expect(labels?.type).toBe("Income");
         expect(labels?.categoryId).toBe(income);
