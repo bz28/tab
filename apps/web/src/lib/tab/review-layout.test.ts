@@ -4,7 +4,8 @@ import { describe, expect, test } from "vitest";
 import type { QueueCard } from "./review";
 import { backTarget, nextCard, skippedLast } from "./review";
 import { sessionFaces } from "./review-session";
-import { displayName, rowBack, shortAccountLabel } from "./views";
+import { displayName } from "@/lib/row-name";
+import { rowBack, shortAccountLabel } from "./views";
 
 /** To review's card layout (W7–W12): fake people and rows only. */
 

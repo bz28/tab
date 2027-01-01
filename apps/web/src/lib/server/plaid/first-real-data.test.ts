@@ -115,10 +115,11 @@ describe.skipIf(!serverUrl)("first real data", () => {
       expect(await categoryName("Starbucks")).toBe("Coffee");
       expect(await categoryName("Uber")).toBe("Rides");
       expect(await categoryName("Whole Foods")).toBe("Groceries");
-      expect(await categoryName("AMC")).toBe("Entertainment");
+      // A name the bank shouts reads as a person writes it, the same on every screen (X11).
+      expect(await categoryName("Amc")).toBe("Entertainment");
       expect(await categoryName("Shell")).toBe("Gas");
       expect(await categoryName("Via Carota")).toBe("Restaurants");
-      expect(await categoryName("TOYOTA FINANCIAL")).toBe("Loan payments");
+      expect(await categoryName("Toyota Financial")).toBe("Loan payments");
       expect(await categoryName("Levain Bakery")).toBe("Food & drink");
       // A transfer to a person is yours to file.
       expect(await categoryName("Zelle payment to JORDAN LEE JPM99d1x5r7")).toBeNull();
@@ -211,7 +212,7 @@ describe.skipIf(!serverUrl)("first real data", () => {
       await sync();
       expect(await typeOf("Online Transfer to SAV ...1234")).toBe("Transfer");
       expect(await typeOf("Payment to Chase card ending in 8811 11/10")).toBe("Transfer");
-      expect(await typeOf("TOYOTA FINANCIAL")).toBe("Spending");
+      expect(await typeOf("Toyota Financial")).toBe("Spending");
       expect(await typeOf("Zelle payment to JORDAN LEE JPM99d1x5r7")).toBe("Spending");
       expect(await typeOf("Zelle payment from ALEX CHEN")).toBe("Payback");
       // Never over your own label.
@@ -319,7 +320,7 @@ describe.skipIf(!serverUrl)("first real data", () => {
       expect(december.state.pairs[pay]).toBe(thanks.row.id);
       // To review: every row from Dec 1 on, less the paired card payment and the move to savings.
       const names = december.toReview.map((id) => december.rows.find((r) => r.row.id === id)!.row.name).sort();
-      expect(names).toEqual(["AMC", "Levain Bakery", "Shell", "Starbucks", "TOYOTA FINANCIAL", "Uber", "Whole Foods", "Zelle payment from ALEX CHEN", "Zelle payment to JORDAN LEE JPM99d1x5r7"].sort());
+      expect(names).toEqual(["Amc", "Levain Bakery", "Shell", "Starbucks", "Toyota Financial", "Uber", "Whole Foods", "Zelle payment from ALEX CHEN", "Zelle payment to JORDAN LEE JPM99d1x5r7"].sort());
       expect((await byName("Starbucks")).row.logoUrl).toBe("https://plaid-merchant-logos.example/starbucks.png");
     });
   });

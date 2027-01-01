@@ -204,7 +204,8 @@ describe.skipIf(!serverUrl)("Y14 a place Insights lists is named the same on the
     // What the browser gets for that list (Activity's view: 2025's row, not 2026's) and says over it and on its chip.
     const query = activityHref(year, { place: place?.key ?? "" }).slice("/activity".length);
     const view = screenOf(tab, { screen: "activity", query, rows: 150, beside: null }, TODAY);
-    expect(view.rows.some((r) => r.row.name === "Blue Bottle Coffee")).toBe(false);
+    // 2025's row itself reads "Blue Bottle Coffee" too: a name the bank shouts is read as a person writes it (X11).
+    expect(view.rows.filter((r) => r.row.name === "Blue Bottle Coffee")).toHaveLength(1);
     expect(view.activity?.count).toBe(1);
     expect(view.activity?.placeName).toBe("Blue Bottle Coffee");
     expect(countedHeading(view, filtersFrom(new URLSearchParams(query)), view.activity?.placeName ?? null)?.title).toBe("Blue Bottle Coffee in 2025");

@@ -16,6 +16,11 @@
  *
  * `party` is who the money went to or came from, when the name says: the
  * money-in card matches it to your people by exact name, never by a guess.
+ *
+ * Both are read as a person would write them (`displayName`: "SAM P PARK" is
+ * "Sam P Park"), here and only here, so every screen, list and offer says a
+ * name one way ("Add 'Sam P Park' as a new person" under "Sam P Park paid
+ * you"). Matching a name never depends on its case (`sameName`).
  */
 export interface RowName {
   /** What the row is called on every screen. */
@@ -35,7 +40,11 @@ const ZELLE = /^zelle(?:\s+payment)?\s+(?:from|to)\s+(.+?)(?:\s+(?:(?=[A-Za-z0-9
 const VENMO_OWN = /\b(?:transfer|fee|cash ?out|add(?:ed)? (?:money|funds))\b/i;
 
 export function readRowName(name: string, account: "venmo" | "checking" | "credit"): RowName {
-  const trimmed = name.trim();
+  const read = readName(name.trim(), account);
+  return { ...read, name: displayName(read.name), party: read.party === null ? null : displayName(read.party) };
+}
+
+function readName(trimmed: string, account: "venmo" | "checking" | "credit"): RowName {
   if (account === "venmo") {
     const at = trimmed.indexOf(' "');
     const person = at === -1 ? "" : trimmed.slice(0, at).trim();
@@ -46,4 +55,20 @@ export function readRowName(name: string, account: "venmo" | "checking" | "credi
   const zelle = ZELLE.exec(trimmed);
   const party = zelle?.[1]?.trim() || null;
   return { name: trimmed, note: null, party, ...(party ? { via: "Zelle" as const } : {}) };
+}
+
+/**
+ * A name as a person would write it, where the bank shouts: "MORGAN DIAZ" → "Morgan Diaz", "VENMO PAYMENT" → "Venmo
+ * Payment". A name with any lowercase letter is left exactly as it is (its capitals are on purpose: "BofA", "IKEA
+ * Brooklyn"). For reading only: the row itself is never changed (rule 1).
+ */
+export function displayName(name: string): string {
+  if (/\p{Ll}/u.test(name) || !/\p{Lu}{2}/u.test(name)) return name;
+  // Each word's first letter, after a space, a dash, a slash, "&", ".", "(", a quote, a card reader's "*" or "#". After an
+  // apostrophe only in a name's own prefix, O', D' or L' before a word (O'Brien, D'Angelo, L'Occitane): one short
+  // list, never a guess, so a possessive or a contraction keeps its case (Joe's, I'll, We're, Dunkin').
+  return name
+    .toLowerCase()
+    .replace(/(^|[\s\-/&.(*#"])(\p{Ll})/gu, (_, before: string, letter: string) => before + letter.toUpperCase())
+    .replace(/(^|[\s\-/&.(*#])([ODL]['’])(\p{Ll})(?=\p{Ll})/gu, (_, edge: string, prefix: string, letter: string) => edge + prefix + letter.toUpperCase());
 }
