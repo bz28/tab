@@ -297,7 +297,7 @@ function beforeTabBalance(
 ): { state: TabState; picks: PaidFor[] } | string {
   const asked = picks.filter((p) => "beforeTab" in p);
   if (asked.length === 0) return { state, picks: picks as PaidFor[] };
-  if (asked.length > 1) return "What they owed before Tab is one amount: pick it once";
+  if (asked.length > 1) return `${sentence(OWED_BEFORE_TAB)} is one amount: pick it once`;
   const [pick] = asked;
   const date = state.startDate || purchaseDate(payment, NEW_YORK);
   const problem = pick ? balanceProblem(pick.amount, date) : null;

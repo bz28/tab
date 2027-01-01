@@ -15,7 +15,7 @@ import type { Change } from "@/lib/labels/changes";
 import { onlyDrafted } from "@/lib/labels/lists";
 import { openShares, type MoneyIn, type OpenShare } from "@/lib/labels/sheets";
 import type { CashPayment } from "@/lib/labels/state";
-import { linkedWords, PAID_WAYS, paidHow, paidHowWords, paidWay, type PaidWay } from "@/lib/labels/words";
+import { linkedWords, OWED_BEFORE_TAB, owedBeforeTabLabel, PAID_WAYS, paidHow, paidHowWords, paidWay, sentence, type PaidWay } from "@/lib/labels/words";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
@@ -128,7 +128,7 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
       <Sheet
         open={open === "before"}
         onOpenChange={(o) => !o && close()}
-        title={`What ${first} owed before Tab`}
+        title={owedBeforeTabLabel(first)}
         description={
           <>
             A debt from <Term name="beforeTab" label="before Tab" />, your first day here. Their paybacks can pay it off like any share.
@@ -187,7 +187,7 @@ export function PersonButtons() {
       </Button>
       <div className="flex flex-wrap justify-center gap-x-1">
         <Button variant="ghost" size="sm" className="text-link" onClick={() => open("before")} disabled={busy}>
-          Add what they owed before Tab
+          Add {OWED_BEFORE_TAB}
         </Button>
         <Button variant="ghost" size="sm" className="text-link" onClick={() => open("rename")} disabled={busy}>
           Rename
@@ -401,7 +401,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
       {way === "link" ? (
         facts.owesYou <= 0 ? (
           <p className="text-muted-foreground">
-            {first} owes you nothing right now, so there&apos;s nothing to link a payment to. Add what they owed before Tab first.
+            {first} owes you nothing right now, so there&apos;s nothing to link a payment to. Add {OWED_BEFORE_TAB} first.
           </p>
         ) : (
           <>
@@ -620,7 +620,7 @@ function OwedBefore({ facts, busy, run }: { facts: PersonFacts; busy: boolean; r
     >
       <label className="flex items-center justify-between gap-3">
         They owed you
-        <AmountInput label="What they owed before Tab" value={amount} onChange={setAmount} />
+        <AmountInput label={sentence(OWED_BEFORE_TAB)} value={amount} onChange={setAmount} />
       </label>
       {problem && (
         <p role="alert" className="text-caption font-medium text-destructive">

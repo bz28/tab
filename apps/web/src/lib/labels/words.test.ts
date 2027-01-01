@@ -1,3 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import { linkedWords, owedBeforeTab, OWED_BEFORE_TAB, owedBeforeTabLabel, paidHow, paidHowWords, paidWay, sameMoneyWords, sentence } from "./words";
@@ -33,4 +37,19 @@ test("N14 one word list: what they owed before Tab, a link from someone's page, 
     long: "Same money as Chase Checking −$1,500.00 · both between your accounts",
     short: "same money",
   });
+});
+
+test("N14 the words for a debt from before Tab are built in one place: no screen writes them itself", () => {
+  // Every .ts/.tsx under src except the word list, the glossary and tests: code (not comments) that spells the phrase.
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter(
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith("audit") && !/lib\/(labels\/words|glossary)\.ts$/.test(f),
+  );
+  const spelled = files.flatMap((f) =>
+    readFileSync(join(root, f), "utf8")
+      .split("\n")
+      .map((line, i) => ({ at: `${f}:${i + 1}`, code: line.replace(/\/\*.*?\*\/|\/\/.*$|^\s*(\/\*\*|\*).*$/g, "") }))
+      .filter(({ code }) => /[Ww]hat (they|\$\{[^}]+\}) owed before Tab/.test(code)),
+  );
+  expect(spelled.map((s) => s.at)).toEqual([]);
 });
