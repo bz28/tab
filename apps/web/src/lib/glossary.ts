@@ -16,7 +16,7 @@ export const glossary = {
   owedToYou: {
     term: "Owed to you",
     meaning:
-      "Paid for others, plus friends' shares of payments you added, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month",
+      "Paid for others, plus friends' shares of payments you added and what they owed before Tab, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month",
   },
   paidBack: {
     term: "Paid back",
@@ -30,6 +30,7 @@ export const glossary = {
     aside: '"between my accounts"',
     meaning: "Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted",
   },
+  beforeTab: { term: "Before Tab", meaning: "What someone owed you from before your start date in Tab. Their paybacks pay it off like a share" },
   pending: { term: "Pending", meaning: "A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it" },
   toReview: { term: "To review", meaning: "New rows waiting for you to check them" },
   xLeft: { term: '"$X left"', meaning: "The part of a payment that isn't linked to any share yet" },

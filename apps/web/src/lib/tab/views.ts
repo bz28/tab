@@ -5,6 +5,8 @@
  */
 import {
   COUNTED,
+  effectiveLabels,
+  findRow,
   ME,
   NEW_YORK,
   refPerson,
@@ -20,7 +22,7 @@ import {
 
 import type { RowBadgeKind } from "@/components/row-badge";
 import { accountWords, type AddedRow, type Category, type TabState } from "@/lib/labels/state";
-import { bankWords } from "@/lib/labels/words";
+import { bankWords, sameMoneyWords } from "@/lib/labels/words";
 import { dayRange } from "@/lib/tab/period";
 import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
@@ -33,10 +35,12 @@ export interface RowView extends SavedRow {
   bankGuess: string | null;
   /** Before your start date and never reviewed by you (every edit of yours reviews it; pairing doesn't): shown grey, "as the bank labeled it", and never asked about. */
   asBankLabeled: boolean;
-  /** A bank row that's the same money as `pairedWith`: listed (tagged "counted once"), and out of your totals. */
+  /** A bank row that's the same money as `pairedWith`: listed (tagged with where it counts), and out of your totals. */
   hidden: boolean;
   /** Who the Venmo or Zelle name on it is, when you told Tab ("Sam P" is Sam Park): shown beside it, "Sam P → Sam Park". */
   knownAs: string | null;
+  /** For a hidden row, the payment it's the same money as: its account, amount, and whether it counts (`sameMoneyWords`). */
+  sameAs: { where: string; amount: number; counts: boolean } | null;
 }
 
 // ---------------------------------------------------------------- categories
@@ -98,6 +102,7 @@ export function rowView(view: Pick<Rows, "state">, saved: SavedRow): RowView {
     asBankLabeled: row.beforeTab && !saved.reviewed,
     hidden: row.id in state.pairs,
     knownAs: knownAs(state, row),
+    sameAs: sameAsOf(state, row.id),
   };
 }
 
@@ -112,6 +117,15 @@ export function knownAs(state: TabState, row: Row): string | null {
   return person && !sameName(person.name, row.party) ? person.name : null;
 }
 
+/** The payment a hidden row is the same money as, as `sameMoneyWords` says it; null for a row that isn't hidden. */
+function sameAsOf(state: TabState, rowId: string): RowView["sameAs"] {
+  const otherId = state.pairs[rowId];
+  const other = otherId ? findRow(state.ledger, otherId) : undefined;
+  if (!other) return null;
+  const where = accountWords(state.accounts.find((a) => a.id === other.accountId), other) || other.name;
+  return { where, amount: other.amount, counts: effectiveLabels(state.ledger, other).type !== "Transfer" };
+}
+
 export const rowById = (view: Rows, id: string): RowView | undefined => {
   const saved = view.rows.find((r) => r.row.id === id);
   return saved ? rowView(view, saved) : undefined;
@@ -123,7 +137,7 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
   const { labels, row } = view;
   if (row.pending) badges.push({ kind: "pending" });
   // The same money as another row (a pair): listed, so the list matches the bank, and out of every total.
-  if (view.hidden) badges.push({ kind: "countedOnce" });
+  if (view.hidden) badges.push({ kind: "sameMoney", text: view.sameAs ? sameMoneyWords(view.sameAs).short : "same money" });
   if (labels.type === "Transfer") badges.push({ kind: "transfer" });
   if (labels.type === "Spending" || labels.type === "Refund") {
     const others = labels.shares.filter((s) => s.person !== ME).length;

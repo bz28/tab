@@ -14,6 +14,7 @@ import { Money } from "@/components/money";
 import { RefundList } from "@/components/sheets/refund-sheet";
 import { onlyDrafted, plannedCharges, plannedPurchases, refundChoicesFrom } from "@/lib/labels/lists";
 import { openBalances, purchaseWords } from "@/lib/labels/sheets";
+import { OWED_BEFORE_TAB } from "@/lib/labels/words";
 import type { Change } from "@/lib/labels/changes";
 import type { TabState } from "@/lib/labels/state";
 import { centsInput, formatCents } from "@/lib/money";
@@ -116,7 +117,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const describe = (share: ShareRef): { what: string; date: string | undefined } => {
     if ("startingBalanceId" in share)
       return {
-        what: "Starting balance",
+        what: OWED_BEFORE_TAB,
         date: ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.date,
       };
     const r = ledger.rows.find((x) => x.id === share.rowId);

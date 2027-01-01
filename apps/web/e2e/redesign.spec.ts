@@ -78,7 +78,7 @@ test("J12 Home's Owed to you: a row per friend with what it's for, the exact amo
   const amounts = (await rows.locator('[data-slot="money"]').allInnerTexts()).map(parseCents);
   expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
   const alex = rows.filter({ hasText: "Alex Chen" });
-  await expect(alex).toContainText("Starting balance + Los Tacos No. 1");
+  await expect(alex).toContainText("what they owed before Tab + Los Tacos No. 1");
   // Remind opens a Venmo request for exactly what Alex owes (Jordan has no Venmo username saved: no Remind).
   const remind = alex.getByRole("link", { name: /^Remind Alex Chen/ });
   const url = new URL((await remind.getAttribute("href")) ?? "");

@@ -8,7 +8,7 @@ import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type Catego
 import { formatCents } from "@/lib/money";
 
 import { deepEqual, type Loose, type TabState } from "./state";
-import { money } from "./words";
+import { money, owedBeforeTab } from "./words";
 
 /** Rows never change: the ledger functions get them and hand them back as they were. */
 export function withLedger(state: TabState, ledger: Ledger): TabState {
@@ -23,8 +23,9 @@ export const personName = (state: TabState, id: PersonId) =>
 export function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
   if ("startingBalanceId" in ref) {
     const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
-    const whose = b ? `${personName(state, b.person)}'s` : "a";
-    return amount === undefined ? `${whose} starting balance` : `${whose} ${formatCents(amount)} starting balance`;
+    // "what Sam Park owed before Tab", or with an amount "$20.00 of what Sam Park owed before Tab".
+    const owed = owedBeforeTab(b ? personName(state, b.person) : "someone");
+    return amount === undefined ? owed : `${formatCents(amount)} of ${owed}`;
   }
   const row = findRow(state.ledger, ref.rowId);
   const whose = `${personName(state, ref.person)}'s`;

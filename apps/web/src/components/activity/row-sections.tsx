@@ -21,6 +21,7 @@ import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
+import { owedBeforeTabLabel, sameMoneyWords } from "@/lib/labels/words";
 import { useThisYear } from "@/lib/tab/today";
 import { linkHref } from "@/lib/tab/review";
 import { cn } from "@/lib/utils";
@@ -292,7 +293,7 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
           {fromThis.map((s) => {
             const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
             const person = personName(state, refPerson(state.ledger, s.share) ?? "");
-            const what = target?.name ?? "Starting balance";
+            const what = target?.name ?? owedBeforeTabLabel(person);
             return (
               <li key={settlementKey(s)} data-testid="linked-to" className="flex flex-wrap items-center gap-x-3 py-3">
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -387,8 +388,8 @@ export function PairSection({ view, tab, query, onChange, back }: { view: RowVie
         <Money cents={other.amount} signed colorIn className="font-medium" />
       </Link>
       <p className="text-caption text-muted-foreground">
-        {view.hidden
-          ? "This is the same money as that payment, so it's a transfer: kept, but out of your totals."
+        {view.hidden && view.sameAs
+          ? `${sameMoneyWords(view.sameAs).long}. This one is kept, but out of your totals.`
           : view.labels.type === "Transfer"
             ? "Money moved between your accounts: both are transfers, out of your totals."
             : "The other payment for the same money is a transfer, so this one is counted only once."}
