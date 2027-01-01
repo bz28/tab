@@ -117,7 +117,10 @@ test("J5 link $150 from Alex to two purchases, then change one amount by hand", 
   await screenshot(page, testInfo, "people-owed");
   await page.getByTestId("person").filter({ hasText: "Alex Chen" }).click();
   await page.waitForURL(/\/people\/[^/]+$/);
-  await expect(page.getByTestId("card-sum")).toContainText("$180.00 − $140.00 = $40.00 owed.");
+  // The tiles say each part (the sum line under the big number is gone): $180.00 paid for him, $140.00 back, $40.00 today.
+  await expect(page.getByTestId("card-paid-for")).toContainText("$180.00");
+  await expect(page.getByTestId("card-paid-back")).toContainText("$140.00");
+  await expect(page.getByTestId("card-owes-you")).toContainText("$40.00");
   await expect(page.getByTestId("person-item").first()).toBeVisible();
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "person");
@@ -442,7 +445,7 @@ test("C17 settling up says so: all square, $0.00, and what the payment covered; 
   await expect(square.locator('[data-slot="money"]')).toHaveText("$0.00");
   await expect(square.getByLabel("$80.00 owed, now $0.00")).toBeVisible();
   await expect(page.getByText("The $150.00 from Alex Chen on Venmo covered:")).toBeVisible();
-  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/Starting balance\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
+  await expect(page.getByTestId("covered").getByRole("listitem")).toHaveText([/What Alex owed before Tab\s*\$40\.00/, /Los Tacos No\. 1\s*\$40\.00/]);
   await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
   await expect(page.getByTestId("venmo-request")).toHaveCount(0);
   await expectFitsWidth(page);

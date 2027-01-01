@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import { byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
+import { badgesOf, rowView, byMonth, filtersFrom, placeOf, stepFrom, filtersToQuery, isUndone, linkOffer, noFilters, peopleOn, shortName, typesFor, views } from "./views";
 
 const entry = (id: string, undoes?: string): HistoryEntry => ({
   id,
@@ -161,4 +161,19 @@ test("T6 a picked row that's gone altogether (deleted) is placed by the place ke
   const [a, c] = [v("a", "2026-12-12"), v("c", "2026-12-10")];
   expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "j")).toBe(1);
   expect(stepFrom([a, c], placeOf(v("b", "2026-12-11")), "k")).toBe(0);
+});
+
+test("N14 the hidden side of a pair kept for a pending charge the bank dropped says it waits, never that the money counts there", () => {
+  const row = (id: string, accountId: string, extra: object) => ({ id, accountId, amount: -8200, currency: "USD", name: id, postedDate: "2026-12-20", pending: false, bankCategoryId: null, ...extra });
+  const chase = row("c-82", "chk", {});
+  const venmo = row("v-82-p", "venmo", { pending: true, removed: true, party: "Sam Park" });
+  const state = {
+    ledger: { rows: [chase, venmo], labels: {}, people: [], startingBalances: [], settlements: [] },
+    accounts: [{ id: "chk", name: "Chase Checking", mask: null, kind: "checking" }, { id: "venmo", name: "Venmo", mask: null, kind: "venmo" }],
+    categories: [],
+    pairs: { "c-82": "v-82-p" },
+  } as unknown as Parameters<typeof rowView>[0]["state"];
+  const view = rowView({ state }, { row: chase, labels: { type: "Transfer", categoryId: null, mode: "even", shares: [] }, reviewed: true, left: null } as unknown as Parameters<typeof rowView>[1]);
+  expect(view.sameAs).toEqual({ where: "Venmo", amount: -8200, counts: false, waiting: true });
+  expect(badgesOf(view)).toContainEqual({ kind: "sameMoney", text: "waiting to post" });
 });

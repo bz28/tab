@@ -8,7 +8,7 @@ import { findRow, ME, refPerson, trimSettlements, withoutStaleMarks, type Catego
 import { formatCents } from "@/lib/money";
 
 import { deepEqual, type Loose, type TabState } from "./state";
-import { money } from "./words";
+import { money, owedBeforeTab } from "./words";
 
 /** Rows never change: the ledger functions get them and hand them back as they were. */
 export function withLedger(state: TabState, ledger: Ledger): TabState {
@@ -23,8 +23,9 @@ export const personName = (state: TabState, id: PersonId) =>
 export function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
   if ("startingBalanceId" in ref) {
     const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
-    const whose = b ? `${personName(state, b.person)}'s` : "a";
-    return amount === undefined ? `${whose} starting balance` : `${whose} ${formatCents(amount)} starting balance`;
+    // "what Sam Park owed before Tab", or with an amount "$20.00 of what Sam Park owed before Tab".
+    const owed = owedBeforeTab(b ? personName(state, b.person) : "someone");
+    return amount === undefined ? owed : `${formatCents(amount)} of ${owed}`;
   }
   const row = findRow(state.ledger, ref.rowId);
   const whose = `${personName(state, ref.person)}'s`;
@@ -142,9 +143,11 @@ export function droppedWords(state: TabState, s: Exclude<Settlement, { kind: "on
   const person = "rowId" in share ? share.person : ledger.startingBalances.find((b) => b.id === share.startingBalanceId)?.person;
   const who = personName(state, person ?? "");
   const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
-  const what = shareRow ? purchaseWords(state, shareRow) : "a starting balance";
+  const what = shareRow ? purchaseWords(state, shareRow) : owedBeforeTab(who);
   if (s.kind === "cash") return `The bank dropped ${what}, so ${who}'s ${formatCents(s.amount)} paid in cash isn't on anything now`;
   if (shareRow?.removed) return `The bank dropped ${what}: relink ${who}'s ${formatCents(s.amount)}`;
   const payment = findRow(ledger, s.paymentRowId);
-  return `The bank dropped ${payment?.name ?? "the payment"}, so ${who}'s ${formatCents(s.amount)} on ${what} isn't paid back now`;
+  // A debt from before Tab says whose in its own words ("$40.00 of what Morgan Reyes owed before Tab"), never twice.
+  const paid = shareRow ? `${who}'s ${formatCents(s.amount)} on ${what}` : refWords(state, s.share, s.amount);
+  return `The bank dropped ${payment?.name ?? "the payment"}, so ${paid} isn't paid back now`;
 }

@@ -3,7 +3,7 @@ import "server-only";
 import { findRow, ME, senderMatch } from "@tab/ledger";
 
 import { purchasesFor, refundChoices } from "@/lib/labels/lists";
-import { moneyInFor, openBalances, pairChoices, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInFor, openBalances, pairChoices, personSheet, peopleList, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
 import { ownerDb } from "@/lib/server/db";
 import { requireUser } from "@/lib/server/session";
 
@@ -45,7 +45,7 @@ export async function shareScreen(rowId: string, personId: string) {
   return shareSheet(await state(), rowId, personId);
 }
 
-/** A person's card, and their Venmo username when you saved one (for "Request $X on Venmo"). */
+/** A person's card, their money in that's waiting to link, and their Venmo username when you saved one (for "Request $X on Venmo"). */
 export async function personScreen(personId: string) {
   const user = await requireUser();
   const db = ownerDb();
@@ -53,7 +53,7 @@ export async function personScreen(personId: string) {
   const sheet = personSheet(state, personId);
   if (!sheet) return null;
   const venmoHandle = state.ledger.people.find((p) => p.id === personId)?.venmoHandle ?? null;
-  return { ...sheet, venmoHandle, moneyIn: moneyInFor(state, personId), startDate: state.startDate };
+  return { ...sheet, venmoHandle, moneyIn: moneyInFor(state, personId), waiting: waitingFrom(state, personId), startDate: state.startDate };
 }
 
 export async function peopleScreen() {

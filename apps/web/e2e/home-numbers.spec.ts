@@ -5,8 +5,8 @@ import { expect, expectFitsWidth, screenshot, test } from "./december";
 /**
  * P. Home's numbers each open exactly what they add up, with a line saying
  * which number it is; Other opens the categories it groups; and everyone who
- * owes you has Remind, or "Add Venmo username" in its place, which sets it
- * through the one write path, with Undo.
+ * owes you has Remind once their Venmo username is saved, with one line under
+ * the list for the rest, which sets it through the one write path, with Undo.
  */
 const DECEMBER = "/?p=month&from=2026-12-01";
 
@@ -73,19 +73,24 @@ test("P38 Other is tappable like every category line, with a chevron; an ⓘ ope
   expect(tipBox!.y).toBeGreaterThan(paidBox!.y + paidBox!.height);
 });
 
-test("P39 everyone who owes you has Remind; Jordan, with no Venmo username, has Add Venmo username, which sets one with Undo", async ({ page, december }, testInfo) => {
+test("P39 N15 everyone who owes you with a Venmo username has Remind; for Jordan, with none, one quiet line under the list sets it, with Undo", async ({ page, december }, testInfo) => {
   test.setTimeout(60_000);
   await open(page, DECEMBER);
   const owed = page.getByTestId("owed-row");
   const jordan = owed.filter({ hasText: "Jordan" });
   await expect(jordan, "Jordan owes you in the made-up December").toHaveCount(1);
-  for (const row of await owed.all()) {
-    // One of the two, never neither.
-    await expect(row.getByRole("link", { name: /^Remind |Venmo username/ })).toHaveCount(1);
-  }
+  // No big button in anyone's row: Remind, or nothing, and the names whole.
+  await expect(owed.getByRole("link", { name: /Venmo username/ })).toHaveCount(0);
   await expect(jordan.getByRole("link", { name: /^Remind / })).toHaveCount(0);
+  for (const name of await owed.locator(".font-semibold.break-words").all()) {
+    expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), "a name is never cut").toBe(true);
+  }
+  // Jordan is the one without: the line under the list names him.
+  const nudge = page.getByTestId("add-venmo");
+  await expect(nudge).toHaveText("Add Jordan's Venmo username to send a reminder");
+  await page.getByRole("list", { name: "Who owes you" }).scrollIntoViewIfNeeded();
   await screenshot(page, testInfo, "home-add-venmo", { fullPage: false });
-  await jordan.getByTestId("add-venmo").click();
+  await nudge.click();
   await page.waitForURL((url) => url.pathname === `/people/${december.people["jordan"]}`);
   const sheet = page.getByRole("dialog", { name: "Jordan's Venmo username" });
   await expect(sheet).toBeVisible();
@@ -109,6 +114,8 @@ test("P39 everyone who owes you has Remind; Jordan, with no Venmo username, has 
   // Home: Jordan has Remind now.
   await open(page, DECEMBER);
   await expect(jordan.getByRole("link", { name: /^Remind Jordan/ })).toHaveAttribute("href", /^https:\/\/venmo\.com\/\?.*recipients=jordan-lee-example/);
+  // Everyone has one now: no line.
+  await expect(page.getByTestId("add-venmo")).toHaveCount(0);
 
   // Undo on Jordan's page takes it back.
   await open(page, `/people/${december.people["jordan"]}`);

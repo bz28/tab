@@ -3,7 +3,7 @@ import { ME } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { purchasesFor, purchasesWithDrafts, refundChoices } from "@/lib/labels/lists";
-import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet, splitSheetFor } from "@/lib/labels/sheets";
+import { moneyInFor, openShares, peopleList, personSheet, rowSheet, shareSheet, splitSheetFor, waitingFrom } from "@/lib/labels/sheets";
 
 import { december, whole, type December } from "./test-helpers";
 import { NEW_YORK, suggestSplits, totals } from "@tab/ledger";
@@ -36,6 +36,42 @@ describe.skipIf(!serverUrl)("the sheets", () => {
   });
   afterAll(async () => {
     await testDb?.drop();
+  });
+
+  test("N12 a person's Waiting to link: their money in with $X left that Tab knows is theirs, newest first; linked, Income, or from a name Tab doesn't know, it isn't", async () => {
+    await fresh();
+    const waiting = async (who: string) => waitingFrom(await d.state(), d.person(who)).map((m) => [m.id, m.date, m.left]);
+    const ids = (...names: string[]) => names.map((n) => d.row(n));
+    // Every Alex payment still unlinked, by his exact name (the Venmo's sender, the person in "Zelle from Alex Chen"), newest first.
+    const alex = await waiting("alex");
+    expect(alex.map(([, date]) => date)).toEqual(["2026-12-17", "2026-12-17", "2026-12-16", "2026-12-15", "2026-12-14", "2026-12-12", "2026-12-04"]);
+    expect(new Set(alex.map(([id]) => id))).toEqual(
+      new Set(ids("venmo-alex-100", "venmo-alex-40", "venmo-alex-120", "venmo-alex-160", "zelle-alex-110", "venmo-alex-150", "venmo-alex-tickets")),
+    );
+    // No one else's: Sam's own, and the Mobile deposit (no name) is no one's.
+    expect((await waiting("sam")).map(([id]) => id)).toEqual(ids("venmo-sam-jan2"));
+    const everyone = [...(await waiting("alex")), ...(await waiting("sam")), ...(await waiting("jordan"))].map(([id]) => id);
+    expect(everyone).not.toContain(d.row("deposit"));
+
+    // Linked in full: gone. Linked in part: what's left. (Alex owes $40.00 before Tab and $40.00 on Los Tacos.)
+    await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
+    await d.ok({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-40"), person: d.person("alex") });
+    await d.ok({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-100"), person: d.person("alex") });
+    const now = await waiting("alex");
+    expect(now.map(([id]) => id)).not.toContain(d.row("venmo-alex-40"));
+    expect(now.find(([id]) => id === d.row("venmo-alex-100"))).toEqual([d.row("venmo-alex-100"), "2026-12-17", 6000]);
+
+    // Income (a gift) isn't waiting for a link.
+    await d.ok({ kind: "setType", rowId: d.row("venmo-jordan-gift"), type: "Income" });
+    expect(await waiting("jordan")).toEqual([]);
+
+    // A name that's no longer theirs, nothing fuzzy: Sam renamed, his "Sam Park" Venmo isn't his until you say so...
+    await d.ok({ kind: "renamePerson", id: d.person("sam"), name: "Samuel Park" });
+    expect(await waiting("sam")).toEqual([]);
+    // ...and once you say a "Sam Park" payment was Samuel's, that name is his, and what's left on it waits on his page.
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-sam-jan2"), picks: [{ share: d.share("tickets", "sam"), amount: 2000 }], sender: d.person("sam") });
+    expect(await waiting("sam")).toEqual([[d.row("venmo-sam-jan2"), "2027-01-02", 5000]]);
   });
 
   test("J12 Home's Remind: the screens get only your own friends' Venmo usernames, and only the ones you saved", async () => {
@@ -224,10 +260,14 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const result = await ask({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
     if (!result.ok) throw new Error(result.error);
     expect(result.pieces.map((p) => [p.what, p.amount, p.open])).toEqual([
-      ["Starting balance", 4000, 0],
+      ["What Alex owed before Tab", 4000, 0],
       ["Los Tacos No. 1", 4000, 0],
     ]);
     expect(result.sheet?.left).toBe(7000);
+    // N14 on his page, the same debt inside a line: "for what Alex owed before Tab", never a capital mid-line.
+    await d.ok({ kind: "linkToPerson", paymentRowId: d.row("venmo-alex-150"), person: d.person("alex") });
+    const lines = personSheet(await d.state(), d.person("alex"))?.items.filter((i) => i.kind === "link").map((i) => (i.kind === "link" ? i.what : ""));
+    expect(lines).toContain("what Alex owed before Tab");
   });
 
   test("C15 picks without amounts fill in tick order; one you typed stays as typed", async () => {
@@ -360,7 +400,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     await d.ok({ kind: "splitEven", rowId: d.row("dinner-tacos"), people: [ME, d.person("alex")] });
     const alex = openShares(await d.state()).find((p) => p.person === d.person("alex"));
     expect(alex?.shares.map((s) => [s.what, s.open])).toEqual([
-      ["Starting balance", 4000],
+      ["What Alex owed before Tab", 4000],
       ["Los Tacos No. 1", 4000],
     ]);
     expect(alex?.owes).toBe(8000);

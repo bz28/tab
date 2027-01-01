@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
 import type { Change } from "@/lib/labels/changes";
 import type { ShareSheet as Sheet } from "@/lib/labels/sheets";
+import { paidHowWords } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -106,7 +107,7 @@ export function ShareSheet({ sheet, year }: { sheet: Sheet; year: string }) {
                     </>
                   ) : s.kind === "cash" ? (
                     <>
-                      <span className="font-medium">{s.paidBy && s.paidBy.how !== "Cash" ? `Paid by ${s.paidBy.how}` : "Paid in cash"}</span>
+                      <span className="font-medium">{paidHowWords(s.paidBy?.how ?? "Cash")}</span>
                       {s.paidBy && <span className="text-caption text-muted-foreground">part of a payment on {share.name}&apos;s page</span>}
                     </>
                   ) : (

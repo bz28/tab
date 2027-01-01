@@ -236,11 +236,14 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   await saved(page, "Jordan L. owed $30.00 before Tab");
   await expect(page.getByTestId("card-owes-you")).toContainText("$50.00");
 
-  // Cash: amount, date, note; oldest first.
+  // Another way, Cash: amount (starting at all they owe), date, note; oldest first.
   await page.getByRole("button", { name: "Paid me back" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("radio")).toHaveText(["Link a transaction", "Cash", "Other"]);
-  await dialog.getByRole("radio", { name: "Cash" }).click();
+  await expect(dialog.getByRole("radiogroup", { name: "How they paid you back" }).getByRole("radio")).toHaveText(["Link a transaction", "Another way"]);
+  await dialog.getByRole("radio", { name: "Another way" }).click();
+  await expect(dialog.getByRole("radiogroup", { name: "How they paid", exact: true }).getByRole("radio")).toHaveText(["Cash", "Zelle", "Other"]);
+  await expect(dialog.getByRole("radio", { name: "Cash" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByLabel("Amount")).toHaveValue("50.00");
   await dialog.getByLabel("Amount").fill("20");
   await dialog.getByLabel("Date").fill("2026-12-29");
   await dialog.getByLabel("Note").fill("at the bar");
@@ -264,9 +267,10 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
 
   // Another way, in your words.
   await page.getByRole("button", { name: "Paid me back" }).click();
-  await dialog.getByRole("radio", { name: "Other" }).click();
+  await dialog.getByRole("radio", { name: "Another way" }).click();
+  await dialog.getByRole("radio", { name: "Other", exact: true }).click();
   await dialog.getByLabel("Amount").fill("4");
-  await dialog.getByLabel("How they paid", { exact: true }).fill("Apple Cash");
+  await dialog.getByLabel("How they paid, in your words").fill("Apple Cash");
   await dialog.getByRole("button", { name: "Record it" }).click();
   await saved(page, "Paid by Apple Cash · $4.00");
   await expect(page.getByTestId("person-item").filter({ hasText: "Paid by Apple Cash" })).toContainText("$4.00");
@@ -275,7 +279,8 @@ test("N6 N7 N8 a person's page: rename, what they owed before Tab, paid me back 
   await page.getByRole("button", { name: "Paid me back" }).click();
   await dialog.getByLabel("Find a payment").fill("deposit");
   await dialog.getByRole("button", { name: /Mobile deposit/ }).click();
-  await saved(page, "Linked Mobile deposit to Jordan");
+  // It says what it linked, and whose: what Jordan still owed ($26.00) of the $500.00.
+  await saved(page, "Linked $26.00 from Jordan");
   await expect(page.getByTestId("card-owes-you")).toContainText("$0.00");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "person-history");
@@ -388,3 +393,67 @@ test("N10 What's owed follows who sent it: another person shows their own shares
   await expect(page.getByRole("alert").filter({ hasText: "has a refund, and Riley owes nothing on it" })).toBeVisible();
 });
 
+
+test("N12 a person's page starts with their money in that's waiting to link, newest first, each with Link; linking one from their page takes it off", async ({ page, december }, testInfo) => {
+  // Jordan's only money in is his gift, marked not a payback: nothing waits, so nothing shows (no amber).
+  await open(page, `/people/${december.people["jordan"]}`);
+  await expect(page.getByTestId("person-card")).toBeVisible();
+  await expect(page.getByTestId("person-waiting")).toHaveCount(0);
+
+  // Sam's $70.00 Venmo isn't linked yet.
+  await open(page, `/people/${december.people["sam"]}`);
+  const waiting = page.getByTestId("waiting-payment");
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting).toContainText(/\$70\.00 from Sam, Jan 2/);
+  await expect(waiting).toContainText("Venmo");
+  // It comes before the big number; the sum line under it is gone (the tiles say each part).
+  const top = async (testId: string) => (await page.getByTestId(testId).boundingBox())?.y ?? 0;
+  expect(await top("person-waiting")).toBeLessThan(await top("person-card"));
+  await expect(page.getByTestId("card-sum")).toHaveCount(0);
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "person-waiting", { fullPage: false });
+  // Link goes where Link goes for that payment anywhere: its To review card, or the Link sheet.
+  await waiting.getByRole("link", { name: /^Link the \$70\.00 from Sam, Jan 2/ }).click();
+  await page.waitForURL((url) => `${url.pathname}${url.search}`.includes(december.rows["venmo-sam-jan2"] ?? "?"));
+
+  // Alex: several waiting. Link his $40.00 Venmo from his page: it says what it linked, and it's no longer waiting.
+  await open(page, `/people/${december.people["alex"]}`);
+  const before = await waiting.count();
+  expect(before).toBeGreaterThan(1);
+  await expect(waiting.filter({ hasText: "$40.00 from Alex, Dec 17" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Paid me back" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /Alex Chen.*\$40\.00$/ }).click();
+  await saved(page, "Linked $40.00 from Alex");
+  await expect(waiting).toHaveCount(before - 1);
+  await expect(waiting.filter({ hasText: "$40.00 from Alex, Dec 17" })).toHaveCount(0);
+});
+
+test("N13 Paid me back another way: starts at what they owe, follows the shares you tick; Zelle is its own How, and Edit opens on it", async ({ page, december }, testInfo) => {
+  await open(page, `/people/${december.people["alex"]}`);
+  const owes = (await page.getByTestId("card-owes-you").locator("dd").innerText()).split("\n")[0]?.replace(/[$,]/g, "") ?? "";
+  await page.getByRole("button", { name: "Paid me back" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Another way" }).click();
+  await expect(dialog.getByLabel("Amount")).toHaveValue(owes);
+  // Tick one share: the amount is what that share has open.
+  const share = dialog.getByRole("checkbox").first();
+  // N14 his debt from before Tab, named as a label (the same words as To review's card), never "they".
+  await expect(share).toContainText("What Alex owed before Tab");
+  const open1 = (await share.innerText()).match(/\$([\d,]+\.\d\d)/)?.[1]?.replace(/,/g, "") ?? "";
+  await share.click();
+  await expect(dialog.getByLabel("Amount")).toHaveValue(open1);
+  // Untick: back to all they owe.
+  await share.click();
+  await expect(dialog.getByLabel("Amount")).toHaveValue(owes);
+  await dialog.getByRole("radio", { name: "Zelle" }).click();
+  await expect(dialog.getByText("A Zelle into an account you connected shows up by itself: link that instead.")).toBeVisible();
+  await dialog.getByLabel("Amount").fill("10");
+  await screenshot(page, testInfo, "person-another-way", { fullPage: false });
+  await dialog.getByRole("button", { name: "Record Zelle" }).click();
+  await saved(page, "Paid by Zelle · $10.00");
+  const item = page.getByTestId("person-item").filter({ hasText: "Paid by Zelle" });
+  await expect(item).toContainText("Paid by Zelle · $10.00");
+  await item.getByRole("button", { name: "Edit" }).click();
+  await expect(dialog.getByRole("radio", { name: "Zelle" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByLabel("Amount")).toHaveValue("10.00");
+});

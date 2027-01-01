@@ -172,7 +172,8 @@ export function AmountInput({
         disabled={disabled}
         aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value)}
-        className="h-full w-full min-w-0 bg-transparent pr-3 text-right tabular-nums outline-none"
+        // Its own size and color, whatever label it sits in: 16px on a phone (so iOS doesn't zoom), ink like any value you typed.
+        className="h-full w-full min-w-0 bg-transparent pr-3 text-right text-base text-foreground tabular-nums outline-none md:text-body"
       />
     </label>
   );

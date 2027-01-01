@@ -27,7 +27,7 @@ Below that is a bar of your spend by category (Restaurants, Travel, Groceries, C
 
 The app has four tabs at the bottom: Home, Activity, People, Accounts.
 
-Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, Paid for others or Pending and Activity lists the month's rows that add to that number, under a line saying which number it is: "Paid for others in December 2026: $230.00 · other people's shares of these payments". A category line, No category and Other do the same for your spend in them (Other lists the categories it groups). Each row adds to a number by one definition, the same one the totals add up, so a list and its number can't drift apart ([decision](decisions/2026-12-31_home_numbers_open_their_rows.md)). On Home, everyone who owes you has **Remind** (a Venmo request filled in for you to check and send), or **Add Venmo username** in its place when you haven't saved theirs.
+Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, Paid for others or Pending and Activity lists the month's rows that add to that number, under a line saying which number it is: "Paid for others in December 2026: $230.00 · other people's shares of these payments". A category line, No category and Other do the same for your spend in them (Other lists the categories it groups). Each row adds to a number by one definition, the same one the totals add up, so a list and its number can't drift apart ([decision](decisions/2026-12-31_home_numbers_open_their_rows.md)). On Home, everyone who owes you has **Remind** (a Venmo request filled in for you to check and send) once you've saved their Venmo username; for the rest, one quiet line under the list, **Add Venmo usernames to send reminders** ("Add Sam's Venmo username to send a reminder" when it's one person), opens the first of them's page with the username field open.
 
 ## Words
 
@@ -38,12 +38,13 @@ Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, 
 | **Your spend** | Your shares only. What things really cost you |
 | **Total paid** | Everything that left your bank, card or Venmo for purchases: your spend + paid for others. Matches your statements; paybacks never change it |
 | **Paid for others** | Other people's shares that you paid for |
-| **Owed to you** | Paid for others, plus friends' shares of payments you added, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month |
+| **Owed to you** | Paid for others, plus friends' shares of payments you added and what they owed before Tab, minus what's been paid back. A balance as of today, so it doesn't change when you look at a different month |
 | **Paid back** | Money a friend returned: linked to their share, or marked "paid in cash" |
 | **On me** | You decide a friend doesn't owe their share; it becomes your spend |
 | **Link** | Attaching money that came in to the share(s) it pays back |
 | **Payback** | Money in that's linked to shares, or waiting to be ("$X left") |
 | **Transfer** ("between my accounts") | Money moving between your own accounts (a card payment, Venmo funded by Chase). Never counted |
+| **Before Tab** | What someone owed you from before your start date in Tab. Their paybacks pay it off like a share |
 | **Pending** | A charge your bank shows but hasn't finished. It counts now, marked Pending until the bank finishes it |
 | **To review** | New rows waiting for you to check them |
 | **"$X left"** | The part of a payment that isn't linked to any share yet |
@@ -80,7 +81,7 @@ These are the product in plain words. The engineering rules that keep them true 
 ```
 Total paid = Your spend + Paid for others
 
-Owed to you (today) = Paid for others + their shares of payments you added - Paid back    (all time)
+Owed to you (today) = Paid for others + their shares of payments you added + what they owed before Tab - Paid back    (all time)
 ```
 
 ### Worked example
@@ -149,7 +150,7 @@ flowchart LR
   L -->|"Next"| D
 ```
 
-Activity stays the place to browse and fix anything: a row's own screen, Split, Link. It lists every payment, the half of a paired transfer included ("counted once", out of every total). Transfers that pair up on their own skip To review.
+Activity stays the place to browse and fix anything: a row's own screen, Split, Link. It lists every payment, the half of a paired transfer included (tagged with where its money counts, "counted in Venmo", and out of every total). Transfers that pair up on their own skip To review.
 
 ### Finding a payment in Activity
 
@@ -277,7 +278,7 @@ You can change any amount. Whatever isn't covered stays owed. Here, Sam still ow
 On a purchase's screen, each open share shows **Paid in cash** and **On me** as buttons (each saves at once, with Undo), and **Link a payment**, which opens their share. A share says how it ended: "Paid back $20.00 · owes $20.00", "$40.00 on me". On me is never "paid back", and never listed with the links.
 
 - **Paid in cash**: the share is settled. There's nothing to link.
-- **Paid back another way**: on a person's page, Paid me back · **Cash** or **Other** (how, in your words: Apple Cash, a check). An amount, a day and a note. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
+- **Paid back another way**: on a person's page, Paid me back · **Another way**, with **How**: Cash, Zelle, or Other (in your words: Apple Cash, a check). An amount, a day and a note; the amount starts at what they owe you now, or at what the shares you tick have open. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
 - **On me**: their share becomes yours, so your spend goes up.
 - **Leave it open**: it stays in what's owed to you.
 
@@ -331,7 +332,7 @@ A pending row pairs the same way, so a Venmo whose bank side is still pending co
 
 If two rows could match, Tab doesn't guess. It shows the candidates and you pick one, or neither. Unpair a pair (or pick neither) and Tab never pairs those two again on its own. The exact rules: [transfer pairing](pairing.md).
 
-On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. A type the pair can't keep (any type but Transfer on the hidden row, or on either side of money between your accounts) says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo); the counted side of the same payment seen twice (the Venmo beside the bank row that funded it) takes any type and stays paired. A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it. Both going the same way, the transfer you started from is the copy and is hidden, so the other counts as what it is; opposite ways, both are transfers (the bank's row beside a Venmo is hidden, else the side the money left). Tab never hides a row that counts behind one that doesn't.
+On a paired row, **Same money** shows the other row, and **Not the same money: unpair**. The hidden side says where its money counts: "Same money as Venmo −$56.30 · counted there" (in Activity, tagged "counted in Venmo"); when both sides are transfers, "· both between your accounts"; and while the other side is a pending charge the bank dropped (a pair kept until its posted row comes), "· waiting for it to post" ("waiting to post" in Activity). A type the pair can't keep (any type but Transfer on the hidden row, or on either side of money between your accounts) says it's paired first, and **Unpair and make it Spending** does both in one change (one Undo); the counted side of the same payment seen twice (the Venmo beside the bank row that funded it) takes any type and stays paired. A transfer that isn't paired has **Same money as…**: a plain list of rows of the same amount within 10 days, newest first, and the one you tap is paired with it. Both going the same way, the transfer you started from is the copy and is hidden, so the other counts as what it is; opposite ways, both are transfers (the bank's row beside a Venmo is hidden, else the side the money left). Tab never hides a row that counts behind one that doesn't.
 
 ```mermaid
 flowchart LR
@@ -434,7 +435,8 @@ Below the card is every share and payback with Alex, newest first. Each one can 
 
 On the page:
 
-- **Paid me back**: Link a transaction, Cash, or Other (see "Other ways a share ends").
+- **Waiting to link**, at the top: their money in that isn't linked yet (a payment Tab knows is theirs, by their name or a name they go by, with "$X left"), newest first: "$83.40 from Sam, Dec 28 · Venmo" with **Link**. Nothing waiting, nothing shown.
+- **Paid me back**: Link a transaction, or Another way (see "Other ways a share ends"). Linking from here says what it linked: "Linked $83.40 from Sam".
 - **Add what they owed before Tab**: a starting balance, dated your start date. Paybacks pay it off like a share.
 - **Rename**.
 - **Venmo username** ("Add Venmo username" until you save one): typed with or without the @; letters, numbers, - and _, 5 to 30 of them. It's what Remind and "Request $X on Venmo" fill in. Saving it empty removes it; Undo puts it back.

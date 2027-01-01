@@ -16,6 +16,7 @@ import { firstName } from "@/lib/tab/review";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
+import { owedBeforeTab, owedBeforeTabLabel } from "@/lib/labels/words";
 
 import type { Sender } from "./who-is-this";
 
@@ -121,10 +122,10 @@ export function PaidBackFor({
       ? []
       : balances
           .filter((b) => b.person === person)
-          .map((b): Item => ({ id: `balance:${b.id}`, name: `What ${first} owed before Tab`, date: b.date, sub: "from before Tab", amount: b.open, owed: b.open, yours: 0, balanceId: b.id }))),
+          .map((b): Item => ({ id: `balance:${b.id}`, name: owedBeforeTabLabel(first), date: b.date, sub: "from before Tab", amount: b.open, owed: b.open, yours: 0, balanceId: b.id }))),
     // Nothing open from before Tab: owing it can be said here, for this payment to pay (someone new too).
     ...(who && !balances.some((b) => b.person === person && b.open > 0)
-      ? [{ id: BEFORE_TAB, name: `What ${first} owed before Tab`, date: "", sub: `Adds it to ${first}'s page`, amount: 0, owed: 0, yours: 0, newBalance: true } satisfies Item]
+      ? [{ id: BEFORE_TAB, name: owedBeforeTabLabel(first), date: "", sub: `Adds it to ${first}'s page`, amount: 0, owed: 0, yours: 0, newBalance: true } satisfies Item]
       : []),
     ...purchases.map(
       (p): Item => ({
@@ -187,7 +188,7 @@ export function PaidBackFor({
     // What they owed before Tab reads as part of the sentence: "for what Sean owed before Tab".
     const names = live.map((p) => {
       const item = byId.get(p.id);
-      return item?.balanceId || item?.newBalance ? `what ${first} owed before Tab` : (item?.name ?? "a purchase");
+      return item?.balanceId || item?.newBalance ? owedBeforeTab(first) : (item?.name ?? "a purchase");
     });
     const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
     asked = {

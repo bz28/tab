@@ -15,19 +15,21 @@ import { PageHeader } from "@/components/page-header";
 import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import { calendarNow } from "@/lib/server/clock";
 import type { PersonItem } from "@/lib/labels/sheets";
+import { owedBeforeTabLabel, paidHowWords, sentence } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { EditPayment, GoesBy, PersonActions, PersonButtons, PersonUnlink } from "@/components/people/person-actions";
 import { PersonUnsaved } from "@/components/people/person-unsaved";
+import { PersonWaiting } from "@/components/people/person-waiting";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
 
 export const metadata: Metadata = { title: "Person · Tab" };
 
 /**
- * One person's card, all time: paid for them, paid back, on me (shown for
- * interest, already your spend) and what they owe you today, with the line
- * that adds it up. Below: every share and payback with them, newest first.
+ * One person's card, all time. First, their money in that's waiting to link; then what they owe you today, and the
+ * tiles: paid for them, paid back, on me (shown for interest, already your spend) and owes you today. Below: every
+ * share and payback with them, newest first.
  */
 export default async function PersonPage({
   params,
@@ -37,7 +39,7 @@ export default async function PersonPage({
   searchParams: Promise<{ venmo?: string | string[] }>;
 }) {
   const { personId } = await params;
-  // Home's "Add Venmo username" lands here with the field open.
+  // Home's line for Venmo usernames to add lands here with the field open.
   const { venmo } = await searchParams;
   const sheet = await personScreen(personId);
   if (!sheet) notFound();
@@ -72,6 +74,8 @@ export default async function PersonPage({
       <div className="flex flex-col gap-6">
         <PageHeader title={name} back={{ href: "/people", label: "People" }} />
         <PersonActions facts={facts} opened={venmo === "1" ? "venmo" : null}>
+          <PersonWaiting waiting={sheet.waiting} first={first} back={here} />
+
           {newest?.kind === "link" && (
             <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
               <AllSquare first={first} from={covered.reduce((sum, i) => sum + i.amount, 0)} paymentKey={`${personId}:${newest.payment.id}`} />
@@ -83,7 +87,7 @@ export default async function PersonPage({
                   item.kind === "link" ? (
                     <li key={item.key} className="flex items-center gap-3">
                       <CircleCheck className="size-4.5 shrink-0 text-positive" aria-hidden />
-                      <span className="min-w-0 flex-1 truncate">{item.what}</span>
+                      <span className="min-w-0 flex-1 truncate">{sentence(item.what)}</span>
                       <Money cents={item.amount} />
                     </li>
                   ) : null,
@@ -103,10 +107,6 @@ export default async function PersonPage({
                 <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
               </>
             )}
-            <p data-testid="card-sum" className="max-w-sm text-caption text-muted-foreground tabular-nums">
-              {formatCents(card.paidFor)} − {formatCents(card.paidBack)} = {formatCents(card.owesYou)} owed.
-              {card.onMe > 0 && ` The ${formatCents(card.onMe)} on me is shown for interest; it's already in your spend, not in paid for ${first}.`}
-            </p>
             <dl className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-[18px] border bg-card p-4 text-left sm:grid-cols-4">
               <Figure label={<Term name="paidForOthers" label={`Paid for ${first}`} />} cents={card.paidFor} hint="all time" testId="card-paid-for" />
               <Figure label={<Term name="paidBack" />} cents={card.paidBack} testId="card-paid-back" />
@@ -170,7 +170,7 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
   // The why chain's dot: amber for a share still open, green for money back, grey for settled or on me.
   const open = (item.kind === "share" || item.kind === "startingBalance") && item.open > 0;
   const dot = item.kind === "link" || item.kind === "cash" || item.kind === "cashPayment" ? "bg-positive" : open ? "bg-cat-amber" : "bg-cat-gray/60";
-  const line = (href: string | null, title: string, sub: string, amount: React.ReactNode) => {
+  const line = (href: string | null, title: React.ReactNode, sub: string, amount: React.ReactNode) => {
     const body = (
       <>
         <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />
@@ -204,8 +204,8 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
     case "startingBalance":
       return line(
         null,
-        "Starting balance",
-        `${formatDay(item.date, year)} · from before Tab${item.open === 0 ? " · settled" : ""}`,
+        owedBeforeTabLabel(name),
+        `${formatDay(item.date, year)}${item.open === 0 ? " · settled" : item.open < item.amount ? ` · ${formatCents(item.open)} open` : ""}`,
         <Money cents={item.amount} className="font-medium" />,
       );
     case "link":
@@ -244,7 +244,7 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
       );
     case "cashPayment": {
       const { payment } = item;
-      const how = payment.how === "Cash" ? "Paid in cash" : `Paid by ${payment.how}`;
+      const how = paidHowWords(payment.how);
       return (
         <div className="flex min-h-14 items-center gap-3 py-2">
           <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />

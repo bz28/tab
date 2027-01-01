@@ -87,8 +87,8 @@ test("S18 Sam's Paid me back lists his open shares, the drafted one marked, with
   await expect(line).toContainText("$45.00");
   // Explained in a line, not an alert: nothing was tried yet.
   await expect(sheet.getByRole("alert")).toHaveCount(0);
-  // In Cash, tapping it says why, once; going back to Link clears it.
-  await sheet.getByRole("radio", { name: "Cash" }).click();
+  // In Another way, tapping it says why, once; going back to Link clears it.
+  await sheet.getByRole("radio", { name: "Another way" }).click();
   await sheet.getByRole("checkbox", { name: /Dinner at Lupa/ }).click();
   await expect(sheet.getByRole("alert").filter({ hasText: "drafted in To review, not saved yet" })).toHaveCount(1);
   await expect(sheet.getByRole("checkbox", { name: /Dinner at Lupa/ })).toHaveAttribute("aria-checked", "false");

@@ -95,9 +95,9 @@ test("J6 R11 pick between two possible transfer matches: the button is never gre
   await tie.getByRole("button", { name: "Same money · Next" }).click();
   expect(await confirmDrafts(page)).toEqual([expect.stringMatching(/^VENMO PAYMENT −\$32\.00 · \w+ \d+ → the same money as Jordan Lee, counted once$/)]);
 
-  // The bank row stays in All, tagged "counted once"; it's under Transfers too, paired, with the pick in its history.
+  // The bank row stays in All, tagged with where the money counts; it's under Transfers too, paired, with the pick in its history.
   await open(page, "/activity");
-  await expect(row(page, december.rows["chase-venmo-32"])).toContainText("counted once");
+  await expect(row(page, december.rows["chase-venmo-32"])).toContainText("counted in Venmo");
   await page.getByRole("button", { name: "Transfers" }).click();
   await openRow(page, december.rows["chase-venmo-32"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
@@ -181,8 +181,8 @@ test("E4 Neither: the posted row keeps its own labels, and the question doesn't 
 test("R12 Activity says what it shows, filters are visible chips, search finds people with shares; a Home number's list counts no filter and shows no match card", async ({ page, december }) => {
   await open(page, "/activity");
   await expect(page.getByTestId("activity-summary")).toHaveText(/^All payments · \d+ payments · Nov \d+, 2026 – Jan \d+, 2027$/);
-  // A paired half is listed, counted once.
-  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted once");
+  // A paired half is listed, tagged with where its money counts.
+  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted in Venmo");
   // "alex" finds Ticketmaster: Alex has a share of it.
   await searchBox(page).fill("alex");
   await expect(row(page, december.rows["tickets"])).toBeVisible();
@@ -201,14 +201,17 @@ test("R12 Activity says what it shows, filters are visible chips, search finds p
   await expect(page.getByTestId("asks-banner")).toBeVisible();
 });
 
-test("G9 paired transfers: in All tagged counted once, and under Transfers", async ({ page, december }) => {
+test("G9 N14 paired transfers: in All tagged with where the money counts, and under Transfers; the hidden side names the payment that counts", async ({ page, december }) => {
   await open(page, "/activity");
-  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted once");
+  await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("counted in Venmo");
+  // Two transfers (a card payment's two sides): neither counts, so it never says where.
+  await expect(row(page, december.rows["card-payment-out"])).toContainText("same money");
+  await expect(row(page, december.rows["card-payment-out"])).not.toContainText("counted");
   await page.getByRole("button", { name: "Transfers" }).click();
   await expect(row(page, december.rows["chase-venmo-sushi"])).toContainText("transfer");
   await openRow(page, december.rows["chase-venmo-sushi"], "VENMO PAYMENT");
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("This is the same money as that payment")).toBeVisible();
+  await expect(page.getByText("Same money as Venmo −$32.00 · counted there.")).toBeVisible();
   // The counted side of money moved between your accounts is a transfer too, and says so.
   await open(page, `/activity/${december.rows["card-payment-in"]}`);
   await expect(page.getByRole("radio", { name: "Transfer" })).toHaveAttribute("aria-checked", "true");

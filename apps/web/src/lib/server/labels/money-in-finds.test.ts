@@ -43,7 +43,7 @@ describe.skipIf(!serverUrl)("money in finds the right purchase", () => {
     expect(state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === payment)).toEqual([
       expect.objectContaining({ share: { startingBalanceId: balance?.id }, amount: 4700 }),
     ]);
-    expect(entry.after).toContain("Sean Diaz's starting balance $47.00");
+    expect(entry.after).toContain("what Sean Diaz owed before Tab $47.00");
     // One Undo: the link, the balance and Sean all go.
     expect((await d.undo(entry.id)).ok).toBe(true);
     const after = await d.state();

@@ -27,6 +27,7 @@ import {
   senderOf,
   settlementCounts,
   suggestSplits,
+  withMoneyLeft,
   indexLedger,
   type LedgerIndex,
   type Cents,
@@ -46,7 +47,7 @@ import type { Change } from "./changes";
 import { pairOf, typesFor } from "./retype";
 import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
-import { money } from "./words";
+import { money, OWED_BEFORE_TAB, owedBeforeTab, sentence } from "./words";
 
 /** A row in one line: enough to name it on any screen. */
 export interface RowLine {
@@ -166,11 +167,17 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
     });
 }
 
-/** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or a starting balance. */
-export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): string {
+/**
+ * What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or
+ * what someone owed before Tab, the word list's one name for it: a label on its own ("What Alex owed before Tab"),
+ * or `inSentence`, the words inside a line ("for what Alex owed before Tab"; `sentence` of it is the label).
+ */
+export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger), { inSentence = false } = {}): string {
   if ("startingBalanceId" in share) {
     const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
-    return b ? "Starting balance" : "A starting balance";
+    const p = b && state.ledger.people.find((x) => x.id === b.person);
+    const words = p ? owedBeforeTab(p.name.split(" ")[0] || p.name) : OWED_BEFORE_TAB;
+    return inSentence ? words : sentence(words);
   }
   const row = at.row(share.rowId);
   // Not here any more: a payment you added that was deleted.
@@ -188,7 +195,7 @@ function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine,
     return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
   }
   const who = "rowId" in item.share ? personName(state, item.share.person) : "Someone";
-  const what = shareWhat(state, item.share);
+  const what = shareWhat(state, item.share, undefined, { inSentence: true });
   if (item.kind === "link" && "rowId" in item.share && !findRow(state.ledger, item.share.rowId)) {
     return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the payment it paid for was deleted` };
   }
@@ -407,6 +414,23 @@ export function moneyInRows(state: TabState): MoneyIn[] {
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
+/**
+ * Money in from this person that isn't linked yet: a payback with "$X left" (`withMoneyLeft`, the one definition
+ * Home's "Not linked yet" and Activity's Not linked use) whose sender Tab already knows is them (`senderOf`: a
+ * name you told it they go by, else their own exact name). Newest first, nothing ranked or guessed: a payment from a
+ * name Tab doesn't know is in Not linked, never here. What a person's page puts at its top ("Waiting to link").
+ */
+export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
+  const ledger = state.ledger;
+  const at = indexLedger(ledger);
+  return withMoneyLeft(ledger)
+    .flatMap(({ rowId, left }): MoneyIn[] => {
+      const row = at.row(rowId) as SourceRow | undefined;
+      return row && senderOf(ledger, row) === person ? [{ ...rowLine(state, row), left, theirs: true }] : [];
+    })
+    .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
+}
+
 /** One share's own sheet: what it is, what's settled, and what's open. */
 export interface ShareSheet {
   row: RowLine;
@@ -476,7 +500,8 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
   const counting = (s: Settlement) => startingPerson(state, s.share) === person && settlementCounts(s, at.row);
   ledger.settlements.forEach((s, i) => {
     if (!counting(s)) return;
-    const what = shareWhat(state, s.share);
+    // Said inside the page's lines ("for what Alex owed before Tab"); the All square list starts a line with it (`sentence`).
+    const what = shareWhat(state, s.share, undefined, { inSentence: true });
     const payment = s.kind === "cash" && s.cashPaymentId ? state.cashPayments.find((c) => c.id === s.cashPaymentId) : undefined;
     if (payment) {
       const item = paidAnotherWay.get(payment.id);

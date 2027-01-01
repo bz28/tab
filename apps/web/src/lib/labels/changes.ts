@@ -78,7 +78,7 @@ import {
   withLedger,
 } from "./plan-parts";
 import { deepEqual, keepApart, withBankMap, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
-import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
+import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
 
@@ -297,7 +297,7 @@ function beforeTabBalance(
 ): { state: TabState; picks: PaidFor[] } | string {
   const asked = picks.filter((p) => "beforeTab" in p);
   if (asked.length === 0) return { state, picks: picks as PaidFor[] };
-  if (asked.length > 1) return "What they owed before Tab is one amount: pick it once";
+  if (asked.length > 1) return `${sentence(OWED_BEFORE_TAB)} is one amount: pick it once`;
   const [pick] = asked;
   const date = state.startDate || purchaseDate(payment, NEW_YORK);
   const problem = pick ? balanceProblem(pick.amount, date) : null;
@@ -662,7 +662,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const record = { id, person: person.id, date: change.date, how: change.how.trim(), ...(note ? { note } : {}) };
       const cashPayments = existing ? state.cashPayments.map((c) => (c.id === id ? record : c)) : [...state.cashPayments, record];
       const settled = clearLooseFor({ ...state, cashPayments }, result.value.pieces.map((p) => p.share));
-      const words = (amount: Cents, how: string) => `${how === "Cash" ? "Paid in cash" : `Paid by ${how}`} ${money(amount)}`;
+      const words = (amount: Cents, how: string) => `${paidHowWords(how)} ${money(amount)}`;
       const had = existing ? ledger.settlements.filter((x) => x.kind === "cash" && x.cashPaymentId === id).reduce((sum, x) => sum + x.amount, 0) : 0;
       return {
         next: withLedger(settled, result.value.ledger),
@@ -889,7 +889,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         : [...ledger.startingBalances, balance];
       return {
         next: withLedger(state, { ...ledger, startingBalances }),
-        what: "Starting balance",
+        what: sentence(OWED_BEFORE_TAB),
         before: existing ? `${personName(state, existing.person)} owed ${money(existing.amount)}` : "none",
         after: `${personName(state, balance.person)} owes ${money(balance.amount)}`,
         entityId: balance.id,
@@ -907,7 +907,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       });
       // Links that paid it come loose on their payments.
       const flagged = flagLoose(next, ledger.settlements.filter((s) => on(s) && s.kind === "link"));
-      return { next: flagged.state, what: "Starting balance", before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
+      return { next: flagged.state, what: sentence(OWED_BEFORE_TAB), before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
     }
     case "addRow":
     case "editRow":
