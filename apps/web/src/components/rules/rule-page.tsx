@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/page-header";
 import { Field, inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import { RULE_TYPES, type RowType } from "@tab/ledger";
-import { formatCount } from "@/lib/counts";
+import { countOf } from "@/lib/counts";
 import { formatDay } from "@/lib/dates";
 import { accountWords } from "@/lib/labels/state";
 import { useTabStore, useTabView } from "@/lib/tab/store";
@@ -142,7 +142,7 @@ export function RulePage({ ruleId, back }: { ruleId: string; back: { href: strin
         >
           <span className="flex min-w-0 flex-col">
             <span data-testid="rule-answers" className="font-medium tabular-nums">
-              {rows.length === 0 ? "Answers no payments now" : `Applies to ${formatCount(rows.length)} ${rows.length === 1 ? "payment" : "payments"}`}
+              {rows.length === 0 ? "Answers no payments now" : `Applies to ${countOf(rows.length, "payment")}`}
             </span>
             {dates.length > 0 && (
               <span className="text-caption text-muted-foreground tabular-nums">

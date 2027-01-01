@@ -1,7 +1,7 @@
 /** Payee rules in words, and the preview's address: pure, for the server's pages and the browser's screens alike. */
 import { RULE_TYPES, type RowType } from "@tab/ledger";
 
-import { formatCount } from "@/lib/counts";
+import { countOf } from "@/lib/counts";
 import { categoryName } from "@/lib/labels/plan-parts";
 import type { RuleOn, RulePreview, RuleSets } from "@/lib/labels/rules";
 import type { TabState } from "@/lib/labels/state";
@@ -33,9 +33,9 @@ export function ruleSetWords(rule: RuleOn): string {
 export function madeWords(state: TabState, preview: RulePreview, sets: RuleSets): string {
   const n = preview.changes.length;
   if (n === 0) return `Rule made · new ${preview.payee} payments follow it`;
-  const payments = `${formatCount(n)} ${preview.payee} ${n === 1 ? "payment is" : "payments are"}`;
-  if (sets.type) return `Rule made · ${payments} now ${n === 1 ? sets.type : plural(sets.type)}`;
-  return `Rule made · ${payments} now in ${categoryName(state, sets.category?.id ?? null)}`;
+  const which = countOf(n, `${preview.payee} payment is`, `${preview.payee} payments are`);
+  if (sets.type) return `Rule made · ${which} now ${n === 1 ? sets.type : plural(sets.type)}`;
+  return `Rule made · ${which} now in ${categoryName(state, sets.category?.id ?? null)}`;
 }
 
 const plural = (type: RowType) => (type === "Spending" ? "Spending" : type === "Income" ? "Income" : `${type}s`);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { formatCount } from "@/lib/counts";
+import { countOf, formatCount } from "@/lib/counts";
 import type { RulePreview, RuleSets } from "@/lib/labels/rules";
 import * as actions from "@/lib/server/labels/actions";
 import type { TabState } from "@/lib/labels/state";
@@ -81,7 +81,7 @@ export function RuleOffer({
           <>
             <div className="flex items-center justify-between gap-3">
               <span data-testid="rule-offer-count" className={cn("font-medium tabular-nums", !ready && "text-muted-foreground")}>
-                {ready ? (past === 0 ? "No past payments change" : `${formatCount(past)} past ${past === 1 ? "payment" : "payments"}`) : "Counting…"}
+                {ready ? (past === 0 ? "No past payments change" : countOf(past, "past payment", "past payments")) : "Counting…"}
               </span>
               {ready && past > 0 && (
                 <Link href={ruleHref(rowId, { onlyAccount, sets, back })} className="hit inline-flex items-center gap-0.5 text-caption font-medium text-link">

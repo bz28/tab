@@ -6,7 +6,7 @@ import Link from "next/link";
 import { HistoryList } from "@/components/history-list";
 import { Term } from "@/components/info-tip";
 import { PageHeader } from "@/components/page-header";
-import { formatCount } from "@/lib/counts";
+import { countOf } from "@/lib/counts";
 import { useTabView } from "@/lib/tab/store";
 
 /**
@@ -40,7 +40,7 @@ export function RulesList() {
                   <span className="truncate font-medium">{rule.payee}</span>
                   <span className="truncate text-caption">{rule.sets}</span>
                   <span className="truncate text-caption text-muted-foreground tabular-nums">
-                    {rule.scope} · {formatCount(rule.answers)} {rule.answers === 1 ? "payment" : "payments"}
+                    {rule.scope} · {countOf(rule.answers, "payment")}
                   </span>
                 </span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
