@@ -166,9 +166,32 @@ describe.skipIf(!serverUrl)("remaps keep rows as is", () => {
     expect(entry).toMatchObject({ actor: "sync", what: "As the bank labeled it", beforeWords: "1 payment with a type a category change wrote" });
     // Nothing to do the second time.
     expect(await withUser(testDb.db, d.userId, (tx) => backToAsIs(tx, d.userId))).toBe(0);
-    // One Undo puts the old labels back.
+    // One Undo puts the old labels back, and they're yours now: a later merge (which moves labels) doesn't bring it back.
     expect((await d.undo(entry?.id ?? "")).ok).toBe(true);
     expect((await viewOf(pay)).labels.type).toBe("Spending");
+    const restored = (await d.state()).ledger.labels[pay];
+    await d.ok({ kind: "mergeCategory", from: bills, into: d.category("gifts") });
+    expect(await withUser(testDb.db, d.userId, (tx) => backToAsIs(tx, d.userId))).toBe(0);
+    expect((await d.state()).ledger.labels[pay]).toEqual({ ...restored, categoryId: d.category("gifts") });
+  });
+
+  test("P43 a category you pick on a row a remap kept takes the kept one off (nothing hidden points at a category); Undo puts it back", async () => {
+    await fresh();
+    const made = await d.ok({ kind: "createCategory", name: "Shows", parentId: null, color: "blue" });
+    const shows = made.entityId;
+    await d.ok({ kind: "mapBankCategory", name: "ENTERTAINMENT", categoryId: shows });
+    const row = await show();
+    expect((await viewOf(row)).labels.categoryId).toBe(shows);
+    await d.ok({ kind: "mapBankCategory", name: "ENTERTAINMENT", categoryId: d.category("concerts") });
+    expect((await d.state()).landed[row]).toBe(shows);
+    const picked = await d.ok({ kind: "setCategory", rowId: row, categoryId: d.category("gifts") });
+    expect((await d.state()).landed[row]).toBeUndefined();
+    // Undo the pick: kept in Shows again, as is.
+    expect((await d.undo(picked.id)).ok).toBe(true);
+    expect((await d.state()).landed[row]).toBe(shows);
+    await d.ok({ kind: "setCategory", rowId: row, categoryId: d.category("gifts") });
+    // Nothing hidden under your label points at Shows (a later undo of Shows itself can't trip over it).
+    expect(Object.values((await d.state()).landed)).not.toContain(shows);
   });
 
   test("P47 a row a remap labeled that you undid a change of, or whose labels moved to its next version, still comes off; an older merge's too", async () => {

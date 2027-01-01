@@ -251,6 +251,19 @@ function withBankCategories(state: TabState): TabState {
 /** `state` with these bank mappings, every row's bank category worked out again from them. */
 export const withBankMap = (state: TabState, bankMap: TabState["bankMap"]): TabState => withBankCategories({ ...state, bankMap });
 
+/**
+ * `state` with nothing kept (`landed`) on a row that has labels of its own: a row counts by its labels, so a kept
+ * category under them would only hide a pointer at a category (one that could later go). Every change keeps it so;
+ * undoing the labels puts what was kept back with them, from the same entry.
+ */
+export function withoutLandedUnderLabels(state: TabState): TabState {
+  const under = Object.keys(state.landed).filter((id) => state.ledger.labels[id] !== undefined);
+  if (under.length === 0) return state;
+  const landed = { ...state.landed };
+  for (const id of under) delete landed[id];
+  return withLanded(state, landed);
+}
+
 /** `state` with these kept categories (`landed`), every row's bank category worked out again from them. */
 export const withLanded = (state: TabState, landed: TabState["landed"]): TabState => withBankCategories({ ...state, landed });
 

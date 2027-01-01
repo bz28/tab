@@ -32,6 +32,13 @@ describe("P47 remapOnly", () => {
     expect(remapOnly([remap, yours, undo, redo])).toEqual(new Set());
   });
 
+  test("P47 undoing Tab putting them back as is makes them yours, whatever merges come later", () => {
+    const remap = ev("mapBankCategory", [set("a")]);
+    const back = ev("backToAsIs", [clear("a")]);
+    const undo = ev("undo", [set("a")], back.id);
+    expect(remapOnly([remap, back, undo, ev("mergeCategory", [edit("a")])])).toEqual(new Set());
+  });
+
   test("P47 labels carried to a row's next version stay whose they were", () => {
     const remap = ev("mapBankCategory", [set("a")]);
     const yours = ev("splitEven", [set("x")]);

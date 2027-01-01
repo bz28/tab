@@ -9,7 +9,7 @@ import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, t
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { letGo, looseSaid } from "./plan-parts";
-import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
+import { deepEqual, diff, keepApart, withoutLandedUnderLabels, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
 
 /** What a change did, in words and in patches. */
@@ -65,6 +65,10 @@ export function invalid(state: TabState): Invalid[] {
   for (const row of state.ledger.rows) {
     const id = effectiveLabels(state.ledger, row).categoryId;
     if (id && !ids.has(id)) problems.push({ key: `row-category-gone:${row.id}`, words: `${row.name} uses a category that's gone` });
+    // Where it landed, kept for a row you never labeled (`landed`): only ever on a row without labels, in a category that's here.
+    const kept = state.landed[row.id];
+    if (row.id in state.landed && state.ledger.labels[row.id] !== undefined) problems.push({ key: `landed-under-labels:${row.id}`, words: `${row.name} keeps a category under labels of its own` });
+    else if (kept && !ids.has(kept)) problems.push({ key: `landed-category-gone:${row.id}`, words: `${row.name} uses a category that's gone` });
   }
   // New rows land where the bank map says, so it only ever points at a category in the picker: never one archived or merged away.
   const byId = new Map(state.categories.map((c) => [c.id, c]));
@@ -232,7 +236,8 @@ function planUnit(state: TabState, unit: readonly Change[], ctx: PlanContext, ti
     if (typeof planned === "string") return planned;
     // What no longer fits lets go, by the one definition every change and Undo share, and the history says so by name.
     const gone = letGo(current, planned.next);
-    const next = withoutEmptyCashPayments(gone.state);
+    // A row you labeled counts by its labels: nothing stays kept under them (`withoutLandedUnderLabels`).
+    const next = withoutLandedUnderLabels(withoutEmptyCashPayments(gone.state));
     const loose = [...planned.loose, ...gone.loose];
     current = next;
     fresh = false;
