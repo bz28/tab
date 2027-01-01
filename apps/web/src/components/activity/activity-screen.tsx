@@ -113,10 +113,15 @@ export function ActivityScreen() {
   }, [filters]);
   const shown = filters;
   const query = filtersToQuery(shown);
-  // The list for these filters, worked out on the server (only the rows drawn so far come): until the list for new
-  // filters is here, the last one stays on screen.
+  // The list for these filters, worked out on the server (only the rows drawn so far come). What's drawn is only ever
+  // the list the header names: until the list for new dates, a view or a filter is here, the list says it's finding
+  // them (never the last list's rows, or its totals, under the new heading). Only while you type a search does the
+  // last list stay, dimmed, so the rows don't blink out at every key; the totals over it wait for the new list (`current`).
   const page = tab.activity;
-  const rows = useMemo(() => (page ? page.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [page, tab]);
+  const current = page && page.query === query ? page : null;
+  const typed = !!page && !current && filtersToQuery({ ...filtersFrom(new URLSearchParams(page.query)), q: filters.q }) === query;
+  const drawnPage = current ?? (typed ? page : null);
+  const rows = useMemo(() => (drawnPage ? drawnPage.ids.flatMap((id) => rowById(tab, id) ?? []) : []), [drawnPage, tab]);
   // The row you picked (a click, J or K, using the panel), by id. An edit that takes it out of the list (a filter
   // it no longer matches) leaves it beside the list, saying Saved with Undo, and J and K go on from where it would
   // sort (`stepFrom`). A row you added follows its next version (`RowBeside`).
@@ -133,7 +138,7 @@ export function ActivityScreen() {
   const focusPicked = useRef<string | null>(null);
   // Years of history are thousands of payments: the server sends a page at a time, the next as you near its end.
   const drawn = rows;
-  const count = page?.count ?? 0;
+  const count = drawnPage?.count ?? 0;
   const more = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const el = more.current;
@@ -245,9 +250,9 @@ export function ActivityScreen() {
   const heading = countedHeading(tab, filters);
   // What every row that matches adds up to (the ledger's totals for exactly those rows, on the server), so a number on
   // Home matches its list.
-  const listed = page?.listed;
+  const listed = current?.listed;
   // What the list covers: its first and last day, with the years when they aren't this one.
-  const span = page?.span ? formatRange(page.span.first, page.span.last, thisYear) : null;
+  const span = current?.span ? formatRange(current.span.first, current.span.last, thisYear) : null;
   // Each filter that's on, by name, and what taking it off leaves.
   const personNameOf = (id: string) => tab.state.ledger.people.find((p) => p.id === id)?.name ?? "Someone";
   const dated = !!(filters.from || filters.to);
@@ -266,7 +271,7 @@ export function ActivityScreen() {
     ...onFilters.map((f) => f.label),
   ].filter(Boolean);
   // The list for other filters is on its way from the server: the header says so, rather than the last list's count.
-  const finding = !!page && page.query !== query;
+  const finding = !!page && !current;
   const summary = [what.length ? what.join(" · ") : heading ? heading.title : "All payments", ...(finding ? ["Finding…"] : [count === 1 ? "1 payment" : `${count} payments`, span])].filter(Boolean).join(" · ");
   const beforeNote = (
     <p data-testid="before-tab-note" className="rounded-xl bg-secondary px-3 py-2 text-caption text-muted-foreground">
@@ -300,7 +305,7 @@ export function ActivityScreen() {
       {heading && (
         <p data-testid="counted-heading" className="-mt-2 text-pretty">
           <span className="font-semibold">
-            {heading.title}: <span data-testid="counted-amount"><Money cents={listed?.[heading.counted] ?? 0} /></span>
+            {heading.title}: <span data-testid="counted-amount">{listed ? <Money cents={listed[heading.counted]} /> : "…"}</span>
           </span>
           <span className="text-muted-foreground"> · {heading.meaning}</span>
         </p>
@@ -376,12 +381,12 @@ export function ActivityScreen() {
               <>
                 <span className="inline-flex items-baseline gap-1">
                   <Term name="yourSpend" label="your spend" />
-                  <span data-testid="list-your-spend" className="font-medium text-foreground"><Money cents={listed?.yourSpend ?? 0} /></span>
+                  <span data-testid="list-your-spend" className="font-medium text-foreground">{listed ? <Money cents={listed.yourSpend} /> : "…"}</span>
                 </span>
                 <span aria-hidden>·</span>
                 <span className="inline-flex items-baseline gap-1">
                   <Term name="totalPaid" label="total paid" />
-                  <span data-testid="list-total-paid" className="font-medium text-foreground"><Money cents={listed?.totalPaid ?? 0} /></span>
+                  <span data-testid="list-total-paid" className="font-medium text-foreground">{listed ? <Money cents={listed.totalPaid} /> : "…"}</span>
                 </span>
               </>
             )}
@@ -430,14 +435,23 @@ export function ActivityScreen() {
         >
           <p>They show up here as your banks send them. If a login needs reconnecting, Accounts says so.</p>
         </EmptyState>
-      ) : !page || count === 0 ? (
+      ) : page && !drawnPage ? (
+        // The list for new dates, a view or a filter is on its way: say so, never the last list's rows under the new heading.
+        <div data-testid="finding-rows" role="status" aria-busy="true" className="flex flex-col gap-2 py-2">
+          <span className="sr-only">Finding payments…</span>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <div key={i} aria-hidden className="h-14 animate-pulse rounded-xl bg-secondary motion-reduce:animate-none" />
+          ))}
+        </div>
+      ) : !drawnPage || count === 0 ? (
         <EmptyState title="Nothing matches">
           <p>Try another search, or clear the filters.</p>
         </EmptyState>
       ) : (
+        <div aria-busy={!current} className={cn("transition-opacity duration-150", !current && "opacity-60")}>
         <ActivityList
           tab={tab}
-          page={page}
+          page={drawnPage}
           drawn={drawn}
           selected={selected}
           besideId={laptop ? besideId : null}
@@ -450,8 +464,9 @@ export function ActivityScreen() {
           startNote={beforeNote}
           listRef={listRef}
         />
+        </div>
       )}
-      {page && drawn.length < count && (
+      {current && drawn.length < count && (
         <div ref={more} data-testid="more-rows" className="py-4 text-center text-caption text-muted-foreground">
           Showing {drawn.length} of {count}…
         </div>
