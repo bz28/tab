@@ -138,8 +138,8 @@ test("T13 T15 an amount and the order are yours to pick in Filters: at least $10
   await expect(page.getByTestId("month-header")).toHaveCount(0);
   const first = page.getByTestId("activity-row").first();
   await expect(first).toHaveAttribute("data-row-id", new RegExp(`^(${december.rows["card-payment-in"]}|${december.rows["card-payment-out"]})$`));
-  if (isPhone(testInfo)) await expect(first.getByTestId("row-facts-date")).toHaveText(/^Dec 22(, 2026)?$/);
-  else await expect(first.getByTestId("row-date")).toHaveText(/^Dec 22(, 2026)?$/);
+  if (isPhone(testInfo)) await expect(first.getByTestId("row-facts-date")).toHaveText("Dec 22");
+  else await expect(first.getByTestId("row-date")).toHaveText("Dec 22");
   await expect(row(page, december.rows["whole-foods"])).toHaveCount(0);
   await screenshot(page, testInfo, "T15-biggest-first", { fullPage: false });
   // One tap puts the list back in date order, keeping the amount.
