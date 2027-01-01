@@ -18,6 +18,7 @@ import {
   leftOnPayment,
   linkToPerson,
   linkToShares,
+  madeShare,
   ME,
   NEW_YORK,
   notMine,
@@ -37,6 +38,7 @@ import {
   settledOn,
   splitCustom,
   splitEven,
+  takeBack,
   trimSettlements,
   unlink,
   unsettle,
@@ -85,7 +87,18 @@ export type Change =
    * A row's type. A row paired as the same money keeps its pair (and so stays a Transfer) unless `unpair`:
    * then the pair goes in the same change (one history entry, one Undo), as Unpair would.
    */
-  | { kind: "setType"; rowId: RowId; type: RowType; unpair?: boolean | undefined }
+  | {
+      kind: "setType";
+      rowId: RowId;
+      type: RowType;
+      unpair?: boolean | undefined;
+      /**
+       * Money in that stops being a Payback loses its links. Those that made someone's share ("What did Sam pay you back
+       * for?") take that share off too when this says so ("They weren't in these"), as Unlink's `takeShare` does; else the
+       * shares stay, owed. In the same change, one Undo.
+       */
+      takeShares?: boolean | undefined;
+    }
   | { kind: "setCategory"; rowId: RowId; categoryId: CategoryId | null }
   | { kind: "setNote"; rowId: RowId; note: string }
   | { kind: "review"; rowId: RowId }
@@ -102,7 +115,11 @@ export type Change =
   /** `sender`: who you said sent it ("Who is this?" on money in): their shares are the picks, and the payment's name is remembered as them. */
   | { kind: "link"; paymentRowId: RowId; picks: Pick[]; sender?: PersonId | undefined }
   | { kind: "linkToPerson"; paymentRowId: RowId; person: PersonId; amount?: Cents | undefined }
-  | { kind: "unlink"; paymentRowId: RowId; share: ShareRef }
+  /**
+   * Take a link off. `takeShare`: the link made the share it pays ("What did Sam pay you back for?" put Sam on the
+   * purchase), and Sam wasn't in it: the share goes too, in the same change (`takeBack`). Without it the share stays.
+   */
+  | { kind: "unlink"; paymentRowId: RowId; share: ShareRef; takeShare?: boolean | undefined }
   | { kind: "paidInCash"; share: ShareRef; amount?: Cents | undefined }
   | { kind: "onMe"; share: ShareRef; amount?: Cents | undefined }
   | { kind: "unsettle"; settlement: "cash" | "onMe"; share: ShareRef }
@@ -354,9 +371,10 @@ const typeFits = (type: RowType, row: { amount: Cents; added?: Row["added"] }) =
  * A row gets a new type. What no longer fits comes loose and is flagged:
  * links from money in that's no longer a Payback, settlements on a purchase
  * that's no longer Spending, and refunds of it. A refund that stops being one
- * goes back to just you.
+ * goes back to just you. `ownLinksSaid`: you changed the type yourself on a screen that said, before you saved, that
+ * its links come off (the row screen's type question), so they're taken off, not flagged as come loose.
  */
-function retypeRow(state: TabState, rowId: RowId, type: RowType): { state: TabState; loose: Loose[] } {
+function retypeRow(state: TabState, rowId: RowId, type: RowType, ownLinksSaid = false): { state: TabState; loose: Loose[] } {
   const ledger = state.ledger;
   const row = findRow(ledger, rowId);
   if (!row) return { state, loose: [] };
@@ -370,7 +388,7 @@ function retypeRow(state: TabState, rowId: RowId, type: RowType): { state: TabSt
   const looseRefunds: { rowId: RowId; of: RowId }[] = [];
   if (type !== "Payback") {
     const isLink = (s: Settlement) => s.kind === "link" && s.paymentRowId === rowId;
-    looseSettlements.push(...next.settlements.filter(isLink));
+    if (!ownLinksSaid) looseSettlements.push(...next.settlements.filter(isLink));
     next = { ...next, settlements: next.settlements.filter((s) => !isLink(s)) };
   }
   if (labels.type === "Spending" && type !== "Spending") {
@@ -417,6 +435,27 @@ function clearLooseFor(state: TabState, shares: ShareRef[]): TabState {
     if (kept.length) loose[rowId] = kept;
   }
   return changed ? { ...state, loose } : state;
+}
+
+/**
+ * "They weren't in this": a link comes off with the share it made (`takeBack`), and whatever else had settled that
+ * share comes loose and is flagged. The purchase changed, so it's reviewed. "Sam Park taken off Pietro's Pizzeria".
+ */
+function takeBackShare(state: TabState, paymentRowId: RowId, share: { rowId: RowId; person: PersonId }): { state: TabState; words: string; loose: Loose[] } | string {
+  const result = takeBack(state.ledger, paymentRowId, share);
+  if (!result.ok) return fail(result.error);
+  const flagged = flagLoose(withLedger(state, result.value.ledger), result.value.loose);
+  const row = findRow(state.ledger, share.rowId);
+  return { state: markReviewed(flagged.state, share.rowId), words: `${personName(state, share.person)} taken off ${row?.name ?? "the purchase"}`, loose: flagged.loose };
+}
+
+/** The links from a payment that made the share they pay (`madeShare`): what "They weren't in this" would take off with them. */
+export function madeShares(state: { ledger: Ledger }, paymentRowId: RowId): { rowId: RowId; person: PersonId; amount: Cents }[] {
+  return state.ledger.settlements.flatMap((s) =>
+    s.kind === "link" && s.paymentRowId === paymentRowId && "rowId" in s.share && madeShare(state.ledger, paymentRowId, s.share)
+      ? [{ rowId: s.share.rowId, person: s.share.person, amount: s.amount }]
+      : [],
+  );
 }
 
 /** A change to how one share ended (cash, on me), through the ledger. */
@@ -471,8 +510,29 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         from = planned.next;
         unpaired = `, unpaired from ${other?.name ?? "its pair"}`;
       }
-      const retyped = retypeRow(clearLoose(from, row.id), row.id, change.type);
-      return { next: markReviewed(retyped.state, row.id), what: "Type", before, after: `${change.type}${unpaired}`, entityId: row.id, rowId: row.id, loose: retyped.loose };
+      // Its links come off (it's no longer a payback): "They weren't in these" takes the shares they made off first.
+      let taken = "";
+      const loose: Loose[] = [];
+      if (change.takeShares && change.type !== "Payback") {
+        for (const made of madeShares(from, row.id)) {
+          const out = takeBackShare(from, row.id, made);
+          if (typeof out === "string") return out;
+          from = out.state;
+          loose.push(...out.loose);
+          taken += `, ${out.words}`;
+        }
+      }
+      // You're changing it yourself, on a screen that says first what happens to its links: they come off, said, not flagged.
+      const retyped = retypeRow(clearLoose(from, row.id), row.id, change.type, ctx.who === "user");
+      return {
+        next: markReviewed(retyped.state, row.id),
+        what: "Type",
+        before,
+        after: `${change.type}${unpaired}${taken}`,
+        entityId: row.id,
+        rowId: row.id,
+        loose: [...loose, ...retyped.loose],
+      };
     }
     case "setCategory": {
       const row = editableRow(state, change.rowId);
@@ -578,10 +638,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       return { next, what: "Linked", before: `${signedMoney(row.amount)} from ${row.name}`, after: pieces, entityId: row.id, rowId: row.id, loose: [] };
     }
     case "unlink": {
-      const exists = ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === change.paymentRowId && sameRef(s.share, change.share));
-      if (!exists) return "That link isn't here";
-      const next = withLedger(state, unlink(ledger, change.paymentRowId, change.share));
-      return { next, what: "Unlinked", before: refWords(state, change.share), after: "open again", entityId: change.paymentRowId, rowId: change.paymentRowId, loose: [] };
+      const link = ledger.settlements.find((s) => s.kind === "link" && s.paymentRowId === change.paymentRowId && sameRef(s.share, change.share));
+      if (!link) return "That link isn't here";
+      const before = refWords(state, change.share, link.amount);
+      if (!change.takeShare) {
+        const next = withLedger(state, unlink(ledger, change.paymentRowId, change.share));
+        return { next, what: "Unlinked", before, after: "open again", entityId: change.paymentRowId, rowId: change.paymentRowId, loose: [] };
+      }
+      if (!("rowId" in change.share)) return "A starting balance stays: just unlink it";
+      const taken = takeBackShare(state, change.paymentRowId, change.share);
+      if (typeof taken === "string") return taken;
+      return { next: taken.state, what: "Unlinked", before, after: taken.words, entityId: change.paymentRowId, rowId: change.paymentRowId, loose: taken.loose };
     }
     case "paidInCash":
     case "onMe": {

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { Change, ChangeKind } from "@/lib/labels/changes";
+import type { Change } from "@/lib/labels/changes";
+import { sendChange } from "@/lib/tab/change-actions";
 import type { Preview } from "@/lib/labels/sheets";
 import * as actions from "@/lib/server/labels/actions";
 import type { ChangeResult } from "@/lib/server/labels/write-path";
@@ -45,39 +46,6 @@ export interface Notice {
   /** The history entry Undo puts back. */
   undo?: string;
 }
-
-/** The server action (the one write path) for each change the sheets make. */
-const actionFor: { [K in ChangeKind]?: (input: Omit<Extract<Change, { kind: K }>, "kind">) => Promise<ChangeResult> } = {
-  splitEven: actions.splitEven,
-  splitCustom: actions.splitCustom,
-  justMe: actions.justMe,
-  notMine: actions.notMine,
-  removePerson: actions.removePerson,
-  createPerson: actions.createPerson,
-  link: actions.link,
-  linkToPerson: actions.linkToPerson,
-  unlink: actions.unlink,
-  paidInCash: actions.paidInCash,
-  onMe: actions.onMe,
-  unsettle: actions.unsettle,
-  setRestIsIncome: actions.setRestIsIncome,
-  notPayback: actions.notPayback,
-  paidBackFor: actions.paidBackFor,
-  refund: actions.refund,
-  setType: actions.setType,
-  pairTransfer: actions.pairTransfer,
-  unpair: actions.unpair,
-  // People
-  renamePerson: actions.renamePerson,
-  forgetName: actions.forgetName,
-  setVenmoHandle: actions.setVenmoHandle,
-  setStartingBalance: actions.setStartingBalance,
-  paidAnotherWay: actions.paidAnotherWay,
-  removeCashPayment: actions.removeCashPayment,
-  deletePerson: actions.deletePerson,
-  // "It's handled" on one loose flag.
-  dismissLoose: actions.dismissLoose,
-};
 
 /**
  * Saves a change through its server action, then reads the page again from
@@ -120,11 +88,7 @@ export function useSave() {
     }
   };
 
-  const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => {
-    const { kind, ...input } = change;
-    const action = actionFor[kind] as ((input: unknown) => Promise<ChangeResult>) | undefined;
-    return send(() => (action ? action(input) : Promise.resolve({ ok: false, error: "The sheets can't make that change" } as const)), words, errorHere);
-  };
+  const save = (change: Change, words: string, { errorHere = false }: { errorHere?: boolean } = {}) => send(() => sendChange(change), words, errorHere);
   const undo = (entryId: string) => send(() => actions.undo(entryId), "Undone");
 
   // What a save did shows once the saved sheet is on screen, so it never describes a page still catching up.

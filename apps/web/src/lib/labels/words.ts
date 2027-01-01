@@ -62,6 +62,8 @@ export function ledgerErrorWords(error: LedgerError): string {
       return "Pick a purchase: money out that's spending";
     case "more-than-yours":
       return `That's ${money(error.over)} more than your part of that purchase`;
+    case "not-made-by":
+      return "That share wasn't added by this payment, so it stays: just unlink it";
   }
 }
 

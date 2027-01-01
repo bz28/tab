@@ -22,7 +22,7 @@ const loose = z.union([
 ]);
 
 const change = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType, unpair: z.boolean().optional() }),
+  z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType, unpair: z.boolean().optional(), takeShares: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
   z.strictObject({ kind: z.literal("setNote"), rowId: id, note: z.string().max(2000) }),
   z.strictObject({ kind: z.literal("review"), rowId: id }),
@@ -36,7 +36,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("carryOver"), fromRowId: id, toRowId: id }),
   z.strictObject({ kind: z.literal("link"), paymentRowId: id, picks: z.array(z.strictObject({ share: shareRef, amount: cents.optional() })).min(1).max(100), sender: id.optional() }),
   z.strictObject({ kind: z.literal("linkToPerson"), paymentRowId: id, person: id, amount: cents.optional() }),
-  z.strictObject({ kind: z.literal("unlink"), paymentRowId: id, share: shareRef }),
+  z.strictObject({ kind: z.literal("unlink"), paymentRowId: id, share: shareRef, takeShare: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("paidInCash"), share: shareRef, amount: cents.optional() }),
   z.strictObject({ kind: z.literal("onMe"), share: shareRef, amount: cents.optional() }),
   z.strictObject({ kind: z.literal("unsettle"), settlement: z.enum(["cash", "onMe"]), share: shareRef }),

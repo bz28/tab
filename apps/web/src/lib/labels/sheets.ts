@@ -11,6 +11,7 @@ import {
   findRow,
   leftOnPayment,
   localDate,
+  madeShare,
   ME,
   NEW_YORK,
   openOn,
@@ -61,7 +62,8 @@ export interface RowLine {
 
 /** How a share was settled, one piece at a time. */
 export type SettlementLine =
-  | { kind: "link"; amount: Cents; payment: RowLine }
+  /** `made`: this payment's payback made the share (`Share.madeBy`), so unlinking it asks whether they were in it. */
+  | { kind: "link"; amount: Cents; payment: RowLine; made: boolean }
   /** `paidBy`: a piece of a payment another way (how they paid, and that payment's id), changed on the person's page. */
   | { kind: "cash"; amount: Cents; paidBy?: { id: string; how: string } }
   | { kind: "onMe"; amount: Cents };
@@ -109,8 +111,8 @@ export interface RowSheet {
   /** Money in that can pay shares back (`canPayBack`, and not paired as the same money): a transfer from before your start date can, by hand. */
   canPayBack: boolean;
   restIsIncome: boolean;
-  /** Money in: the shares it's linked to. */
-  linkedTo: { share: ShareRef; name: string; what: string; amount: Cents }[];
+  /** Money in: the shares it's linked to (`made`: its payback made that share). */
+  linkedTo: { share: ShareRef; name: string; what: string; amount: Cents; made: boolean }[];
   /** What came loose from this row (or from a share on it) and waits for you. */
   loose: LooseLine[];
 }
@@ -139,7 +141,7 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
       }
       if (s.kind !== "link") return [{ kind: s.kind, amount: s.amount }];
       const payment = findRow(state.ledger, s.paymentRowId);
-      return payment ? [{ kind: "link", amount: s.amount, payment: rowLine(state, payment as SourceRow) }] : [];
+      return payment ? [{ kind: "link", amount: s.amount, payment: rowLine(state, payment as SourceRow), made: madeShare(state.ledger, s.paymentRowId, s.share) }] : [];
     });
 }
 
@@ -221,6 +223,7 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
       name: personName(state, startingPerson(state, s.share) ?? ""),
       what: shareWhat(state, s.share),
       amount: s.amount,
+      made: madeShare(ledger, s.paymentRowId, s.share),
     })),
     loose: loose.map((item) => {
       const on = paymentOfLoose(state, item) ?? rowId;
@@ -347,7 +350,8 @@ export function shareSheet(state: TabState, rowId: RowId, person: PersonId): Sha
 export type PersonItem =
   | { kind: "share"; key: string; date: LocalDate; row: RowLine; amount: Cents; open: Cents }
   | { kind: "startingBalance"; key: string; date: LocalDate; amount: Cents; open: Cents }
-  | { kind: "link"; key: string; date: LocalDate; payment: RowLine; what: string; amount: Cents }
+  /** `made`: the payment's payback made the share it pays, so Unlink asks whether they were in it. */
+  | { kind: "link"; key: string; date: LocalDate; payment: RowLine; what: string; amount: Cents; share: ShareRef; made: boolean }
   | { kind: "cash" | "onMe"; key: string; date: LocalDate; what: string; rowId: RowId | null; amount: Cents }
   /** Paid back another way (cash, or how you said): one line however many shares it covered. */
   | { kind: "cashPayment"; key: string; date: LocalDate; payment: CashPayment; what: string[]; shares: ShareRef[]; amount: Cents };
@@ -406,7 +410,7 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
     }
     if (s.kind === "link") {
       const payment = findRow(ledger, s.paymentRowId) as SourceRow | undefined;
-      if (payment) items.push({ kind: "link", key: `link:${i}`, date: purchaseDate(payment, NEW_YORK), payment: rowLine(state, payment), what, amount: s.amount });
+      if (payment) items.push({ kind: "link", key: `link:${i}`, date: purchaseDate(payment, NEW_YORK), payment: rowLine(state, payment), what, amount: s.amount, share: s.share, made: madeShare(ledger, s.paymentRowId, s.share) });
       return;
     }
     const rowId = "rowId" in s.share ? s.share.rowId : null;
