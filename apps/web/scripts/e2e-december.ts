@@ -25,7 +25,7 @@
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
  * has a category with subcategories to open (Y8–Y10).
  * `--amex` connects a second bank with a long name, American Express (Amex Gold Card ··1008), with one Restaurants
- * dinner on it, Carbone −$186.40 (Dec 30), still in To review: where a list's short name and the card's category
+ * dinner on it, Don Angie −$186.40 (Dec 30), still in To review: where a list's short name and the card's category
  * pill must never be cut (T19, W13).
  */
 import { createDb, encryptToken, schema as s, withUser } from "@tab/db";
@@ -179,17 +179,18 @@ try {
             userId: user.id,
             accountId: gold?.id ?? "",
             provider: "fixture",
-            providerTransactionId: "amex-carbone",
+            providerTransactionId: "amex-don-angie",
             amountCents: -18640,
             currency: "USD",
             postedDate: "2026-12-30",
             pending: false,
-            merchant: "Carbone",
-            bankCategory: "Restaurants",
-            raw: { fixture: true, name: "Carbone" },
+            merchant: "Don Angie",
+            // The bank's words as the made-up December's own rows have them, so it lands in Restaurants.
+            bankCategory: "RESTAURANTS",
+            raw: { fixture: true, name: "Don Angie" },
           })
           .returning({ id: s.transactions.id });
-        ids.rows["amex-carbone"] = dinner?.id ?? "";
+        ids.rows["amex-don-angie"] = dinner?.id ?? "";
       });
     }
     const reviewed = process.argv.indexOf("--reviewed");

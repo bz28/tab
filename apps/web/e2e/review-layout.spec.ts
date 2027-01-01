@@ -137,8 +137,8 @@ test("W11 More options for this payment goes back to To review, to the same card
 
 test("W13 T19 a Restaurants card at American Express: the category whole, bank's guess under it on a phone, the account short", async ({ page, workerEmail }, testInfo) => {
   const amex = JSON.parse((await runDecember(workerEmail, "--amex")).stdout) as DecemberIds;
-  await open(page, `/review?row=${amex.rows["amex-carbone"]}`);
-  await expect(card(page).getByRole("heading", { name: "Carbone" })).toBeVisible();
+  await open(page, `/review?row=${amex.rows["amex-don-angie"]}`);
+  await expect(card(page).getByRole("heading", { name: "Don Angie" })).toBeVisible();
   await expect(card(page).locator("h2 + p")).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), Dec 30 · Amex ··1008$/);
   const name = page.getByTestId("card-category-name");
   const note = page.getByTestId("card-category-note");

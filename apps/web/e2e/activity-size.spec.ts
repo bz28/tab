@@ -41,7 +41,7 @@ test("T13 T19 at 1440px the table takes the width beside the panel: an Account c
   await expect(row(page, amex.rows["tickets"]).getByTestId("row-account-column")).toHaveText("Chase ··4821");
   await expect(row(page, amex.rows["venmo-jordan-gift"]).getByTestId("row-account-column")).toHaveText("Venmo");
   // T19: a bank with a long name (American Express) by the name people call it, whole.
-  await expect(row(page, amex.rows["amex-carbone"]).getByTestId("row-account-column")).toHaveText("Amex ··1008");
+  await expect(row(page, amex.rows["amex-don-angie"]).getByTestId("row-account-column")).toHaveText("Amex ··1008");
   expect(await cutTexts(page, '[data-testid="row-account-column"], [data-testid="row-kind-column"] .truncate, [data-testid="row-people-column"]')).toEqual([]);
   await screenshot(page, testInfo, "T13-activity-1440", { fullPage: false });
 });
@@ -172,6 +172,6 @@ test("T19 on a phone, an Amex row names its bank short, after what it is", async
   test.skip(!isPhone(testInfo), "a phone's line under the name");
   const amex = JSON.parse((await runDecember(workerEmail, "--amex")).stdout) as { rows: Record<string, string> };
   await open(page, "/activity");
-  await expect(row(page, amex.rows["amex-carbone"]).getByTestId("row-facts").locator(":scope > [data-testid]")).toHaveText(["Restaurants", "Amex ··1008"]);
+  await expect(row(page, amex.rows["amex-don-angie"]).getByTestId("row-facts").locator(":scope > [data-testid]")).toHaveText(["Restaurants", "Amex ··1008"]);
   expect(await cutTexts(page, '[data-testid="row-kind"] .truncate')).toEqual([]);
 });
