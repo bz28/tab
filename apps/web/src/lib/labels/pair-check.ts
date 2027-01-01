@@ -1,6 +1,8 @@
-import { daysBetween, NEW_YORK, purchaseDate, type Instant, type Row, type RowId } from "@tab/ledger";
+import type { Instant, Row, RowId } from "@tab/ledger";
 
-import type { PairAmounts, TabState } from "./state";
+import { couldPostAs } from "@/lib/server/plaid/pending-match";
+
+import type { PairAmounts, SourceRow, TabState } from "./state";
 
 /**
  * How long a pair you made on a pending row the bank dropped waits for its posted row before Tab asks (D15): a
@@ -20,22 +22,41 @@ export function waitsForPosted(hidden: Row, counted: Row): boolean {
   return (hidden.removed === true || counted.removed === true) && waits(hidden) && waits(counted);
 }
 
-/** Plaid: a pending transaction posts "typically … one to five business days", "up to fourteen days in rare situations". */
-const POSTED_WITHIN_DAYS = 14;
+/** A dropped side of a pair that waits: the pending row the bank dropped, and the side still here. */
+function waitingSides(h: RowId, c: RowId, rows: ReadonlyMap<RowId, SourceRow>): { gone: SourceRow; live: SourceRow } | null {
+  const hidden = rows.get(h);
+  const counted = rows.get(c);
+  if (!hidden || !counted || !waitsForPosted(hidden, counted) || (hidden.removed && counted.removed)) return null;
+  return hidden.removed ? { gone: hidden, live: counted } : { gone: counted, live: hidden };
+}
+
+/** A row's day as the pending rule reads it: when you bought it if the bank says, else when it posted. */
+const ruleDay = (r: SourceRow) => r.authorizedDate ?? r.postedDate;
 
 /**
- * Whether a posted row already here could be what a pending row the bank dropped became, whether or not the pending
- * rule can tell (it needs the same merchant words, a day or five, and an amount up to a tip more): a current posted row
- * on the same account, the same way, from its day to 14 days after. While one is, the dropped row's money may already
- * count there, so Tab doesn't hand it to another row too (`turnPair`, D15): it waits, as it would for the pick (E4).
+ * Posted rows already here that a pending row you paired, and the bank dropped, could have posted as (D15): posted row →
+ * the dropped rows it could be. Derived on every read, like ties. A candidate passes the pending rule's own test
+ * (`couldPostAs`: the same account, 0 to 5 days after, the pending amount up to a tip more), whatever its words, and
+ * isn't in a pair, isn't a row you added, and isn't one you said it isn't (`apart`). A posted row the sync carried the
+ * pending row's labels to took its place in the pair, so the dropped row isn't waiting any more. While one is open,
+ * both count (as a tie leaves both counting until you pick), each marked (`countsTwice`), and To review asks on the
+ * posted row: it posted as this one (`postedAs`), or not this one (`notPostedAs`).
  */
-export function mayHavePosted(rows: readonly Row[], dropped: Row): boolean {
-  const day = purchaseDate(dropped, NEW_YORK);
-  return rows.some((r) => {
-    if (r.id === dropped.id || r.accountId !== dropped.accountId || r.pending || r.removed || r.amount * dropped.amount <= 0) return false;
-    const after = daysBetween(day, purchaseDate(r, NEW_YORK));
-    return after >= 0 && after <= POSTED_WITHIN_DAYS;
-  });
+export function postedCandidates(state: TabState): Record<RowId, RowId[]> {
+  const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
+  const paired = new Set([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
+  const out: Record<RowId, RowId[]> = {};
+  for (const [h, c] of Object.entries(state.pairs)) {
+    const gone = waitingSides(h, c, rows)?.gone;
+    if (!gone?.accountId) continue;
+    for (const p of state.ledger.rows) {
+      if (p.pending || p.removed || p.added || !p.accountId || paired.has(p.id)) continue;
+      if (state.apart[gone.id]?.includes(p.id) || state.apart[p.id]?.includes(gone.id)) continue;
+      const as = (r: SourceRow) => ({ accountId: r.accountId ?? "", day: ruleDay(r), amountCents: r.amount });
+      if (couldPostAs(as(gone), as(p))) out[p.id] = [...(out[p.id] ?? []), gone.id];
+    }
+  }
+  return out;
 }
 
 /** A question about a pair: its two amounts now, the pair it's about, and, when that's the question, the side the bank dropped. */
@@ -59,6 +80,7 @@ export interface PairCheck extends PairAmounts {
  */
 export function pairQuestions(state: TabState): Record<RowId, PairCheck> {
   const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
+  const posted = new Set(Object.values(postedCandidates(state)).flat());
   const checks: Record<RowId, PairCheck> = {};
   for (const [h, c] of Object.entries(state.pairs)) {
     const hidden = rows.get(h);
@@ -68,14 +90,13 @@ export function pairQuestions(state: TabState): Record<RowId, PairCheck> {
     const kept = state.pairKept[h];
     const amounts = { hiddenRowId: h, hidden: hidden.amount, counted: counted.amount };
     if (hidden.removed || counted.removed) {
-      // Only a pair that waits on a pending side the bank dropped (a pair you made; Tab's come apart at the sync). A
-      // posted row the bank took back is the pairing run's to sort out.
-      // Asked on the side still here: with both sides dropped, there's none to ask on, and nothing counts either way.
-      if (!waitsForPosted(hidden, counted) || (hidden.removed && counted.removed) || kept?.dropped) continue;
-      const gone = hidden.removed ? hidden : counted;
-      const live = gone === hidden ? counted : hidden;
-      if (!gone.removedAt) continue;
-      checks[live.id] = { ...amounts, dropped: { rowId: gone.id, at: gone.removedAt } };
+      // Only a pair that waits on a pending side the bank dropped (a pair you made; Tab's come apart at the sync), asked
+      // on the side still here: with both sides dropped there's none to ask on. A posted row the bank took back is the
+      // pairing run's to sort out. While a posted row here could be what it became, that's asked instead, at once.
+      const sides = waitingSides(h, c, rows);
+      const at = sides?.gone.removedAt;
+      if (!sides || !at || kept?.dropped || posted.has(sides.gone.id)) continue;
+      checks[sides.live.id] = { ...amounts, dropped: { rowId: sides.gone.id, at } };
       continue;
     }
     if (Math.abs(hidden.amount) === Math.abs(counted.amount)) continue;
@@ -92,4 +113,38 @@ export function pairQuestions(state: TabState): Record<RowId, PairCheck> {
 export function pairChecks(state: TabState, now: Instant): Record<RowId, PairCheck> {
   const today = Date.parse(now);
   return Object.fromEntries(Object.entries(pairQuestions(state)).filter(([, q]) => !q.dropped || today - Date.parse(q.dropped.at) >= DROPPED_WAIT_MS));
+}
+
+/**
+ * Rows that count on both sides of a question until you answer it, so the double is never silent (D15, as a tie
+ * leaves both counting): every row of a tie, and of a question about what a dropped pending row posted as (`posted`:
+ * posted row → dropped rows it could be, this PR's and the pending pick's, E4) the posted row and the side still here of
+ * the pair the dropped row waits in. Each shows the same mark ("counts twice?").
+ */
+export function countsTwice(state: TabState, posted: Record<RowId, readonly RowId[]>): Set<RowId> {
+  const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
+  const out = new Set<RowId>();
+  for (const [rowId, matches] of Object.entries(state.ties)) [rowId, ...matches].forEach((id) => out.add(id));
+  const liveOf = new Map<RowId, RowId>();
+  for (const [h, c] of Object.entries(state.pairs)) {
+    const sides = waitingSides(h, c, rows);
+    if (sides) liveOf.set(sides.gone.id, sides.live.id);
+  }
+  for (const [p, dropped] of Object.entries(posted)) {
+    const lives = dropped.flatMap((d) => liveOf.get(d) ?? []);
+    if (lives.length === 0) continue;
+    out.add(p);
+    lives.forEach((id) => out.add(id));
+  }
+  return out;
+}
+
+/** The rows a posted-as question reads (`postedCandidates`): posted row → the dropped rows it could be and the side still here of each one's pair, so a screen's slice holds the whole question. */
+export function postedRows(state: TabState, posted: Record<RowId, readonly RowId[]>): Record<RowId, RowId[]> {
+  const partner = new Map<RowId, RowId>();
+  for (const [h, c] of Object.entries(state.pairs)) {
+    partner.set(h, c);
+    partner.set(c, h);
+  }
+  return Object.fromEntries(Object.entries(posted).map(([p, dropped]) => [p, dropped.flatMap((d) => [d, ...(partner.has(d) ? [partner.get(d) as RowId] : [])])]));
 }

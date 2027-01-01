@@ -93,6 +93,7 @@ Tests: G1, G3–G10, G13 (screen parts), the "counts as reviewed" half of G11 (i
 | Pick the match | ![](design/transfer-tie-phone.png) | ![](design/transfer-tie-laptop.png) |
 | Still the same money? (D14) | ![](design/pair-check-review-phone.png) | ![](design/pair-check-row-laptop.png) |
 | Still the same money? Its pending side never went through (D15) | ![](design/pair-dropped-review-phone.png) | ![](design/pair-dropped-row-laptop.png) |
+| Did it post as this one? (D15) | ![](design/posted-as-review-phone.png) | ![](design/posted-as-row-laptop.png) |
 | The same, dark (D15) | ![](design/pair-dropped-review-dark-phone.png) | ![](design/pair-dropped-review-dark-laptop.png) |
 | A row | ![](design/row-split-phone.png) | ![](design/row-split-laptop.png) |
 | A row, after a change | ![](design/row-detail-phone.png) | ![](design/row-detail-laptop.png) |

@@ -167,6 +167,8 @@ export function badgesOf(view: RowView): RowBadgeKind[] {
   const badges: RowBadgeKind[] = [];
   const { labels, row } = view;
   if (row.pending) badges.push({ kind: "pending" });
+  // Counted here and on another row until you answer (a tie, or what a dropped pending row posted as): never silent.
+  if (view.countsTwice) badges.push({ kind: "countsTwice" });
   // The same money as another row (a pair): listed, so the list matches the bank, and out of every total.
   if (view.hidden) badges.push({ kind: "sameMoney", text: view.sameAs ? sameMoneyWords(view.sameAs).short : "same money" });
   if (labels.type === "Transfer") badges.push({ kind: "transfer" });

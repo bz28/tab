@@ -10,6 +10,7 @@ import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { RowDraft } from "@/components/activity/row-draft";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNotices } from "@/components/activity/row-sections";
 import { PairCheckCard } from "@/components/activity/pair-check-card";
+import { PostedAsCard } from "@/components/activity/posted-as-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { LinksOff, typeEffects } from "@/components/links/links-off";
 import { HistoryList } from "@/components/history-list";
@@ -169,11 +170,12 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       {view.tie && <TieCard rowId={row.id} />}
       {view.pendingPick && <PendingPickCard rowId={row.id} />}
       {view.pairCheck && <PairCheckCard rowId={row.id} onChange={change} />}
+      {view.postedAs && <PostedAsCard rowId={row.id} onChange={change} />}
 
       {/* Your answer from To review, not saved yet: said here, with Save and Discard, instead of "until you say". */}
       {draft && <RowDraft tab={tab} store={store} draft={draft} say={say} fail={fail} />}
 
-      {!draft && view.toReview && !view.tie && !view.pendingPick && !view.pairCheck && (
+      {!draft && view.toReview && !view.tie && !view.pendingPick && !view.postedAs && !view.pairCheck && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-attention-soft/70 p-4">
           <p className="text-caption">
             <span className="font-medium">In <Term name="toReview" />.</span>{" "}

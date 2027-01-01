@@ -25,7 +25,15 @@ const daysBetween = (from: string, to: string) => (Date.parse(`${to}T00:00:00Z`)
 const sameMerchant = (a: string | null, b: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 export function matches(pending: MatchRow, posted: MatchRow): boolean {
-  if (pending.accountId !== posted.accountId || !sameMerchant(pending.merchant, posted.merchant)) return false;
+  return sameMerchant(pending.merchant, posted.merchant) && couldPostAs(pending, posted);
+}
+
+/**
+ * The rule's test without the merchant's words: the same account, 0 to 5 days after, the same way, the pending amount
+ * up to 35% more. What a pending row you paired could have posted as when the bank's words changed on the way (D15).
+ */
+export function couldPostAs(pending: Omit<MatchRow, "merchant" | "id">, posted: Omit<MatchRow, "merchant" | "id">): boolean {
+  if (pending.accountId !== posted.accountId) return false;
   const days = daysBetween(pending.day, posted.day);
   if (days < 0 || days > 5) return false;
   if (pending.amountCents === 0 || Math.sign(pending.amountCents) !== Math.sign(posted.amountCents)) return false;

@@ -23,6 +23,8 @@
  * `--pair-dropped` adds Jordan's −$21.00 Venmo for ramen (Dec 18) and Chase's pending VENMO PAYMENT −$21.00 that funded it,
  * paired by hand through the write path; then the bank drops the Chase row on Dec 20 and nothing posts: eleven days
  * later, on the fixed today, the Venmo asks "Still the same money?" because the pending side never went through (D15).
+ * `--pair-posted` is `--pair-dropped` plus Chase posting VENMO *JORDAN LEE −$21.00 on Dec 19, naming nothing: a row the
+ * dropped one could have posted as, so it asks "Did it post as this one?" at once, both rows marked as counting twice (D15).
  * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
@@ -142,7 +144,7 @@ try {
         ids.rows["chase-venmo-sushi"] = next.id;
       });
     }
-    if (process.argv.includes("--pair-dropped")) {
+    if (process.argv.includes("--pair-dropped") || process.argv.includes("--pair-posted")) {
       const arrive = (id: string, account: string, pending: boolean, merchant: string) => ({
         userId: user.id,
         accountId: ids.accounts[account] ?? "",
@@ -168,6 +170,14 @@ try {
         .update(s.transactions)
         .set({ removed: true, removedAt: "2026-12-20T14:00:00.000Z" })
         .where(eq(s.transactions.id, ids.rows["chase-venmo-ramen"] ?? ""));
+      if (process.argv.includes("--pair-posted")) {
+        // Chase posts it a day later in other words and names nothing: it could be the dropped one.
+        const [posted] = await db
+          .insert(s.transactions)
+          .values({ ...arrive("chase-venmo-ramen-posted", "checking", false, "VENMO *JORDAN LEE"), postedDate: "2026-12-19" })
+          .returning({ id: s.transactions.id });
+        ids.rows["chase-venmo-ramen-posted"] = posted?.id ?? "";
+      }
     }
     if (process.argv.includes("--more-people")) {
       for (const name of MORE_PEOPLE) {

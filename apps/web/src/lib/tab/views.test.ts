@@ -4,7 +4,7 @@ import type { HistoryEntry } from "@/lib/server/labels/write-path";
 
 import { bankWords } from "@/lib/labels/words";
 
-import type { RowType } from "@tab/ledger";
+import { ME, type RowType } from "@tab/ledger";
 
 import { accountWords, shortBank } from "@/lib/labels/state";
 import { parseCents } from "@/lib/money";
@@ -291,4 +291,13 @@ test("N14 the hidden side of a pair kept for a pending charge the bank dropped s
   const view = rowView({ state }, { row: chase, labels: { type: "Transfer", categoryId: null, mode: "even", shares: [] }, reviewed: true, left: null } as unknown as Parameters<typeof rowView>[1]);
   expect(view.sameAs).toEqual({ where: "Venmo", amount: -8200, counts: false, waiting: true });
   expect(badgesOf(view)).toContainEqual({ kind: "sameMoney", text: "waiting to post" });
+});
+
+test("D15 a row counted here and on another until you answer carries the one mark, and loses it once answered", () => {
+  const row = { id: "v", accountId: "venmo", amount: -8200, currency: "USD", name: "Payment to Alex Chen", postedDate: "2026-12-12", pending: false, bankCategoryId: null };
+  const state = { accounts: [], categories: [], pairs: {}, ledger: { rows: [row], people: [] } } as unknown as Parameters<typeof rowView>[0]["state"];
+  const saved = (countsTwice: boolean) =>
+    rowView({ state }, { row, labels: { type: "Spending", categoryId: null, mode: "even", shares: [{ person: ME, amount: -8200 }] }, reviewed: false, left: null, countsTwice } as unknown as Parameters<typeof rowView>[1]);
+  expect(badgesOf(saved(true))).toContainEqual({ kind: "countsTwice" });
+  expect(badgesOf(saved(false))).not.toContainEqual({ kind: "countsTwice" });
 });

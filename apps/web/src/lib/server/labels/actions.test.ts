@@ -109,6 +109,8 @@ describe.skipIf(!serverUrl)("I1 every label action touches only the caller's row
     pairTransfer: { hiddenRowId: a.row("chase-venmo-32"), countedRowId: a.row("venmo-alex-32") },
     unpair: { hiddenRowId: a.row("chase-venmo-sushi") },
     keepPair: { hiddenRowId: a.row("chase-venmo-sushi"), amounts: { hidden: -3400, counted: -3200 } },
+    postedAs: { pendingRowId: a.row("bar-tab-a"), postedRowId: a.row("bar-tab-posted") },
+    notPostedAs: { pendingRowId: a.row("bar-tab-a"), postedRowId: a.row("bar-tab-posted") },
     pickTie: { rowId: a.row("chase-venmo-32"), pick: a.row("venmo-alex-32") },
     dismissLoose: { rowId: a.row("venmo-alex-160"), item: { kind: "link", share: a.share("dinner-tacos", "alex"), amount: 4000 } },
     takeOffDropped: { settlement: "link", share: a.share("tickets", "alex"), paymentRowId: a.row("venmo-alex-tickets") },

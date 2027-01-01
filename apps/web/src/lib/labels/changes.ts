@@ -62,7 +62,7 @@ import {
 
 import { planAddedRow } from "./added-rows";
 import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
-import { mayHavePosted, pairQuestions } from "./pair-check";
+import { pairQuestions, postedCandidates } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
   activeCategories,
@@ -181,6 +181,14 @@ export type Change =
    * still here, turns around so the live side counts at once (`turnAround`, D15).
    */
   | { kind: "turnPair"; hiddenRowId: RowId }
+  /**
+   * A pending row you paired, that the bank dropped, posted as this row after all (`postedCandidates`, D15): the posted
+   * row takes its place in the pair (hidden behind the side that counts, or taking its labels when it was the one
+   * counting), so the money counts once.
+   */
+  | { kind: "postedAs"; pendingRowId: RowId; postedRowId: RowId }
+  /** It didn't: the two are kept apart, and Tab doesn't ask about them again. */
+  | { kind: "notPostedAs"; pendingRowId: RowId; postedRowId: RowId }
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
@@ -806,6 +814,37 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const words = `${hiddenRow?.name ?? "this row"} ${signedMoney(amounts.hidden)}, ${countedRow?.name ?? "its pair"} ${signedMoney(amounts.counted)}`;
       return { next, what: "Same money", before: `amounts differ: ${words}`, after: "kept paired", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
+    case "postedAs":
+    case "notPostedAs": {
+      const pending = findRow(ledger, change.pendingRowId);
+      const posted = findRow(ledger, change.postedRowId);
+      if (!pending || !posted || !postedCandidates(state)[posted.id]?.includes(pending.id)) return `That isn't a question about ${posted?.name ?? "this row"} any more`;
+      const words = `${pending.name} ${signedMoney(pending.amount)}, pending, dropped`;
+      if (change.kind === "notPostedAs") {
+        const next = markReviewed(keepApart(state, pending.id, posted.id), posted.id);
+        return { next, what: "Not this one", before: words, after: `not ${posted.name} ${signedMoney(posted.amount)}`, entityId: posted.id, rowId: posted.id, loose: [] };
+      }
+      const hiding = pending.id in state.pairs;
+      let next: TabState = state;
+      let loose: Loose[] = [];
+      if (!hiding) {
+        // It was the side that counted: its labels move to the posted row, as the sync's carry does.
+        const carried = carryOver(ledger, pending.id, posted.id);
+        if (!carried.ok) return fail(carried.error);
+        const flagged = flagLoose(withLedger(state, carried.value.ledger), carried.value.loose, carried.value.looseRefunds.map((rowId) => ({ rowId, of: posted.id })));
+        next = flagged.state;
+        loose = flagged.loose;
+      }
+      next = moveRowSlots(next, pending.id, posted.id);
+      if (hiding) {
+        // Hidden behind the side that counts, as the pending row was: a transfer, as pairing by hand makes it.
+        const retyped = retypeRow(next, posted.id, "Transfer");
+        next = retyped.state;
+        loose = retyped.loose;
+      }
+      next = markReviewed(next, posted.id);
+      return { next, what: "Posted as", before: words, after: `${posted.name} ${signedMoney(posted.amount)}`, entityId: posted.id, rowId: posted.id, loose };
+    }
     case "turnPair": {
       if (ctx.who !== "sync") return "Only the bank sync turns a pair around";
       const turned = turnAround(state, change.hiddenRowId);
@@ -1056,9 +1095,8 @@ function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, dropped
   let next = state;
   let loose: Loose[] = [];
   let hidden = hiddenId;
-  // Turned around first when it hasn't been, unless a posted row already here may be the dropped one: its money may
-  // count there, so the pair stays as it is (the pick or the carry moves it), as the sync leaves it.
-  if (droppedId === countedId && !mayHavePosted(state.ledger.rows, dropped)) {
+  // Turned around first when it hasn't been (the sync turns it at the drop; this is for one from before that rule).
+  if (droppedId === countedId) {
     const turned = turnAround(state, hiddenId);
     if (typeof turned === "string") return turned;
     next = turned.next;
@@ -1068,7 +1106,7 @@ function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, dropped
   const amounts = hidden === droppedId ? { hidden: dropped.amount, counted: live.amount } : { hidden: live.amount, counted: dropped.amount };
   next = { ...next, pairKept: { ...next.pairKept, [hidden]: { ...amounts, dropped: true } } };
   const before = `never went through: ${dropped.name} ${signedMoney(dropped.amount)}`;
-  return { next, what: "Same money", before, after: `kept paired; ${hidden === droppedId ? `${live.name} counts` : "waits for its posted row"}`, entityId: hidden, rowId: liveId, loose };
+  return { next, what: "Same money", before, after: `kept paired; ${live.name} counts`, entityId: hidden, rowId: liveId, loose };
 }
 
 /**
@@ -1080,9 +1118,9 @@ function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, dropped
  * it counted as moves to the live row, the way a pending row's labels move to its posted row (`carryOver`): its type,
  * category and split, and what settles its shares; what can't fit comes loose, flagged. The live row's own labels were
  * only the pair's (hidden, a transfer). Money between two of your accounts (opposite ways) is a transfer on both sides,
- * and stays one; a dropped row that was itself a transfer hands over a transfer, which changes no number. Refused, in
- * words, while a posted row already here may be the dropped one (`mayHavePosted`: its money may count there, so handing
- * it over would count it twice), or when the live row has links or refunds of its own.
+ * and stays one; a dropped row that was itself a transfer hands over a transfer, which changes no number. A posted row
+ * already here that it could have become is asked about, both counting until you answer (`postedCandidates`). Refused,
+ * in words, when the live row has links or refunds of its own.
  */
 function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: Loose[]; live: Row; dropped: Row } | string {
   const ledger = state.ledger;
@@ -1090,7 +1128,6 @@ function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: 
   const live = findRow(ledger, hiddenId);
   const dropped = droppedId ? findRow(ledger, droppedId) : undefined;
   if (!live || !dropped || live.removed || !dropped.removed || !dropped.pending) return "That pair isn't waiting on a row the bank dropped";
-  if (mayHavePosted(ledger.rows, dropped)) return `A posted row may be ${dropped.name} already, so ${live.name} waits for it`;
   const pairs = { ...state.pairs };
   delete pairs[hiddenId];
   pairs[dropped.id] = live.id;
