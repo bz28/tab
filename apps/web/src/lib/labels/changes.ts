@@ -776,21 +776,25 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         return row !== undefined && !row.removed;
       };
       let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
+      // A same-way pair made only its hidden row a Transfer: the other side it never labeled is left as it is.
+      const hiddenRow = findRow(ledger, change.hiddenRowId);
+      const countedRow = findRow(ledger, countedId);
+      const sameWay = !!hiddenRow && !!countedRow && hiddenRow.amount * countedRow.amount > 0;
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
         const own = next.ledger.labels[id];
         const over = next.pairedOver[id];
         if (over) next = { ...next, pairedOver: Object.fromEntries(Object.entries(next.pairedOver).filter(([k]) => k !== id)) };
-        if (!row || !own) continue;
-        // What the pair wrote, still as it wrote it: the labels from before the pair come back exactly (none: the row
-        // is as the bank sent it again, or as a payee rule answers it), never frozen as yours.
-        if (over && deepEqual(own, over.written)) {
+        if (!row || !own || (sameWay && id === countedId)) continue;
+        // Nothing but the pair's Transfer on it since: its labels from before come back exactly. Untouched before, it's
+        // untouched again, as the bank sent it or as a payee rule answers it (never frozen as yours, whatever rule came or
+        // went while it was paired). Not a refund's: the charge it pointed at may have changed since, so that goes below.
+        if (over && deepEqual(own, over.written) && over.before?.refundOf === undefined) {
           const { [id]: _, ...others } = next.ledger.labels;
           next = withLedger(next, { ...next.ledger, labels: over.before ? { ...others, [id]: over.before } : others });
           continue;
         }
-        // Changed since (or paired before Tab remembered what it wrote): yours, back to the type it reads as with no
-        // labels of its own, whatever else you set on it kept.
+        // Yours (before the pair, or since): back to the type it reads as with no labels of its own, all else you set kept.
         if (own.type !== "Transfer") continue;
         const { [id]: _, ...others } = next.ledger.labels;
         next = retypeRow(next, id, effectiveLabels({ ...next.ledger, labels: others }, row).type).state;

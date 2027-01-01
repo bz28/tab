@@ -299,4 +299,26 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     expect(state.ledger.labels[k.out1]).toEqual(mine);
     expect(state.pairedOver).toEqual({});
   });
+
+  test("RU17 unpairing a same-way pair leaves your own Transfer on the side it never labeled, and a refund paired, its charge changed since, still unpairs", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    const twice = await d.arrive({ amount: -25000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-29", account: "sapphire" });
+    await d.ok({ kind: "setType", rowId: k.out1, type: "Transfer" });
+    await d.ok({ kind: "setType", rowId: twice, type: "Transfer" });
+    const counted = (await d.state()).ledger.labels[k.out1];
+    await d.ok({ kind: "pairTransfer", hiddenRowId: twice, countedRowId: k.out1 });
+    await d.ok({ kind: "unpair", hiddenRowId: twice });
+    expect((await d.state()).ledger.labels[k.out1]).toEqual(counted);
+    // A $20.00 refund of the Kalshi −$120.00, paired with a −$20.00 elsewhere; the charge made a Transfer while paired.
+    const refund = await d.arrive({ amount: 2000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-18", account: "checking" });
+    const other = await d.arrive({ amount: -2000, name: "Kalshi", bankCategory: "ENTERTAINMENT", date: "2026-12-18", account: "sapphire" });
+    await d.ok({ kind: "refund", rowId: refund, of: k.out2 });
+    await d.ok({ kind: "pairTransfer", hiddenRowId: refund, countedRowId: other });
+    await d.ok({ kind: "setType", rowId: k.out2, type: "Transfer" });
+    await d.ok({ kind: "unpair", hiddenRowId: refund });
+    const state = await d.state();
+    expect(state.pairs[refund]).toBeUndefined();
+    expect(effectiveLabels(state.ledger, rowOf(state, refund)).refundOf).toBeUndefined();
+  });
 });

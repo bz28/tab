@@ -8,6 +8,7 @@ import { AddedRowSection, RowGone } from "@/components/activity/added-row-sectio
 import { CategoryPicker } from "@/components/activity/category-picker";
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { RowDraft } from "@/components/activity/row-draft";
+import { SaveNotice } from "@/components/sheets/use-change";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNotices } from "@/components/activity/row-sections";
 import { PairCheckCard } from "@/components/activity/pair-check-card";
 import { TieCard } from "@/components/activity/tie-card";
@@ -308,8 +309,11 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
           rowId={row.id}
           accountId={row.accountId}
           sets={offer}
+          // The change's own "Saved · Undo" stays in reach: at the top of the offer, where the screen's notice would sit.
+          notice={embedded ? null : <div data-testid="row-notice"><SaveNotice notice={notice} onUndo={(id) => void undo(id)} /></div>}
           back={embedded ? backHref : here}
           onJustThis={() => setOffer(null)}
+          onNothing={() => setOffer(null)}
           onMake={({ onlyAccount, replace, preview }) => {
             setOffer(null);
             void store.change({ kind: "makeRule", rowId: row.id, onlyAccount, sets: offer, ...(replace ? { replace: true } : {}) }).then((r) => {

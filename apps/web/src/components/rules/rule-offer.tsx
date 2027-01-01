@@ -28,6 +28,8 @@ export function RuleOffer({
   back,
   onMake,
   onJustThis,
+  onNothing,
+  notice,
 }: {
   state: TabState;
   rowId: string;
@@ -37,6 +39,10 @@ export function RuleOffer({
   back: string;
   onMake: (input: { onlyAccount: boolean; replace: boolean; preview: RulePreview }) => void;
   onJustThis: () => void;
+  /** No other payment would change: nothing to offer (it closes itself, and the screen's notice comes back). */
+  onNothing: () => void;
+  /** The change's own notice ("Saved · Undo"), shown at the top while the offer covers where it sits. */
+  notice?: React.ReactNode;
 }) {
   const [onlyAccount, setOnlyAccount] = useState(false);
   const [preview, setPreview] = useState<{ key: string; value: RulePreview | string } | null>(null);
@@ -52,11 +58,19 @@ export function RuleOffer({
     };
   }, [key, rowId, onlyAccount, sets]);
   const shown = preview?.key === key ? preview.value : null;
+  // Offered only where it does something now: another payment with this payee that it would change. A rule for a
+  // payee you've paid once is noise (you can make one the next time, from that payment).
+  const others = shown !== null && typeof shown !== "string" ? shown.changes.filter((c) => c.rowId !== rowId).length : null;
+  useEffect(() => {
+    if (others === 0 && !onlyAccount) onNothing();
+  }, [others, onlyAccount, onNothing]);
   const account = accountId ? state.accounts.find((a) => a.id === accountId) : undefined;
   const ready = shown !== null && typeof shown !== "string" ? shown : null;
   const payee = ready?.payee ?? "this payee";
   const past = ready?.changes.length ?? 0;
 
+  if (shown === null && !preview) return null;
+  if (others === 0 && !onlyAccount) return null;
   return (
     <section
       role="dialog"
@@ -65,6 +79,7 @@ export function RuleOffer({
       data-testid="rule-offer"
       className="fixed inset-x-0 bottom-[calc(var(--bottom-bars)+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md flex-col gap-4 rounded-t-2xl border-t bg-card p-5 shadow-[0_-8px_24px_rgb(0_0_0/0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom-4 md:static md:z-auto md:mx-0 md:max-w-none md:rounded-2xl md:border md:shadow-none"
     >
+      {notice}
       <div className="flex flex-col gap-1">
         <h2 id="rule-offer-title" className="text-title font-semibold">
           Do this for every {payee} payment?
