@@ -232,7 +232,7 @@ test("P2 P40 typing your own share stops you taking the rest: what's left to pla
   await bar(page).click();
   await expect(page.getByTestId("split-problem")).toHaveText("$30.00 left to place");
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
-  // P4: one tap puts what's left on you, and you're the rest again.
+  // P40: one tap puts what's left on you, and you're the rest again.
   await page.getByRole("button", { name: "Put it on me" }).click();
   await expect(page.getByLabel("Your share")).toHaveValue("130.00");
   await expect(line(page, "You")).toContainText("the rest");
