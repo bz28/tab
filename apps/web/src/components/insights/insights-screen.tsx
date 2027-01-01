@@ -168,7 +168,7 @@ function Headline({ view, period }: { view: InsightsView; period: Period }) {
  * is under way, against the same days of the one before: "So far, $195.77 less than the same days of December (Dec
  * 1–15: $4,300.12)."
  */
-function Against({ line, view, filters }: { line: Pick<InsightsLine, "now" | "before" | "change">; view: Pick<InsightsView, "period" | "previous" | "soFar">; filters: Partial<Filters> }) {
+export function Against({ line, view, filters }: { line: Pick<InsightsLine, "now" | "before" | "change">; view: Pick<InsightsView, "period" | "previous" | "soFar">; filters: Partial<Filters> }) {
   const { now, before } = line;
   const { previous } = view;
   const name = beforeName(view);
@@ -177,12 +177,13 @@ function Against({ line, view, filters }: { line: Pick<InsightsLine, "now" | "be
       <Money cents={before} />
     </Link>
   );
-  if (before === 0 && now === 0) return <>Nothing in {name} either.</>;
-  if (before === 0) return <>Nothing in {name} to compare with.</>;
   const words = changeWords(line);
   if (view.soFar) {
-    // The period before, as a whole ("December", "2026"): the days compared are named beside their number.
+    // The period before, as a whole ("December", "2026"): the days compared are named beside their number. Every
+    // sentence says "so far" and "the same days", nothing to compare with included (Jan 1's "Dec 1" alone says neither).
     const whole = periodName(shiftPeriod(view.period, -1));
+    if (before === 0 && now === 0) return <>So far, nothing, and nothing in the same days of {whole} either ({name}).</>;
+    if (before === 0) return <>So far, nothing in the same days of {whole} to compare with ({name}).</>;
     if (words === "same") return <>So far, the same as the same days of {whole} ({name}: {link}).</>;
     return (
       <>
@@ -190,6 +191,8 @@ function Against({ line, view, filters }: { line: Pick<InsightsLine, "now" | "be
       </>
     );
   }
+  if (before === 0 && now === 0) return <>Nothing in {name} either.</>;
+  if (before === 0) return <>Nothing in {name} to compare with.</>;
   if (words === "same") return <>The same as {name} ({link}).</>;
   return (
     <>
