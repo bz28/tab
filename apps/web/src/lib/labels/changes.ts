@@ -80,7 +80,7 @@ import {
   refWords,
   withLedger,
 } from "./plan-parts";
-import { bankCategoryOf, deepEqual, keepApart, withBankMap, withLanded, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
+import { bankCategoryOf, deepEqual, keepApart, withBankMap, withLanded, type Category, type CategoryColor, type Loose, type PairAmounts, type PairKept, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
@@ -835,12 +835,20 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         next = flagged.state;
         loose = flagged.loose;
       }
-      next = moveRowSlots(next, pending.id, posted.id);
+      // The posted row takes the pending row's place in the pair, and what you kept it at: only those. Anything of the
+      // posted row's own (a note, rows kept apart, what came loose) stays its own; the pending row keeps its own too.
+      const renamed = (id: RowId) => (id === pending.id ? posted.id : id);
+      const pairKept = { ...next.pairKept };
+      if (pending.id in pairKept) {
+        pairKept[posted.id] = pairKept[pending.id] as PairKept;
+        delete pairKept[pending.id];
+      }
+      next = { ...next, pairs: Object.fromEntries(Object.entries(next.pairs).map(([h, c]) => [renamed(h), renamed(c)])), pairKept };
       if (hiding) {
         // Hidden behind the side that counts, as the pending row was: a transfer, as pairing by hand makes it.
         const retyped = retypeRow(next, posted.id, "Transfer");
         next = retyped.state;
-        loose = retyped.loose;
+        loose = [...loose, ...retyped.loose];
       }
       next = markReviewed(next, posted.id);
       return { next, what: "Posted as", before: words, after: `${posted.name} ${signedMoney(posted.amount)}`, entityId: posted.id, rowId: posted.id, loose };

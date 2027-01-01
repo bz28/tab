@@ -24,7 +24,7 @@ const asColor = (c: string | null): CategoryColor => (categoryColors as readonly
 
 export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
   const mine = (t: { userId: AnyPgColumn }) => eq(t.userId, userId);
-  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash, senderNames] = await Promise.all([
+  const [items, accounts, txns, categories, mappings, people, balances, labels, shares, links, onMe, pairs, cash, senderNames, carriedInto] = await Promise.all([
     tx.select({ connectedAt: s.plaidItems.connectedAt }).from(s.plaidItems).where(mine(s.plaidItems)),
     // Each account's login's institution too: Venmo is known by it, not by its type (Plaid sends Venmo as checking).
     tx
@@ -46,6 +46,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         pending: s.transactions.pending,
         removed: s.transactions.removed,
         removedAt: s.transactions.removedAt,
+        pendingTransactionId: s.transactions.pendingTransactionId,
         bankCategory: s.transactions.bankCategory,
         namedAccount: s.transactions.namedAccount,
         // Plaid's finer category words, read in the database like the logo (the raw JSON itself is never selected).
@@ -74,7 +75,17 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     tx.select().from(s.transferPairs).where(mine(s.transferPairs)),
     tx.select().from(s.cashPayments).where(mine(s.cashPayments)).orderBy(asc(s.cashPayments.createdAt), asc(s.cashPayments.id)),
     tx.select({ name: s.personNames.name, personId: s.personNames.personId }).from(s.personNames).where(mine(s.personNames)).orderBy(asc(s.personNames.createdAt), asc(s.personNames.id)),
+    // Rows another row's labels were carried onto (a pending row's posted row, a row's next version), by the history:
+    // each carry that stands (undone an even number of times, counting redos).
+    tx.execute<{ row: string }>(sql`
+      with recursive chain as (
+        select id, id as root, transaction_id as row, 0 as depth from label_events where user_id = ${userId} and entity = 'carryOver'
+        union all
+        select e.id, c.root, c.row, c.depth + 1 from label_events e join chain c on e.undoes_id = c.id where e.user_id = ${userId}
+      )
+      select row from chain where row is not null group by root, row having max(depth) % 2 = 0`),
   ]);
+  const postedFrom = new Set<string>([...carriedInto].map((r) => r.row));
 
   const bankMap: Record<string, string | null> = {};
   for (const m of mappings) bankMap[m.bankCategory] = m.categoryId;
@@ -112,6 +123,8 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       pending: t.pending,
       ...(t.removed ? { removed: true } : {}),
       ...(t.removed && t.removedAt ? { removedAt: new Date(t.removedAt).toISOString() } : {}),
+      // Another pending row's posted row already (the bank named it, or its labels were carried here): never asked about again (D15).
+      ...(t.pendingTransactionId || postedFrom.has(t.id) ? { postedFrom: true } : {}),
       bankCategory: t.bankCategory,
       ...(detail ? { bankDetail: detail } : {}),
       ...(kind ? { accountKind: kind } : {}),

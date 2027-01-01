@@ -21,7 +21,7 @@ import {
   type Totals,
 } from "@tab/ledger";
 
-import { countsTwice, pairChecks, postedCandidates, type PairCheck } from "@/lib/labels/pair-check";
+import { countsTwice, pairChecks, postedQuestions, type PairCheck } from "@/lib/labels/pair-check";
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
 import { calendarNow } from "@/lib/server/clock";
@@ -132,9 +132,9 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
   // How long a dropped pending side has waited is read on Tab's calendar (screen tests pin it), like every "today".
-  const checks = pairChecks(state, range.now ?? calendarNow().toISOString());
-  // What a dropped pending row you paired posted as: asked at once, unless the pending pick (E4) asks about that row.
-  const postedAs = Object.fromEntries(Object.entries(postedCandidates(state)).filter(([id]) => recent.has(id) && !pendingPicks[id]));
+  // What a dropped pending row you paired posted as, shown once for every reader; the week's card waits while it asks.
+  const { postedAs, asked } = postedQuestions(state, pendingPicks);
+  const checks = pairChecks(state, range.now ?? calendarNow().toISOString(), asked);
   const twice = countsTwice(state, { ...postedAs, ...pendingPicks });
   const rows = ledger.rows.map(
     (row): RowView => ({

@@ -63,8 +63,11 @@ export function PostedAsCard({ rowId, onAnswer, onChange }: PostedAsCardProps) {
           <Money cents={Math.abs(posted.row.amount)} className="font-medium text-foreground" /> could be it.
         </p>
         <p className="text-caption text-muted-foreground">
-          {other ? `You paired it with ${other.row.name} as the same money. ` : ""}Until you say, it counts twice: here and as{" "}
-          {other?.row.name ?? "its pair"}. It posted as this one and it counts once; Not this one and each counts on its own.
+          {other ? `You paired it with ${other.row.name} as the same money. ` : ""}
+          {posted.countsTwice
+            ? `Until you say, it counts twice: here and as ${other?.row.name ?? "its pair"}.`
+            : `Until you say, it counts here only; ${other?.row.name ?? "its pair"} is hidden behind the pending one.`}{" "}
+          It posted as this one and it counts once; Not this one and each counts on its own.
         </p>
       </div>
       {error && (

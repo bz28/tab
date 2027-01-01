@@ -2,7 +2,7 @@ import { ME, NEW_YORK, owedToYou, totals, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
 import { applyChange } from "./apply";
-import { pairChecks, pairQuestions } from "./pair-check";
+import { countsTwice, pairChecks, pairQuestions, postedQuestions } from "./pair-check";
 import type { TabState } from "./state";
 
 /**
@@ -117,5 +117,30 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
     if (!after.ok) throw new Error(after.error);
     expect(direct.state.reviewed).toEqual({});
     expect(after.state.reviewed).toEqual({});
+  });
+
+  test("D15 the sync's turn is refused when the side still here has a refund of its own: it waits, and the week's card asks", () => {
+    const state = base();
+    const refund = { id: "ref", accountId: "chk", amount: 1000, currency: "USD", name: "Refund", postedDate: "2026-12-13", pending: false, bankCategoryId: null, bankCategory: null, beforeTab: false };
+    const withRefund = {
+      ...state,
+      ledger: { ...state.ledger, rows: [...state.ledger.rows, refund], labels: { ...state.ledger.labels, ref: { type: "Refund" as const, categoryId: null, mode: "even" as const, shares: [{ person: ME, amount: 1000 }], refundOf: "chase" } } },
+    } as unknown as TabState;
+    const turned = applyChange(withRefund, { kind: "turnPair", hiddenRowId: "chase" }, { ...ctx, who: "sync" });
+    expect(turned).toEqual({ ok: false, error: "Online payment has links or refunds of its own, so Venmo's split can't move to it: pick Not the same money" });
+    expect(Object.keys(pairChecks(withRefund, "2026-12-21T14:00:00.000Z"))).toEqual(["chase"]);
+  });
+
+  test("D15 not turned, the side still here is hidden and counts nowhere: a posted candidate isn't marked as counting twice", () => {
+    const state = base();
+    const posted = { id: "post", accountId: "ven", amount: -8200, currency: "USD", name: "Payment to Alex Chen", postedDate: "2026-12-12", pending: false, bankCategoryId: null, bankCategory: null, beforeTab: false };
+    const open = { ...state, ledger: { ...state.ledger, rows: [...state.ledger.rows, posted] } } as unknown as TabState;
+    const { postedAs } = postedQuestions(open, {});
+    expect(postedAs).toEqual({ post: ["venmo"] });
+    expect(countsTwice(open, postedAs)).toEqual(new Set());
+    // Turned around (the live side counts), both are marked.
+    const turned = applyChange(open, { kind: "turnPair", hiddenRowId: "chase" }, { ...ctx, who: "sync" });
+    if (!turned.ok) throw new Error(turned.error);
+    expect(countsTwice(turned.state, postedQuestions(turned.state, {}).postedAs)).toEqual(new Set(["post", "chase"]));
   });
 });
