@@ -7,7 +7,9 @@ import { Unlink } from "@/components/links/unlink";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
+import { RestOfPayment } from "@/components/money-in/rest-of-payment";
 import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
+import type { Change } from "@/lib/labels/changes";
 import { purchasesWithDrafts, type Purchase } from "@/lib/labels/lists";
 import type { OpenBalance, RowSheet } from "@/lib/labels/sheets";
 import { draftedRows, draftedShareHref, plannedState } from "@/lib/tab/review";
@@ -29,8 +31,9 @@ const keyOf = (share: ShareRef) => JSON.stringify(share);
  * The Link sheet, on money that came in: what it's linked to (Unlink each),
  * and for what isn't linked yet, the same flow as the money-in card: "What
  * did Sean pay you back for?" over every purchase (`PaidBackFor`), or not a
- * payback (it becomes Income), or a refund (Refund of which charge, its own sheet). Save waits until
- * the picks add up, or you choose to leave the rest on the payment.
+ * payback (it becomes Income), or a refund (Refund of which charge, its own sheet). What's left once Save is done
+ * (after its links and your picks) is said and chosen in one place, the footer next to Save (`RestOfPayment`):
+ * left on the payment, or counted as income.
  */
 export function LinkSheet({
   sheet,
@@ -52,7 +55,7 @@ export function LinkSheet({
   /** Every purchase it could have paid for, as saved (`purchasesFor`, on the server over your whole history). */
   purchases: Purchase[];
 }) {
-  // Ticked at once; the save behind it follows (and a refusal puts it back).
+  // What the rest of the payment is, chosen in the footer (`RestOfPayment`) and saved with Save: as saved, to start.
   const [restIsIncome, setRestIsIncome] = useState(sheet.restIsIncome);
   // Save is never greyed out: pressed before the picks add up, it says what's missing (DESIGN.md).
   const [tried, setTried] = useState(false);
@@ -76,7 +79,20 @@ export function LinkSheet({
     setSender(match ? { person: match.person } : null);
   }
 
-  const ready = asked && "change" in asked ? asked : null;
+  const left = sheet.left ?? 0;
+  const picked = asked?.picked ?? false;
+  // What's left once Save is done: after what you ticked, or with nothing ticked, after what it's linked to already
+  // (a payment not linked at all isn't "left": it's Income or a gift, or a purchase to tick).
+  const rest = picked ? (asked?.short ?? 0) : sheet.linkedTo.length > 0 ? left : 0;
+  // Nothing ticked: Save says what the rest is, when you changed it.
+  const restOnly =
+    !picked && rest > 0 && restIsIncome !== sheet.restIsIncome
+      ? {
+          change: { kind: "setRestIsIncome", paymentRowId: sheet.row.id, restIsIncome } satisfies Change,
+          words: restIsIncome ? `The ${formatCents(rest)} left counts as income` : `The ${formatCents(rest)} left waits to be linked`,
+        }
+      : null;
+  const ready = asked && "change" in asked ? asked : restOnly;
   // Saves what the list says as of every change so far, even a tick a moment ago (`useNow`).
   const onSave = useNow(() => {
     setTried(true);
@@ -134,7 +150,6 @@ export function LinkSheet({
     );
   }
 
-  const left = sheet.left ?? 0;
   return (
     // Still while a save is on its way back, so no edit is lost when the saved sheet arrives.
     <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-6">
@@ -154,27 +169,6 @@ export function LinkSheet({
               </li>
             ))}
           </ul>
-          {left > 0 && (
-            <label className="tap flex min-h-10 items-center gap-3 px-1">
-              <input
-                type="checkbox"
-                className="size-5 accent-primary"
-                checked={restIsIncome}
-                disabled={busy}
-                onChange={(e) => {
-                  const on = e.target.checked;
-                  setRestIsIncome(on);
-                  void save(
-                    { kind: "setRestIsIncome", paymentRowId, restIsIncome: on },
-                    on ? `The ${formatCents(left)} left counts as income` : `The ${formatCents(left)} left waits to be linked`,
-                  ).then((result) => {
-                    if (!result?.ok) setRestIsIncome(!on);
-                  });
-                }}
-              />
-              <span>Count the {formatCents(left)} left as income</span>
-            </label>
-          )}
         </Section>
       )}
 
@@ -190,6 +184,7 @@ export function LinkSheet({
           balances={balances}
           people={people}
           onAsked={onAsked}
+          restIsIncome={restIsIncome}
           saved={purchases}
         />
         </div>
@@ -226,13 +221,16 @@ export function LinkSheet({
             </Button>
           }
         >
-          {ready ? (
-            <span data-testid="link-left">{ready.words}</span>
-          ) : (
-            <span data-testid="link-problem" role={tried ? "alert" : undefined} className={tried ? "font-medium text-attention" : "text-muted-foreground"}>
-              {asked && "problem" in asked ? asked.problem : ""}
-            </span>
-          )}
+          <RestOfPayment
+            status={ready ?? { problem: asked && "problem" in asked ? asked.problem : "" }}
+            tried={tried}
+            rest={rest}
+            restIsIncome={restIsIncome}
+            onRestIsIncome={(on) => {
+              setTried(false);
+              setRestIsIncome(on);
+            }}
+          />
         </SaveBar>
       )}
     </fieldset>

@@ -8,6 +8,7 @@ import { useKeys, useNow } from "@/lib/use-now";
 
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, pickId, type Asked } from "@/components/money-in/paid-back-for";
+import { RestOfPayment } from "@/components/money-in/rest-of-payment";
 import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -95,6 +96,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const [asked, setAsked] = useState<Asked | null>(null);
   // You've changed something on the card (a tick, a pick, an amount): only then does leaving it keep an answer.
   const [touched, setTouched] = useState(false);
+  // What the rest of the payment is when the picks leave some, chosen in the footer (`RestOfPayment`): left on it, to start.
+  const [restIsIncome, setRestIsIncome] = useState(a?.kind === "paidBackFor" && !!a.restIsIncome);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
@@ -207,6 +210,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   /** A view's wrapper: always mounted, so its answer survives; shown only when it's the one on screen. */
   const viewBox = (v: MoneyInView) => ({ "data-view": v, className: shown === v ? "contents" : "hidden" });
   const showShares = shown === "shares";
+  // Once something is ticked in "What did Sam pay you back for?", the footer says what Save does and what happens to
+  // the rest, next to the button (the same footer as the Link sheet's).
+  const footer = shown === "paidFor" && !noSender && !!asked?.picked;
 
   // Who the row says paid you, and how ("Alex Chen paid you · Zelle"); a bank's own words ("Mobile deposit") stay its name.
   const title = row.party ? `${row.party} paid you${row.via ? ` · ${row.via}` : ""}` : row.name;
@@ -331,13 +337,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             people={people}
             onAsked={onAsked}
             onEdit={() => setTouched(true)}
+            restIsIncome={restIsIncome}
             inQueue
             {...(a?.kind === "paidBackFor"
               ? {
-                  initial: {
-                    picked: a.picks.map((p) => ({ id: pickId(p), text: centsInput(p.amount) })),
-                    leaveRest: !!a.leaveRest,
-                  },
+                  initial: { picked: a.picks.map((p) => ({ id: pickId(p), text: centsInput(p.amount) })) },
                 }
               : {})}
           />
@@ -351,7 +355,25 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       </Card>
       {shown !== "refund" && (
         // Never greyed out: pressing it with something missing says what, right at the button.
-        <MainButton onClick={save} problem={problem}>
+        <MainButton
+          onClick={save}
+          problem={footer ? "" : problem}
+          above={
+            footer && asked ? (
+              <RestOfPayment
+                status={asked}
+                tried={!!problem}
+                rest={asked.short}
+                restIsIncome={restIsIncome}
+                onRestIsIncome={(on) => {
+                  setProblem("");
+                  setTouched(true);
+                  setRestIsIncome(on);
+                }}
+              />
+            ) : undefined
+          }
+        >
           {noSender ? (waitsForWho ? "Who is this?" : "Income or a gift · Next") : showShares ? (linked > 0 ? `Yes, link ${formatCents(linked)} · Next` : "Link · Next") : "Save · Next"}
         </MainButton>
       )}

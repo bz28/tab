@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useLayoutEffect, useState } from "react";
 
 import { Avatar, MerchantTile } from "@/components/avatar";
-import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
 import type { Change, PaidBackPick } from "@/lib/labels/changes";
@@ -18,6 +17,7 @@ import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 import { owedBeforeTab, owedBeforeTabLabel } from "@/lib/labels/words";
 
+import { restWords } from "./rest-of-payment";
 import type { Sender } from "./who-is-this";
 import { formatCount } from "@/lib/counts";
 
@@ -41,8 +41,11 @@ const BEFORE_TAB = "before-tab";
 /** A purchase you ticked, with the amount you typed (none yet: Tab fills it from what's left). */
 type Picked = { id: string; text: string | null };
 
-/** What the flow would save, or what's still missing, in words. */
-export type Asked = { change: Change; words: string } | { problem: string };
+/**
+ * What the flow would save, or what's still missing, in words; and, for the footer (`RestOfPayment`), whether
+ * anything is picked and what the picks leave on the payment (`short`, cents: 0 when they add up, below 0 when over).
+ */
+export type Asked = ({ change: Change; words: string } | { problem: string }) & { picked: boolean; short: number };
 
 /**
  * "What did Sean pay you back for?" What Sean owes first (his open shares,
@@ -56,7 +59,8 @@ export type Asked = { change: Change; words: string } | { problem: string };
  * whole payment goes to it (or, if less, what they owe on it, or else your
  * part of it); tick several and
  * each gets an amount you can change, and it has to add up to the payment
- * ("Adds up to $47.00 ✓") unless you say to leave the rest on it. Saving is
+ * or leave the rest on it, which the footer says and asks about: left to link later, or counted as income
+ * (`restIsIncome`, `RestOfPayment`). Saving is
  * one change (`paidBackFor`): the sender gets a share of each purchase and
  * the payment is linked to it, and someone new is added to People by name.
  *
@@ -72,6 +76,7 @@ export function PaidBackFor({
   people,
   onAsked,
   onEdit,
+  restIsIncome,
   initial,
   inQueue,
   reviewHref,
@@ -86,10 +91,12 @@ export function PaidBackFor({
   /** Everyone of yours, to name the sender by. */
   people: { id: string; name: string }[];
   onAsked: (asked: Asked) => void;
-  /** You changed something here (a tick, an amount, leaving the rest): never called for what it opened with. */
+  /** You changed something here (a tick, an amount): never called for what it opened with. */
   onEdit?: () => void;
-  /** Where to start: a drafted answer reopened in To review (what was picked and the amounts, leaving the rest). */
-  initial?: { picked: Picked[]; leaveRest: boolean };
+  /** What the rest of the payment is, when the picks leave some: chosen in the footer (`RestOfPayment`), not here. */
+  restIsIncome: boolean;
+  /** Where to start: a drafted answer reopened in To review (what was picked and the amounts). */
+  initial?: { picked: Picked[] };
   /**
    * On a To review card, whose answer is a draft: a share that's only drafted can be picked, and Save saves the
    * split before the payback. Elsewhere (the Link sheet) a drafted share can't be linked: it says so, with `reviewHref`.
@@ -110,7 +117,6 @@ export function PaidBackFor({
   // Every line picked since the list opened (a drafted answer's picks, then each tick): they stay on screen.
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set((initial?.picked ?? []).map((p) => p.id)));
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
-  const [leaveRest, setLeaveRest] = useState(initial?.leaveRest ?? false);
   // The refunded purchase you tried to pick: why it can't be is worked out from who sent it now, so it never goes stale.
   const [refused, setRefused] = useState<string | null>(null);
   // Who sent it: what they owe is read for them, never for anyone else (someone new owes nothing yet).
@@ -173,13 +179,12 @@ export function PaidBackFor({
   const total = amounts.reduce<number>((sum, a) => sum + (a ?? 0), 0);
   const short = payment.left - total;
 
-  let asked: Asked;
+  let answer: { change: Change; words: string } | { problem: string };
   const bad = live.findIndex((_, i) => amounts[i] === null || (amounts[i] ?? 0) <= 0);
-  if (!sender || !who) asked = { problem: "Who is this? Pick who sent it first" };
-  else if (live.length === 0) asked = { problem: `Tap what ${first} paid you back for` };
-  else if (bad !== -1) asked = { problem: `Type an amount for ${byId.get(live[bad]?.id ?? "")?.name ?? "each purchase"}` };
-  else if (short < 0) asked = { problem: `${formatCents(-short)} over: it can't cover more than came in` };
-  else if (short > 0 && !leaveRest) asked = { problem: `${formatCents(short)} to go: change an amount, or leave it on the payment` };
+  if (!sender || !who) answer = { problem: "Who is this? Pick who sent it first" };
+  else if (live.length === 0) answer = { problem: `Tap what ${first} paid you back for` };
+  else if (bad !== -1) answer = { problem: `Type an amount for ${byId.get(live[bad]?.id ?? "")?.name ?? "each purchase"}` };
+  else if (short < 0) answer = { problem: `${formatCents(-short)} over: it can't cover more than came in` };
   else {
     const picks = live.map((p, i): PaidBackPick => {
       const item = byId.get(p.id);
@@ -191,12 +196,13 @@ export function PaidBackFor({
       const item = byId.get(p.id);
       return item?.balanceId || item?.newBalance ? owedBeforeTab(first) : (item?.name ?? "a purchase");
     });
-    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${formatCount(names.length)} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
-    asked = {
-      change: { kind: "paidBackFor", paymentRowId: payment.id, from: person ? { person } : { name: who }, picks, ...(short > 0 ? { leaveRest: true } : {}) },
+    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${formatCount(names.length)} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${restWords(short, restIsIncome)}` : ""}`;
+    answer = {
+      change: { kind: "paidBackFor", paymentRowId: payment.id, from: person ? { person } : { name: who }, picks, ...(short > 0 ? { leaveRest: true, restIsIncome } : {}) },
       words,
     };
   }
+  const asked: Asked = { ...answer, picked: live.length > 0, short };
   // Told in the same commit as the change that made it, so whoever saves (Enter, the main button) has it at once.
   const key = JSON.stringify(asked);
   useLayoutEffect(() => onAsked(JSON.parse(key) as Asked), [key, onAsked]);
@@ -363,34 +369,6 @@ export function PaidBackFor({
         <p role="alert" className="text-caption font-medium text-attention">
           {note}
         </p>
-      )}
-      {live.length > 0 && (
-        <div className="flex flex-col gap-2 border-t pt-3">
-          <p data-testid="adds-up" className="flex items-baseline justify-between gap-3 text-caption">
-            {bad !== -1 ? (
-              <span className="font-medium text-attention">{"problem" in asked ? asked.problem : ""}</span>
-            ) : short === 0 ? (
-              <span className="font-medium text-positive">Adds up to {formatCents(total)} ✓</span>
-            ) : short > 0 ? (
-              <span className="text-muted-foreground">
-                {formatCents(total)} of {formatCents(payment.left)} · {formatCents(short)} to go
-              </span>
-            ) : (
-              <span className="font-medium text-destructive">{formatCents(-short)} over</span>
-            )}
-          </p>
-          {short > 0 && (
-            <label className="tap flex min-h-11 items-center gap-3">
-              <input type="checkbox" className="size-5 accent-primary" checked={leaveRest} onChange={(e) => {
-                  onEdit?.();
-                  setLeaveRest(e.target.checked);
-                }} />
-              <span>
-                Leave the {formatCents(short)} on the payment (<Term name="xLeft" label={`${formatCents(short)} left`} />)
-              </span>
-            </label>
-          )}
-        </div>
       )}
     </div>
   );

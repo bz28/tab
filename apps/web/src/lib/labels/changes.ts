@@ -135,11 +135,12 @@ export type Change =
   /**
    * "What did Sean pay you back for?": for each purchase picked, the sender gets a share of that much (out of
    * yours), and the payment is linked to it. The sender is someone of yours, or a name: the one person with
-   * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so.
+   * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so, and
+   * `restIsIncome` says what it is then: counted as income, or left to link later (the same label `setRestIsIncome` sets).
    * A `beforeTab` pick is what they owed before Tab, not in Tab yet: it becomes a starting balance of that much
    * (dated your start date), which the payment pays, in the same change.
    */
-  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidBackPick[]; leaveRest?: boolean | undefined }
+  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidBackPick[]; leaveRest?: boolean | undefined; restIsIncome?: boolean | undefined }
   /**
    * Paid back off your accounts: cash, or another way you name. Covers their open shares oldest first, or the
    * shares you pick, as cash settlements tagged with its id. With `id`: an edit of that payment, all of it.
@@ -636,15 +637,20 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const before = beforeTabBalance(named.state, payment, named.person.id, change.picks, ctx);
       if (typeof before === "string") return before;
       const sender = { ...named, state: before.state };
-      const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, before.picks);
-      if (!result.ok) return fail(result.error);
+      const linked = paidBackFor(sender.state.ledger, payment.id, sender.person.id, before.picks);
+      if (!linked.ok) return fail(linked.error);
+      // What the picks leave is said in the same change: counted as income, or left to link later ("$X left").
+      const rest = total < left && change.restIsIncome !== undefined ? setRestIsIncome(linked.value.ledger, payment.id, change.restIsIncome) : null;
+      if (rest && !rest.ok) return fail(rest.error);
+      const result = rest ? { ok: true as const, value: { ...linked.value, ledger: rest.value } } : linked;
       // As any link does, settling a share again answers a flag that an earlier payback for it came loose.
       const settled = clearLooseFor(clearLoose(sender.state, payment.id), result.value.links.map((l) => l.share));
       const flagged = flagLoose(withLedger(settled, result.value.ledger), result.value.loose);
       const reviewed = change.picks.reduce((st, p) => ("rowId" in p ? markReviewed(st, p.rowId) : st), markReviewed(flagged.state, payment.id));
       const remembered = rememberSender(reviewed, payment, sender.person.id);
       const next = remembered.state;
-      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ") + remembered.words;
+      const restWords = total < left && change.restIsIncome ? `, the ${money(left - total)} left is income` : "";
+      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ") + restWords + remembered.words;
       return { next, what: "Paid back", before: `${signedMoney(payment.amount)} from ${payment.name}`, after: pieces, entityId: payment.id, rowId: payment.id, loose: flagged.loose };
     }
     case "paidAnotherWay": {
