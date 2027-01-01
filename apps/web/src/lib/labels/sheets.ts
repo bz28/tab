@@ -27,6 +27,7 @@ import {
   senderOf,
   settlementCounts,
   suggestSplits,
+  withMoneyLeft,
   indexLedger,
   type LedgerIndex,
   type Cents,
@@ -46,7 +47,7 @@ import type { Change } from "./changes";
 import { pairOf, typesFor } from "./retype";
 import { droppedWords, personName, purchaseWords } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
-import { money } from "./words";
+import { money, OWED_BEFORE_TAB } from "./words";
 
 /** A row in one line: enough to name it on any screen. */
 export interface RowLine {
@@ -166,12 +167,10 @@ function settlementLines(state: TabState, share: ShareRef): SettlementLine[] {
     });
 }
 
-/** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or a starting balance. */
+/** What a share is, in a few words: the purchase it's part of ("Ticketmaster", "your $30.00 Venmo to Jordan Lee"), or "what they owed before Tab". */
 export function shareWhat(state: TabState, share: ShareRef, at: LedgerIndex = scanLedger(state.ledger)): string {
-  if ("startingBalanceId" in share) {
-    const b = state.ledger.startingBalances.find((x) => x.id === share.startingBalanceId);
-    return b ? "Starting balance" : "A starting balance";
-  }
+  // What someone owed before Tab, the word list's one name for it, whether or not it's still here.
+  if ("startingBalanceId" in share) return OWED_BEFORE_TAB;
   const row = at.row(share.rowId);
   // Not here any more: a payment you added that was deleted.
   return row ? purchaseWords(state, row) : "a payment that's gone";
@@ -404,6 +403,23 @@ export function moneyInRows(state: TabState): MoneyIn[] {
     .filter((row) => !hidden.has(row.id) && canPayBack(ledger, row))
     .map((row): MoneyIn => ({ ...rowLine(state, row), left: leftOnPayment(ledger, row.id), theirs: false }))
     .filter((m) => m.left > 0)
+    .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
+}
+
+/**
+ * Money in from this person that isn't linked yet: a payback with "$X left" (`withMoneyLeft`, the one definition
+ * Home's "Not linked yet" and Activity's Not linked use) whose sender Tab already knows is them (`senderOf`: a
+ * name you told it they go by, else their own exact name). Newest first, nothing ranked or guessed: a payment from a
+ * name Tab doesn't know is in Not linked, never here. What a person's page puts at its top ("Waiting to link").
+ */
+export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
+  const ledger = state.ledger;
+  const at = indexLedger(ledger);
+  return withMoneyLeft(ledger)
+    .flatMap(({ rowId, left }): MoneyIn[] => {
+      const row = at.row(rowId) as SourceRow | undefined;
+      return row && senderOf(ledger, row) === person ? [{ ...rowLine(state, row), left, theirs: true }] : [];
+    })
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
