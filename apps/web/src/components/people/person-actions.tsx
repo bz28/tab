@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createContext, useContext, useMemo, useState } from "react";
 
+import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { inputClass, Sheet } from "@/components/sheet";
 import { AmountInput, Segments } from "@/components/sheets/parts";
@@ -14,6 +15,7 @@ import type { Change } from "@/lib/labels/changes";
 import { onlyDrafted } from "@/lib/labels/lists";
 import { openShares, type MoneyIn, type OpenShare } from "@/lib/labels/sheets";
 import type { CashPayment } from "@/lib/labels/state";
+import { linkedWords, PAID_WAYS, paidHow, paidHowWords, paidWay, type PaidWay } from "@/lib/labels/words";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
@@ -60,8 +62,8 @@ interface Actions {
 const ActionsContext = createContext<Actions | null>(null);
 
 /**
- * A person's buttons: Paid me back (link a transaction, cash, or another
- * way), Add what they owed before Tab, Rename, their Venmo username, and
+ * A person's buttons: Paid me back (link a transaction, or another way:
+ * cash, Zelle or in your words), Add what they owed before Tab, Rename, their Venmo username, and
  * Remove (only for someone nothing in Tab mentions). Every one is one change
  * through the write path, says what it did, and has Undo. Wraps the page so a
  * payment in the history below can open its own edit. `opened`: a sheet open
@@ -127,7 +129,11 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
         open={open === "before"}
         onOpenChange={(o) => !o && close()}
         title={`What ${first} owed before Tab`}
-        description="A debt from before your first day in Tab. Their paybacks can pay it off like any share."
+        description={
+          <>
+            A debt from <Term name="beforeTab" label="before Tab" />, your first day here. Their paybacks can pay it off like any share.
+          </>
+        }
       >
         <OwedBefore facts={facts} busy={busy} run={run} />
         {why}
@@ -267,15 +273,22 @@ export function EditPayment({ payment }: { payment: NonNullable<Editing> }) {
 
 type Run = (change: Change, words: string, then?: (entryId: string | null) => void) => Promise<unknown>;
 
-/** Link a transaction · Cash · Other: exactly these three. */
+/**
+ * Link a transaction, or Another way (off your accounts): exactly these two. Another way asks How (Cash, Zelle, or
+ * Other in your words), starts at what they owe you now (or what the shares you tick have open), and covers their
+ * oldest open shares first.
+ */
 function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing: Editing; busy: boolean; run: Run }) {
   const thisYear = useThisYear();
   const first = facts.name.split(" ")[0] ?? facts.name;
-  const [way, setWay] = useState<"link" | "cash" | "other">(editing ? (editing.how === "Cash" ? "cash" : "other") : "link");
+  const [way, setWay] = useState<"link" | "another">(editing ? "another" : "link");
   const [q, setQ] = useState("");
-  const [amount, setAmount] = useState(editing ? centsInput(editing.amount) : "");
+  const stored = editing ? paidWay(editing.how) : { way: "Cash" as PaidWay, words: "" };
+  // The amount you typed; untouched (null), it's what the payment would cover: what the ticked shares have open, or all they owe now.
+  const [typed, setTyped] = useState<string | null>(editing ? centsInput(editing.amount) : null);
   const [date, setDate] = useState(editing?.date ?? facts.today);
-  const [how, setHow] = useState(editing && editing.how !== "Cash" ? editing.how : "");
+  const [how, setHow] = useState<PaidWay>(stored.way);
+  const [words, setWords] = useState(stored.words);
   const [note, setNote] = useState(editing?.note ?? "");
   // Shares you picked, in the order picked; none: oldest first.
   const [picked, setPicked] = useState<OpenShare["share"][]>(editing?.shares ?? []);
@@ -290,7 +303,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
     [tab, facts.person],
   );
   const theirs = [...facts.open, ...drafted].sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1));
-  // The drafted share you tapped in Cash or Other: why it can't be ticked (cleared by any other tap, or another way).
+  // The drafted share you tapped in Another way: why it can't be ticked (cleared by any other tap, or another way).
   const [blocked, setBlocked] = useState<OpenShare | null>(null);
   // An edit can also cover the shares it already covers.
   const coverable = [
@@ -311,11 +324,16 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
   const needle = q.trim().toLowerCase();
   const rows = facts.moneyIn.filter((m) => !needle || m.name.toLowerCase().includes(needle) || m.account.toLowerCase().includes(needle));
 
+  // Until you type one, the amount is what this payment would cover: the open amounts of the shares you ticked, in
+  // whole cents, or everything they owe you now (nothing owed: empty, for you to type).
+  const covers = picked.length ? picked.reduce((sum, p) => sum + (coverable.find((c) => keyOf(c.share) === keyOf(p))?.open ?? 0), 0) : facts.owesYou;
+  const amount = typed ?? (covers > 0 ? centsInput(covers) : "");
+
   const record = () => {
     const cents = parseCents(amount);
     if (cents === null || cents <= 0) return setProblem("Type how much they paid you");
-    if (way === "other" && !how.trim()) return setProblem("Say how they paid you");
-    const words = `${way === "cash" ? "Paid in cash" : `Paid by ${how.trim()}`} · ${formatCents(cents)}`;
+    if (how === "Other" && !words.trim()) return setProblem("Say how they paid you");
+    const stored = paidHow(how, words);
     void run(
       {
         kind: "paidAnotherWay",
@@ -323,11 +341,11 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
         person: facts.person,
         amount: cents,
         date,
-        how: way === "cash" ? "Cash" : how.trim(),
+        how: stored,
         ...(note.trim() ? { note: note.trim() } : {}),
         ...(picked.length ? { shares: picked } : {}),
       },
-      words,
+      `${paidHowWords(stored)} · ${formatCents(cents)}`,
     );
   };
 
@@ -344,8 +362,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
           }}
           options={[
             { value: "link", label: "Link a transaction" },
-            { value: "cash", label: "Cash" },
-            { value: "other", label: "Other" },
+            { value: "another", label: "Another way" },
           ]}
         />
       )}
@@ -427,7 +444,8 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                                     paymentRowId: m.id,
                                     person: facts.person,
                                   },
-                                  `Linked ${m.name} to ${first}`,
+                                  // What it links: what's left on it, up to what their open shares have open (`linkToPerson`).
+                                  linkedWords(Math.min(m.left, facts.open.reduce((sum, o) => sum + o.open, 0)), first),
                                 )
                               }
                               className="tap flex min-h-14 w-full items-center gap-3 rounded-lg py-2 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"
@@ -461,7 +479,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
               Amount
-              <AmountInput label="Amount" value={amount} onChange={setAmount} />
+              <AmountInput label="Amount" value={amount} onChange={setTyped} />
             </label>
             <label className="flex flex-1 flex-col gap-1.5 text-caption text-muted-foreground">
               Date
@@ -475,18 +493,35 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
               />
             </label>
           </div>
-          {way === "other" && (
+          <div className="flex flex-col gap-1.5">
+            <span aria-hidden className="text-caption text-muted-foreground">
+              How
+            </span>
+            <Segments
+              label="How they paid"
+              value={how}
+              onChange={(h) => {
+                setHow(h);
+                setProblem("");
+              }}
+              options={PAID_WAYS.map((w) => ({ value: w, label: w }))}
+            />
+          </div>
+          {how === "Other" && (
             <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
-              How they paid
+              In your words
               <input
-                aria-label="How they paid"
-                value={how}
+                aria-label="How they paid, in your words"
+                value={words}
                 maxLength={40}
                 placeholder="Apple Cash, a check…"
-                onChange={(e) => setHow(e.target.value)}
+                onChange={(e) => setWords(e.target.value)}
                 className={cn(inputClass, "text-foreground")}
               />
             </label>
+          )}
+          {how === "Zelle" && (
+            <p className="text-caption text-muted-foreground">A Zelle into an account you connected shows up by itself: link that instead.</p>
           )}
           <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
             Note (optional)
@@ -543,7 +578,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
           )}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy} className="flex-1">
-              {editing ? "Save" : way === "cash" ? "Record cash" : "Record it"}
+              {editing ? "Save" : how === "Cash" ? "Record cash" : how === "Zelle" ? "Record Zelle" : "Record it"}
             </Button>
             {editing && (
               <Button
