@@ -351,7 +351,7 @@ export function ActivityScreen() {
           <span>Filters</span>
           {filterCount > 0 && (
             <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[0.6875rem] text-primary-foreground tabular-nums">
-              {filterCount}
+              {formatCount(filterCount)}
             </span>
           )}
         </Button>

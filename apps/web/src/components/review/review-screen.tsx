@@ -330,10 +330,10 @@ export function ReviewScreen() {
               type="button"
               data-testid="review-progress"
               onClick={() => setSheet(true)}
-              aria-label={`Card ${index + 1} of ${queue.length}. Show every card`}
+              aria-label={`Card ${formatCount(index + 1)} of ${formatCount(queue.length)}. Show every card`}
               className="tap inline-flex h-11 items-center gap-1 rounded-full bg-secondary px-3 text-caption font-medium tabular-nums md:pointer-events-none md:bg-transparent md:text-muted-foreground"
             >
-              Card {index + 1} of {queue.length}
+              Card {formatCount(index + 1)} of {formatCount(queue.length)}
             </button>
             <div className="-mr-2 flex items-center">
               <button

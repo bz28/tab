@@ -19,6 +19,7 @@ import { accountLabel, rowById } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /**
  * The bank swapped two or more pending charges, each with your labels, for one
@@ -84,7 +85,7 @@ function PendingPickAsk({
           {row.name} charged {formatCents(Math.abs(row.amount))}. Which tab was it?
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(posted)}, {formatDay(posted.date, thisYear, { weekday: true })}. The bank dropped {candidates.length} <Term name="pending" label="pending" /> charges
+          {accountLabel(posted)}, {formatDay(posted.date, thisYear, { weekday: true })}. The bank dropped {formatCount(candidates.length)} <Term name="pending" label="pending" /> charges
           that could have become this one without saying which, so Tab won&apos;t guess. Pick one and its split comes with it.
         </p>
       </div>

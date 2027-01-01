@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -101,7 +101,7 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
       {/* On a phone Save stays in reach at the bottom of the screen, however long the list; on a laptop it ends the list. */}
       <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 border-t bg-background/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-md md:static md:mx-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <Button data-testid="confirm" size="lg" className="h-13 rounded-full text-title" aria-busy={busy || undefined} onClick={onSave}>
-          {busy ? "Saving…" : `Save ${count}`}
+          {busy ? "Saving…" : `Save ${formatCount(count)}`}
         </Button>
       </div>
     </div>

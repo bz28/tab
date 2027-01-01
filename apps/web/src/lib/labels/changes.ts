@@ -1058,7 +1058,7 @@ function planDefaults(state: TabState, ctx: PlanContext): Outcome {
     mapped++;
   }
   const next = withBankMap({ ...state, categories }, bankMap);
-  return { next, what: "Starting categories", before: "none", after: `${made} categories, ${mapped} from your bank`, entityId: ctx.newId(), loose: [] };
+  return { next, what: "Starting categories", before: "none", after: `${formatCount(made)} categories, ${formatCount(mapped)} from your bank`, entityId: ctx.newId(), loose: [] };
 }
 
 /** Merge one category into another: its rows, bank mappings and children move; it's gone from every list. */
