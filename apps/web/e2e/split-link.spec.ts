@@ -213,33 +213,41 @@ test("B2 P2 custom you $100, Alex $60, Sam $40; remove Sam: you $120, Alex $80",
   await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
   await expect(line(page, "You")).toContainText("$120.00");
   await expect(line(page, "Alex Chen")).toContainText("$80.00");
-  await expect(page.getByText("Sam Park's share spreads evenly over everyone left, you included.")).toBeVisible();
+  // P5: said before you save, read off the split the save itself leaves.
+  await expect(page.getByTestId("split-spread")).toHaveText("Sam Park's $40.00 spreads to Alex Chen and you, $20.00 each.");
   await bar(page).click();
   await saved(page, "Removed Sam Park");
 });
 
-test("P2 typing your own share stops you taking the rest: what's left over is said, Save calls it out", async ({ page, december }) => {
+test("P2 P4 typing your own share stops you taking the rest: what's left to place is said, Save calls it out, Put it on me takes it", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await page.getByLabel("Your share").fill("100");
   await page.getByLabel("Alex Chen's share").fill("60");
   await page.getByLabel("Sam Park's share").fill("10");
   // Quiet help while you type (not an error before you try); Save (never greyed out) then calls it out and saves nothing.
-  await expect(page.getByTestId("split-help")).toHaveText("$30.00 still to assign");
+  await expect(page.getByTestId("split-balance")).toContainText("$30.00 left to place");
   await expect(page.getByTestId("split-problem")).toHaveCount(0);
+  await expect(page.getByTestId("split-help")).toHaveCount(0);
   await expect(bar(page)).toBeEnabled();
   await bar(page).click();
-  await expect(page.getByTestId("split-problem")).toHaveText("$30.00 still to assign");
+  await expect(page.getByTestId("split-problem")).toHaveText("$30.00 left to place");
   await expect(page.getByRole("status").filter({ hasText: "Split saved" })).toHaveCount(0);
-  await page.getByLabel("Sam Park's share").fill("40");
+  // P4: one tap puts what's left on you, and you're the rest again.
+  await page.getByRole("button", { name: "Put it on me" }).click();
+  await expect(page.getByLabel("Your share")).toHaveValue("130.00");
+  await expect(line(page, "You")).toContainText("the rest");
+  await expect(page.getByTestId("split-balance")).toHaveText("Adds up to$200.00 ✓");
   await bar(page).click();
   await saved(page, "Split saved");
+  await expect(page.getByLabel("Your share")).toHaveValue("130.00");
 });
 
 test("P2 others typed past what it cost: how far over, before you save", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["tickets"]}/split`);
   await page.getByLabel("Alex Chen's share").fill("150");
   await expect(page.getByLabel("Your share")).toHaveValue("0.00");
-  await expect(page.getByTestId("split-help")).toHaveText("$20.00 over: the shares add up to more than it cost");
+  await expect(page.getByTestId("split-balance")).toHaveText("$20.00 over: the shares add up to more than it cost");
+  await expect(page.getByRole("button", { name: "Put it on me" })).toHaveCount(0);
   await bar(page).click();
   await expect(page.getByTestId("split-problem")).toHaveText("$20.00 over: the shares add up to more than it cost");
 });
@@ -260,6 +268,8 @@ test("P3 Even → Custom starts from the even amounts on screen, to the cent, an
   await line(page, "Sam Park").getByRole("button", { name: "Remove Sam Park" }).click();
   await expect(page.getByLabel("Alex Chen's share")).toHaveValue("33.33");
   await expect(page.getByLabel("Your share")).toHaveValue("46.67");
+  // P5: who it went to, before you save; gone once you edit again.
+  await expect(page.getByTestId("split-spread")).toHaveText("Sam Park's $26.66 spreads to Alex Chen and you, $13.33 each.");
   await bar(page).click();
   await saved(page, "Split saved");
   await expect(page.getByLabel("Your share")).toHaveValue("46.67");
