@@ -76,9 +76,9 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
     await syncChase();
     await syncVenmo();
   };
-  /** December's numbers, after checking the ledger is sound. */
-  const tab = async () => {
-    const t = await readTab(db, userId, { from: "2026-12-01", to: "2026-12-31" });
+  /** December's numbers, after checking the ledger is sound; `now`: when it's read (Tab's calendar when none). */
+  const tab = async (now?: string) => {
+    const t = await readTab(db, userId, { from: "2026-12-01", to: "2026-12-31", ...(now ? { now } : {}) });
     expect(check(t.state.ledger)).toEqual([]);
     return t;
   };
@@ -375,6 +375,147 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
     });
   });
 
+  describe("D15 a pair you made on a pending row the bank drops that never posts", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const later = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+    const viewOf = (t: Awaited<ReturnType<typeof tab>>, id: string) => t.rows.find((r) => r.row.id === id);
+    /** Alex's $82.00 Venmo paired by hand with Chase's pending "Online payment" (no rule pairs it); then the bank drops the Chase row. */
+    const chaseDropped = async () => {
+      chase.add(chaseVenmo({ id: "c-82-p", pending: true, name: "Online payment" }));
+      venmo.add(venmoPay());
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82-p"), countedRowId: await idOf("v-82") })).ok).toBe(true);
+      chase.remove("c-82-p");
+      await syncChase();
+    };
+    /** The other way round: Chase's posted "Online payment" hidden behind Alex's pending Venmo; then Venmo drops its row. */
+    const venmoDropped = async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      venmo.remove("v-82-p");
+      await syncVenmo();
+    };
+
+    test("D15 the pair waits a week for the posted row, then the side still here asks: it never went through", async () => {
+      await chaseDropped();
+      const venmoId = await idOf("v-82");
+      const chaseId = await idOf("c-82-p");
+      // The week after the drop: the pair waits, and nothing asks.
+      const waiting = await tab(later(6));
+      expect(waiting.state.pairs).toEqual({ [chaseId]: venmoId });
+      expect(waiting.rows.every((r) => r.pairCheck === null)).toBe(true);
+      // A week on, still nothing posted: the Venmo (the side still here) asks, in To review.
+      const asked = await tab(later(7));
+      expect(viewOf(asked, venmoId)?.pairCheck).toMatchObject({ hiddenRowId: chaseId, hidden: -8200, counted: -8200, dropped: { rowId: chaseId } });
+      expect(asked.toReview).toContain(venmoId);
+      expect(asked.totals.totalPaid).toBe(8200);
+      // Asking changes nothing by itself: the sync's pairing run leaves the pair as it is.
+      expect(await runPairing(db, userId)).toMatchObject({ paired: [], unpaired: [] });
+    });
+
+    test("D15 Keep paired: the question goes, with history and Undo, and the Venmo still counts once", async () => {
+      await chaseDropped();
+      const venmoId = await idOf("v-82");
+      const chaseId = await idOf("c-82-p");
+      const keep = { kind: "keepPair" as const, hiddenRowId: chaseId, amounts: { hidden: -8200, counted: -8200 }, askedOn: venmoId };
+      const kept = await change(db, userId, "user", keep);
+      expect(kept.ok && kept.entry?.what).toBe("Same money");
+      const after = await tab(later(8));
+      expect(viewOf(after, venmoId)?.pairCheck).toBeNull();
+      expect(after.toReview).not.toContain(venmoId);
+      expect(after.state.pairs).toEqual({ [chaseId]: venmoId });
+      expect(after.totals.totalPaid).toBe(8200);
+      expect(await change(db, userId, "user", keep)).toEqual({ ok: false, error: "You kept these two paired already" });
+      expect((await undo(db, userId, "user", kept.ok ? kept.entry?.id : null)).ok).toBe(true);
+      expect(viewOf(await tab(later(8)), venmoId)?.pairCheck).toMatchObject({ dropped: { rowId: chaseId } });
+    });
+
+    test("D15 Keep paired when the counted side never went through: the side still here counts, in the same change, with one Undo", async () => {
+      await venmoDropped();
+      const chaseId = await idOf("c-82");
+      const venmoId = await idOf("v-82-p");
+      // While it waits, the Chase row is hidden behind a Venmo that counts nowhere: the card sits on Chase.
+      const asked = await tab(later(7));
+      expect(asked.totals.totalPaid).toBe(0);
+      expect(viewOf(asked, chaseId)?.pairCheck).toMatchObject({ hiddenRowId: chaseId, dropped: { rowId: venmoId } });
+      const kept = await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8200, counted: -8200 } });
+      expect(kept.ok).toBe(true);
+      // Still paired, turned around: the dropped Venmo is hidden behind the Chase row, which counts: the money counts once, never nowhere.
+      const after = await tab(later(8));
+      expect(after.state.pairs).toEqual({ [venmoId]: chaseId });
+      expect(await typeOf(after, "c-82")).toBe("Spending");
+      expect(after.totals.totalPaid).toBe(8200);
+      expect(after.rows.every((r) => r.pairCheck === null)).toBe(true);
+      expect((await history(db, userId)).filter((e) => e.what === "Same money" && e.who === "user")).toHaveLength(2);
+      // One Undo puts it all back: the pair the way it was, and the question.
+      expect((await undo(db, userId, "user", kept.ok ? kept.entry?.id : null)).ok).toBe(true);
+      const undone = await tab(later(8));
+      expect(undone.state.pairs).toEqual({ [chaseId]: venmoId });
+      expect(undone.totals.totalPaid).toBe(0);
+      expect(viewOf(undone, chaseId)?.pairCheck).toMatchObject({ dropped: { rowId: venmoId } });
+    });
+
+    test("D15 kept after the counted side dropped, then it posts after all: the pair moves to the posted row, counted once", async () => {
+      await venmoDropped();
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: await idOf("c-82"), amounts: { hidden: -8200, counted: -8200 } })).ok).toBe(true);
+      venmo.add(venmoPay({ id: "v-82", pendingId: "v-82-p" }));
+      await syncVenmo();
+      const t = await tab(later(9));
+      expect(t.state.pairs).toEqual({ [await idOf("v-82")]: await idOf("c-82") });
+      expect(t.totals.totalPaid).toBe(8200);
+      expect(t.rows.every((r) => r.pairCheck === null)).toBe(true);
+    });
+
+    test("D15 Not the same money: unpaired with history and Undo, the Venmo counts on its own, nothing kept apart", async () => {
+      await chaseDropped();
+      const venmoId = await idOf("v-82");
+      const chaseId = await idOf("c-82-p");
+      const unpaired = await change(db, userId, "user", { kind: "unpair", hiddenRowId: chaseId, askedOn: venmoId });
+      expect(unpaired.ok && unpaired.entry?.what).toBe("Unpaired");
+      const t = await tab(later(8));
+      expect(t.state.pairs).toEqual({});
+      expect(t.state.apart).toEqual({});
+      expect(t.totals.totalPaid).toBe(8200);
+      expect(t.rows.every((r) => r.pairCheck === null)).toBe(true);
+      expect((await undo(db, userId, "user", unpaired.ok ? unpaired.entry?.id : null)).ok).toBe(true);
+      expect((await tab(later(8))).state.pairs).toEqual({ [chaseId]: venmoId });
+    });
+
+    test("D15 an answer names the pair's own rows: askedOn another row is refused", async () => {
+      await chaseDropped();
+      const chaseId = await idOf("c-82-p");
+      const other = await idOf("v-82");
+      expect(await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8200, counted: -8200 }, askedOn: chaseId })).toEqual({ ok: false, error: "That row isn't paired" });
+      expect(await change(db, userId, "user", { kind: "unpair", hiddenRowId: other })).toEqual({ ok: false, error: "That row isn't paired" });
+    });
+
+    test("D15 in To review the answer is the card's draft, filed under the side still here, and Save keeps the pair", async () => {
+      await chaseDropped();
+      const venmoId = await idOf("v-82");
+      const chaseId = await idOf("c-82-p");
+      const t = await tab(later(8));
+      const seen = { version: rowVersion(t.state, venmoId), amount: -8200 };
+      const keep = { answer: { kind: "keepPair", hiddenRowId: chaseId, askedOn: venmoId, amounts: { hidden: -8200, counted: -8200 } } };
+      expect((await saveDraft(db, userId, venmoId, keep, seen)).ok).toBe(true);
+      expect((await readDrafts(db, userId)).map((d) => [d.rowId, d.status])).toEqual([[venmoId, "ready"]]);
+      expect((await confirmDrafts(db, userId, [venmoId], "confirm")).confirmed).toEqual([venmoId]);
+      const after = await tab(later(8));
+      expect(after.state.pairKept[chaseId]).toEqual({ hidden: -8200, counted: -8200, dropped: true });
+      expect(after.rows.every((r) => r.pairCheck === null)).toBe(true);
+    });
+
+    test("D15 a pending row that posts in the week moves its pair and never asks", async () => {
+      await chaseDropped();
+      chase.add(chaseVenmo({ id: "c-82", name: "Online payment", pendingId: "c-82-p" }));
+      await syncChase();
+      const t = await tab(later(30));
+      expect(t.state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
+      expect(t.rows.every((r) => r.pairCheck === null)).toBe(true);
+    });
+  });
+
   describe("D14 a pair whose two sides come to differ in amount", () => {
     /** Alex's $82.00 Venmo paired with the Chase row still pending; Chase then posts it at $84.00, naming the pending row. */
     const postedAt84 = async () => {
@@ -392,7 +533,7 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       const chaseId = await idOf("c-82");
       expect(t.state.pairs).toEqual({ [chaseId]: await idOf("v-82") });
       expect(t.totals.totalPaid).toBe(8200);
-      expect(viewOf(t, chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8200 });
+      expect(viewOf(t, chaseId)?.pairCheck).toEqual({ hiddenRowId: chaseId, hidden: -8400, counted: -8200 });
       expect(t.toReview).toContain(chaseId);
       // Nothing is unpaired on its own, whatever runs next.
       expect(await runPairing(db, userId)).toMatchObject({ paired: [], unpaired: [] });
@@ -411,14 +552,14 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
 
       // Undo puts the question back.
       expect((await undo(db, userId, "user", kept.ok ? kept.entry?.id : null)).ok).toBe(true);
-      expect(viewOf(await tab(), chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8200 });
+      expect(viewOf(await tab(), chaseId)?.pairCheck).toEqual({ hiddenRowId: chaseId, hidden: -8400, counted: -8200 });
       expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: chaseId, amounts: { hidden: -8400, counted: -8200 } })).ok).toBe(true);
 
       // Venmo sends a new version at $83.00: Tab asks again, about the amounts now.
       venmo.modify(venmoPay({ amount: 83 }));
       await syncVenmo();
       const again = await tab();
-      expect(viewOf(again, chaseId)?.pairCheck).toEqual({ hidden: -8400, counted: -8300 });
+      expect(viewOf(again, chaseId)?.pairCheck).toEqual({ hiddenRowId: chaseId, hidden: -8400, counted: -8300 });
       expect(again.state.pairs).toEqual({ [chaseId]: await idOf("v-82") });
     });
 
@@ -490,7 +631,7 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       const payId = await idOf("c-pay");
       const t = await tab();
       expect(t.state.pairs).toEqual({ [payId]: await idOf("card-in") });
-      expect(t.rows.find((r) => r.row.id === payId)?.pairCheck).toEqual({ hidden: -50500, counted: 50000 });
+      expect(t.rows.find((r) => r.row.id === payId)?.pairCheck).toEqual({ hiddenRowId: payId, hidden: -50500, counted: 50000 });
       expect(await runPairing(db, userId)).toMatchObject({ unpaired: [] });
     });
 

@@ -8,6 +8,7 @@
 import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
 import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { waitsForPosted } from "./pair-check";
 import { letGo, looseSaid } from "./plan-parts";
 import { deepEqual, diff, keepApart, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
 import { bankWords, problemWords } from "./words";
@@ -123,7 +124,9 @@ export function invalid(state: TabState): Invalid[] {
   for (const [hiddenId, countedId] of Object.entries(state.pairs)) {
     const hidden = at.row(hiddenId);
     const counted = at.row(countedId);
-    if (!hidden || !counted || hidden.removed || counted.removed) {
+    // A pair may wait on a pending row the bank dropped (`waitsForPosted`: a pair you made, kept for its posted row, and
+    // answered with Keep paired or Not the same money, each undoable); any other dropped or missing side is a problem.
+    if (!hidden || !counted || ((hidden.removed || counted.removed) && !waitsForPosted(hidden, counted))) {
       problems.push({ key: `pair-row-gone:${hiddenId}`, words: "A pair points at a row the bank dropped: unpair it first" });
       continue;
     }

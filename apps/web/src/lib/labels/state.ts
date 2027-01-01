@@ -55,6 +55,8 @@ export interface SourceRow extends Row {
   logoUrl?: string;
   /** A Venmo row's note ("pizza 🍕"), read out of the name Venmo sent (`venmoParty`); the name is then who it's with. */
   venmoNote?: string;
+  /** When the bank dropped it (a removed bank row): how long a pair you made on it has waited for its posted row (D15). */
+  removedAt?: Instant;
   /** A row you added yourself: how you paid, and `key`, the id every version of it shares (its first version's). */
   added?: { how: string; key: string };
 }
@@ -195,9 +197,10 @@ export interface TabState {
   apart: Record<RowId, RowId[]>;
   /**
    * A pair whose two rows came to differ in amount that you said is still the same money (Keep paired): hidden row →
-   * the two amounts you kept it at. Tab asks again if either changes (`pairChecks`).
+   * the two amounts you kept it at. Tab asks again if either changes (`pairChecks`). `dropped`: you kept it after its
+   * pending side never went through (D15), so Tab doesn't ask that again.
    */
-  pairKept: Record<RowId, PairAmounts>;
+  pairKept: Record<RowId, PairKept>;
   /**
    * Two or more rows could be the same money as this one: row → its possible matches. Tab won't guess; you pick.
    * Derived, never stored or patched: always exactly what the pairing rules find on the rest of the state.
@@ -233,6 +236,11 @@ export function withBankMap(state: TabState, bankMap: TabState["bankMap"]): TabS
 export interface PairAmounts {
   hidden: Cents;
   counted: Cents;
+}
+
+/** What you kept a pair at (Keep paired): its two amounts, and whether you kept it after its pending side never went through (D15). */
+export interface PairKept extends PairAmounts {
+  dropped?: true;
 }
 
 /** One piece of state a change touches. */
@@ -365,7 +373,7 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
     case "apart":
       return { ...state, apart: setKey(state.apart, slot.rowId, value as RowId[] | undefined) };
     case "pairKept":
-      return { ...state, pairKept: setKey(state.pairKept, slot.rowId, value as PairAmounts | undefined) };
+      return { ...state, pairKept: setKey(state.pairKept, slot.rowId, value as PairKept | undefined) };
     case "loose":
       return { ...state, loose: setKey(state.loose, slot.rowId, value as Loose[] | undefined) };
     case "category":

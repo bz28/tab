@@ -20,6 +20,9 @@
  * `--pair-amounts` has the bank send a new version of Chase's VENMO PAYMENT −$32.00 (paired with Sam's −$32.00 Venmo)
  * at −$34.00, as the sync does (labels carried over, the old version stepped down): the pair's "Still the same money?"
  * card (D14).
+ * `--pair-dropped` adds Jordan's −$21.00 Venmo for ramen (Dec 18) and Chase's pending VENMO PAYMENT −$21.00 that funded it,
+ * paired by hand through the write path; then the bank drops the Chase row on Dec 20 and nothing posts: eleven days
+ * later, on the fixed today, the Venmo asks "Still the same money?" because the pending side never went through (D15).
  * `--more-people` adds six more friends through the write path, after the three: more than the faces show at once,
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
@@ -138,6 +141,33 @@ try {
         await tx.update(s.transactions).set({ supersededById: next.id }).where(eq(s.transactions.id, oldId));
         ids.rows["chase-venmo-sushi"] = next.id;
       });
+    }
+    if (process.argv.includes("--pair-dropped")) {
+      const arrive = (id: string, account: string, pending: boolean, merchant: string) => ({
+        userId: user.id,
+        accountId: ids.accounts[account] ?? "",
+        provider: "fixture",
+        providerTransactionId: id,
+        amountCents: -2100,
+        currency: "USD",
+        postedDate: "2026-12-18",
+        pending,
+        merchant,
+        bankCategory: "TRANSFER_OUT",
+        raw: { fixture: true, name: merchant },
+      });
+      const added = await db
+        .insert(s.transactions)
+        .values([arrive("chase-venmo-ramen", "checking", true, "VENMO PAYMENT"), arrive("venmo-jordan-ramen", "venmo", false, 'Jordan Lee "ramen"')])
+        .returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
+      for (const r of added) ids.rows[r.key] = r.id;
+      const paired = await change(db, user.id, "user", { kind: "pairTransfer", hiddenRowId: ids.rows["chase-venmo-ramen"] ?? "", countedRowId: ids.rows["venmo-jordan-ramen"] ?? "" });
+      if (!paired.ok) throw new Error(`e2e-december: ${paired.error}`);
+      // The bank drops the pending Chase row on Dec 20, as its sync would, and nothing posts in its place.
+      await db
+        .update(s.transactions)
+        .set({ removed: true, removedAt: "2026-12-20T14:00:00.000Z" })
+        .where(eq(s.transactions.id, ids.rows["chase-venmo-ramen"] ?? ""));
     }
     if (process.argv.includes("--more-people")) {
       for (const name of MORE_PEOPLE) {

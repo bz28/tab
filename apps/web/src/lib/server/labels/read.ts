@@ -13,15 +13,17 @@ import {
   totals,
   withMoneyLeft,
   type Cents,
+  type Instant,
   type Labels,
   type LocalDate,
   type PersonCard,
   type Totals,
 } from "@tab/ledger";
 
-import { pairChecks } from "@/lib/labels/pair-check";
-import type { Loose, PairAmounts, SourceRow, TabState } from "@/lib/labels/state";
+import { pairChecks, type PairCheck } from "@/lib/labels/pair-check";
+import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
+import { calendarNow } from "@/lib/server/clock";
 import { pendingToPick } from "@/lib/server/plaid/questions";
 
 import type { DraftView } from "@/lib/labels/drafts";
@@ -44,8 +46,11 @@ export interface RowView {
   tie: string[] | null;
   /** A posted row that two or more pending rows the bank dropped could have become (E4): pick which (`pickPending`). */
   pendingPick: string[] | null;
-  /** On a pair's hidden row: its two rows came to differ in amount, so Tab asks whether they're still the same money (`pairChecks`, D14). */
-  pairCheck: PairAmounts | null;
+  /**
+   * A question about the row's pair (`pairChecks`): on its hidden row when the two came to differ in amount (D14); on the
+   * side still here when the pending side you paired it with never went through (D15). Either asks "Still the same money?".
+   */
+  pairCheck: PairCheck | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** Money in that can pay shares back (`canPayBack`): the Link sheet opens on it, unless it's paired. */
@@ -84,7 +89,7 @@ export interface TabRead {
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairAmounts>): boolean {
+export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairCheck>): boolean {
   if (row.beforeTab || row.removed) return false;
   // A tie, a pending row to pick, or a pair whose amounts came to differ waits for you, whatever marked the row reviewed.
   if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id]) return true;
@@ -104,7 +109,7 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 }
 
 /** Your whole state, read as you: rows with labels, and every total computed by the ledger (never stored). Server only. */
-export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabRead> {
+export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate; now?: Instant } = {}): Promise<TabRead> {
   const [loaded, picks, stored] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx), await loadDrafts(tx, userId)] as const);
   // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
   const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
@@ -115,7 +120,8 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
-  const checks = pairChecks(state);
+  // How long a dropped pending side has waited is read on Tab's calendar (screen tests pin it), like every "today".
+  const checks = pairChecks(state, range.now ?? calendarNow().toISOString());
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,

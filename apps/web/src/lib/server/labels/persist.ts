@@ -4,7 +4,7 @@ import { schema as s, type UserTx } from "@tab/db";
 import { ME, type Labels, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairAmounts, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
+import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairKept, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -278,7 +278,7 @@ async function writeOne(ctx: Ctx, p: Patch) {
       return tx.update(s.labels).set({ apart: (p.after as string[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "pairKept":
       await ensureLabelsRow(ctx, slot.rowId);
-      return tx.update(s.labels).set({ pairKept: (p.after as PairAmounts | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+      return tx.update(s.labels).set({ pairKept: (p.after as PairKept | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "pair":
       return writePairs(ctx, [p]);
     case "bankMap":

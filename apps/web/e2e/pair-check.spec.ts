@@ -64,3 +64,51 @@ test("D14 on the payment's screen: Keep paired saves with Undo, and Not the same
   // Unpaired: the Chase row is Spending again, no longer counted once.
   await expect(page.getByText("counted once")).toHaveCount(0);
 });
+
+/**
+ * D15: Jordan's −$21.00 Venmo, paired by hand with Chase's pending VENMO PAYMENT −$21.00, whose pending row the bank
+ * dropped on Dec 20 with nothing posted in its place. Eleven days on, the Venmo (the side still here) asks "Still the
+ * same money?" in To review and on its own screen, light and dark, at phone and laptop size.
+ */
+async function withDroppedSide(email: string): Promise<DecemberIds> {
+  const { stdout } = await runDecember(email, "--pair-dropped");
+  return JSON.parse(stdout) as DecemberIds;
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`D15 To review asks, on the Venmo, whether a pair whose pending side never went through is still the same money (${colorScheme})`, async ({ page, workerEmail }, testInfo) => {
+    await page.emulateMedia({ colorScheme });
+    const ids = await withDroppedSide(workerEmail);
+    const venmo = ids.rows["venmo-jordan-ramen"] ?? "";
+    await page.goto(`/review?row=${venmo}`);
+    await page.waitForLoadState("networkidle");
+    await expect(ask(page)).toBeVisible();
+    await expect(page.getByTestId("pair-check-amounts")).toHaveText("Chase Checking ··0193\u2019s pending $21.00 never went through.");
+    await expectFitsWidth(page);
+    await screenshot(page, testInfo, `pair-dropped-review${colorScheme === "dark" ? "-dark" : ""}`, { fullPage: false });
+    await ask(page).getByRole("button", { name: "Keep paired · Next" }).click();
+    await draftsLanded(page);
+    await expect(page.getByTestId("card-slot")).not.toHaveAttribute("data-row-id", venmo);
+  });
+}
+
+test("D15 on the Venmo's screen: Keep paired saves with Undo, and Not the same money counts it on its own", async ({ page, workerEmail }, testInfo) => {
+  const ids = await withDroppedSide(workerEmail);
+  const venmo = ids.rows["venmo-jordan-ramen"] ?? "";
+  await page.goto(`/activity/${venmo}`);
+  await page.waitForLoadState("networkidle");
+  await expect(ask(page)).toBeVisible();
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "pair-dropped-row", { fullPage: false });
+
+  await ask(page).getByRole("button", { name: "Keep paired" }).click();
+  await expect(notice(page)).toContainText("Saved");
+  await expect(ask(page)).toHaveCount(0);
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(notice(page)).toContainText("Undone");
+  await expect(ask(page)).toBeVisible();
+
+  await ask(page).getByRole("button", { name: "Not the same money" }).click();
+  await expect(notice(page)).toContainText("Saved");
+  await expect(ask(page)).toHaveCount(0);
+});

@@ -5,10 +5,11 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type Row, type RowId } from "@tab/ledger";
+import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type RowId } from "@tab/ledger";
 
 import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
+import { waitsForPosted } from "@/lib/labels/pair-check";
 import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
 import { diff, rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
@@ -264,8 +265,7 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
       // A pair Tab's rules made comes apart: the rules find the row the bank sent in its place (or ask), whatever it is.
       // A pair you made by hand stays on a pending row the bank dropped, like the rest of your labels on it: the sync
       // moves it to the posted row (by name, or by the pending rule). Any other dropped or replaced side comes apart.
-      const waits = (r: Row) => !r.removed || r.pending;
-      const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waits(hidden) && waits(counted);
+      const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waitsForPosted(hidden, counted);
       return handMadeOnPending ? [] : [{ kind: "unpair", hiddenRowId: h }];
     }
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;

@@ -360,8 +360,9 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
     case "pickTie":
       return { group: "Matches", what: a.pick ? `the same money as ${rowName(a.pick)}, counted once` : "counts on its own" };
     case "keepPair": {
-      const counted = tab.state.pairs[row.id];
-      return { group: "Matches", what: `still the same money as ${counted ? rowName(counted) : "its pair"}, counted once` };
+      // The pair's other row: its counted row on the hidden row's card, its hidden row on the counted row's (D15).
+      const other = row.id === a.hiddenRowId ? tab.state.pairs[row.id] : a.hiddenRowId;
+      return { group: "Matches", what: `still the same money as ${other ? rowName(other) : "its pair"}, counted once` };
     }
     case "unpair":
       return { group: "Matches", what: "not the same money: each counts on its own" };
