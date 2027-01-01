@@ -17,7 +17,7 @@ import { ConnectFirst } from "@/components/accounts/connect-first";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { formatDay, formatRange } from "@/lib/dates";
-import { countedHeading } from "@/lib/tab/home";
+import { countedHeading, placeLabel } from "@/lib/tab/home";
 import { rangeWords } from "@/lib/tab/period";
 import { draftLine } from "@/lib/tab/review";
 import { useScreenFailed, useTabSaving, useTabStore, useTabView } from "@/lib/tab/store";
@@ -248,8 +248,8 @@ export function ActivityScreen() {
   const filterCount = activeFilterCount(filters);
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
   // Narrowed at all (dates included: the badge leaves them out, the list's own line doesn't).
-  const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null;
-  const heading = countedHeading(tab, filters);
+  const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null || filters.place !== null;
+  const heading = countedHeading(tab, filters, page?.placeName ?? null);
   // What every row that matches adds up to (the ledger's totals for exactly those rows, on the server), so a number on
   // Home matches its list.
   const listed = current?.listed;
@@ -260,7 +260,17 @@ export function ActivityScreen() {
   const dated = !!(filters.from || filters.to);
   const onFilters: { key: string; label: string; off: Partial<Filters> }[] = [
     ...(filters.account ? [{ key: "account", label: tab.state.accounts.find((a) => a.id === filters.account)?.name ?? "An account", off: { account: null } }] : []),
-    ...(filters.category ? [{ key: "category", label: filters.category === NO_CATEGORY ? "No category" : categoryName(tab.state, filters.category), off: { category: null } }] : []),
+    ...(filters.category
+      ? [
+          {
+            key: "category",
+            label: filters.category === NO_CATEGORY ? "No category" : `${categoryName(tab.state, filters.category)}${filters.own ? ", not in a subcategory" : ""}`,
+            off: { category: null, own: false },
+          },
+        ]
+      : []),
+    // A place Insights opened: one merchant, however the bank writes its name.
+    ...(filters.place ? [{ key: "place", label: placeLabel(page, filters.place), off: { place: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
   ];
@@ -353,12 +363,7 @@ export function ActivityScreen() {
             <X className="size-3.5" aria-hidden />
           </button>
         )}
-        {views.map((v) => (
-          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
-            {v.label}
-          </Chip>
-        ))}
-        {/* The filters that are on, each one tap to take off. */}
+        {/* The filters that are on, each one tap to take off: first after the dates, so on a phone they're in view, never scrolled off. */}
         {onFilters.map((f) => (
           <button
             key={f.key}
@@ -368,9 +373,14 @@ export function ActivityScreen() {
             aria-label={`${f.label}: take this filter off`}
             className="tap inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary-soft px-3 text-caption font-medium text-primary-soft-foreground"
           >
-            {f.label}
-            <X className="size-3.5" aria-hidden />
+            <span className="max-w-[13rem] truncate">{f.label}</span>
+            <X className="size-3.5 shrink-0" aria-hidden />
           </button>
+        ))}
+        {views.map((v) => (
+          <Chip key={v.value} on={filters.view === v.value} onClick={() => go({ view: v.value })}>
+            {v.label}
+          </Chip>
         ))}
       </div>
 

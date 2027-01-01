@@ -113,7 +113,7 @@ test("U6 the summary's Save says 'N saved' with Undo, which puts every answer ba
   await splitJordanWithSam(page, jordan);
   // The next card, answered plainly: money in Tab ticks nothing on (Link · Next) is Income or a gift.
   const main = page.getByTestId("main-action");
-  if (/^Link · Next/.test(await main.innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+  if (/^(Link · Next|Who is this\?)/.test(await main.innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
   else await main.click();
   await draftsLanded(page);
   await page.getByTestId("open-summary").click();

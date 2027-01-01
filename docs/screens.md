@@ -545,3 +545,24 @@ flowchart LR
 | Activity, This week | | ![](design/t7-activity-this-week-phone.png) | ![](design/t7-activity-this-week-laptop.png) | ![](design/t7-activity-this-week-dark-phone.png) | ![](design/t7-activity-this-week-dark-laptop.png) |
 | Activity, finding new dates | | ![](design/t7-activity-finding-phone.png) | ![](design/t7-activity-finding-laptop.png) | ![](design/t7-activity-finding-dark-phone.png) | ![](design/t7-activity-finding-dark-laptop.png) |
 | Activity, the new list couldn't be read | | ![](design/t7-activity-failed-phone.png) | ![](design/t7-activity-failed-laptop.png) | | |
+
+## Insights
+
+A fifth tab: a month or a year against the one before, by category, month by month and by place, with one category opened (its own screen on a phone, beside the table on a laptop). Every number is your spend and opens Activity listing exactly its payments. Each category's page has Rename, Color, Merge and Archive, and By category has Edit categories ([decision](decisions/2026-12-31_insights.md), cases Y1–Y12).
+
+```mermaid
+flowchart LR
+  I["Insights<br/>December 2026"] -->|"a category"| C["Food & drink<br/>its months, subcategories, places"]
+  I -->|"any number, a place"| A["Activity: exactly those payments<br/>'Coffee in December 2026: $96.88'"]
+  C -->|"See all 32 payments · $612.40"| A
+  C -->|"a subcategory"| S["Coffee's page"]
+  C -->|"Rename · Color · Merge · Archive"| E["the Categories sheet"]
+  I -->|"Edit categories"| K["Categories"]
+```
+
+| | Phone | Laptop |
+| --- | --- | --- |
+| December | ![](design/insights-month-phone.png) | ![](design/insights-month-laptop.png) |
+| Food & drink opened | ![](design/insights-category-phone.png) | ![](design/insights-category-laptop.png) |
+| See all: exactly its payments | ![](design/insights-category-payments-phone.png) | ![](design/insights-category-payments-laptop.png) |
+| Rename, 2 taps from Insights | ![](design/insights-rename-phone.png) | ![](design/insights-rename-laptop.png) |

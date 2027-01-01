@@ -8,25 +8,26 @@ import { useKeys, useNow } from "@/lib/use-now";
 
 import { Avatar } from "@/components/avatar";
 import { Money } from "@/components/money";
-import { Face, PeoplePicker, type AddResult } from "@/components/people/people-picker";
 import { AmountInput } from "@/components/sheets/parts";
-import { centsInput, formatCents, parseCents } from "@/lib/money";
+import { SplitBalance } from "@/components/split/split-balance";
+import { SplitFaces, useAddPerson } from "@/components/split/split-faces";
+import { centsInput, formatCents } from "@/lib/money";
 import { inSplitOrder } from "@/lib/people";
 import type { Change } from "@/lib/labels/changes";
+import { customSplit, putOnMe, type TypedSplit } from "@/lib/labels/custom-split";
 import { firstName, names } from "@/lib/tab/review";
-import { useTabStore, useTabView } from "@/lib/tab/store";
+import { useTabView } from "@/lib/tab/store";
 import { accountLabel, type RowView } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
-import { cn } from "@/lib/utils";
-
 import { Card, CardHead, enterSaves, MainButton, plainKey, SideButton, type CardProps } from "./parts";
 
 /**
  * A money-out card: "Who was this for?" as faces. You're always in it; the
  * people Tab suggests are pre-ticked only when you split this merchant with
  * them twice before, and the card says so. Tapping a face splits evenly at
- * once; tapping an amount opens custom amounts, which must add up to the row.
+ * once; tapping an amount opens custom amounts, where yours is the rest of
+ * the row (`customSplit`, the Split sheet's own), so they add up by themselves.
  * A button drafts the answer (it counts nowhere until you confirm); a card
  * with a draft opens on it.
  */
@@ -43,7 +44,6 @@ export function SpendCard({
 }) {
   const thisYear = useThisYear();
   const tab = useTabView();
-  const store = useTabStore();
   const { row, labels } = view;
   const people = tab.state.ledger.people.filter((p) => p.id !== ME);
   const nameOf = (id: PersonId) => (id === ME ? "You" : (people.find((p) => p.id === id)?.name ?? "Someone"));
@@ -53,7 +53,7 @@ export function SpendCard({
   const savedOthers = labels.shares.filter((s) => s.person !== ME).map((s) => s.person);
   const [selected, setSelected] = useState<PersonId[]>(() => drafted ?? (savedOthers.length ? savedOthers : ticked.map((t) => t.person)));
   const [touched, setTouched] = useState(false);
-  const [custom, setCustom] = useState<Record<PersonId, string> | null>(null);
+  const [custom, setCustom] = useState<TypedSplit | null>(null);
   const [problem, setProblem] = useState("");
 
   // The faces in the suggestion's order (the people you split with most first); anyone it doesn't know yet (someone
@@ -99,16 +99,11 @@ export function SpendCard({
     onAnswer({ kind: "notMine", rowId: row.id, people: selected });
   };
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
-  const openCustom = () => setCustom(Object.fromEntries(splitWith.map((id) => [id, centsInput(evenOf(id))])));
+  // Custom starts from the amounts on the faces; yours is the rest of the row until you type it.
+  const openCustom = () => setCustom({ members: splitWith, amounts: Object.fromEntries(splitWith.map((id) => [id, centsInput(evenOf(id))])), pinned: false });
 
   // Someone new, made through the write path (as a new person: that much is saved), then ticked as a draft.
-  const addNew = async (name: string): Promise<AddResult> => {
-    const result = await store.change({ kind: "createPerson", name });
-    if (!result.ok) return { ok: false, error: result.error };
-    // Names are unique (the write path refuses a second Alex), so the new person is the one with this name.
-    const made = store.getView().state.ledger.people.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
-    return made ? { ok: true, id: made.id } : { ok: false, error: "Added, but it couldn't be read back. Reload to see them." };
-  };
+  const addNew = useAddPerson();
 
   // ↵ saves, M just me, N not mine, T transfer (the picker handles / and 1–9; the queue → and Esc).
   useKeys((event) => {
@@ -127,9 +122,8 @@ export function SpendCard({
       <CustomAmounts
         title={row.name}
         amount={row.amount}
-        people={splitWith}
         nameOf={nameOf}
-        values={custom}
+        typed={custom}
         onChange={setCustom}
         onBack={() => setCustom(null)}
         onSave={(shares) => onAnswer({ kind: "splitCustom", rowId: row.id, shares })}
@@ -151,17 +145,17 @@ export function SpendCard({
   return (
     <div className="flex flex-col gap-4">
       <Card label={`${row.name}, ${formatCents(row.amount)}`}>
-        <CardHead name={row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
+        <CardHead name={row.name} title={view.knownAs ? `${row.name} → ${view.knownAs}` : row.name} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
         <div className="flex flex-col gap-3">
-          <PeoplePicker
+          <SplitFaces
             heading={<h3 className="text-title font-semibold">Who was this for?</h3>}
             people={inOrder}
             selected={selected}
             onToggle={toggle}
             onAddNew={addNew}
-            lead={<Face name="You" me selected detail={<FaceAmount me name="You" amount={evenOf(ME)} onAmount={openCustom} />} />}
-            detail={(id) => (selected.includes(id) ? <FaceAmount name={nameOf(id)} amount={evenOf(id)} onAmount={openCustom} /> : undefined)}
+            amountOf={evenOf}
+            onAmount={openCustom}
             keys
           />
           <p data-testid="split-why" className="text-caption text-muted-foreground">
@@ -188,54 +182,36 @@ export function SpendCard({
   );
 }
 
-/** Under a ticked face: their share. Tap it to set amounts by hand. */
-function FaceAmount({ name, me, amount, onAmount }: { name: string; me?: boolean; amount: number; onAmount: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onAmount}
-      data-testid="face-amount"
-      aria-label={`${me ? "Your" : `${firstName(name)}'s`} share ${formatCents(amount)}: set amounts`}
-      className="hit flex flex-col items-center text-caption tabular-nums text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-    >
-      <span className="max-w-[3.75rem] truncate font-medium text-foreground">{me ? "You" : firstName(name)}</span>
-      <Money cents={amount} />
-    </button>
-  );
-}
-
-/** Amounts by hand: each person's share, adding up exactly to the row (rule 4) before it saves. */
+/**
+ * Amounts by hand: each person's share, yours the rest of the row until you
+ * type it (`customSplit`, the Split sheet's model), so they add up by
+ * themselves (rule 4). Typed yours, what's left to place shows under them
+ * with "Put it on me".
+ */
 function CustomAmounts({
   title,
   amount,
-  people,
   nameOf,
-  values,
+  typed,
   onChange,
   onBack,
   onSave,
 }: {
   title: string;
   amount: number;
-  people: PersonId[];
   nameOf: (id: PersonId) => string;
-  values: Record<PersonId, string>;
-  onChange: (values: Record<PersonId, string>) => void;
+  typed: TypedSplit;
+  onChange: (typed: TypedSplit) => void;
   onBack: () => void;
   onSave: (shares: { person: PersonId; amount: number }[]) => void;
 }) {
   const [tried, setTried] = useState(false);
-  const total = Math.abs(amount);
-  const cents = people.map((id) => parseCents(values[id] ?? ""));
-  const bad = cents.some((c) => c === null);
-  const sum = cents.reduce<number>((a, c) => a + (c ?? 0), 0);
-  const gap = total - sum;
-  const sign = amount < 0 ? -1 : 1;
+  const split = customSplit(amount, typed);
   // Saves the amounts as typed so far, even a keystroke a moment ago (`useNow`).
   const save = useNow(() => {
     setTried(true);
-    if (bad || gap !== 0) return;
-    onSave(people.map((person, i) => ({ person, amount: sign * (cents[i] ?? 0) })));
+    if (split.missing || split.left !== 0) return;
+    onSave(split.shares);
   });
   useKeys(
     (event) => {
@@ -262,7 +238,7 @@ function CustomAmounts({
           <Money cents={amount} className="text-title" />
         </div>
         <ul className="flex flex-col divide-y">
-          {people.map((id, i) => (
+          {typed.members.map((id) => (
             <li key={id} className="flex items-center gap-3 py-3">
               {id === ME ? (
                 <span aria-hidden className="flex size-11 items-center justify-center rounded-full bg-primary text-body font-semibold text-primary-foreground">
@@ -271,33 +247,26 @@ function CustomAmounts({
               ) : (
                 <Avatar name={nameOf(id)} size="md" />
               )}
-              <span className="min-w-0 flex-1 truncate">{nameOf(id)}</span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate">{nameOf(id)}</span>
+                {id === ME && split.rest && <span className="text-caption text-muted-foreground">the rest</span>}
+              </span>
               <AmountInput
                 label={id === ME ? "Your share" : `${nameOf(id)}'s share`}
-                value={values[id] ?? ""}
-                invalid={tried && cents[i] === null}
-                onChange={(text) => onChange({ ...values, [id]: text })}
+                value={id === ME && split.rest ? centsInput(split.shares.find((s) => s.person === ME)?.amount ?? 0) : (typed.amounts[id] ?? "")}
+                invalid={tried && split.missing === id}
+                // Typing your own stops you taking the rest: then what's left to place shows below.
+                onChange={(text) => onChange({ ...typed, amounts: { ...typed.amounts, [id]: text }, pinned: typed.pinned || id === ME })}
               />
             </li>
           ))}
         </ul>
-        <p data-testid="adds-up" className="flex items-baseline justify-between border-t pt-3 text-caption">
-          <span className="text-muted-foreground">Adds up to</span>
-          {bad ? (
-            <span className={cn("font-semibold", tried ? "text-destructive" : "text-muted-foreground")}>Amounts are dollars and cents</span>
-          ) : gap === 0 ? (
-            <span className="font-semibold text-positive">
-              <Money cents={sum} /> ✓
-            </span>
-          ) : (
-            <span className={cn("font-semibold", tried ? "text-destructive" : "text-attention")}>
-              <Money cents={sum} /> · <Money cents={Math.abs(gap)} /> {gap > 0 ? "to go" : "over"}
-            </span>
-          )}
-        </p>
-        {tried && !bad && gap !== 0 && (
+        <div className="border-t pt-2">
+          <SplitBalance row={amount} split={split} tried={tried} onPutOnMe={() => onChange(putOnMe(typed))} />
+        </div>
+        {tried && split.missing && (
           <p role="alert" className="text-caption text-destructive">
-            The shares have to add up to {formatCents(total)}.
+            Type an amount for {split.missing === ME ? "yourself" : nameOf(split.missing)}: dollars and cents.
           </p>
         )}
       </Card>

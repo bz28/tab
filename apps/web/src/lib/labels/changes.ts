@@ -26,6 +26,7 @@ import {
   paidBackFor,
   possibleMatches,
   paidInCash,
+  purchaseDate,
   sameName,
   rememberedAs,
   teachesName,
@@ -76,6 +77,9 @@ import { bankWords, ledgerErrorWords, money, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
 
+/** What a payback paid for: a purchase, a starting balance, or what they owed before Tab that isn't in Tab yet (`beforeTab`). */
+export type PaidBackPick = PaidFor | { beforeTab: true; amount: Cents };
+
 export type Change =
   // A row's labels
   /**
@@ -125,8 +129,10 @@ export type Change =
    * "What did Sean pay you back for?": for each purchase picked, the sender gets a share of that much (out of
    * yours), and the payment is linked to it. The sender is someone of yours, or a name: the one person with
    * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so.
+   * A `beforeTab` pick is what they owed before Tab, not in Tab yet: it becomes a starting balance of that much
+   * (dated your start date), which the payment pays, in the same change.
    */
-  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidFor[]; leaveRest?: boolean | undefined }
+  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidBackPick[]; leaveRest?: boolean | undefined }
   /**
    * Paid back off your accounts: cash, or another way you name. Covers their open shares oldest first, or the
    * shares you pick, as cash settlements tagged with its id. With `id`: an edit of that payment, all of it.
@@ -177,7 +183,7 @@ export type Change =
   | { kind: "removeStartingBalance"; id: string }
   // Rows you add yourself (added-rows.ts): money your bank won't show. Only these can be edited or deleted.
   /** A row of your own: `amount` signed (money out negative), what it was, the day, how it was paid ("Cash" or your words), and a category for money out. */
-  | { kind: "addRow"; amount: Cents; date: LocalDate; name: string; how: string; categoryId?: CategoryId | null | undefined }
+  | { kind: "addRow"; amount: Cents; date: LocalDate; name: string; how: string; categoryId?: CategoryId | null | undefined; people?: PersonId[] | undefined }
   /** A row you added, as you now say it was: its next version, with everything on it carried over. */
   | { kind: "editRow"; rowId: RowId; amount: Cents; date: LocalDate; name: string; how: string }
   /** A row you added, gone, with what was on it (its split, links to and from it): Undo brings it all back. */
@@ -272,6 +278,30 @@ function newPerson(state: TabState, name: string, ctx: PlanContext): { state: Ta
 function balanceProblem(amount: Cents, date: LocalDate): string | null {
   if (!Number.isSafeInteger(amount) || amount <= 0) return "A starting balance is what they owe you: more than $0, in whole cents";
   return isLocalDate(date) ? null : "Pick a real date";
+}
+
+/**
+ * A payback's picks with what they owed before Tab made real: a `beforeTab` pick (at most one) becomes a new starting
+ * balance for the sender of exactly that much, dated your start date (the payment's own day before you have one), and
+ * the pick pays it. The balance and the link are one change, so its history shows both and Undo takes both back.
+ */
+function beforeTabBalance(
+  state: TabState,
+  payment: Row,
+  person: PersonId,
+  picks: readonly PaidBackPick[],
+  ctx: PlanContext,
+): { state: TabState; picks: PaidFor[] } | string {
+  const asked = picks.filter((p) => "beforeTab" in p);
+  if (asked.length === 0) return { state, picks: picks as PaidFor[] };
+  if (asked.length > 1) return "What they owed before Tab is one amount: pick it once";
+  const [pick] = asked;
+  const date = state.startDate || purchaseDate(payment, NEW_YORK);
+  const problem = pick ? balanceProblem(pick.amount, date) : null;
+  if (!pick || problem) return problem ?? "Pick what they paid you back for";
+  const balance = { id: ctx.newId(), person, amount: pick.amount, date };
+  const next = withLedger(state, { ...state.ledger, startingBalances: [...state.ledger.startingBalances, balance] });
+  return { state: next, picks: picks.map((p) => ("beforeTab" in p ? { startingBalanceId: balance.id, amount: p.amount } : p)) };
 }
 
 /** The person a payback is from: someone of yours, the one person with exactly that name, or someone new. */
@@ -590,12 +620,15 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const payment = editableRow(state, change.paymentRowId);
       if (typeof payment === "string") return payment;
       if (change.picks.length === 0) return "Pick what they paid you back for";
-      const sender = senderOf(state, change.from, ctx);
-      if (typeof sender === "string") return sender;
+      const named = senderOf(state, change.from, ctx);
+      if (typeof named === "string") return named;
       const left = leftOnPayment(ledger, payment.id);
       const total = change.picks.reduce((sum, p) => sum + p.amount, 0);
       if (total < left && !change.leaveRest) return `That adds up to ${money(total)} of ${money(left)}: change an amount, or leave the rest on the payment`;
-      const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, change.picks);
+      const before = beforeTabBalance(named.state, payment, named.person.id, change.picks, ctx);
+      if (typeof before === "string") return before;
+      const sender = { ...named, state: before.state };
+      const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, before.picks);
       if (!result.ok) return fail(result.error);
       // As any link does, settling a share again answers a flag that an earlier payback for it came loose.
       const settled = clearLooseFor(clearLoose(sender.state, payment.id), result.value.links.map((l) => l.share));

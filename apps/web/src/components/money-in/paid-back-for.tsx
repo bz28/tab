@@ -1,14 +1,14 @@
 "use client";
 
-import { Check, Search } from "lucide-react";
+import { Check, ChevronDown, Search } from "lucide-react";
 import Link from "next/link";
 import { useLayoutEffect, useState } from "react";
 
-import { MerchantTile } from "@/components/avatar";
+import { Avatar, MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
 import { AmountInput } from "@/components/sheets/parts";
-import type { Change } from "@/lib/labels/changes";
+import type { Change, PaidBackPick } from "@/lib/labels/changes";
 import type { Purchase } from "@/lib/labels/lists";
 import type { OpenBalance } from "@/lib/labels/sheets";
 import { centsInput, formatCents, parseCents } from "@/lib/money";
@@ -26,7 +26,15 @@ export interface Payment {
   name: string;
   /** What's on it not linked yet, positive cents. */
   left: number;
+  /** The day it came in (New York): purchases after it fold under "Later purchases". */
+  date: string;
 }
+
+/** The id a pick has in the list: a purchase's row, a starting balance, or what they owed before Tab, new. */
+export const pickId = (p: PaidBackPick): string => ("rowId" in p ? p.rowId : "startingBalanceId" in p ? `balance:${p.startingBalanceId}` : BEFORE_TAB);
+
+/** The line for what they owed before Tab that isn't in Tab yet: ticking it adds it, for this payment to pay. */
+const BEFORE_TAB = "before-tab";
 
 /** A purchase you ticked, with the amount you typed (none yet: Tab fills it from what's left). */
 type Picked = { id: string; text: string | null };
@@ -35,8 +43,14 @@ type Picked = { id: string; text: string | null };
 export type Asked = { change: Change; words: string } | { problem: string };
 
 /**
- * "What did Sean pay you back for?" Every purchase, newest first, all
- * history, with a filter by name: no ranking, no guessing. Tick one and the
+ * "What did Sean pay you back for?" What Sean owes first (his open shares,
+ * and what he owed before Tab), then every purchase up to the day the money
+ * came in, newest first, all history, with a filter by name; purchases after
+ * it fold under "Later purchases" (a payback is for something already
+ * bought, but a planned dinner can be paid ahead). No ranking, no guessing:
+ * ordered by date only. When he has no open balance from before Tab, "What
+ * Sean owed before Tab" is a line too: ticking it adds that much as owed
+ * before Tab, in the same save. Tick one and the
  * whole payment goes to it (or, if less, what they owe on it, or else your
  * part of it); tick several and
  * each gets an amount you can change, and it has to add up to the payment
@@ -88,6 +102,9 @@ export function PaidBackFor({
   const [q, setQ] = useState("");
   // How many of every purchase show: one scroll with the card, a page at a time (all history can be thousands).
   const [limit, setLimit] = useState(PAGE);
+  const [laterLimit, setLaterLimit] = useState(PAGE);
+  // Purchases after the money came in, folded until you open them (a pick among them opens them: it's on screen).
+  const [laterOpen, setLaterOpen] = useState(false);
   // Every line picked since the list opened (a drafted answer's picks, then each tick): they stay on screen.
   const [kept, setKept] = useState<ReadonlySet<string>>(() => new Set((initial?.picked ?? []).map((p) => p.id)));
   const [picked, setPicked] = useState<Picked[]>(initial?.picked ?? []);
@@ -105,6 +122,10 @@ export function PaidBackFor({
       : balances
           .filter((b) => b.person === person)
           .map((b): Item => ({ id: `balance:${b.id}`, name: `What ${first} owed before Tab`, date: b.date, sub: "from before Tab", amount: b.open, owed: b.open, yours: 0, balanceId: b.id }))),
+    // Nothing open from before Tab: owing it can be said here, for this payment to pay (someone new too).
+    ...(who && !balances.some((b) => b.person === person && b.open > 0)
+      ? [{ id: BEFORE_TAB, name: `What ${first} owed before Tab`, date: "", sub: `Adds it to ${first}'s page`, amount: 0, owed: 0, yours: 0, newBalance: true } satisfies Item]
+      : []),
     ...purchases.map(
       (p): Item => ({
         id: p.id,
@@ -122,7 +143,12 @@ export function PaidBackFor({
   ];
   // What the sender owes goes first, newest first like the rest ("Sam's open shares"); then every purchase, with the filter.
   const open = person ? items.filter((i) => i.owed > 0).sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1)) : [];
-  const shown = items.filter((i) => !open.includes(i) && (!needle || i.name.toLowerCase().includes(needle)));
+  const beforeTab = items.filter((i) => i.newBalance);
+  const matches = (i: Item) => !needle || i.name.toLowerCase().includes(needle);
+  // Every other purchase, split at the day the money came in: up to it, then later ones, folded.
+  const others = items.filter((i) => !open.includes(i) && !i.newBalance && matches(i));
+  const shown = others.filter((i) => i.date <= payment.date);
+  const later = others.filter((i) => i.date > payment.date);
   const byId = new Map(items.map((i) => [i.id, i]));
   // A pick that no longer fits who sent it drops out: their balance is gone, or it's a refunded purchase they owe nothing on.
   // Outside To review a share that's only drafted never fits: a pick made before you said who sent it drops out too.
@@ -134,8 +160,8 @@ export function PaidBackFor({
   let rest = payment.left;
   for (const p of live) {
     const item = byId.get(p.id);
-    // What they still owe on it, when they owe something; else your part of it.
-    const most = item ? (item.owed > 0 ? item.owed : item.yours) : 0;
+    // What they still owe on it, when they owe something; else your part of it (what they owed before Tab: any amount).
+    const most = item ? (item.newBalance ? rest : item.owed > 0 ? item.owed : item.yours) : 0;
     // Nothing left to fill it with: it waits for you to type an amount (blank, not $0.00).
     const fill = Math.max(0, Math.min(rest, most));
     const amount = p.text === null ? (fill > 0 ? fill : null) : parseCents(p.text);
@@ -153,12 +179,17 @@ export function PaidBackFor({
   else if (short < 0) asked = { problem: `${formatCents(-short)} over: it can't cover more than came in` };
   else if (short > 0 && !leaveRest) asked = { problem: `${formatCents(short)} to go: change an amount, or leave it on the payment` };
   else {
-    const picks = live.map((p, i) => {
-      const balanceId = byId.get(p.id)?.balanceId;
-      return balanceId ? { startingBalanceId: balanceId, amount: amounts[i] ?? 0 } : { rowId: p.id, amount: amounts[i] ?? 0 };
+    const picks = live.map((p, i): PaidBackPick => {
+      const item = byId.get(p.id);
+      const amount = amounts[i] ?? 0;
+      return item?.newBalance ? { beforeTab: true, amount } : item?.balanceId ? { startingBalanceId: item.balanceId, amount } : { rowId: p.id, amount };
     });
-    const names = live.map((p) => byId.get(p.id)?.name ?? "a purchase");
-    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} ${live.some((p) => byId.get(p.id)?.balanceId) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
+    // What they owed before Tab reads as part of the sentence: "for what Sean owed before Tab".
+    const names = live.map((p) => {
+      const item = byId.get(p.id);
+      return item?.balanceId || item?.newBalance ? `what ${first} owed before Tab` : (item?.name ?? "a purchase");
+    });
+    const words = `${first} paid you back ${formatCents(total)} for ${names.length === 1 ? names[0] : `${names.length} ${live.some((p) => byId.get(p.id)?.balanceId || byId.get(p.id)?.newBalance) ? "things" : "purchases"}`}${short > 0 ? ` · ${formatCents(short)} left` : ""}`;
     asked = {
       change: { kind: "paidBackFor", paymentRowId: payment.id, from: person ? { person } : { name: who }, picks, ...(short > 0 ? { leaveRest: true } : {}) },
       words,
@@ -182,11 +213,12 @@ export function PaidBackFor({
   const draftedNote = refusedItem?.drafted && !inQueue ? refusedItem : undefined;
   const note =
     !refusedItem || draftedNote || fits(refusedItem) ? "" : `${refusedItem.name} has a refund, and ${first} owes nothing on it: split it from its own screen first.`;
-  // What shows: the first `limit` by position, and every line you've picked since the list opened, ticked or not
-  // now. Nothing on screen ever leaves because you tapped it; Show more reveals the next PAGE still hidden.
-  const visible = shown.filter((i, n) => n < limit || kept.has(i.id));
-  const hidden = shown.flatMap((i, n) => (n >= limit && !kept.has(i.id) ? [n] : []));
-  const more = Math.min(PAGE, hidden.length);
+  // What shows, in each list: the first `limit` by position, and every line you've picked since the list opened,
+  // ticked or not now. Nothing on screen ever leaves because you tapped it; Show more reveals the next PAGE still hidden.
+  const page = paged(shown, limit, kept);
+  const laterPage = paged(later, laterLimit, kept);
+  // A pick among the later purchases keeps them open: nothing you ticked is ever folded away.
+  const laterShown = laterOpen || later.some((i) => kept.has(i.id));
   const type = (id: string, text: string) => {
     onEdit?.();
     setPicked((now) => now.map((p) => (p.id === id ? { ...p, text } : p)));
@@ -209,17 +241,17 @@ export function PaidBackFor({
           <span aria-hidden className={cn("flex size-6 shrink-0 items-center justify-center rounded-md border", on ? "border-positive bg-positive text-white" : "bg-card")}>
             {on && <Check className="size-4" strokeWidth={3} />}
           </span>
-          <MerchantTile name={p.name} logoUrl={p.logoUrl} size="sm" />
+          {/* What they owed before Tab is theirs, not a merchant's: their face, not a tile drawn from "What". */}
+          {p.balanceId || p.newBalance ? <Avatar name={who} size="sm" /> : <MerchantTile name={p.name} logoUrl={p.logoUrl} size="sm" />}
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate font-medium">{p.name}</span>
             <span className="truncate text-caption text-muted-foreground">
-              {formatDay(p.date, thisYear, { weekday: true })}
-              {p.sub ? ` · ${p.sub}` : ""}
+              {[p.date ? formatDay(p.date, thisYear, { weekday: true }) : "", p.sub].filter(Boolean).join(" · ")}
               {p.owed > 0 && !p.balanceId ? ` · ${first} owes ${formatCents(p.owed)}` : ""}
             </span>
             {p.drafted && <span className="text-caption font-medium text-attention">Drafted in To review</span>}
           </span>
-          {!on && <Money cents={p.owed > 0 ? p.owed : p.amount} className="text-muted-foreground tabular-nums" />}
+          {!on && !p.newBalance && <Money cents={p.owed > 0 ? p.owed : p.amount} className="text-muted-foreground tabular-nums" />}
         </button>
         {on && (
           <AmountInput
@@ -260,12 +292,15 @@ export function PaidBackFor({
           </ul>
         </section>
       )}
+      {beforeTab.length > 0 && (
+        <ul aria-label="From before Tab" data-testid="before-tab" className="-mx-1 flex flex-col divide-y px-1">
+          {beforeTab.map(line)}
+        </ul>
+      )}
       <section aria-labelledby="all-purchases" className="flex flex-col gap-2">
-        {open.length > 0 && (
-          <h4 id="all-purchases" className="text-caption font-semibold text-muted-foreground">
-            All purchases
-          </h4>
-        )}
+        <h4 id="all-purchases" className="text-caption font-semibold text-muted-foreground">
+          Purchases up to {formatDay(payment.date, thisYear)}
+        </h4>
         <label className="tap flex h-11 items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
@@ -281,29 +316,47 @@ export function PaidBackFor({
           <p className="py-6 text-center text-muted-foreground">
             {loading
               ? "Finding your purchases…"
-              : items.length === 0
-              ? "No purchases yet."
-              : !needle
-                ? "No other purchases."
-                : open.some((i) => i.name.toLowerCase().includes(needle))
-                  ? `Only in ${first}'s open shares, above.`
-                  : `No purchase named “${q.trim()}”.`}
+              : purchases.length === 0
+                ? "No purchases yet."
+                : later.length > 0
+                  ? "None up to this day: see Later purchases, below."
+                  : !needle
+                    ? "No other purchases."
+                    : open.some((i) => i.name.toLowerCase().includes(needle))
+                      ? `Only in ${first}'s open shares, above.`
+                      : `No purchase named “${q.trim()}”.`}
           </p>
         ) : (
           <ul aria-label="Purchases" data-testid="purchases" className="-mx-1 flex flex-col divide-y px-1">
-            {visible.map(line)}
+            {page.visible.map(line)}
           </ul>
         )}
-        {more > 0 && (
+        <ShowMore page={page} onMore={setLimit} />
+      </section>
+      {later.length > 0 && (
+        <section aria-label="Later purchases" data-testid="later-purchases" className="flex flex-col gap-2">
           <button
             type="button"
-            onClick={() => setLimit((hidden[more - 1] ?? limit) + 1)}
-            className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+            aria-expanded={laterShown}
+            onClick={() => setLaterOpen((o) => !o || later.some((i) => kept.has(i.id)))}
+            className="tap flex min-h-11 items-center justify-between gap-3 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
           >
-            Show {more} more
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium">Later purchases · {later.length}</span>
+              <span className="text-caption text-muted-foreground">After the money came in on {formatDay(payment.date, thisYear)}</span>
+            </span>
+            <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out", laterShown && "rotate-180")} />
           </button>
-        )}
-      </section>
+          {laterShown && (
+            <>
+              <ul aria-label="Later purchases" className="-mx-1 flex flex-col divide-y px-1">
+                {laterPage.visible.map(line)}
+              </ul>
+              <ShowMore page={laterPage} onMore={setLaterLimit} />
+            </>
+          )}
+        </section>
+      )}
       {note && (
         <p role="alert" className="text-caption font-medium text-attention">
           {note}
@@ -344,6 +397,36 @@ export function PaidBackFor({
 /** Purchases shown at a time in the list of every purchase. */
 const PAGE = 25;
 
+/** A list a page at a time: the first `limit` by position, and every line picked since it opened (they never leave). */
+interface Page {
+  visible: Item[];
+  /** Positions of the lines still hidden, in order. */
+  hidden: number[];
+  limit: number;
+}
+function paged(list: Item[], limit: number, kept: ReadonlySet<string>): Page {
+  return {
+    visible: list.filter((i, n) => n < limit || kept.has(i.id)),
+    hidden: list.flatMap((i, n) => (n >= limit && !kept.has(i.id) ? [n] : [])),
+    limit,
+  };
+}
+
+/** "Show 25 more": reveals the next page still hidden, and says exactly how many. */
+function ShowMore({ page, onMore }: { page: Page; onMore: (limit: number) => void }) {
+  const more = Math.min(PAGE, page.hidden.length);
+  if (more === 0) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => onMore((page.hidden[more - 1] ?? page.limit) + 1)}
+      className="tap h-11 self-center rounded-full px-4 font-medium text-link outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring"
+    >
+      Show {more} more
+    </button>
+  );
+}
+
 /** One line of the list: a purchase, or what the sender owed before Tab. */
 interface Item {
   id: string;
@@ -359,4 +442,6 @@ interface Item {
   purchase?: Purchase;
   balanceId?: string;
   logoUrl?: string;
+  /** What they owed before Tab, not in Tab yet: ticking it adds it (any amount, what's left by default). */
+  newBalance?: boolean;
 }

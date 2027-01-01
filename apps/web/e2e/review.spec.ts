@@ -38,7 +38,7 @@ async function draftTheRest(page: Page) {
     const ask = page.getByTestId("tie-card").or(page.getByTestId("pending-pick-card"));
     if (await ask.isVisible()) await ask.getByRole("button", { name: "Neither" }).click();
     // Money in Tab doesn't tick for you (a list to pick from, or open shares with nothing ticked): Income or a gift.
-    else if ((await page.getByTestId("purchases").isVisible()) || /^Link · Next/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
+    else if ((await page.getByTestId("purchases").isVisible()) || /^(Link · Next|Who is this\?)/.test(await main(page).innerText())) await page.getByRole("button", { name: /^Income or a gift/ }).click();
     else await main(page).click();
     await expect.poll(async () => ((await summary(page).isVisible()) ? "summary" : await slot(page).getAttribute("data-row-id", { timeout: 1_000 }).catch(() => "gone"))).not.toBe(rowId);
   }
@@ -203,6 +203,34 @@ test("M6 on a laptop: 1–9 pick people, ↵ next, ← back, → skip, Esc close
   await page.waitForURL((url) => url.pathname === "/");
 });
 
+test("P2 P40 the card's custom amounts add up by themselves: yours is the rest as you type theirs; typed yours, what's left to place goes on you in one tap", async ({ page, workerEmail }) => {
+  await withSplitHistory(page, workerEmail);
+  await open(page, "/review");
+  await expect(card(page)).toContainText("Los Tacos No. 1");
+  await page.getByTestId("face-amount").first().click();
+  const amounts = page.getByRole("region", { name: /^Amounts for/ });
+  await expect(amounts.getByText("the rest")).toBeVisible();
+  await expect(page.getByTestId("split-balance")).toContainText("Adds up to");
+  const yours = page.getByLabel("Your share");
+  const before = Number(await yours.inputValue());
+  const alex = page.getByLabel("Alex Chen's share");
+  const his = Number(await alex.inputValue());
+  // Alex's share down $5.00: yours takes it, as you type, and it still adds up.
+  await alex.fill((his - 5).toFixed(2));
+  await expect(yours).toHaveValue((before + 5).toFixed(2));
+  await expect(page.getByTestId("split-balance")).toContainText("Adds up to");
+  // Type yours: now you're not the rest, and the gap is said, with a way to put it on you.
+  await yours.fill("1.00");
+  await expect(amounts.getByText("the rest")).toHaveCount(0);
+  await expect(page.getByTestId("split-balance")).toContainText(`$${(before + 4).toFixed(2)} left to place`);
+  await main(page).click();
+  await expect(page.getByTestId("split-balance").getByRole("alert")).toHaveText(`$${(before + 4).toFixed(2)} left to place`);
+  await page.getByRole("button", { name: "Put it on me" }).click();
+  await expect(yours).toHaveValue((before + 5).toFixed(2));
+  await main(page).click();
+  await expect(page.getByTestId("open-summary")).toHaveText("Save 1");
+});
+
 test("R8 one count everywhere: the header, Home's bar and the laptop nav say the same", async ({ page, workerEmail }, testInfo) => {
   await withSplitHistory(page, workerEmail);
   const home = Number(await page.getByTestId("to-review").innerText());
@@ -339,7 +367,7 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         if (step.whole) await expect(wholeFoods()).toHaveAttribute("aria-checked", step.whole === "ticked" ? "true" : "false");
         if (step.lastShare) await expect(lastShare()).toHaveAttribute("aria-checked", step.lastShare === "ticked" ? "true" : "false");
       } else if ("alert" in step) {
-        await expect(card(page).getByRole("alert")).toHaveText(step.alert);
+        await expect(slot(page).getByRole("alert")).toHaveText(step.alert);
       } else {
         await draftsLanded(page);
         if (step.drafted === null) {
@@ -425,8 +453,9 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
       ],
     },
     {
-      // X1: with no one said, Enter answers Income or a gift only from the view that offers it, never from Refund's.
-      name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter drafts Income",
+      // X1 X8: with no one said, Enter answers only the view on screen: Refund's asks for a charge; back on the card,
+      // a payback waiting for who sent it asks who (the deposit is a Payback, as Activity says), drafting nothing.
+      name: "no one said yet: refund → Enter says to tap a charge and drafts nothing; Not a refund → Enter asks who sent it",
       row: ids.rows["deposit"] ?? "",
       steps: [
         { do: "Refund" },
@@ -436,7 +465,8 @@ test("R11 the money-in card's views, every way through: answers survive, and Ent
         { drafted: null },
         { do: "Not a refund" },
         { do: "Enter" },
-        { drafted: /You answered: Income/ },
+        { alert: "Say who sent it first, or tap Income or a gift" },
+        { drafted: null },
       ],
     },
     {

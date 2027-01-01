@@ -320,4 +320,29 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     expect((await other.view()).rows.some((r) => r.row.id === id)).toBe(false);
     expect(await history(testDb.db, other.userId, id)).toEqual([]);
   });
+
+  test("Q19 add the $60 cash dinner for you, Alex and Sam in one go: one change, split evenly, owed to you +$40.00, your spend unchanged; one Undo takes both", async () => {
+    d = await december(testDb.db);
+    const before = await spend();
+    const owedBefore = (await d.view()).owedToYou.total;
+    const entry = await d.ok({ kind: "addRow", ...dinner, people: [d.person("alex"), d.person("sam")] });
+    const id = entry.entityId;
+    expect(entry.after).toBe("Dinner at Lupa · −$60.00 · Dec 12, 2026 · Cash · split with Alex Chen, Sam Park");
+    const view = await viewOf(id);
+    expect(view?.labels.shares).toEqual([
+      { person: ME, amount: -2000 },
+      { person: d.person("alex"), amount: -2000 },
+      { person: d.person("sam"), amount: -2000 },
+    ]);
+    expect((await d.view()).owedToYou.total - owedBefore).toBe(4000);
+    expect(await spend()).toEqual(before);
+    expect((await history(testDb.db, d.userId, id)).map((e) => e.what)).toEqual(["Added by you"]);
+    expect((await d.undo(entry.id)).ok).toBe(true);
+    expect(await viewOf(id)).toBeUndefined();
+    expect((await d.view()).owedToYou.total).toBe(owedBefore);
+    // Money in isn't split, you aren't one of the others, and someone who isn't yours isn't anyone.
+    expect(await d.refused({ kind: "addRow", ...dinner, amount: 6000, people: [d.person("alex")] })).toBe("Money in isn't split: link it to what someone owes you");
+    expect(await d.refused({ kind: "addRow", ...dinner, people: [ME] })).toBe("Someone is in the split twice");
+    expect(await d.refused({ kind: "addRow", ...dinner, people: ["00000000-0000-4000-8000-000000000000"] })).toMatch(/./);
+  });
 });

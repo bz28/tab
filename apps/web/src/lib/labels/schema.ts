@@ -46,7 +46,10 @@ const change = z.discriminatedUnion("kind", [
     kind: z.literal("paidBackFor"),
     paymentRowId: id,
     from: z.union([z.strictObject({ person: id }), z.strictObject({ name })]),
-    picks: z.array(z.union([z.strictObject({ rowId: id, amount: cents }), z.strictObject({ startingBalanceId: id, amount: cents })])).min(1).max(50),
+    picks: z
+      .array(z.union([z.strictObject({ rowId: id, amount: cents }), z.strictObject({ startingBalanceId: id, amount: cents }), z.strictObject({ beforeTab: z.literal(true), amount: cents })]))
+      .min(1)
+      .max(50),
     leaveRest: z.boolean().optional(),
   }),
   z.strictObject({
@@ -78,7 +81,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("setVenmoHandle"), id, handle: z.string().max(100) }),
   z.strictObject({ kind: z.literal("setStartingBalance"), id: id.optional(), person: id, amount: cents, date: z.string().max(10) }),
   z.strictObject({ kind: z.literal("removeStartingBalance"), id }),
-  z.strictObject({ kind: z.literal("addRow"), amount: cents, date: z.string().max(10), name, how: z.string().max(200), categoryId: id.nullable().optional() }),
+  z.strictObject({ kind: z.literal("addRow"), amount: cents, date: z.string().max(10), name, how: z.string().max(200), categoryId: id.nullable().optional(), people: z.array(id).max(50).optional() }),
   z.strictObject({ kind: z.literal("editRow"), rowId: id, amount: cents, date: z.string().max(10), name, how: z.string().max(200) }),
   z.strictObject({ kind: z.literal("deleteRow"), rowId: id }),
 ]);

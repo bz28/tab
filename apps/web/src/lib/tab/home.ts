@@ -74,22 +74,37 @@ const countedWords: Record<Counted, { name: string; meaning: string }> = {
   pending: { name: "Pending", meaning: "your spend the bank hasn't finished yet" },
 };
 
+/** A place filter's name, as Activity's line and chip say it: the server's, over your whole history (`ActivityPage.placeName`), else the key. */
+export const placeLabel = (page: { placeName: string | null } | null | undefined, place: string): string => page?.placeName ?? place;
+
 /**
  * The line over Activity when it lists exactly one of Home's numbers (`counts`): "Your spend in December 2026",
  * and what that number is of these rows. The amount beside it is the ledger's total for the rows listed, so it is
  * the number on Home. None once another filter or a search narrows the list (then it's no longer that number).
  */
-export function countedHeading(tab: { state: TabView["state"] }, f: Filters): { title: string; meaning: string; counted: Counted } | null {
+export function countedHeading(tab: Pick<TabView, "state">, f: Filters, placeName: string | null = null): { title: string; meaning: string; counted: Counted } | null {
   if (!f.counts || f.view !== "all" || f.q.trim() || f.account || f.type || f.person || (f.category && f.groups)) return null;
-  // Category groups are your spend's: under another number they'd name the wrong thing.
-  if ((f.groups || f.category) && f.counts !== "yourSpend") return null;
+  // Category groups and places are your spend's: under another number they'd name the wrong thing.
+  if ((f.groups || f.category || f.place) && f.counts !== "yourSpend") return null;
   const when = f.from && f.to ? ` in ${periodLabel(periodOf(f.from, f.to))}` : "";
   const { state } = tab;
   const groupName = (id: string) => (id === UNCATEGORIZED ? "No category" : categoryName(state, id));
-  if (f.groups?.length === 1) return { title: `${groupName(f.groups[0] ?? "")}${when}`, meaning: "your spend", counted: f.counts };
-  if (f.groups) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };
-  if (f.category && f.category !== NO_CATEGORY) return { title: `${categoryName(state, f.category)}${when}`, meaning: "your spend", counted: f.counts };
-  if (f.category) return null;
+  // What the payments are: a category (its own payments, not in a subcategory, with `own`), a group, or Other.
+  const what =
+    f.groups?.length === 1
+      ? groupName(f.groups[0] ?? "")
+      : f.groups
+        ? "Other"
+        : f.category && f.category !== NO_CATEGORY
+          ? f.own
+            ? `${categoryName(state, f.category)}, not in a subcategory`
+            : categoryName(state, f.category)
+          : null;
+  if (f.category === NO_CATEGORY) return null;
+  // A place by the name the server gave it over your whole history (`ActivityPage.placeName`), as Insights names it.
+  if (f.place) return { title: `${placeName ?? f.place}${what ? ` · ${what}` : ""}${when}`, meaning: "your spend", counted: f.counts };
+  if (f.groups && f.groups.length > 1) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };
+  if (what) return { title: `${what}${when}`, meaning: "your spend", counted: f.counts };
   const words = countedWords[f.counts];
   return { title: `${words.name}${when}`, meaning: words.meaning, counted: f.counts };
 }

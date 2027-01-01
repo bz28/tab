@@ -97,7 +97,7 @@ export function problemWords(problem: Problem): string {
   }
 }
 
-/** Custom shares that don't add up, in the screen's words (never "row"): what's left to hand out, or how far over they go. */
+/** Custom shares that don't add up, in the screen's words (never "row"): what's left to place, or how far over they go. */
 export function gapWords(gap: Cents, short: boolean): string {
-  return short ? `${money(Math.abs(gap))} still to assign` : `${money(Math.abs(gap))} over: the shares add up to more than it cost`;
+  return short ? `${money(Math.abs(gap))} left to place` : `${money(Math.abs(gap))} over: the shares add up to more than it cost`;
 }

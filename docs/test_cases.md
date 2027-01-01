@@ -24,6 +24,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | S. Finding anyone to split with, and who sent a payment | feat/people-picker (S1–S8), feat/sender-names (S9–S14), feat/payback-drafts (S15–S18) |
 | T. Finding things in Activity | feat/activity-find |
 | V. Each screen gets only what it shows | perf/screen-views |
+| Y. Insights | feat/insights |
 
 **A. Money math**
 
@@ -265,7 +266,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | # | Case | Expected |
 | --- | --- | --- |
 | P1 | Custom split (you $45.00, Alex $20.00, Jordan $0.00, Sam $15.01); remove Sam, from the saved split or while editing | His $15.01 spreads evenly over everyone left, the odd cent on you: you $50.01, Alex $25.00, Jordan $5.00; always adds up exactly |
-| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150 | You take the rest ($100.00, "the rest"); once you type yours, "$30.00 still to assign" (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost" |
+| P2 | Custom on Ticketmaster $200: type Alex $60, Sam $40; then type your own; then type Alex $150; the review card's amounts the same way | You take the rest ($100.00, "the rest", as you type); once you type yours, "$30.00 left to place" under the amounts (quiet help, an error after Save); over: "$20.00 over: the shares add up to more than it cost"; the Split sheet and the review card use one model (`customSplit`) |
 | P3 | Los Tacos $80 split even, add Sam, tap Custom | The fields start at the even amounts ($26.67 / $26.67 / $26.66), Sam's line in it; editing Alex moves yours |
 | P4 | Pick Refund on money in; change the charge of Carbone refund | Refund is offered (the write path's own list, `typesFor`), asks "Refund of which charge?" from a plain list (purchases from before it with room for it, newest first), saves with Undo; the row shows Refund and "Money back from Carbone" |
 | P5 | Carbone −$100, split with Sam, refunded $40 | The charge says "Refunded $40.00 · Carbone refund"; Sam's share "$50.00 − $20.00 refund = owes $30.00", yours "= $30.00 your spend" |
@@ -296,6 +297,8 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | P37 | Phone and laptop: tap each of Home's numbers and Other | Activity's line names it with the same amount; Paid for others leaves out a row that's only yours; Clear filters shows the whole list |
 | P38 | Other on Home's by-category list | A link with a chevron, like every line |
 | P39 | Jordan owes you and has no Venmo username | "Add Venmo username" in Remind's place opens his page with the field open; a bad one is refused in the sheet; saved, Home shows Remind with a Venmo request to him; clearing it says so, with Undo |
+| P40 | Typed yours on a custom split, $30.00 left to place; tap Put it on me (Split sheet and review card) | You take the rest again: yours $130.00, "Adds up to $200.00 ✓", and it saves; for any amounts typed, what's left is exactly the row less the shares, and the shares save only when it's $0.00 (random cases) |
+| P41 | Remove Sam ($40.00) from a saved custom split, or ($26.66) while editing | Before you save: "Sam Park's $40.00 spreads to Alex Chen and you, $20.00 each.", read off the split the save leaves; the amounts shown while editing are exactly what `removePerson` saves on that split, for any amounts (random cases) |
 
 **Q. Rows you add** (cash and other money your bank won't show; [decision](decisions/2026-12-31_rows_you_add.md))
 
@@ -319,6 +322,7 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | Q16 | Delete it; Undo; delete again; a bank row | Asked once ("Delete Dinner at Lupa? You can undo it."), then Deleted under its name, with its history and Undo; Undo brings it back; gone from Activity; a bank row has no Change or Delete |
 | Q17 | + Add on Home (laptop), not on a phone; money in, Other, no words, then "Apple Cash" | Home's + Add only on a laptop; money in has no category and asks "How you got it"; Other without words says "Say how you got it"; saved, "Added by you · Apple Cash", Income or Payback to pick |
 | Q18 | Answer the Delete's flag ("It's handled"), then look at Undo; undo the sync's carry to a bank row's next version once the old one is superseded | Undo is offered only while it works (the button asks the write path's own `undoEntry`, also for an Add or a change split or linked since): "This changed again since: undo the newer change first"; "That version of this payment is gone, so there's nothing to put it back on"; the Deleted screen promises Undo only while it's there; otherwise it says "Something it was linked to, or someone on its split, changed since, so it can't come back as it was" (never an instruction it can't lead to) and offers Add it again, with its amount, day, name and how you paid filled in |
+| Q19 | + Add a $60 cash dinner, tick Alex and Sam under "Who was this for?" | The faces show $20.00 each as you type; "Cash came out of your bank earlier (an ATM), so this doesn't add to your spend again. Split it to track who owes you."; one change, "Added by you: … · split with Alex Chen, Sam Park"; owed to you +$40.00, your spend unchanged; one Undo takes both; money in has no faces and the write path refuses a split on it |
 
 **S. Finding anyone to split with, and who sent a payment** ([decision](decisions/2026-12-31_people_picker.md))
 
@@ -371,10 +375,16 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 
 | # | Case | Expected |
 | --- | --- | --- |
-| X1 | The Mobile deposit +$500.00 in To review (no one's name); its Link sheet | No From, "What's this $500.00?", the main button Income or a gift · Next (↵), Who is this? under it; no purchase list and nothing offered as a new person until you say who sent it; then "What did Sam pay you back for?" |
+| X1 | The Mobile deposit +$500.00 in To review (no one's name); its Link sheet | No From, "What's this $500.00?", the main button Who is this? (X8), Income or a gift beside it; no purchase list and nothing offered as a new person until you say who sent it; then "What did Sam pay you back for?" |
 | X2 | Alex owes $40.00 on Los Tacos (Dec 10) and $40.00 from 2025; his +$40.00 | His open shares newest first, the 2025 one saying 2025, none ticked, even the one of exactly the payment; Link · Next until you tick one, then Yes, link $40.00 · Next; every purchase 25 at a time with Show more, a pick further back still shown |
 | X3 | "Zelle from Alex Chen" +$110.00; Alex's Venmo; the deposit | "Alex Chen paid you · Zelle"; "Alex Chen paid you"; "Mobile deposit" |
 | X4 | A money-in card with a long list, on a phone | The main button stays in view at the bottom of the screen; one scroll, no list scrolling inside the card |
+| X5 | Sean's +$47.00 of Mon, Dec 28: "What did Sean pay you back for?"; a filter that only matches a later purchase | Open shares first, then What Sean owed before Tab, then purchases up to Dec 28, newest first (Dec 26 first); Bar Goto (Dec 31) and the other later ones folded under "Later purchases · 3", opened with a tap and kept open by a pick among them; the filter says "None up to this day: see Later purchases, below." and the fold counts its matches; nothing ranked by amount ([decision](decisions/2026-12-31_money_in_finds_the_purchase.md)) |
+| X6 | Save · Next with nothing ticked; then Leave it unlinked · Next | "Tap what Sean paid you back for" right above the main button, both in view; nothing drafted. Leave it unlinked drafts it; saved: out of To review, "$47.00 left", the summary line "left unlinked · $47.00 left" |
+| X7 | What Sean owed before Tab ticked for someone new; with a purchase for Sam; twice in one answer | It takes what's left ($47.00, changeable); saved: Sean added owing $47.00 from before Tab (your start date), paid by this payment, settled; one history entry and one Undo take all of it back; with a purchase both are paid in one change; two before-Tab amounts are refused ("one amount: pick it once"); with a balance from before Tab already open, that balance is the line instead |
+| X8 | Sean Diaz's Venmo and the Mobile deposit, no one said yet (Activity: "Payback · $47.00 left"); payroll the bank calls income | The main button is Who is this? (pressed: "Say who sent it first, or tap Income or a gift" at the button, the search focused, nothing drafted), Income or a gift a side button; income stays Income or a gift · Next: the card saves what Activity says it is |
+| X9 | Sam's page, Paid me back · Link a transaction, with Venmos from "Sam P" (remembered as Sam), "Sam Park" and "Samantha Reyes" | "Sam's payments" first (Sam P, Sam Park, and any already linked to him), newest first, then "Other money in" with Samantha's: part of a name is never a match |
+| X10 | A Venmo from "Sam P" and one to "Sam P" after you said Sam P is Sam Park; one from "Sam Park" | "Sam P → Sam Park" in Activity (both ways) and on the review card; "Sam P is Sam Park" on its screen; nothing extra for his own name |
 
 **W. Review cards, faster and without surprises** ([decision](decisions/2026-12-31_review_cards_faster.md))
 
@@ -386,6 +396,25 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | W4 | Sweetgreen −$17.45, Jordan on 3 past Sweetgreen splits among 8 answered Sweetgreen rows; Lilia split with Alex 3 of 3 | Jordan isn't ticked (3 of 8 is no split), still first among the faces; Alex is, "you split Lilia with them 3 of 3 times"; a row still in To review counts against no one until answered; the Split sheet's faces weigh the same To review, so they match the card |
 | W5 | Two $32 Venmos (Dec 19, 20) and the Chase $32 (Dec 21) that's one of them | The "which one" card comes before both Venmos, not after |
 | W6 | The faces on a laptop | Every name whole ("Jordan" with its key), a long one on two lines; never cut |
+
+**Y. Insights** ([decision](decisions/2026-12-31_insights.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| Y1 | 2,000 random ledgers (splits, on me, refunds, income, transfers, paybacks, pending, removed and added rows, late-night purchases) over random ranges | Every breakdown (by category, by Home's groups, by place, by month) adds up to the range's your spend to the cent; each part's payments are the rows adding to it, and their totals are the part |
+| Y2 | The same, this month against last | Every category in either month; the nows add up to this month's your spend, the befores to last month's; the lead is the biggest move the way the whole moved, "most of it" only past half |
+| Y3 | Rent both months, dinner split three ways, two Blue Bottle coffees written two ways, a gift, a refunded November flight | Bills same, Food & drink and Gifts new, Travel $386.20 less and most of the change; Blue Bottle one place, 2 payments; Food's subcategories $30.00 and $13.00 |
+| Y4 | Averages and percents | To the cent, halves away from zero ($49,368.87 over 12 months is $4,114.07); a percent in tenths; none over $0.00 or less |
+| Y5 | Every number on Insights for December, November and 2026, with every category opened | Activity's read for its link lists the same amount and the same count, under a line naming your spend |
+| Y6 | The lines of a month and a year | Add up to Home's your spend for the same days, and last period's to its; a category's subcategories (and "Other", its own payments, last) to its line |
+| Y7 | The address; a category in a month it has nothing in; months before your first payment or still to come | This month by default, a week shows as its month nearest today; the category stays open at $0.00; no bar and not in the average |
+| Y8 | Phone and laptop: Home's By category, Month and Year, ‹ › | Opens Insights on December 2026, the Insights tab current; Year says "about … a month"; ‹ goes to 2025 |
+| Y9 | Phone and laptop: your spend, November, each category (laptop: from the table), three top places, December in the month list | Each opens Activity with the same amount on its line and the same number of payments; the categories add up to your spend |
+| Y10 | Phone and laptop: Food & drink opened (Activity's filter chips come first after the dates, in view on a phone) | A screen of its own on a phone, beside the table on a laptop (its row picked out), with a December / November key; its subcategories add up to it and open their payments; See all N payments · $X opens exactly N payments adding to $X |
+| Y11 | The laptop's sidebar on Categories, Accounts and Insights; Categories opened from the sidebar or Insights | Categories is current on Categories (not Accounts); Insights on Insights; Categories' back link names where you came from ("‹ Insights", Home, Activity, People, with that screen's query), Accounts only from Accounts |
+| Y12 | "I want to rename Food": from Insights, phone and laptop | Food & drink, then Rename (2 taps): the sheet opens with its name ready to type; saved, the page says Food; Archive opens Merge or archive; a subcategory opens its own page with its way back; Edit categories opens Categories and comes back to Insights; the sidebar's Categories |
+| Y13 | The change and a percent in words; what each line opens | "$112.45 less", "$22.24 more", "same", "new" (spend where there was none; gone is "less"); the lead always an amount ("Most of it: Gifts, $42.18 more"); "61.6%"; a category, its own payments (`own=1`), No category (`groups`), a place (`place`) |
+| Y14 | Blue Bottle written "BLUE BOTTLE  COFFEE" in March, " Blue Bottle Coffee " and "Blue bottle coffee" on Dec 11, a removed one on Dec 30; the rows in any order | The place is "Blue Bottle Coffee": the newest purchase day, the smaller id on a tie, never a removed row; Insights and Activity's line and chip name it by the same rule over your whole history (`placeNameOf`, `ActivityPage.placeName`), so 2025's list of a place written in capitals then reads "Blue Bottle Coffee in 2025" as Insights does |
 
 **Z. Tests that can fail** ([decision](decisions/2026-12-31_property_tests_awaited.md))
 
