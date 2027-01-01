@@ -127,8 +127,8 @@ describe("O. Undoing a link", () => {
     expect(must(takeBack(moved, "sam-20-posted", { rowId: "pietros", person: "sam" })).ledger.settlements).toEqual([]);
   });
 
-  test("O1 random purchases, splits and paybacks: taking back the share a payback made leaves every balance and total as before it", () => {
-    fc.assert(
+  test("O1 random purchases, splits and paybacks: taking back the share a payback made leaves every balance and total as before it", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 2, max: 100_000 }), fc.boolean(), fc.nat(), (cost, withAlex, pick) => {
         let l = pietros();
         l = { ...l, rows: l.rows.map((r) => (r.id === "pietros" ? { ...r, amount: -cost } : r.id === "sam-20" ? { ...r, amount: cost } : r)) };
