@@ -2,6 +2,7 @@ import { ME, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
 import { droppedWords } from "./plan-parts";
+import { droppedLines } from "./sheets";
 import type { TabState } from "./state";
 
 /** E14: a dropped payback's flag and its history name the dropped purchase one way, as every screen names a purchase. */
@@ -20,5 +21,21 @@ describe("E14 what the bank dropped, in words", () => {
 
   test("E14 a dropped Venmo you sent reads as 'your $30.00 Venmo to Sam Park', as the purchase reads everywhere", () => {
     expect(droppedWords(state, ledger.settlements[0] as Extract<Ledger["settlements"][number], { kind: "link" }>)).toBe("The bank dropped your $30.00 Venmo to Sam Park: relink Alex Chen's $15.00");
+  });
+
+  test("E14 two paybacks through one dropped purchase read alike but are two flags, each keyed by its own payment", () => {
+    const two: Ledger = {
+      ...ledger,
+      rows: [...ledger.rows, { id: "z2", accountId: "chk", amount: 1500, currency: "USD", name: "Zelle from Alex Chen", postedDate: "2026-12-12", pending: false, bankCategoryId: null }],
+      labels: { v: { type: "Spending", categoryId: null, mode: "custom", shares: [{ person: ME, amount: 0 }, { person: "alex", amount: -3000 }] } },
+      settlements: [
+        { kind: "link", paymentRowId: "z", share: { rowId: "v", person: "alex" }, amount: 1500 },
+        { kind: "link", paymentRowId: "z2", share: { rowId: "v", person: "alex" }, amount: 1500 },
+      ],
+    };
+    const lines = droppedLines({ ...state, ledger: two, pairs: {}, loose: {}, cashPayments: [] } as unknown as TabState);
+    expect(lines.map((l) => l.words)).toEqual(["The bank dropped your $30.00 Venmo to Sam Park: relink Alex Chen's $15.00", "The bank dropped your $30.00 Venmo to Sam Park: relink Alex Chen's $15.00"]);
+    expect(new Set(lines.map((l) => l.key)).size).toBe(2);
+    expect(lines.map((l) => l.handled)).toMatchObject([{ paymentRowId: "z" }, { paymentRowId: "z2" }]);
   });
 });

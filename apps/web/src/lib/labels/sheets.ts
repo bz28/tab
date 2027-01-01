@@ -96,6 +96,11 @@ export interface LooseLine {
    * it can still pay shares back, or else the share's own sheet, to link other money.
    */
   relink?: string | undefined;
+  /**
+   * Which flag this is, unique among a screen's flags (two can read the same: two $30.00 Zelles on one dropped
+   * dinner): what a list keys it by, never its words.
+   */
+  key: string;
   /** The row the flag sits on, and the flag itself. */
   rowId: RowId;
   item: Loose;
@@ -174,7 +179,7 @@ export { purchaseWords } from "./plan-parts";
 const LEFT_NOTE = "No total changes on its own: relink it, or say it's handled.";
 const DROPPED_NOTE = "It counts nowhere now: relink it, or say it's handled.";
 
-function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item" | "note"> {
+function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine, "item" | "note" | "key"> {
   if (item.kind === "refund") {
     const of = findRow(state.ledger, item.of);
     return { kind: "refund", rowId, words: `The charge this refunds${of ? ` (${of.name})` : ""} changed: check the refund` };
@@ -207,10 +212,10 @@ export function droppedLines(state: TabState, on?: (s: Settlement) => boolean): 
         // The flag sits on the side still here: the payment (the purchase was dropped), or else the purchase.
         const shareRow = "rowId" in s.share ? findRow(ledger, s.share.rowId) : undefined;
         const rowId = shareRow?.removed || !("rowId" in s.share) ? s.paymentRowId : s.share.rowId;
-        return { kind: "link", words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: takeOff(s) };
+        return { kind: "link", key: `dropped|${settlementKey(s)}`, words, note: DROPPED_NOTE, dropped: true, rowId, item, relink: relinkPath(state, s.paymentRowId, s.share), handled: takeOff(s) };
       }
       const rowId = "rowId" in s.share ? s.share.rowId : "";
-      return { kind: "cash", words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOff(s) };
+      return { kind: "cash", key: `dropped|${settlementKey(s)}`, words, note: DROPPED_NOTE, dropped: true, rowId, item, handled: takeOff(s) };
     });
 }
 
@@ -280,10 +285,13 @@ export function rowSheet(state: TabState, rowId: RowId): RowSheet | null {
       amount: s.amount,
     })),
     loose: [
-      ...loose.map((item) => {
+      ...loose.map((item, i) => {
         const on = paymentOfLoose(state, item) ?? rowId;
         const handled: Change = { kind: "dismissLoose", rowId: on, item };
-        return { ...looseWords(state, item, on), note: LEFT_NOTE, item, handled, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
+        // The same flag can sit on a row twice (two links of one payment that came loose alike): the how-manieth.
+        const same = loose.slice(0, i).filter((x) => paymentOfLoose(state, x) === paymentOfLoose(state, item) && JSON.stringify(x) === JSON.stringify(item)).length;
+        const key = `loose|${on}|${JSON.stringify(item)}|${same}`;
+        return { ...looseWords(state, item, on), key, note: LEFT_NOTE, item, handled, ...(item.kind === "link" ? { relink: relinkPath(state, on, item.share) } : {}) };
       }),
       // A payback through a row the bank dropped, on the side still here: from this payment, or on a share of this row.
       ...droppedLines(state, (s) => (s.kind === "link" && s.paymentRowId === rowId) || ("rowId" in s.share && s.share.rowId === rowId)),

@@ -15,7 +15,7 @@ export function DroppedFlags({ flags, back }: { flags: LooseLine[]; back: string
       <fieldset disabled={busy} aria-busy={busy} className="flex min-w-0 flex-col gap-2">
         {flags.map((item) => (
           <LooseCard
-            key={item.words}
+            key={item.key}
             item={item}
             back={back}
             onHandled={(flag) => {

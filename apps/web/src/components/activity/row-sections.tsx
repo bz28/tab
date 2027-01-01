@@ -241,7 +241,7 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   return (
     <Section title={<Term name="link" label="Links" />} action={linkButton}>
       {dropped.map((flag) => (
-        <p key={flag.words} role="note" data-testid="dropped-link" className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
+        <p key={flag.key} role="note" data-testid="dropped-link" className="rounded-xl bg-attention-soft p-3 text-caption text-attention">
           {flag.words}.{" "}
           {flag.relink && (
             <Link href={flag.relink} className="hit font-semibold text-link">
