@@ -7,6 +7,7 @@ import { CircleCheck } from "lucide-react";
 
 import { Term } from "@/components/info-tip";
 import { AllSquare } from "@/components/people/all-square";
+import { DroppedFlags } from "@/components/people/dropped-flags";
 import { Avatar } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
@@ -113,6 +114,8 @@ export default async function PersonPage({
               <Figure label={<Term name="owedToYou" label="Owes you today" />} cents={card.owesYou} strong testId="card-owes-you" />
             </dl>
           </section>
+
+          {sheet.dropped.length > 0 && <DroppedFlags flags={sheet.dropped} back={here} />}
 
           <PersonUnsaved personId={personId} first={first} />
 

@@ -114,6 +114,27 @@ describe.skipIf(!serverUrl)("categories", () => {
     expect(await categoryOf(id)).toBe(d.category("concerts"));
   });
 
+  test("G22 merge moves rows as the bank labeled them without writing on them: they stay as is, their type still the bank's", async () => {
+    await fresh();
+    const bought = await d.arrive({ amount: -4500, name: "Made-up Comedy Club", bankCategory: "ENTERTAINMENT", date: "2026-12-20" });
+    const back = await d.arrive({ amount: 1500, name: "Made-up Comedy Club", bankCategory: "ENTERTAINMENT", date: "2026-12-21" });
+    const entry = await d.ok({ kind: "mergeCategory", from: d.category("entertainment"), into: d.category("concerts") });
+    const rows = (await d.view()).rows;
+    for (const [id, type] of [[bought, "Spending"], [back, "Refund"]] as const) {
+      const v = rows.find((r) => r.row.id === id);
+      expect(v).toMatchObject({ asIs: true, labels: { type, categoryId: d.category("concerts") } });
+    }
+    // Nothing of yours was written on them: no labels row, and the merge's history touches none of them.
+    const written = await withUser(testDb.db, d.userId, (tx) => tx.select({ id: s.labels.transactionId }).from(s.labels).where(eq(s.labels.userId, d.userId)));
+    expect(written.map((r) => r.id)).not.toContain(bought);
+    expect(written.map((r) => r.id)).not.toContain(back);
+    expect(entry.patches.some((p) => "rowId" in p.slot && (p.slot.rowId === bought || p.slot.rowId === back))).toBe(false);
+    // Undo puts them back in Entertainment, still as is.
+    expect((await d.undo(entry.id)).ok).toBe(true);
+    const after = (await d.view()).rows;
+    for (const id of [bought, back]) expect(after.find((r) => r.row.id === id)).toMatchObject({ asIs: true, labels: { categoryId: d.category("entertainment") } });
+  });
+
   test("P25 a map from before the rule (Travel archived while the bank's Travel still landed there) moves to No category at the next sync, as the sync, once", async () => {
     await fresh();
     const travel = d.category("travel");

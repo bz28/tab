@@ -3,9 +3,11 @@
  * a state with the ledger's new labels, names in words, what came loose,
  * review marks, and what moves with a row that's replaced. Pure.
  */
-import { findRow, ME, type CategoryId, type Ledger, type PersonId, type RowId, type Settlement } from "@tab/ledger";
+import { findRow, ME, trimSettlements, type CategoryId, type Cents, type Ledger, type PersonId, type RowId, type Settlement, type ShareRef } from "@tab/ledger";
 
-import type { Loose, TabState } from "./state";
+import { formatCents } from "@/lib/money";
+
+import { deepEqual, type Loose, type TabState } from "./state";
 
 /** Rows never change: the ledger functions get them and hand them back as they were. */
 export function withLedger(state: TabState, ledger: Ledger): TabState {
@@ -16,6 +18,18 @@ export const categoryName = (state: TabState, id: CategoryId | null | undefined)
   (id && state.categories.find((c) => c.id === id)?.name) || "No category";
 export const personName = (state: TabState, id: PersonId) =>
   id === ME ? "you" : (state.ledger.people.find((p) => p.id === id)?.name ?? "someone");
+/** A share in words, with its amount when given: "Jordan Lee's $43.20 on Whole Foods", "Morgan's starting balance". */
+export function refWords(state: TabState, ref: ShareRef, amount?: Cents): string {
+  if ("startingBalanceId" in ref) {
+    const b = state.ledger.startingBalances.find((x) => x.id === ref.startingBalanceId);
+    const whose = b ? `${personName(state, b.person)}'s` : "a";
+    return amount === undefined ? `${whose} starting balance` : `${whose} ${formatCents(amount)} starting balance`;
+  }
+  const row = findRow(state.ledger, ref.rowId);
+  const whose = `${personName(state, ref.person)}'s`;
+  return amount === undefined ? `${whose} share of ${row?.name ?? "a row"}` : `${whose} ${formatCents(amount)} on ${row?.name ?? "a row"}`;
+}
+
 export const activeCategories = (state: TabState) => state.categories.filter((c) => !c.mergedInto);
 export const liveCategory = (state: TabState, id: CategoryId) => activeCategories(state).find((c) => c.id === id);
 
@@ -70,4 +84,23 @@ export function moveRowSlots(state: TabState, from: RowId, to: RowId): TabState 
   const pairs = Object.fromEntries(Object.entries(move(state.pairs)).map(([hidden, counted]) => [hidden, counted === from ? to : counted]));
   const apart = Object.fromEntries(Object.entries(move(state.apart)).map(([row, others]) => [row, others.includes(from) ? others.map((id) => (id === from ? to : id)) : others]));
   return { ...state, reviewed: move(state.reviewed), notes: move(state.notes), pairs, apart, loose: move(state.loose) };
+}
+
+/**
+ * The one step that lets go of what no longer fits after shares changed, whatever changed them (an Undo putting a
+ * split back): every settlement on a row whose labels differ from `before`'s that its share no longer holds (the
+ * share is gone, or smaller than what's settled on it) comes loose, newest first, and is flagged where you'll see it
+ * (`flagLoose`), as Just me does. Nothing is dropped silently, and nothing is left on a share that isn't there
+ * (`check()`'s settlement-on-gone-share refuses whatever would be).
+ */
+export function letGo(before: TabState, next: TabState): { state: TabState; loose: Loose[] } {
+  const rows = new Set([...Object.keys(before.ledger.labels), ...Object.keys(next.ledger.labels)]);
+  // Rows still here: a version that's gone (an Undo past an edit of a payment you added) is refused by the write path's
+  // own check until the newer change is undone, never quietly emptied.
+  const here = new Set(next.ledger.rows.map((r) => r.id));
+  const changed = [...rows].filter((id) => here.has(id) && !deepEqual(before.ledger.labels[id], next.ledger.labels[id]));
+  if (changed.length === 0) return { state: next, loose: [] };
+  const trimmed = trimSettlements(next.ledger, changed);
+  if (trimmed.loose.length === 0) return { state: next, loose: [] };
+  return flagLoose(withLedger(next, trimmed.ledger), trimmed.loose);
 }

@@ -252,7 +252,7 @@ describe.skipIf(!serverUrl)("the sheets", () => {
     const state = await d.state();
     const purchase = rowSheet(state, d.row("whole-foods"));
     expect(purchase?.loose).toEqual([
-      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift"), item: { kind: "link", share: d.share("whole-foods", "jordan"), amount: 2500 } },
+      { kind: "link", words: "Jordan Lee's $25.00 payback is no longer linked: the share it paid (Whole Foods) changed", relink: `/activity/${d.row("venmo-jordan-gift")}/link`, rowId: d.row("venmo-jordan-gift"), item: { kind: "link", share: d.share("whole-foods", "jordan"), amount: 2500 }, note: "No total changes on its own: relink it, or say it's handled.", handled: { kind: "dismissLoose", rowId: d.row("venmo-jordan-gift"), item: { kind: "link", share: d.share("whole-foods", "jordan"), amount: 2500 } } },
     ]);
     expect(purchase?.shares.map((s) => s.amount)).toEqual([4320, 4320]);
     expect(rowSheet(state, d.row("venmo-jordan-gift"))?.loose).toHaveLength(1);

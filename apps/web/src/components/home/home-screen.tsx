@@ -206,6 +206,22 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
             <>
               <ul aria-label="Who owes you" className="flex flex-col divide-y border-t">
                 {home.owing.map((p) => {
+                  if (p.owes < 0) {
+                    // Money you owe them: listed, so the list adds up to Owed to you, but nothing to remind them of.
+                    const first = p.name.split(" ")[0] ?? p.name;
+                    return (
+                      <li key={p.person} data-testid="owed-row" className="flex items-center gap-3 py-3">
+                        <Link href={`/people/${encodeURIComponent(p.person)}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl">
+                          <Avatar name={p.name} size="md" />
+                          <span className="flex min-w-0 flex-col gap-0.5">
+                            <span className="truncate font-semibold">{p.name}</span>
+                            <span className="text-caption text-muted-foreground">You owe {first}</span>
+                          </span>
+                        </Link>
+                        <Money cents={-p.owes} className="shrink-0 font-semibold" />
+                      </li>
+                    );
+                  }
                   const remind = venmoRequestUrl(p.venmoHandle, p.owes, REQUEST_NOTE);
                   return (
                     <li key={p.person} data-testid="owed-row" className="flex items-center gap-3 py-3">

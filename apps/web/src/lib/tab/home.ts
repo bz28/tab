@@ -38,7 +38,10 @@ export interface HomeView {
   beforeTab: "all" | "some" | "none";
   /** No bank or Venmo connected yet. */
   noAccounts: boolean;
-  /** Who owes you today, most first: what for (their open shares, oldest first), and their Venmo username if saved. */
+  /**
+   * Everyone whose balance today isn't $0, most owed first: what for (their open shares, oldest first), and their
+   * Venmo username if saved. Adds up to `owedToYou`; a balance below $0 is money you owe them.
+   */
   owing: Owing[];
   /** The oldest share still open, and how many days ago it was. */
   oldest: { what: string; date: LocalDate; daysAgo: number } | null;
@@ -49,6 +52,7 @@ export interface HomeView {
 export interface Owing {
   person: string;
   name: string;
+  /** Their balance today: below $0 when you owe them ("You owe Sam $10.00"). */
   owes: Cents;
   /** "Ticketmaster + Bar Goto": each open share's row once, oldest first. */
   what: string;
