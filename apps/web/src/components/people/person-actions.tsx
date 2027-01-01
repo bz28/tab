@@ -19,6 +19,8 @@ import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { draftCardFor, plannedState } from "@/lib/tab/review";
 import { useTabView } from "@/lib/tab/store";
+import { RowNotice } from "@/components/activity/row-sections";
+import { Unlink, type SaveUnlink } from "@/components/links/unlink";
 import { cn } from "@/lib/utils";
 
 /** What a person's page knows that its buttons need. */
@@ -52,6 +54,9 @@ interface Actions {
   /** Stop matching a name to them (with Undo). */
   forget: (name: string) => void;
   notice: React.ReactNode;
+  /** Unlink in the history below: saved with its own notice, above the tab bar where the line is (`RowNotice`). */
+  unlink: SaveUnlink;
+  unlinking: boolean;
 }
 const ActionsContext = createContext<Actions | null>(null);
 
@@ -66,6 +71,7 @@ const ActionsContext = createContext<Actions | null>(null);
 export function PersonActions({ facts, opened = null, children }: { facts: PersonFacts; opened?: Opened | null; children: React.ReactNode }) {
   const router = useRouter();
   const { busy, notice, save, undo } = useSave();
+  const unlinks = useSave();
   const [open, setOpen] = useState<Opened | null>(opened);
   const [editing, setEditing] = useState<Editing>(null);
   // Why a save in an open sheet was refused, shown in the sheet itself (the page's notice is behind it).
@@ -107,9 +113,12 @@ export function PersonActions({ facts, opened = null, children }: { facts: Perso
         goesBy: facts.goesBy,
         forget: (name) => void save({ kind: "forgetName", name }, `Payments from ${name} no longer match ${first}`),
         notice: <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />,
+        unlink: unlinks.save,
+        unlinking: unlinks.busy,
       }}
     >
       {children}
+      <RowNotice notice={unlinks.notice} onUndo={(id) => void unlinks.undo(id)} />
 
       <Sheet open={open === "paid"} onOpenChange={(o) => !o && close()} title={editing ? "Change this payment" : `${first} paid you back`}>
         <PaidMeBack key={editing?.id ?? "new"} facts={facts} editing={editing} busy={busy} run={run} />
@@ -239,6 +248,13 @@ function DraftedNote({ first, share, alert = false }: { first: string; share: Op
       )}
     </p>
   );
+}
+
+/** Unlink on a payment's line in the person's history (`Unlink`: it asks first when the payment made the share). */
+export function PersonUnlink(props: Omit<React.ComponentProps<typeof Unlink>, "save" | "busy">) {
+  const actions = useContext(ActionsContext);
+  if (!actions) return null;
+  return <Unlink {...props} save={actions.unlink} busy={actions.unlinking} />;
 }
 
 /** "Edit" on a payment in the person's history: opens it in Paid me back. */

@@ -10,6 +10,7 @@ import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { RowDraft } from "@/components/activity/row-draft";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNotices } from "@/components/activity/row-sections";
 import { TieCard } from "@/components/activity/tie-card";
+import { LinksOff } from "@/components/links/links-off";
 import { HistoryList } from "@/components/history-list";
 import { Term } from "@/components/info-tip";
 import { MerchantTile } from "@/components/avatar";
@@ -82,6 +83,8 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   }, [done, embedded, listQuery, rowId, router]);
   // A type that would take a paired row out of its pair waits here until you say to unpair it.
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
+  // A type that takes a payback's links off says what happens to them first (`LinksOff`).
+  const [retypeFor, setRetypeFor] = useState<RowType | null>(null);
   const backHref = `/activity${listQuery ? `?${listQuery}` : ""}`;
   const view = rowById(tab, rowId);
 
@@ -96,9 +99,12 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   const pairedWith = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
   const pickType = (type: RowType) => {
     setUnpairFor(null);
+    setRetypeFor(null);
     if (type === labels.type && type !== "Refund") return;
     // A type its pair can't keep asks first, the write path's own rule (Refund too).
     if (pairBreaks(state, row.id, type)) return setUnpairFor(type);
+    // Money in that stops being a payback loses its links: say which, and what happens to them, before saving.
+    if (type !== "Payback" && type !== "Refund" && state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === row.id)) return setRetypeFor(type);
     // A refund is a refund of a charge: pick which one (picking it again changes the charge).
     if (type === "Refund") return router.push(refundHref);
     void change({ kind: "setType", rowId: row.id, type });
@@ -185,7 +191,18 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
             </button>
           ))}
         </div>
-        {unpairFor && unpairing && pairedWith ? (
+        {retypeFor ? (
+          <LinksOff
+            tab={tab}
+            paymentRowId={row.id}
+            type={retypeFor}
+            onPick={(takeShares) => {
+              setRetypeFor(null);
+              void change({ kind: "setType", rowId: row.id, type: retypeFor, ...(takeShares ? { takeShares: true } : {}) });
+            }}
+            onCancel={() => setRetypeFor(null)}
+          />
+        ) : unpairFor && unpairing && pairedWith ? (
           <div role="group" aria-label="Unpair to change the type" data-testid="unpair-to-retype" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
             <p>
               This is paired with <span className="font-medium">{pairedWith.row.name}</span> as the same money, so it&apos;s a transfer. Making it{" "}
@@ -246,7 +263,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
 
       <SharesSection view={view} tab={tab} onChange={change} back={sheetBack} />
 
-      <LinksSection view={view} tab={tab} back={sheetBack} />
+      <LinksSection view={view} tab={tab} onChange={change} back={sheetBack} />
 
       <PairSection view={view} tab={tab} query={params.toString()} onChange={change} back={sheetBack} />
 

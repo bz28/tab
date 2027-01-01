@@ -11,8 +11,11 @@ import { Money } from "@/components/money";
 import { RowBadge } from "@/components/row-badge";
 import { SaveNotice, type Notice } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
-import { ME, owedOn, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
+import { Unlink } from "@/components/links/unlink";
+import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, type Settlement, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
+import { settlementKey } from "@/lib/labels/state";
+import { formatCents } from "@/lib/money";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
 import { accountLabel, linkOffer, personName, rowById, type RowView } from "@/lib/tab/views";
@@ -115,6 +118,9 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
   // A refund is split the way its charge is: Split opens the charge's.
   const splitOf = labels.refundOf ?? row.id;
   const refunds = labels.type === "Spending" ? refundsOf(state.ledger, row.id) : [];
+  // The payments linked to each share: what paid it back, each with Unlink.
+  const paidBy = (person: string) =>
+    state.ledger.settlements.filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && "rowId" in s.share && s.share.rowId === row.id && s.share.person === person);
   const splitButton = (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={`/activity/${encodeURIComponent(splitOf)}/split${back}`}>
@@ -190,6 +196,26 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
                 </span>
                 <Money cents={Math.abs(share.amount)} className="font-medium" />
               </div>
+              {paidBy(share.person).map((s) => {
+                const fromView = rowById(tab, s.paymentRowId);
+                const made = madeShare(state.ledger, s.paymentRowId, ref);
+                return (
+                  <div key={settlementKey(s)} data-testid="paid-back-by" className="flex flex-wrap items-center gap-x-3 pl-11">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-caption text-muted-foreground">Paid back by</span>
+                      {fromView ? (
+                        <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit truncate text-caption font-medium text-link">
+                          {fromView.row.name} · {accountLabel(fromView)} · {formatDay(fromView.date, thisYear, { weekday: true })}
+                        </Link>
+                      ) : (
+                        <span className="truncate text-caption">A payment</span>
+                      )}
+                    </span>
+                    <Money cents={s.amount} className="text-caption font-medium text-positive" />
+                    <Unlink paymentRowId={s.paymentRowId} share={ref} made={made} who={name} purchase={row.name} amount={formatCents(s.amount)} save={(c) => onChange(c)} />
+                  </div>
+                );
+              })}
               {settle && (
                 <div className="flex flex-wrap gap-2 pl-11">
                   <Button variant="secondary" size="sm" onClick={() => void onChange({ kind: "paidInCash", share: ref })} aria-label={`${name} paid you in cash`}>
@@ -212,16 +238,14 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
 }
 
 /**
- * Links: money in shows the shares it pays back; a purchase shows the
- * payments linked to its shares. Paid in cash and on me aren't links: they
- * show on the share itself.
+ * Money in: "Linked to", each link a line of its own (the purchase, whose share, how much) with Unlink right there,
+ * and what isn't linked yet. A purchase shows what paid each share back on the share itself (`SharesSection`).
+ * Paid in cash and on me aren't links: they show on the share.
  */
-export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView; back?: string }) {
-  const thisYear = useThisYear();
+export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab: TabView; onChange: RowChange; back?: string }) {
   const state = tab.state;
   const { row } = view;
-  const fromThis = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === row.id);
-  const toThis = state.ledger.settlements.filter((s) => s.kind === "link" && "rowId" in s.share && s.share.rowId === row.id);
+  const fromThis = state.ledger.settlements.filter((s): s is Extract<Settlement, { kind: "link" }> => s.kind === "link" && s.paymentRowId === row.id);
   // "$X left" is on money in that's still a payback (not set to Income).
   const left = view.labels.type === "Payback" && !view.labels.restIsIncome ? (view.left ?? 0) : 0;
   // Money in that can pay shares back (not a transfer or a refund) opens the Link sheet.
@@ -231,52 +255,44 @@ export function LinksSection({ view, tab, back }: { view: RowView; tab: TabView;
   // Money in whose To review card is its payback card opens that card, where answers compose (`linkHref`); a tie, a
   // pending pick or a row out of To review opens the Link sheet.
   const linkTo = linkHref(tab, row.id, back ?? here);
-  if (fromThis.length === 0 && toThis.length === 0 && left <= 0 && !linkable) return null;
+  if (row.amount <= 0 || (fromThis.length === 0 && left <= 0 && !linkable)) return null;
   const linkButton = linkable ? (
     <Button asChild variant="ghost" size="sm" className="-mr-2 h-8 text-link">
       <Link href={linkTo}>Link</Link>
     </Button>
   ) : undefined;
   return (
-    <Section title={<Term name="link" label="Links" />} action={linkButton}>
-      {fromThis.length + toThis.length === 0 && left <= 0 ? (
+    <Section id="linked-to" title={<Term name="link" label="Linked to" />} action={linkButton}>
+      {fromThis.length === 0 && left <= 0 ? (
         <p className="text-caption text-muted-foreground">Nothing linked yet.</p>
       ) : (
         <ul className="divide-y border-y">
-          {fromThis.map((s, i) => {
+          {fromThis.map((s) => {
             const target = "rowId" in s.share ? rowById(tab, s.share.rowId)?.row : undefined;
-            const person = "rowId" in s.share ? personName(state, s.share.person) : "Starting balance";
+            const person = personName(state, refPerson(state.ledger, s.share) ?? "");
+            const what = target?.name ?? "Starting balance";
             return (
-              <li key={`from-${i}`} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{person}&apos;s share</span>
-                  {target && (
-                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block text-caption text-link">
-                      <span className="block truncate">{target.name}</span>
+              <li key={settlementKey(s)} data-testid="linked-to" className="flex flex-wrap items-center gap-x-3 py-3">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  {target ? (
+                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit truncate font-medium text-link">
+                      {target.name}
                     </Link>
+                  ) : (
+                    <span className="truncate font-medium">{what}</span>
                   )}
+                  <span className="truncate text-caption text-muted-foreground">{person}&apos;s share</span>
                 </span>
                 <Money cents={s.amount} className="font-medium" />
-              </li>
-            );
-          })}
-          {toThis.map((s, i) => {
-            const person = "rowId" in s.share ? personName(state, s.share.person) : "";
-            const fromView = s.kind === "link" ? rowById(tab, s.paymentRowId) : undefined;
-            const from = fromView?.row;
-            return (
-              <li key={`to-${i}`} className="flex items-center justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium">{person}, paid back</span>
-                  {from && (
-                    <Link href={`/activity/${encodeURIComponent(from.id)}`} className="hit block text-caption text-link">
-                      <span className="block truncate">
-                        {from.name} · {(fromView ? accountLabel(fromView) : "")} · {formatDay(fromView?.date ?? "", thisYear, { weekday: true })}
-                      </span>
-                    </Link>
-                  )}
-                </span>
-                <Money cents={s.amount} className="font-medium" />
+                <Unlink
+                  paymentRowId={row.id}
+                  share={s.share}
+                  made={madeShare(state.ledger, row.id, s.share)}
+                  who={person}
+                  purchase={what}
+                  amount={formatCents(s.amount)}
+                  save={(c) => onChange(c)}
+                />
               </li>
             );
           })}

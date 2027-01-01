@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { Term } from "@/components/info-tip";
+import { Unlink } from "@/components/links/unlink";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
@@ -138,20 +139,13 @@ export function LinkSheet({
         <Section title="Linked to">
           <ul className="divide-y border-y">
             {sheet.linkedTo.map((l) => (
-              <li key={keyOf(l.share)} data-testid="linked" className="flex min-h-14 items-center gap-3 py-2">
+              <li key={keyOf(l.share)} data-testid="linked" className="flex min-h-14 flex-wrap items-center gap-x-3 py-2">
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="font-medium">{l.name}</span>
-                  <span className="truncate text-caption text-muted-foreground">{l.what}</span>
+                  <span className="truncate font-medium">{l.what}</span>
+                  <span className="truncate text-caption text-muted-foreground">{l.name}&apos;s share</span>
                 </div>
                 <Money cents={l.amount} className="font-medium" />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void save({ kind: "unlink", paymentRowId, share: l.share }, `Unlinked ${l.name}`)}
-                  disabled={busy}
-                >
-                  Unlink
-                </Button>
+                <Unlink paymentRowId={paymentRowId} share={l.share} made={l.made} who={l.name} purchase={l.what} amount={formatCents(l.amount)} save={save} busy={busy} />
               </li>
             ))}
           </ul>
@@ -198,7 +192,8 @@ export function LinkSheet({
 
       <SaveNotice notice={notice} onUndo={(id) => void undo(id)} />
 
-      {left > 0 && (
+      {/* Another type for the whole payment takes its links off: that's asked on its own screen, which says what happens to them. */}
+      {left > 0 && sheet.linkedTo.length === 0 && (
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => void save({ kind: "notPayback", paymentRowId }, "Counted as income: not a payback")}>
             Income or a gift

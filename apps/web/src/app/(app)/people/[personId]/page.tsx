@@ -15,7 +15,7 @@ import { formatDay, todayIn, yearIn } from "@/lib/dates";
 import type { PersonItem } from "@/lib/labels/sheets";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
-import { EditPayment, GoesBy, PersonActions, PersonButtons } from "@/components/people/person-actions";
+import { EditPayment, GoesBy, PersonActions, PersonButtons, PersonUnlink } from "@/components/people/person-actions";
 import { PersonUnsaved } from "@/components/people/person-unsaved";
 import { REQUEST_NOTE, venmoRequestUrl } from "@/lib/venmo";
 import { personScreen } from "@/lib/server/labels/sheets";
@@ -137,7 +137,7 @@ export default async function PersonPage({
               <ul className="divide-y border-y">
                 {sheet.items.map((item) => (
                   <li key={item.key} data-testid="person-item" data-kind={item.kind}>
-                    <Item item={item} personId={personId} back={here} year={year} />
+                    <Item item={item} personId={personId} name={name} back={here} year={year} />
                   </li>
                 ))}
               </ul>
@@ -161,7 +161,7 @@ function Figure({ label, cents, hint, strong, testId }: { label: React.ReactNode
   );
 }
 
-function Item({ item, personId, back, year }: { item: PersonItem; personId: string; back: string; year: string }) {
+function Item({ item, personId, name, back, year }: { item: PersonItem; personId: string; name: string; back: string; year: string }) {
   const q = `?back=${encodeURIComponent(back)}`;
   // The why chain's dot: amber for a share still open, green for money back, grey for settled or on me.
   const open = (item.kind === "share" || item.kind === "startingBalance") && item.open > 0;
@@ -205,14 +205,22 @@ function Item({ item, personId, back, year }: { item: PersonItem; personId: stri
         <Money cents={item.amount} className="font-medium" />,
       );
     case "link":
-      return line(
-        `/activity/${item.payment.id}/link${q}`,
-        `${item.payment.name} · ${item.payment.account}`,
-        `${formatDay(item.date, year)} · for ${item.what}`,
-        <span className="flex flex-col items-end">
-          <Money cents={item.amount} className="font-medium text-positive" />
-          <span className="text-caption text-muted-foreground">paid back</span>
-        </span>,
+      // The payment, what it's linked to, and Unlink right there (it asks first when this payback made the share).
+      return (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <div className="min-w-0 flex-1">
+            {line(
+              `/activity/${item.payment.id}/link${q}`,
+              `${item.payment.name} · ${item.payment.account}`,
+              `${formatDay(item.date, year)} · linked to ${item.what}`,
+              <span className="flex flex-col items-end">
+                <Money cents={item.amount} className="font-medium text-positive" />
+                <span className="text-caption text-muted-foreground">paid back</span>
+              </span>,
+            )}
+          </div>
+          <PersonUnlink paymentRowId={item.payment.id} share={item.share} made={item.made} who={name} purchase={item.what} amount={formatCents(item.amount)} />
+        </div>
       );
     case "cashPayment": {
       const { payment } = item;
