@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
+import { E2E_CLOCK_ENV } from "./e2e/clock";
 import { E2E_TOKEN_KEY } from "./e2e/seed-accounts";
 
 // Locally, sign-up's invite code and the database come from .env.local (CI sets them).
@@ -45,6 +46,8 @@ export default defineConfig({
         PLAID_SECRET: "fake-e2e-secret",
         PLAID_ENV: "sandbox",
         PLAID_TOKEN_KEY: E2E_TOKEN_KEY,
+        // Today is the made-up December's last evening, whatever day the suite runs (e2e/clock.ts).
+        ...E2E_CLOCK_ENV,
       },
       timeout: 120_000,
     },

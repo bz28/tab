@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 
+import { E2E_NOW } from "./clock";
 import { expect, expectFitsWidth, screenshot, signUp, test } from "./fixtures";
 
 test.use({ signedIn: false });
 
 test("J8 sign-in shows one passkey button, and sign-up asks for an invite code", async ({ page }, testInfo) => {
   await page.goto("/sign-in");
-  // This month in New York, worked out when the page is asked for: never a month fixed in the code or the build.
-  const month = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "America/New_York" }).format(new Date());
+  // This month in New York, from the calendar's clock (pinned for screen tests to the made-up December's last evening).
+  const month = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "America/New_York" }).format(new Date(E2E_NOW));
   await expect(page.getByRole("heading", { level: 1, name: `Know what ${month} really cost you.` })).toBeVisible();
   const button = page.getByRole("button", { name: "Sign in with Face ID / Touch ID" });
   await expect(button).toBeVisible();

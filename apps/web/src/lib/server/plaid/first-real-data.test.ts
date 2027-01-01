@@ -9,7 +9,7 @@ import { addDefaultCategories } from "@/lib/server/labels/defaults";
 import { readTab } from "@/lib/server/labels/read";
 import { change, history, undo } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
-import { accountsFor } from "./accounts";
+import { loginsFor } from "./accounts";
 import { syncNow } from "./items";
 import { freshness } from "./status";
 import { type SyncDeps, syncItem } from "./sync";
@@ -374,8 +374,8 @@ describe.skipIf(!serverUrl)("first real data", () => {
     test("L2 Plaid's history not ready yet is a normal state: pulling, then the last weeks, then up to date", async () => {
       bank.updateStatus = "NOT_READY";
       expect(await sync()).toMatchObject({ status: "ok", added: 0 });
-      let accounts = await accountsFor(db, userId);
-      expect(accounts[0]).toMatchObject({ institution: "Chase", state: { kind: "pulling" }, payments: 0 });
+      let logins = await loginsFor(db, userId);
+      expect(logins).toMatchObject([{ bank: "Chase", status: { kind: "pulling" }, accounts: [{ payments: 0 }, { payments: 0 }] }]);
       expect((await freshness(db, userId)).pulling).toEqual([{ institution: "Chase", rows: 0 }]);
 
       bank.updateStatus = "INITIAL_UPDATE_COMPLETE";
@@ -386,10 +386,9 @@ describe.skipIf(!serverUrl)("first real data", () => {
       bank.updateStatus = "HISTORICAL_UPDATE_COMPLETE";
       bank.add(...month().filter((t) => t.date < "2026-12-01"));
       await sync();
-      accounts = await accountsFor(db, userId);
-      expect(accounts.map((a) => [a.name, a.state, a.payments])).toEqual([
-        ["CREDIT CARD", { kind: "ok", upToDate: true }, 10],
-        ["TOTAL CHECKING", { kind: "ok", upToDate: true }, 10],
+      logins = await loginsFor(db, userId);
+      expect(logins.map((l) => [l.bank, l.status, l.accounts.map((a) => [a.name, a.payments])])).toEqual([
+        ["Chase", { kind: "ok", upToDate: true }, [["CREDIT CARD", 10], ["TOTAL CHECKING", 10]]],
       ]);
       expect((await freshness(db, userId)).pulling).toEqual([]);
     });
@@ -400,11 +399,11 @@ describe.skipIf(!serverUrl)("first real data", () => {
       bank.add(...month().slice(3));
       bank.failNext("INTERNAL_SERVER_ERROR");
       await expect(sync()).rejects.toThrow();
-      expect((await accountsFor(db, userId))[0]?.state).toMatchObject({ kind: "failed", retrying: true, why: "Plaid had a problem on its side. Tab tries again on its own." });
+      expect((await loginsFor(db, userId))[0]?.status).toMatchObject({ kind: "failed", retrying: true, why: "Plaid had a problem on its side. Tab tries again on its own." });
       const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
       expect(await syncNow(deps, other!.id, itemId)).toBeNull();
       expect(await syncNow(deps, userId, itemId)).toEqual({ status: "ok", added: 17 });
-      expect((await accountsFor(db, userId))[0]?.state).toEqual({ kind: "ok", upToDate: true });
+      expect((await loginsFor(db, userId))[0]?.status).toEqual({ kind: "ok", upToDate: true });
       expect((await view()).rows.length).toBeGreaterThan(0);
     });
 
@@ -435,7 +434,7 @@ describe.skipIf(!serverUrl)("first real data", () => {
       await sync();
       bank.add(plaidTxn({ id: "stray", account: "acct-not-listed", amount: 5, name: "Stray", date: "2026-12-16" }));
       await expect(sync()).rejects.toThrow();
-      expect((await accountsFor(db, userId))[0]?.state).toMatchObject({ kind: "failed", retrying: true, why: "Tab couldn't save what came in. It tries again on its own." });
+      expect((await loginsFor(db, userId))[0]?.status).toMatchObject({ kind: "failed", retrying: true, why: "Tab couldn't save what came in. It tries again on its own." });
     });
 
     test("L1 the stamp moves when rows arrive and when you change something, and not otherwise", async () => {

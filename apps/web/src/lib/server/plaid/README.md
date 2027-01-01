@@ -23,7 +23,7 @@ flowchart LR
   F["a sync stops: Plaid's code,<br/>TOKEN_UNREADABLE or UNKNOWN<br/>(failed → recordSyncError)"] --> DB[("plaid_items<br/>sync_error, sync_error_at,<br/>syncing_since")]
   OK["a sync works"] -->|"clears all three"| DB
   DB --> LS["loginState + errorKind<br/>(login-state.ts)"]
-  LS --> A["Accounts (accountsFor)"]
+  LS --> A["Accounts and Sync now (loginsFor)"]
   LS --> H["Home and Activity banner (freshness)"]
   LS --> D["daily sync: only what a retry can fix"]
 ```

@@ -1,13 +1,14 @@
 import type { Page } from "@playwright/test";
 
+import { E2E_NOW } from "./clock";
 import { expect, screenshot, test } from "./december";
 import { addRows } from "./seed-accounts";
 
 /**
  * T7 Home's Week, Month, Quarter and Year from this month land around today, and a period lists only its own
- * payments. The server's clock is the real one here (Tab reads no test clock); what "this week" is comes from New
- * York's today, worked out in the test on its own. The fixed clocks (9pm New York on Dec 31, already Jan 1 in UTC;
- * Sunday midnight; a month's last second; the clocks changing) are T7's property test
+ * payments. Today is the screen tests' fixed one (e2e/clock.ts): 9pm New York on Thu, Dec 31, 2026, already Jan 1
+ * in UTC, so this week is Sun Dec 27 to Sat Jan 2 and crosses the year. The other edges (Sunday midnight, a
+ * month's last second, the clocks changing) and random clocks are T7's property test
  * (src/lib/server/screens/periods.test.ts). Made-up rows only.
  */
 
@@ -18,7 +19,7 @@ const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** Today in New York, this week's Sunday and Saturday, last week's, and a day in last week. */
 function thisWeek() {
-  const today = nyDay(Date.now());
+  const today = nyDay(Date.parse(E2E_NOW));
   const sunday = utc(today) - new Date(utc(today)).getUTCDay() * DAY;
   return { today, from: iso(sunday), to: iso(sunday + 6 * DAY), lastFrom: iso(sunday - 7 * DAY), lastTo: iso(sunday - DAY), before: iso(sunday - 3 * DAY) };
 }
@@ -35,6 +36,8 @@ const period = (page: Page, name: string) => page.getByRole("navigation", { name
 
 test("T7 Week from this month is this week, and lists only this week's payments", async ({ page }, testInfo) => {
   const week = thisWeek();
+  // 9pm on Dec 31 in New York is already Jan 1 in UTC: the week is still New York's, Sun Dec 27 to Sat Jan 2.
+  expect(week).toMatchObject({ today: "2026-12-31", from: "2026-12-27", to: "2027-01-02" });
   // One payment today, one from last week: only today's is this week's.
   await addRows(page, [
     { account: "Chase Sapphire", amount: -1234, name: "Joe Coffee", date: week.today },

@@ -35,7 +35,7 @@ test("L1 L2 connect a bank: Home says its history is on its way, then shows it, 
   await expect(banner).toContainText("Pulling your Test Bank history…", { timeout: 25_000 });
   await screenshot(page, testInfo, "home-pulling");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Accounts/ }).first().click();
-  await expect(page.getByTestId("account-row").filter({ hasText: "Test Checking" }).getByTestId("sync-status")).toContainText("Pulling your Test Bank history…");
+  await expect(page.getByTestId("login").filter({ hasText: "Test Checking" }).getByTestId("sync-status")).toContainText("Pulling your Test Bank history…");
   await screenshot(page, testInfo, "accounts-pulling");
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Home/ }).first().click();
   await expect(banner).toBeVisible();
@@ -59,9 +59,9 @@ test("L1 L2 connect a bank: Home says its history is on its way, then shows it, 
 
   // Accounts says it's up to date, with its rows.
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /Accounts/ }).first().click();
-  const account = page.getByTestId("account-row").filter({ hasText: "Test Checking" });
-  await expect(account.getByTestId("sync-status")).toContainText("Up to date");
-  await expect(account.getByTestId("sync-status")).toContainText("2 payments");
+  const login = page.getByTestId("login").filter({ hasText: "Test Checking" });
+  await expect(login.getByTestId("sync-status")).toContainText("Up to date");
+  await expect(login.getByTestId("account-row").filter({ hasText: "Test Checking" })).toContainText("2 payments");
   await screenshot(page, testInfo, "accounts-up-to-date");
   expect(await page.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);
 });

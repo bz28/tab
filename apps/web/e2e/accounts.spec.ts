@@ -8,17 +8,22 @@ test.beforeEach(async ({ page }) => {
 });
 
 const rows = (page: import("@playwright/test").Page) => page.getByTestId("account-row");
+const logins = (page: import("@playwright/test").Page) => page.getByTestId("login");
+const login = (page: import("@playwright/test").Page, bank: string) => logins(page).filter({ has: page.getByTestId("login-bank").getByText(bank, { exact: true }) });
 
-test("J8 each account shows its last sync and whether it's connected", async ({ page }) => {
+test("J8 L13 each bank login shows its bank's name, its last sync and whether it's connected, once, over its accounts", async ({ page }) => {
+  await expect(logins(page)).toHaveCount(2);
+  await expect(page.getByTestId("login-bank")).toHaveText(["Chase", "Venmo"]);
   await expect(rows(page)).toHaveCount(3);
-  const checking = rows(page).filter({ hasText: "Chase Checking" });
-  await expect(checking).toContainText("··0193");
-  // Its last good sync was days ago: it says when, and never "Up to date".
-  await expect(checking.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
-  await expect(checking).not.toContainText("Up to date");
-  await expect(rows(page).filter({ hasText: "Chase Sapphire" })).toContainText("··4821");
+  const chase = login(page, "Chase");
+  await expect(chase.getByTestId("account-row")).toHaveText([/Chase Checking ··0193/, /Chase Sapphire ··4821/]);
+  // Its last good sync was days ago: it says when, once for the login, and never "Up to date".
+  await expect(chase.getByTestId("sync-status")).toHaveCount(1);
+  await expect(chase.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
+  await expect(chase).not.toContainText("Up to date");
+  const checking = chase.getByTestId("account-row").filter({ hasText: "Chase Checking" });
 
-  const venmo = rows(page).filter({ hasText: "Venmo" });
+  const venmo = login(page, "Venmo");
   await expect(venmo).toContainText("Sign in again to keep syncing");
   await expect(venmo).toContainText("Last synced Dec 26, 9:14 AM");
   await expect(venmo.getByTestId("sync-why")).toHaveText("Venmo wants you to sign in again through Plaid. Nothing is lost meanwhile.");
@@ -26,7 +31,9 @@ test("J8 each account shows its last sync and whether it's connected", async ({ 
   // Payments, never "rows"; Disconnect is a plain button on each account.
   await expect(checking).toContainText("0 payments");
   await expect(page.getByText(/\brows?\b/)).toHaveCount(0);
-  await expect(rows(page).getByRole("button", { name: /^Disconnect / })).toHaveCount(3);
+  // One Disconnect per login, not per account.
+  await expect(logins(page).getByRole("button", { name: /^Disconnect / })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Disconnect Chase", exact: true })).toHaveCount(1);
 });
 
 test("E10 a row Plaid sent in part-cents is named on its account, kept out of your totals", async ({ page }) => {
@@ -73,7 +80,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
     const w = (window as unknown as { plaidWindow?: FakeWindow }).plaidWindow;
     return w ? { token: w.config.token, receivedRedirectUri: w.config.receivedRedirectUri ?? null, opened: w.opened } : null;
   });
-  const saved = (page: import("@playwright/test").Page) => page.evaluate(() => localStorage.getItem("tab.plaid-window"));
+  const saved = (page: import("@playwright/test").Page) => page.evaluate(() => localStorage.getItem("tab.plaid-login-window"));
 
   test.beforeEach(async ({ page }) => {
     await page.route("https://cdn.plaid.com/**", (route) => route.fulfill({ contentType: "application/javascript", body: FAKE_PLAID }));
@@ -90,7 +97,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
   test("K3 E9 back from an OAuth bank, the window reopens with the same token and finishes signing in again", async ({ page }) => {
     await page.getByRole("button", { name: "Reconnect Venmo" }).click();
     await expect.poll(async () => (await plaidWindow(page))?.opened).toBe(1);
-    expect(JSON.parse((await saved(page)) ?? "{}")).toEqual({ token: "link-sandbox-e2e-fake", accountId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
+    expect(JSON.parse((await saved(page)) ?? "{}")).toEqual({ token: "link-sandbox-e2e-fake", itemId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     const asked: unknown[] = [];
     await page.route("/api/plaid/link-token", async (route) => {
       asked.push(route.request().postDataJSON());
@@ -119,7 +126,7 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
   });
 
   test("K3 back from reconnecting an account that's gone meanwhile says so, and never connects it as a new bank", async ({ page }) => {
-    await page.evaluate(() => localStorage.setItem("tab.plaid-window", JSON.stringify({ token: "link-sandbox-e2e-fake", accountId: "00000000-0000-4000-8000-00000000dead" })));
+    await page.evaluate(() => localStorage.setItem("tab.plaid-login-window", JSON.stringify({ token: "link-sandbox-e2e-fake", itemId: "00000000-0000-4000-8000-00000000dead" })));
     const exchanged: unknown[] = [];
     await page.route("/api/plaid/exchange", async (route) => {
       exchanged.push(route.request().postDataJSON());
@@ -132,6 +139,14 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
     expect(exchanged).toEqual([]);
   });
 
+  test("K3 a reconnect left open from before windows named their login is lost, never finished as a new bank", async ({ page }) => {
+    // Saved the old way: under the old key, naming an account. Read as a window, it would go to /api/plaid/exchange as a new bank.
+    await page.evaluate(() => localStorage.setItem("tab.plaid-window", JSON.stringify({ token: "link-sandbox-e2e-fake", accountId: "00000000-0000-4000-8000-000000000001" })));
+    await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
+    await expect(page.getByRole("status")).toHaveText("Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.");
+    expect(await plaidWindow(page)).toBeNull();
+  });
+
   test("K3 back from a bank with no window to pick up says so, and opens nothing", async ({ page }) => {
     await page.goto("/accounts?oauth_state_id=fake-oauth-state-0000");
     await expect(page.getByRole("status")).toHaveText("Your bank sent you back, but Plaid's window had closed. Nothing changed; connect again.");
@@ -140,25 +155,27 @@ test.describe("OAuth banks: Plaid's window picks up where it left off", () => {
   });
 });
 
-test("J8 disconnecting and keeping history moves the account to No longer syncing", async ({ page }) => {
-  await page.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
+test("J8 disconnecting and keeping history moves the login to No longer syncing", async ({ page }) => {
+  await page.getByRole("button", { name: "Disconnect Chase", exact: true }).click();
 
-  const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
-  await expect(dialog).toContainText("Chase Sapphire ··4821 is on the same bank login, so it disconnects too.");
+  const dialog = page.getByRole("dialog", { name: "Disconnect Chase?" });
+  await expect(dialog).toContainText("Tab stops syncing Chase Checking ··0193 and Chase Sapphire ··4821 and gives up its Plaid access. You can connect them again later.");
   await expect(dialog.getByRole("radio", { name: /Keep its history/ })).toBeChecked();
   await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
 
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
+  await expect(page.getByRole("status")).toHaveText("Chase is disconnected. Its history stays in Tab.");
   const stopped = page.getByRole("region", { name: "No longer syncing" });
-  await expect(stopped.getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
+  await expect(stopped.getByTestId("login")).toHaveCount(1);
+  await expect(stopped.getByTestId("sync-status")).toHaveText(/^History kept · last synced Dec 28, 10:52 PM$/);
+  await expect(stopped.getByTestId("account-row")).toHaveText([/Chase Checking/, /Chase Sapphire/]);
 
   // A kept history can still be deleted later.
-  await stopped.getByRole("button", { name: "Delete history Chase Checking ··0193" }).click();
-  const confirm = page.getByRole("dialog", { name: "Delete Chase Checking ··0193's history?" });
-  await expect(confirm).toContainText("Chase Sapphire ··4821's history goes too");
+  await stopped.getByRole("button", { name: "Delete history for Chase" }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete Chase's history?" });
+  await expect(confirm).toContainText("Payments from Chase Checking ··0193 and Chase Sapphire ··4821 and everything on them");
   await confirm.getByRole("button", { name: "Delete history" }).click();
-  await expect(page.getByRole("status")).toHaveText("Chase Checking's history is deleted.");
+  await expect(page.getByRole("status")).toHaveText("Chase's history is deleted.");
   await expect(rows(page)).toHaveCount(1);
 });
 
@@ -176,14 +193,14 @@ test("J8 disconnecting and deleting history removes the account", async ({ page 
 });
 
 test("J8 cancelling a disconnect changes nothing, and the next one starts from Keep", async ({ page }) => {
-  await page.getByRole("button", { name: "Disconnect Chase Sapphire ··4821" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: /Delete its history/ }).click();
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(rows(page)).toHaveCount(3);
 
-  await page.getByRole("button", { name: "Disconnect Chase Sapphire ··4821" }).click();
+  await page.getByRole("button", { name: "Disconnect Chase", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("radio", { name: /Keep its history/ })).toBeChecked();
 });
 
@@ -214,8 +231,8 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
   await screenshot(page, testInfo, "disconnect", { fullPage: false });
 
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
-  await expect(page.getByRole("dialog")).toContainText("on the same bank login");
+  await page.getByRole("button", { name: "Disconnect Chase", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Chase Checking ··0193 and Chase Sapphire ··4821");
   await screenshot(page, testInfo, "disconnect-same-login", { fullPage: false });
 
   await page.keyboard.press("Escape");
@@ -224,15 +241,15 @@ test("J8 the disconnect sheet and the dark Accounts screen, for the screenshots"
   await screenshot(page, testInfo, "accounts-dark");
 });
 
-test("J8 each row's Disconnect never overlaps Reconnect beside it, and alone it lines up with the text above", async ({ page }, testInfo) => {
-  const venmo = rows(page).filter({ hasText: "Venmo" });
+test("J8 each login's Disconnect never overlaps Reconnect beside it, and alone it lines up with the text above", async ({ page }, testInfo) => {
+  const venmo = login(page, "Venmo");
   const reconnect = await venmo.getByRole("button", { name: "Reconnect Venmo" }).boundingBox();
   const beside = await venmo.getByRole("button", { name: "Disconnect Venmo" }).boundingBox();
   if (!reconnect || !beside) throw new Error("Venmo has no Reconnect or Disconnect");
   if (testInfo.project.name === "phone") expect(beside.x).toBeGreaterThanOrEqual(reconnect.x + reconnect.width);
-  const checking = rows(page).filter({ hasText: "Chase Checking" });
-  const alone = checking.getByRole("button", { name: "Disconnect Chase Checking ··0193" });
-  const status = await checking.getByTestId("sync-status").boundingBox();
+  const chase = login(page, "Chase");
+  const alone = chase.getByRole("button", { name: "Disconnect Chase", exact: true });
+  const status = await chase.getByTestId("sync-status").boundingBox();
   const label = await alone.evaluate((b) => {
     const range = document.createRange();
     range.selectNodeContents(b);
@@ -262,15 +279,18 @@ test.describe("a login's state stays until a sync works", () => {
   test("L7 a failed sync says so on its accounts and on Home, still after a reload, and Retry clears it", async ({ page }, testInfo) => {
     await setLogin(page, "Chase", { plaid: "down" });
     await page.getByTestId("sync-now").locator("visible=true").click();
-    await expect(page.getByRole("status").filter({ hasText: "Chase Checking and Chase Sapphire didn't sync. Tab tries again on its own." })).toBeVisible({ timeout: 30_000 });
-    const checking = rows(page).filter({ hasText: "Chase Checking" });
+    await expect(page.getByRole("status").filter({ hasText: /^Chase didn't sync\. Tab tries again on its own\.$/ })).toBeVisible({ timeout: 30_000 });
+    const checking = login(page, "Chase");
+    // One login, one problem: its Retry and why show once, not on each account.
+    await expect(checking.getByRole("button", { name: /^Retry/ })).toHaveCount(1);
+    await expect(checking.getByTestId("sync-why")).toHaveCount(1);
     await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");
     await expect(checking.getByTestId("sync-status")).toContainText("Last synced Dec 28, 10:52 PM");
-    await expect(checking.getByTestId("sync-why")).toHaveText(/^Plaid had a problem on its side\. Tab tries again on its own\. Last tried [A-Z][a-z]{2} \d+, \d+:\d\d [AP]M\.$/);
+    await expect(checking.getByTestId("sync-why")).toHaveText(/^Plaid had a problem on its side\. Tab tries again on its own\. Last tried [A-Z][a-z]{2} \d+(, \d{4})?, \d+:\d\d [AP]M\.$/);
 
     await page.reload();
     await expect(checking.getByTestId("sync-status")).toContainText("Couldn't sync");
-    await expect(checking.getByRole("button", { name: "Retry syncing Chase Checking ··0193" })).toBeVisible();
+    await expect(checking.getByRole("button", { name: "Retry syncing Chase" })).toBeVisible();
     await screenshot(page, testInfo, "accounts-failed");
 
     await page.goto("/");
@@ -283,7 +303,7 @@ test.describe("a login's state stays until a sync works", () => {
 
     // Plaid is back: Retry syncs, and the failure goes, here and on Home.
     await setLogin(page, "Chase", { plaid: "up", askedAgo: "long" });
-    await checking.getByRole("button", { name: "Retry syncing Chase Checking ··0193" }).click();
+    await checking.getByRole("button", { name: "Retry syncing Chase" }).click();
     await expect(checking.getByTestId("sync-status")).not.toContainText("Couldn't sync", { timeout: 30_000 });
     await expect(checking.getByTestId("sync-why")).toHaveCount(0);
     await page.goto("/");
@@ -293,9 +313,9 @@ test.describe("a login's state stays until a sync works", () => {
   test("L9 a login whose saved access Tab can't read says so plainly, offers Disconnect, and Disconnect works", async ({ page }, testInfo) => {
     await setLogin(page, "Chase", { plaid: "unreadable" });
     await page.getByTestId("sync-now").locator("visible=true").click();
-    await expect(page.getByRole("status").filter({ hasText: "Chase Checking and Chase Sapphire can't sync any more: see below." })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("status").filter({ hasText: "Chase can't sync any more: see below." })).toBeVisible({ timeout: 30_000 });
     await page.reload();
-    const checking = rows(page).filter({ hasText: "Chase Checking" });
+    const checking = login(page, "Chase");
     await expect(checking.getByTestId("sync-status")).toContainText("Can't sync any more");
     await expect(checking.getByTestId("sync-why")).toContainText("Tab can't read its saved access to this login any more. Disconnect it, then connect the bank again.");
     // Nothing to try again: no Retry, and no Sync now (Venmo waits on a sign-in, and Chase can't sync).
@@ -304,12 +324,13 @@ test.describe("a login's state stays until a sync works", () => {
     await expect(page.getByText(/try again/i)).toHaveCount(0);
     await screenshot(page, testInfo, "accounts-cant-sync");
 
-    await checking.getByRole("button", { name: "Disconnect Chase Checking ··0193" }).click();
-    const dialog = page.getByRole("dialog", { name: "Disconnect Chase Checking ··0193?" });
+    await expect(checking.getByRole("button", { name: /^Disconnect/ })).toHaveCount(1);
+    await checking.getByRole("button", { name: "Disconnect Chase", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Disconnect Chase?" });
     await expect(dialog).toContainText("Its payments, splits and links stay in Tab");
     await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
-    await expect(page.getByRole("status")).toHaveText("Chase Checking is disconnected. Its history stays in Tab.");
-    await expect(page.getByRole("region", { name: "No longer syncing" }).getByTestId("account-row")).toHaveText([/Chase Checking.*History kept/, /Chase Sapphire.*History kept/]);
+    await expect(page.getByRole("status")).toHaveText("Chase is disconnected. Its history stays in Tab.");
+    await expect(page.getByRole("region", { name: "No longer syncing" }).getByTestId("account-row")).toHaveText([/Chase Checking/, /Chase Sapphire/]);
   });
 
   test("L10 Disconnect works while Plaid is down", async ({ page }) => {
@@ -328,7 +349,7 @@ test.describe("a login Plaid can't reopen", () => {
 
   test("L9 Reconnect on a login whose saved access Tab can't read says why, and the row says so at once", async ({ page }) => {
     await setLogin(page, "Venmo", { plaid: "unreadable" });
-    const venmo = rows(page).filter({ hasText: "Venmo" });
+    const venmo = login(page, "Venmo");
     await venmo.getByRole("button", { name: "Reconnect Venmo" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Tab can't reopen this login. Disconnect it, then connect the bank again." })).toBeVisible();
     // Sooner than the screen's own 10-second check: the row and the notice agree right away.

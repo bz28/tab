@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { TOKEN_UNREADABLE } from "@/lib/plaid/login-state";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
 import { LOGIN_REQUIRED } from "./api";
-import { accountsFor } from "./accounts";
+import { loginsFor } from "./accounts";
 import { connect, disconnect, linkToken, markLoginRequired, reconnected, syncAll, syncNow } from "./items";
 import { freshness } from "./status";
 import { type SyncDeps, syncItem } from "./sync";
@@ -14,7 +14,7 @@ import { type SyncDeps, syncItem } from "./sync";
 /**
  * A login's state end to end, against a real database and a fake Plaid bank
  * (L7–L11): a failure is kept on the login and read back the way a reload
- * reads it (accountsFor, freshness), it stays until a sync works, and
+ * reads it (loginsFor, freshness), it stays until a sync works, and
  * Disconnect works whatever Plaid or the token is like. Every id, name and
  * token is made up.
  */
@@ -78,10 +78,57 @@ describe.skipIf(!serverUrl)("login states", () => {
   const coffee = (id: string) => plaidTxn({ id, account: "acct-checking", amount: 5, name: "Blue Bottle", date: "2026-12-20" });
   const sync = () => syncItem(deps, itemId);
   /** The state as a reload reads it. */
-  const state = async () => (await accountsFor(db, userId)).find((a) => a.name === "Chase Checking")?.state;
+  const state = async () => (await loginsFor(db, userId)).find((l) => l.accounts.some((a) => a.name === "Chase Checking"))?.status;
   const stored = async () => (await db.select().from(s.plaidItems).where(eq(s.plaidItems.id, itemId)))[0]!;
   const rowCount = async () => (await withUser(db, userId, (tx) => tx.select({ id: s.transactions.id }).from(s.transactions))).length;
   const unreadable = () => withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ accessTokenEncrypted: encryptToken(bank.accessToken, OTHER_KEY) }).where(eq(s.plaidItems.id, itemId)));
+
+  test("L13 Accounts reads each login once, under its bank's name, with its accounts, and Sync now reads just the one it asked", async () => {
+    const venmo = await withUser(db, userId, async (tx) => {
+      const [item] = await tx
+        .insert(s.plaidItems)
+        .values({ userId, plaidItemId: `fake-${crypto.randomUUID()}`, institutionName: "Venmo", accessTokenEncrypted: encryptToken(bank.accessToken, KEY), connectedAt: new Date("2026-12-09T12:00:00-05:00") })
+        .returning({ id: s.plaidItems.id });
+      await tx.insert(s.accounts).values({ userId, plaidItemId: item!.id, plaidAccountId: "acct-venmo", name: "Venmo", mask: "4442", type: "depository", subtype: "checking", currency: "USD" });
+      return item!.id;
+    });
+    bank.add(coffee("t-1"));
+    await sync();
+    bank.failNext("INTERNAL_SERVER_ERROR");
+    await expect(sync()).rejects.toThrow();
+
+    const logins = await loginsFor(db, userId);
+    // One state per login (Chase's failure once, not on each account), in the order they were connected.
+    expect(logins.map((l) => ({ itemId: l.itemId, bank: l.bank, kind: l.status.kind, accounts: l.accounts.map((a) => [a.name, a.payments]) }))).toEqual([
+      { itemId, bank: "Chase", kind: "failed", accounts: [["Chase Checking", 1], ["Chase Sapphire", 0]] },
+      { itemId: venmo, bank: "Venmo", kind: "pulling", accounts: [["Venmo", 0]] },
+    ]);
+    expect(await loginsFor(db, userId, new Date(), venmo)).toEqual([logins[1]]);
+    // Its year is the one at the moment it's read for: a sync in that same year is written without it, one from another year with it.
+    await withUser(db, userId, (tx) => tx.update(s.plaidItems).set({ lastSyncedAt: new Date("2025-05-30T09:14:00-04:00") }).where(eq(s.plaidItems.id, venmo)));
+    expect((await loginsFor(db, userId, new Date("2025-06-01T12:00:00-04:00"), venmo))[0]?.lastSynced).toBe("May 30, 9:14 AM");
+    expect((await loginsFor(db, userId, new Date("2026-06-01T12:00:00-04:00"), venmo))[0]?.lastSynced).toBe("May 30, 2025, 9:14 AM");
+    // Named by its bank; a second login at the same bank (even one that looks the same, Venmo) is numbered, so no two share a name.
+    expect(logins.map((l) => l.name)).toEqual(["Chase", "Venmo"]);
+    const more = async (institutionName: string, account: string, mask: string, day: number) =>
+      withUser(db, userId, async (tx) => {
+        const [item] = await tx
+          .insert(s.plaidItems)
+          .values({ userId, plaidItemId: `fake-${crypto.randomUUID()}`, institutionName, accessTokenEncrypted: encryptToken(bank.accessToken, KEY), connectedAt: new Date(`2026-12-${day}T12:00:00-05:00`) })
+          .returning({ id: s.plaidItems.id });
+        await tx.insert(s.accounts).values({ userId, plaidItemId: item!.id, plaidAccountId: `acct-${mask}`, name: account, mask, type: "depository", subtype: "checking", currency: "USD" });
+        return item!.id;
+      });
+    await more("Chase", "Business Checking", "7777", 10);
+    const venmo2 = await more("Venmo", "Venmo", "5555", 11);
+    const named = await loginsFor(db, userId);
+    expect(named.map((l) => l.name)).toEqual(["Chase", "Venmo", "Chase 2", "Venmo 2"]);
+    // Sync now's read of one login names it as its card does.
+    expect((await loginsFor(db, userId, new Date(), venmo2))[0]?.name).toBe("Venmo 2");
+    // Someone else's login is never read.
+    const [other] = await db.insert(s.users).values({ name: "Other", email: `other-${crypto.randomUUID()}@example.com` }).returning();
+    expect(await loginsFor(db, other!.id, new Date(), itemId)).toEqual([]);
+  });
 
   test("L7 a failed sync shows failed after a reload, on Accounts and Home, until a later sync works", async () => {
     bank.add(coffee("t-1"));

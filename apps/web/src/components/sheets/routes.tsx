@@ -8,6 +8,7 @@ import { ShareSheet } from "@/components/sheets/share-sheet";
 import { SplitSheet } from "@/components/sheets/split-sheet";
 import { backHref } from "@/lib/back";
 import { yearIn } from "@/lib/dates";
+import { calendarNow } from "@/lib/server/clock";
 import { linkScreen, pairScreen, refundScreen, shareScreen, splitScreen } from "@/lib/server/labels/sheets";
 
 /**
@@ -25,7 +26,7 @@ export interface SheetRouteContent {
 type Query = { back?: string | string[]; person?: string | string[] };
 
 // The clock, read once per request: days in this year show without it.
-const thisYear = () => yearIn(new Date());
+const thisYear = () => yearIn(calendarNow());
 
 export async function splitRoute(rowId: string, query: Query): Promise<SheetRouteContent | null> {
   const screen = await splitScreen(rowId);

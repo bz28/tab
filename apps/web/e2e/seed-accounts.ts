@@ -112,9 +112,10 @@ const DOWN_TOKEN = "access-sandbox-e2e-down";
 /**
  * Changes one of the signed-in user's seeded logins (by bank name) for a
  * test of its state: Plaid down for it, a token saved under another key (one
- * Tab can't read), and the Sync now minute forgotten so Retry goes through.
+ * Tab can't read), the Sync now minute forgotten so Retry goes through, or
+ * Plaid's first pull of its history still coming in.
  */
-export async function setLogin(page: Page, institution: "Chase" | "Venmo", change: { plaid?: "down" | "up" | "unreadable"; askedAgo?: "long" }) {
+export async function setLogin(page: Page, institution: "Chase" | "Venmo", change: { plaid?: "down" | "up" | "unreadable"; askedAgo?: "long"; history?: "pulling" }) {
   const me = (await (await page.request.get("/api/me")).json()) as { email: string };
   const { db, close } = createDb(process.env.DATABASE_URL ?? "");
   try {
@@ -131,7 +132,7 @@ export async function setLogin(page: Page, institution: "Chase" | "Venmo", chang
     await withUser(db, user.id, (tx) =>
       tx
         .update(s.plaidItems)
-        .set({ ...(token ? { accessTokenEncrypted: token } : {}), ...(change.askedAgo ? { syncRequestedAt: null } : {}) })
+        .set({ ...(token ? { accessTokenEncrypted: token } : {}), ...(change.askedAgo ? { syncRequestedAt: null } : {}), ...(change.history ? { historyStatus: change.history } : {}) })
         .where(and(eq(s.plaidItems.institutionName, institution), isNull(s.plaidItems.disconnectedAt))),
     );
   } finally {
