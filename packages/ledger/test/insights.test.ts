@@ -105,8 +105,8 @@ const range = fc.oneof(
 const keys = [byCategory, byCategoryGroup(PARENT_OF), byPlace, byMonth(NEW_YORK)];
 
 describe("Y. Insights", () => {
-  test("Y1 every breakdown of your spend (category, group, place, month) adds up to the range's your spend, and its payments are the rows adding to it", () => {
-    fc.assert(
+  test("Y1 every breakdown of your spend (category, group, place, month) adds up to the range's your spend, and its payments are the rows adding to it", async () => {
+    await fc.assert(
       fc.property(ledger, range, (l, r) => {
         const t = totals(l, r);
         const counted = l.rows.filter((x) => !x.removed && rowTotals(l, x).yourSpend !== 0 && totals(l, { ...r, rows: new Set([x.id]) }).yourSpend !== 0);
@@ -134,8 +134,8 @@ describe("Y. Insights", () => {
     );
   }, 120_000);
 
-  test("Y2 this month against last: every category in either, the nows add up to this month and the befores to last month", () => {
-    fc.assert(
+  test("Y2 this month against last: every category in either, the nows add up to this month and the befores to last month", async () => {
+    await fc.assert(
       fc.property(ledger, (l) => {
         const dec = { from: "2026-12-01", to: "2026-12-31", tz: NEW_YORK };
         const nov = { from: "2026-11-01", to: "2026-11-30", tz: NEW_YORK };
@@ -200,7 +200,7 @@ describe("Y. Insights", () => {
     expect(UNCATEGORIZED).toBe("uncategorized");
   });
 
-  test("Y4 an average to the cent, halves away from zero, and a share in tenths of a percent", () => {
+  test("Y4 an average to the cent, halves away from zero, and a share in tenths of a percent", async () => {
     expect(averageCents([])).toBeNull();
     expect(averageCents([100, 200])).toBe(150);
     expect(averageCents([1, 2])).toBe(2); // 1.5 → 2
@@ -211,7 +211,7 @@ describe("Y. Insights", () => {
     expect(shareTenths(1, 0)).toBeNull();
     expect(shareTenths(1, -5)).toBeNull();
     expect(shareTenths(-500, 1000)).toBe(-500);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(fc.integer({ min: -1_000_000, max: 1_000_000 }), { minLength: 1, maxLength: 24 }), (xs) => {
         const avg = averageCents(xs) ?? 0;
         // Within half a cent of the true average, in integers: |n·avg − total| ≤ n/2.
