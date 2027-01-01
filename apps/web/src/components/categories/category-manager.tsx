@@ -81,10 +81,7 @@ export function CategoryManager({ back = { href: "/accounts", label: "Accounts" 
                 <CategoryDot color={c.color} className="size-2.5" />
                 <span className="flex-1 truncate text-muted-foreground">{c.name}</span>
                 <span className="text-caption text-muted-foreground tabular-nums">{paymentsWord(counts[c.id] ?? 0)}</span>
-                <Button variant="ghost" size="sm" onClick={async () => {
-                    const outcome = await store.change({ kind: "archiveCategory", id: c.id, archived: false });
-                    setError(outcome.ok ? "" : outcome.error);
-                  }}>
+                <Button variant="ghost" size="sm" onClick={() => void store.change({ kind: "archiveCategory", id: c.id, archived: false }).then((outcome) => setError(outcome.ok ? "" : outcome.error))}>
                   Bring back
                 </Button>
               </li>
@@ -113,10 +110,9 @@ export function CategoryManager({ back = { href: "/accounts", label: "Accounts" 
                 <span className="sr-only">Bank&apos;s {bankWords(name)} becomes</span>
                 <select
                   value={id ?? ""}
-                  onChange={async (e) => {
-                    const outcome = await store.change({ kind: "mapBankCategory", name, categoryId: e.target.value || null });
-                    setError(outcome.ok ? "" : outcome.error);
-                  }}
+                  onChange={(e) =>
+                    void store.change({ kind: "mapBankCategory", name, categoryId: e.target.value || null }).then((outcome) => setError(outcome.ok ? "" : outcome.error))
+                  }
                   className="tap h-10 max-w-48 rounded-lg border border-input bg-card px-2 text-body outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                 >
                   <option value="">No category</option>

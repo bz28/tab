@@ -137,12 +137,12 @@ describe.skipIf(!serverUrl)("V1–V3 a screen's slice answers as your whole stat
     [d.row("venmo-to-jordan"), { answer: { kind: "setType", rowId: d.row("venmo-to-jordan"), type: "Transfer" } }],
   ];
 
-  test("V3 To review's drafts planned on a screen's slice give every list money in picks from, and who a payment pays back, as the whole state would", () => {
+  test("V3 To review's drafts planned on a screen's slice give every list money in picks from, and who a payment pays back, as the whole state would", async () => {
     const drafts = pool();
     const moneyIn = drafts.filter(([id]) => (tab.state.ledger.rows.find((r) => r.id === id)?.amount ?? 0) > 0).map(([id]) => id);
     const saved = tab.state;
     const all = new Set(saved.ledger.rows.map((r) => r.id));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.subarray(drafts.map((_, i) => i), { minLength: 1 }), fc.option(fc.constantFrom(...moneyIn), { nil: undefined }), (picked, except) => {
         const read: TabRead = { ...tab, drafts: picked.map((i) => ready(...drafts[i]!)) };
         for (const key of [{ screen: "review", row: null }, { screen: "row", rowId: except ?? d.row("deposit") }, { screen: "activity", query: "", rows: 5, beside: null }] as ScreenKey[]) {

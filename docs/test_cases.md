@@ -386,3 +386,9 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | W4 | Sweetgreen −$17.45, Jordan on 3 past Sweetgreen splits among 8 answered Sweetgreen rows; Lilia split with Alex 3 of 3 | Jordan isn't ticked (3 of 8 is no split), still first among the faces; Alex is, "you split Lilia with them 3 of 3 times"; a row still in To review counts against no one until answered; the Split sheet's faces weigh the same To review, so they match the card |
 | W5 | Two $32 Venmos (Dec 19, 20) and the Chase $32 (Dec 21) that's one of them | The "which one" card comes before both Venmos, not after |
 | W6 | The faces on a laptop | Every name whole ("Jordan" with its key), a long one on two lines; never cut |
+
+**Z. Tests that can fail** ([decision](decisions/2026-12-31_property_tests_awaited.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| Z1 | A random-case test whose property fails (one of Alex's splits a cent over its row) | That test fails, with the split that broke it; `fc.assert` without `await`, or any other promise left unhandled, is a lint error in the ledger, the web app and their tests |
