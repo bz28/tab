@@ -21,7 +21,7 @@ for (const screen of screens) {
     await expect(nav).toHaveCount(1);
     // W7: five places on a phone, To review with its count; the laptop's sidebar keeps every place.
     await expect(nav.getByRole("link")).toHaveText(
-      isPhone(testInfo) ? [/^Home$/, /^Activity$/, /^To review\d*$/, /^People$/, /^Insights$/] : ["Home", "To review", "Activity", "Insights", "Categories", "People", "Accounts"],
+      isPhone(testInfo) ? [/^Home$/, /^Activity$/, /^\d*To review$/, /^People$/, /^Insights$/] : ["Home", "To review", "Activity", "Insights", "Categories", "People", "Accounts"],
     );
     const tab = !isPhone(testInfo) && "laptopTab" in screen ? screen.laptopTab : screen.tab;
     if (tab) await expect(nav.getByRole("link", { name: tab, exact: true })).toHaveAttribute("aria-current", "page");
