@@ -13,6 +13,7 @@ import { SplitFaces, useAddPerson } from "@/components/split/split-faces";
 import { Button } from "@/components/ui/button";
 import type { AddedRow } from "@/lib/labels/state";
 import { centsInput, parseCents } from "@/lib/money";
+import { useFaceOrder } from "@/lib/tab/faces";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { useToday } from "@/lib/tab/today";
 import { addedRowHref } from "@/lib/tab/views";
@@ -71,7 +72,8 @@ export function AddedRowSheet({
   const [categoryId, setCategoryId] = useState<string | null>(null);
   // Who it was for besides you (a new purchase only): faces as on the review card, split evenly.
   const [people, setPeople] = useState<PersonId[]>([]);
-  const everyone = tab.state.ledger.people.filter((p) => p.id !== ME);
+  // The faces in their one order (most split with first), as on every card and sheet.
+  const everyone = useFaceOrder(tab.state.ledger.people.filter((p) => p.id !== ME));
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 

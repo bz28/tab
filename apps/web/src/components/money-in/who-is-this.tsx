@@ -16,8 +16,9 @@ export type SenderHow = "name" | "remembered";
 /**
  * "Who is this?" on money that came in (the money-in card and the Link sheet). It shows the sender as the bank
  * wrote it ("Sam P") and who Tab takes them to be: "Sam P is Sam Park · Change" when you told it before (or just
- * now), "From Sam Park" when it's their own name. Not known: "Who is this?", a search of your people, and
- * "Add 'Sam P' as a new person" (type another name first to add them by it).
+ * now), "From Sam Park" when it's their own name. Not known: "Who is this?", a search with every one of your people
+ * listed under it (in `people`'s order: the faces', `useFaceOrder`), and last "Add 'Sam P' as a new person" (type
+ * another name first to add them by it).
  *
  * Only says what you picked (`onChange`): the screen's answer carries it, so on the card it's a draft like
  * everything else, and saving it teaches Tab the name (the write path remembers it with the payback).
@@ -34,6 +35,7 @@ export function WhoIsThis({
   sentAs: string;
   /** The row names a person (Venmo's sender, a Zelle name): offered as someone new. A bank's own words ("Mobile deposit") aren't. */
   isName: boolean;
+  /** Your people in the faces' order (`useFaceOrder`): listed so before you type. */
   people: readonly PickerPerson[];
   sender: Sender | null;
   /** How Tab matched `sender` before you said (null: you picked it, or there's no match). */
@@ -113,6 +115,7 @@ export function WhoIsThis({
           return null;
         }}
         {...(isName ? { blankName: sentAs } : {})}
+        listEveryone
       />
       {changing && (
         <button type="button" onClick={() => setChanging(false)} className="hit self-start text-caption font-medium text-muted-foreground underline-offset-4 hover:underline">

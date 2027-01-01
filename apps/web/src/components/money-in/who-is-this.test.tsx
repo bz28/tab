@@ -59,3 +59,13 @@ test("S11 someone new by a name the write path refuses says why where it was typ
   await fine.done();
   await done();
 });
+
+test("S19 Who is this? with nothing typed lists every one of your people, in the order given (the faces'), above Add as a new person", async () => {
+  const { el, done } = await render({ sentAs: "Sam P Park", isName: true, sender: null });
+  const list = el.querySelector('ul[aria-label="Your people"]');
+  if (!list) throw new Error("no list of your people");
+  const rows = [...list.querySelectorAll("button")].map((b) => b.querySelector("span.truncate")?.textContent);
+  // Your people first, exactly in the order given; someone new last, by the name as the row reads it.
+  expect(rows).toEqual(["Alex Chen", "Sam Park", "Jordan Lee", "Add “Sam P Park” as a new person"]);
+  await done();
+});
