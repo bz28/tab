@@ -90,6 +90,8 @@ test("P28 Categories' back link goes where you came from, and only to Tab's own 
   expect(categoriesBack("/?p=year&from=2026-01-01")).toEqual({ href: "/?p=year&from=2026-01-01", label: "Home" });
   expect(categoriesBack("/activity?category=food&counts=yourSpend")).toEqual({ href: "/activity?category=food&counts=yourSpend", label: "Activity" });
   expect(categoriesBack("/people/abc-123")).toEqual({ href: "/people/abc-123", label: "People" });
+  // A Square merchant's place, as URLSearchParams writes it ("*" unencoded).
+  expect(categoriesBack("/activity?place=sq+*blue+bottle&counts=yourSpend")).toEqual({ href: "/activity?place=sq+*blue+bottle&counts=yourSpend", label: "Activity" });
   for (const elsewhere of [undefined, "//evil.example", "https://evil.example", "/activity/../x", "/accounts", "/insights/../x", "/insights?x=//evil.example", "/people/../accounts", "/?x=https://evil.example"]) {
     expect(categoriesBack(elsewhere)).toEqual({ href: "/accounts", label: "Accounts" });
   }

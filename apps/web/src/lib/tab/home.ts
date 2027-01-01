@@ -9,7 +9,7 @@ import type { Category } from "@/lib/labels/state";
 import type { TabView } from "@/lib/tab/screen";
 
 import { periodLabel, periodOf, type Period } from "./period";
-import { categoryName, NO_CATEGORY, noFilters, placeName, type Filters, type RowView } from "./views";
+import { categoryName, NO_CATEGORY, noFilters, type Filters, type RowView } from "./views";
 
 /** The category bar shows this many categories; the rest go in Other. */
 export const TOP_CATEGORIES = 5;
@@ -79,7 +79,7 @@ const countedWords: Record<Counted, { name: string; meaning: string }> = {
  * and what that number is of these rows. The amount beside it is the ledger's total for the rows listed, so it is
  * the number on Home. None once another filter or a search narrows the list (then it's no longer that number).
  */
-export function countedHeading(tab: Pick<TabView, "state" | "rows">, f: Filters): { title: string; meaning: string; counted: Counted } | null {
+export function countedHeading(tab: Pick<TabView, "state">, f: Filters, placeName: string | null = null): { title: string; meaning: string; counted: Counted } | null {
   if (!f.counts || f.view !== "all" || f.q.trim() || f.account || f.type || f.person || (f.category && f.groups)) return null;
   // Category groups and places are your spend's: under another number they'd name the wrong thing.
   if ((f.groups || f.category || f.place) && f.counts !== "yourSpend") return null;
@@ -98,7 +98,8 @@ export function countedHeading(tab: Pick<TabView, "state" | "rows">, f: Filters)
             : categoryName(state, f.category)
           : null;
   if (f.category === NO_CATEGORY) return null;
-  if (f.place) return { title: `${placeName(tab, f.place)}${what ? ` · ${what}` : ""}${when}`, meaning: "your spend", counted: f.counts };
+  // A place by the name the server gave it over your whole history (`ActivityPage.placeName`), as Insights names it.
+  if (f.place) return { title: `${placeName ?? f.place}${what ? ` · ${what}` : ""}${when}`, meaning: "your spend", counted: f.counts };
   if (f.groups && f.groups.length > 1) return { title: `Other${when}`, meaning: `your spend in ${new Intl.ListFormat("en-US").format(f.groups.map(groupName))}`, counted: f.counts };
   if (what) return { title: `${what}${when}`, meaning: "your spend", counted: f.counts };
   const words = countedWords[f.counts];

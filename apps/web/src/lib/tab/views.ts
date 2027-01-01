@@ -7,7 +7,6 @@ import {
   COUNTED,
   ME,
   NEW_YORK,
-  placeNameOf,
   purchaseDate,
   type Account,
   type CategoryId,
@@ -49,7 +48,8 @@ export function categoriesBack(path: string | undefined): { href: string; label:
     [/^\/(activity|review)(\/[\w-]+)?$/, "Back"],
     [/^\/people(\/[\w-]+)?$/, "People"],
   ];
-  const [, pathPart = ""] = /^([^?]*)(\?[\w=&%.,+-]*)?$/.exec(path ?? "") ?? [];
+  // A query as URLSearchParams writes it (`*` stays as it is: "SQ *BLUE BOTTLE"), never a `/` or `:` that could leave Tab.
+  const [, pathPart = ""] = /^([^?]*)(\?[\w=&%.,+*-]*)?$/.exec(path ?? "") ?? [];
   const found = places.find(([re]) => re.test(pathPart));
   if (path && found) return { href: path, label: found[1] };
   return { href: "/accounts", label: "Accounts" };
@@ -222,11 +222,6 @@ export function activityQuery(params: Record<string, string | string[] | undefin
  * frame (a Home link always opens on its period), said in the header and on a chip of their own that takes them off.
  */
 export const activeFilterCount = (f: Filters) => [f.account, f.type, f.category, f.person].filter(Boolean).length;
-
-/** A place (`Filters.place`, a `nameKey`) as its newest payment writes it (`placeNameOf`, Insights' rule), from the rows a view holds; the key itself when none is here. */
-export function placeName(view: Pick<Rows, "rows">, place: string): string {
-  return placeNameOf(view.rows.map((r) => r.row), place, NEW_YORK) ?? place;
-}
 
 /** Everyone a row is about besides you, in the order they're on it: the people in its shares, and whose shares a payment pays back. */
 export function peopleOn(state: TabState, view: Pick<RowView, "row" | "labels">): string[] {

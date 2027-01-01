@@ -32,7 +32,6 @@ import {
   filtersFrom,
   filtersToQuery,
   noFilters,
-  placeName,
   placeOf,
   rowById,
   stepFrom,
@@ -243,7 +242,7 @@ export function ActivityScreen() {
   // Home's numbers open the rows they add up (`counts`, `groups`): filters too, though the Filters sheet doesn't set them.
   // Narrowed at all (dates included: the badge leaves them out, the list's own line doesn't).
   const anyFilter = filterCount > 0 || !!filters.from || !!filters.to || search.trim() !== "" || filters.counts !== null || filters.groups !== null || filters.place !== null;
-  const heading = countedHeading(tab, filters);
+  const heading = countedHeading(tab, filters, page?.placeName ?? null);
   // What every row that matches adds up to (the ledger's totals for exactly those rows, on the server), so a number on
   // Home matches its list.
   const listed = page?.listed;
@@ -264,7 +263,7 @@ export function ActivityScreen() {
         ]
       : []),
     // A place Insights opened: one merchant, however the bank writes its name.
-    ...(filters.place ? [{ key: "place", label: placeName(tab, filters.place), off: { place: null } }] : []),
+    ...(filters.place ? [{ key: "place", label: page?.placeName ?? filters.place, off: { place: null } }] : []),
     ...(filters.type ? [{ key: "type", label: filters.type, off: { type: null } }] : []),
     ...(filters.person ? [{ key: "person", label: personNameOf(filters.person), off: { person: null } }] : []),
   ];

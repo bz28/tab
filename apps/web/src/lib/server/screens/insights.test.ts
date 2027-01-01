@@ -24,7 +24,7 @@ const serverUrl = testDatabaseUrl(process.env.TEST_DATABASE_URL);
 function listed(tab: TabRead, href: string) {
   const query = href.slice("/activity".length);
   const page = activityPage(tab, query, 5_000);
-  return { count: page.count, yourSpend: page.listed.yourSpend, heading: countedHeading(tab, filtersFrom(new URLSearchParams(query))) };
+  return { count: page.count, yourSpend: page.listed.yourSpend, heading: countedHeading(tab, filtersFrom(new URLSearchParams(query)), page.placeName) };
 }
 
 /** Every number on the screen with the address it opens, and how many payments it says are behind it (when it says). */
@@ -126,5 +126,29 @@ describe.skipIf(!serverUrl)("Y5–Y7 Insights' numbers and the payments they ope
     const year = insightsView(tab, periodAround("year", "2026-06-01"), null, TODAY).year;
     expect(year.months.find((m) => m.month === "2026-01")?.yourSpend).toBeNull();
     expect(year.averageOver).toBe(year.months.filter((m) => m.yourSpend !== null).length);
+  });
+});
+
+describe.skipIf(!serverUrl)("Y14 a place Insights lists is named the same on the payments it opens, in any period", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+  let tab: TabRead;
+
+  beforeAll(async () => {
+    testDb = await createTestDatabase(serverUrl ?? "");
+    const d = await december(testDb.db);
+    // The same coffee shop, written one way a year ago and another way now.
+    await d.arrive({ amount: -650, name: "BLUE BOTTLE COFFEE", bankCategory: "FOOD_AND_DRINK", date: "2025-12-10" });
+    await d.arrive({ amount: -700, name: "Blue Bottle Coffee", bankCategory: "FOOD_AND_DRINK", date: "2026-12-11" });
+    tab = await d.view();
+  });
+  afterAll(() => testDb?.drop());
+
+  test("Y14 2025's Blue Bottle is \"Blue Bottle Coffee\" on Insights and on the line over its payments, though 2025 only wrote it in capitals", () => {
+    const year = periodAround("year", "2025-06-01");
+    const place = insightsView(tab, year, null, TODAY).places.find((p) => p.key === "blue bottle coffee");
+    expect(place?.name).toBe("Blue Bottle Coffee");
+    const list = listed(tab, activityHref(year, { place: place?.key ?? "" }));
+    expect(list.heading?.title).toBe("Blue Bottle Coffee in 2025");
+    expect(list.count).toBe(1);
   });
 });

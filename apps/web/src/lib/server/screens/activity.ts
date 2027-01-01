@@ -1,6 +1,6 @@
 import "server-only";
 
-import { addsTo, COUNTED, countedIn, indexLedger, nameKey, NEW_YORK, rowTotals, spendGroupOf, totals, type Cents, type Counted } from "@tab/ledger";
+import { addsTo, COUNTED, countedIn, indexLedger, nameKey, NEW_YORK, placeNameOf, rowTotals, spendGroupOf, totals, type Cents, type Counted } from "@tab/ledger";
 
 import { accountWords, type TabState } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
@@ -76,7 +76,8 @@ function countedOf(tab: TabRead, rows: readonly RowView[]): Record<Counted, Cent
  * last day, what they add up to, and each month's count and total. Only the rows drawn are sent.
  */
 export function activityPage(tab: TabRead, query: string, limit: number, after: Place | null = null): ActivityPage {
-  const all = filterRows(tab, filtersFrom(new URLSearchParams(query)));
+  const filters = filtersFrom(new URLSearchParams(query));
+  const all = filterRows(tab, filters);
   const start = after ? all.findIndex((v) => newestFirst(v, after) > 0) : 0;
   const rows = start < 0 ? [] : all.slice(start, start + Math.max(1, Math.min(limit, ACTIVITY_MOST)));
   const days = all.map((v) => v.date).sort();
@@ -89,6 +90,8 @@ export function activityPage(tab: TabRead, query: string, limit: number, after: 
     listed: countedOf(tab, all),
     months: byMonth(all).map((m) => ({ month: m.month, count: m.rows.length, counted: countedOf(tab, m.rows) })),
     after: last ? { date: last.date, row: { id: last.row.id, postedDate: last.row.postedDate, name: last.row.name } } : null,
+    // Named from your whole history, as Insights names it, never from the rows this page happens to hold.
+    placeName: filters.place ? (placeNameOf(tab.state.ledger.rows, filters.place, NEW_YORK) ?? filters.place) : null,
   };
 }
 

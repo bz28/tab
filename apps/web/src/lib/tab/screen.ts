@@ -53,6 +53,8 @@ export interface ActivityPage {
   months: { month: string; count: number; counted: Record<Counted, Cents> }[];
   /** Where the last row drawn sorts: the next page starts after it. */
   after: Place | null;
+  /** With a place filter: its name as its newest payment of all time writes it (`placeNameOf` over your whole history), the same name Insights shows. */
+  placeName: string | null;
 }
 
 export interface TabView {
