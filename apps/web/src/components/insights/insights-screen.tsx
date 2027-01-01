@@ -13,14 +13,14 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDay } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { activityHref, changeWords, insightsHref, lineFilters, moveWords, percentWords, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
-import { periodLabel, type Period } from "@/lib/tab/period";
+import { activityHref, changeWords, insightsHref, lineFilters, moveWords, percentWords, trendLabel, type InsightsCategory, type InsightsLine, type InsightsView } from "@/lib/tab/insights";
+import { periodLabel, shiftPeriod, type Period } from "@/lib/tab/period";
 import { categoriesHref, type Filters } from "@/lib/tab/views";
 import { useTabView } from "@/lib/tab/store";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
 
-import { CompareKey, InsightsPeriodBar, LineList, MonthBars, periodName, PlaceList, SectionHeading } from "./parts";
+import { beforeName, CompareKey, InsightsPeriodBar, LineList, MonthBars, periodName, PlaceList, SectionHeading } from "./parts";
 
 /**
  * Insights: what a month or a year cost you, against the one before, by category, month by month and by place, and
@@ -93,10 +93,10 @@ export function InsightsScreen({ period, today }: { period: Period; today: strin
           </section>
 
           <section aria-labelledby="month-by-month" className={cn("flex min-w-0 flex-col gap-3 rounded-[18px] border bg-card p-4", !opened && "xl:col-start-2 xl:row-start-1")}>
-            <SectionHeading id="month-by-month" aside={view.year.year}>
+            <SectionHeading id="month-by-month" aside={trendLabel(view.trend)}>
               Your spend, month by month
             </SectionHeading>
-            <MonthBars year={view.year} period={period} today={today} category={null} color={null} filters={{}} />
+            <MonthBars trend={view.trend} period={period} today={today} category={null} color={null} filters={{}} />
             <AverageWords view={view} period={period} />
           </section>
 
@@ -140,12 +140,12 @@ function Headline({ view, period }: { view: InsightsView; period: Period }) {
         <HeroMoney cents={view.yourSpend} />
       </Link>
       <p data-testid="insights-change" className="text-pretty">
-        {!months && view.year.average !== null && (
+        {!months && view.trend.average !== null && (
           <>
-            About <span className="font-semibold">{formatCents(view.year.average)} a month</span>.{" "}
+            About <span className="font-semibold">{formatCents(view.trend.average)} a month</span>.{" "}
           </>
         )}
-        <Against line={{ now: view.yourSpend, before: view.before, change: view.change }} previous={view.previous} filters={{}} />
+        <Against line={{ now: view.yourSpend, before: view.before, change: view.change }} view={view} filters={{}} />
         {lead && (
           <>
             {" "}
@@ -163,10 +163,15 @@ function Headline({ view, period }: { view: InsightsView; period: Period }) {
   );
 }
 
-/** "$718.81 less than November ($4,565.58)." with the period before's number opening its payments. */
-function Against({ line, previous, filters }: { line: Pick<InsightsLine, "now" | "before" | "change">; previous: Period; filters: Partial<Filters> }) {
+/**
+ * "$718.81 less than November ($4,565.58).", with the period before's number opening its payments. While the period
+ * is under way, against the same days of the one before: "So far, $195.77 less than the same days of December (Dec
+ * 1–15: $4,300.12)."
+ */
+function Against({ line, view, filters }: { line: Pick<InsightsLine, "now" | "before" | "change">; view: Pick<InsightsView, "period" | "previous" | "soFar">; filters: Partial<Filters> }) {
   const { now, before } = line;
-  const name = periodName(previous);
+  const { previous } = view;
+  const name = beforeName(view);
   const link = (
     <Link href={activityHref(previous, filters)} data-testid="insights-before" className="hit rounded-sm underline decoration-border underline-offset-4 hover:decoration-foreground">
       <Money cents={before} />
@@ -175,6 +180,16 @@ function Against({ line, previous, filters }: { line: Pick<InsightsLine, "now" |
   if (before === 0 && now === 0) return <>Nothing in {name} either.</>;
   if (before === 0) return <>Nothing in {name} to compare with.</>;
   const words = changeWords(line);
+  if (view.soFar) {
+    // The period before, as a whole ("December", "2026"): the days compared are named beside their number.
+    const whole = periodName(shiftPeriod(view.period, -1));
+    if (words === "same") return <>So far, the same as the same days of {whole} ({name}: {link}).</>;
+    return (
+      <>
+        So far, <span className="font-semibold">{words}</span> than the same days of {whole} ({name}: {link}).
+      </>
+    );
+  }
   if (words === "same") return <>The same as {name} ({link}).</>;
   return (
     <>
@@ -185,16 +200,17 @@ function Against({ line, previous, filters }: { line: Pick<InsightsLine, "now" |
 
 /** Under the months: how the month sits against the year's average. */
 function AverageWords({ view, period }: { view: InsightsView; period: Period }) {
-  const v = view.year.vsAverage;
+  const v = view.trend.vsAverage;
   return (
-    <p className="text-caption text-muted-foreground">
-      {/* A mouse clicks a column; a thumb opens a month from the list (the columns are too narrow to tap). */}
-      <span className="pointer-coarse:hidden">Click a month to open it.</span>
-      <span className="hidden pointer-coarse:inline">Open a month from Each month as a list.</span>
+    <p data-testid="average-words" className="text-caption text-muted-foreground">
+      {/* A mouse clicks a column; a finger taps a month in the list (the columns are too narrow to tap). Only a fine
+          pointer is told to click: a touch screen, or one that says neither, is told to tap. */}
+      <span className="hidden pointer-fine:inline">Click a month to open it.</span>
+      <span className="pointer-fine:hidden">Tap a month in Each month as a list to open it.</span>
       {period.kind === "month" && v !== null && (
         <>
           {" "}
-          {periodName(period)} is {v === 0 ? "right at" : <><span className="text-foreground">{formatCents(Math.abs(v))}</span> {v > 0 ? "over" : "under"}</>} your {view.year.year} average.
+          {periodName(period)} is {v === 0 ? "right at" : <><span className="text-foreground">{formatCents(Math.abs(v))}</span> {v > 0 ? "over" : "under"}</>} your average.
         </>
       )}
     </p>
@@ -217,7 +233,7 @@ function CategoryTable({ view, period, today }: { view: InsightsView; period: Pe
             <th scope="col" className="py-2 font-normal">Category</th>
             <th scope="col" className="py-2 text-right font-normal">{periodName(period)}</th>
             {!months && <th scope="col" className="py-2 text-right font-normal">% of spend</th>}
-            <th scope="col" className="py-2 text-right font-normal">{periodName(view.previous)}</th>
+            <th scope="col" className="py-2 text-right font-normal">{beforeName(view)}</th>
             <th scope="col" className="py-2 text-right font-normal">Change</th>
             <th scope="col" className="w-6 py-2"><span className="sr-only">Open</span></th>
           </tr>
@@ -264,14 +280,14 @@ function CategoryTable({ view, period, today }: { view: InsightsView; period: Pe
 
 /** One category opened: its number against the period before, its year, its subcategories, its places, all its payments, and Rename, Color, Merge and Archive. */
 function CategoryView({ category, view, period, today }: { category: InsightsCategory; view: InsightsView; period: Period; today: string }) {
-  const thisYear = useThisYear();
   const tab = useTabView();
-  const { line, year, subs, places, parent } = category;
+  const { line, trend, subs, places, parent } = category;
   const filters = lineFilters(line);
   const months = period.kind === "month";
   // A subcategory goes back to the category it's under; a category to Insights.
   const back = parent ? { href: insightsHref(period, today, parent.key), label: parent.name } : { href: insightsHref(period, today), label: "Insights" };
-  const yearPeriod: Period = { kind: "year", from: `${year.year}-01-01`, to: `${year.year}-12-31` };
+  // The chart's months as Activity's days (a year, or the twelve months up to this one).
+  const trendPeriod: Period = { kind: months ? "custom" : "year", from: trend.from, to: trend.to };
   // The category itself, to change right here (the Categories sheet); none for No category.
   const editable = tab.state.categories.find((c) => c.id === line.key && !c.mergedInto);
   const [editing, setEditing] = useState<"top" | "name" | "more" | null>(null);
@@ -337,22 +353,22 @@ function CategoryView({ category, view, period, today }: { category: InsightsCat
           <HeroMoney cents={line.now} />
         </Link>
         <p className="text-pretty">
-          <Against line={line} previous={view.previous} filters={filters} />
+          <Against line={line} view={view} filters={filters} />
           {months && (
             <>
               {" "}
-              {year.year === thisYear || thisYear === null ? `${year.year} so far` : year.year}:{" "}
-              <Link href={activityHref(yearPeriod, filters)} data-testid="category-year" className="hit rounded-sm underline decoration-border underline-offset-4 hover:decoration-foreground">
-                <Money cents={year.total} />
+              {trendLabel(trend)}:{" "}
+              <Link href={activityHref(trendPeriod, filters)} data-testid="category-year" className="hit rounded-sm underline decoration-border underline-offset-4 hover:decoration-foreground">
+                <Money cents={trend.total} />
               </Link>
-              {year.average !== null && <>, about {formatCents(year.average)} a month</>}.
+              {trend.average !== null && <>, about {formatCents(trend.average)} a month</>}.
             </>
           )}
         </p>
       </section>
 
       <section aria-label={`${line.name}, month by month`} className="rounded-[18px] border bg-card p-4 lg:border-0 lg:bg-transparent lg:p-0">
-        <MonthBars year={year} period={period} today={today} category={line.key} color={line.color} filters={filters} />
+        <MonthBars trend={trend} period={period} today={today} category={line.key} color={line.color} filters={filters} />
       </section>
 
       {subs.length > 0 && (

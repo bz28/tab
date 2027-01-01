@@ -21,6 +21,6 @@ test("Y13 what each line opens: a category with its subcategories, its own payme
   const december = periodAround("month", "2026-12-15");
   expect(activityHref(december, lineFilters({ key: "food" }))).toBe("/activity?category=food&from=2026-12-01&to=2026-12-31&counts=yourSpend");
   expect(activityHref(december, lineFilters({ key: "food", own: true }))).toBe("/activity?category=food&from=2026-12-01&to=2026-12-31&counts=yourSpend&own=1");
-  expect(activityHref(december, lineFilters({ key: UNCATEGORIZED }))).toBe(`/activity?from=2026-12-01&to=2026-12-31&counts=yourSpend&groups=${UNCATEGORIZED}`);
+  expect(activityHref(december, lineFilters({ key: UNCATEGORIZED }))).toBe("/activity?category=none&from=2026-12-01&to=2026-12-31&counts=yourSpend");
   expect(activityHref(december, { place: "blue bottle coffee" })).toBe("/activity?from=2026-12-01&to=2026-12-31&counts=yourSpend&place=blue+bottle+coffee");
 });

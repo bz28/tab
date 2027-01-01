@@ -8,12 +8,13 @@
  */
 import { UNCATEGORIZED, type Cents, type CategoryId, type LocalDate } from "@tab/ledger";
 
+import { shortMonth } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import type { CategoryColor } from "@/lib/labels/state";
 
 import { periodFilters } from "./home";
 import { periodAround, periodFrom, switchPeriod, type Period } from "./period";
-import { filtersToQuery, type Filters } from "./views";
+import { filtersToQuery, NO_CATEGORY, type Filters } from "./views";
 
 /** Insights shows a month or a year. */
 export type InsightsKind = "month" | "year";
@@ -66,16 +67,22 @@ export interface InsightsPlace {
   payments: number;
 }
 
-/** The months of the period's year (twelve), and their average over the months that have happened since your history began. */
-export interface InsightsYear {
-  year: string;
+/**
+ * The months the chart shows (twelve): a year's own months, or for a month the twelve months up to and including it
+ * (never a calendar year, which on Jan 1 would be one empty month), and their average over the months that are over
+ * since your history began (a month still under way would pull it down: it's drawn, not averaged).
+ */
+export interface InsightsTrend {
+  /** The first month's first day and the last month's last day. */
+  from: LocalDate;
+  to: LocalDate;
   months: InsightsMonth[];
   /** What the months add up to. */
   total: Cents;
   average: Cents | null;
   /** How many months the average is over. */
   averageOver: number;
-  /** For a month: how far it is from the average (below $0: under it); none for a year, or with nothing to compare. */
+  /** For a month that's over: how far it is from the average (below $0: under it); none for a year, a month under way, or with nothing to compare. */
   vsAverage: Cents | null;
 }
 
@@ -84,7 +91,7 @@ export interface InsightsCategory {
   line: InsightsLine;
   /** For a subcategory: the category it's under (its page's way back). */
   parent: { key: CategoryId; name: string } | null;
-  year: InsightsYear;
+  trend: InsightsTrend;
   /** Its subcategories (and its own payments, not in one), this period against the one before. Empty with none. */
   subs: InsightsLine[];
   places: InsightsPlace[];
@@ -92,8 +99,13 @@ export interface InsightsCategory {
 
 export interface InsightsView {
   period: Period;
-  /** The period before (last month, last year): what everything is compared with. */
+  /**
+   * What everything is compared with (`comparedRange`): the period before (last month, last year), or while this one
+   * is still under way, the same days of it (Dec 1 – Dec 15, a custom period), so early in a month nothing reads "less".
+   */
   previous: Period;
+  /** The period is still under way: `previous` is the same days of the one before, and its number is so far. */
+  soFar: boolean;
   yourSpend: Cents;
   payments: number;
   /** Your spend the period before, and how far this period moved from it. */
@@ -103,7 +115,7 @@ export interface InsightsView {
   lead: { key: string; mostOf: boolean } | null;
   /** Every category in either period, biggest this period first. */
   lines: InsightsLine[];
-  year: InsightsYear;
+  trend: InsightsTrend;
   places: InsightsPlace[];
   /** The category asked for (`c`), opened. */
   category: InsightsCategory | null;
@@ -138,7 +150,7 @@ export function insightsHref(period: Period, today: LocalDate, category: Categor
 
 /** The Activity filters a category line's payments are: a top category (with its subcategories), one subcategory, a category's own, or No category. */
 export function lineFilters(line: Pick<InsightsLine, "key" | "own">): Partial<Filters> {
-  if (line.key === UNCATEGORIZED) return { groups: [UNCATEGORIZED] };
+  if (line.key === UNCATEGORIZED) return { category: NO_CATEGORY };
   return line.own ? { category: line.key, own: true } : { category: line.key };
 }
 
@@ -150,6 +162,13 @@ export const activityHref = (period: Period, more: Partial<Filters> = {}) =>
   `/activity${filtersToQuery(periodFilters(period, { counts: "yourSpend", ...more }))}`;
 
 // ---------------------------------------------------------------- words
+
+/** The chart's months in words: "2026" for a calendar year, else their span ("Feb 2026 – Jan 2027"). */
+export function trendLabel(trend: Pick<InsightsTrend, "from" | "to">): string {
+  const [fy, ty] = [trend.from.slice(0, 4), trend.to.slice(0, 4)];
+  if (fy === ty && trend.from.slice(5) === "01-01" && trend.to.slice(5) === "12-31") return fy;
+  return `${shortMonth(trend.from)} ${fy} – ${shortMonth(trend.to)} ${ty}`;
+}
 
 /** A move in words, always as an amount: "$486.20 less", "$22.24 more" (the lead: "Most of it: Gifts, $42.18 more", never "new"). */
 export function moveWords(change: Cents): string {

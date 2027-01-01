@@ -1,9 +1,9 @@
-import { purchaseDate, type TimeZone } from "./dates";
+import { addDays, isLocalDate, purchaseDate, type TimeZone } from "./dates";
 import { indexLedger } from "./ledger";
 import { sum } from "./money";
 import { nameKey } from "./suggest";
 import { inRange, rowTotals, spendGroupOf, UNCATEGORIZED, type Range } from "./totals";
-import type { CategoryId, Cents, Ledger, Row } from "./types";
+import type { CategoryId, Cents, Ledger, LocalDate, Row } from "./types";
 
 /**
  * Insights: your spend over a range, broken down (by category, by month, by
@@ -126,8 +126,11 @@ export function compareSpend(now: readonly SpendPart[], before: readonly SpendPa
 /**
  * The part that moved most the way the whole moved ("$718.81 less than
  * November. Most of it: Travel, $486.20 less"): the biggest change with the
- * whole's sign, and whether it's more than half of the whole's change
- * (`mostOf`). None when nothing changed.
+ * whole's sign, and whether it really is most of the whole's change
+ * (`mostOf`): more than half of it, and no more than all of it. A part that
+ * moved more than the whole did (others moved the other way: Food $199.87
+ * less of a $195.77 drop) isn't "most of" it; it's only the biggest change.
+ * None when nothing changed.
  */
 export function leadingChange(parts: readonly SpendChange[]): { part: SpendChange; mostOf: boolean } | null {
   const whole = sum(parts.map((p) => p.change));
@@ -135,7 +138,55 @@ export function leadingChange(parts: readonly SpendChange[]): { part: SpendChang
   const sign = whole < 0 ? -1 : 1;
   const same = parts.filter((p) => p.change * sign > 0).sort((a, b) => b.change * sign - a.change * sign || (a.key < b.key ? -1 : 1));
   const part = same[0];
-  return part ? { part, mostOf: part.change * sign * 2 > whole * sign } : null;
+  if (!part) return null;
+  const moved = part.change * sign;
+  return { part, mostOf: moved * 2 > whole * sign && moved <= whole * sign };
+}
+
+const ymdOf = (day: LocalDate): [number, number, number] => {
+  if (!isLocalDate(day)) throw new Error(`Not a calendar day: ${day}`);
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return [y, m, d];
+};
+const pad = (n: number, width: number) => String(n).padStart(width, "0");
+/** The last day of a month (1–12). */
+const lastDayOf = (y: number, m: number): number => {
+  const next = m === 12 ? `${pad(y + 1, 4)}-01-01` : `${pad(y, 4)}-${pad(m + 1, 2)}-01`;
+  return ymdOf(addDays(next, -1))[2];
+};
+
+/**
+ * The same day `months` months earlier: Jan 15 → Dec 15, a month's last day
+ * to that month's last day (Mar 31 → Feb 28, Feb 28 → Jan 31, a leap Feb 29
+ * a year back → Feb 28), else the day clipped to the month (Mar 30 → Feb 28).
+ */
+export function sameDayEarlier(day: LocalDate, months: number): LocalDate {
+  const [y, m, d] = ymdOf(day);
+  const index = y * 12 + (m - 1) - months;
+  const ty = Math.floor(index / 12);
+  const tm = index - ty * 12 + 1;
+  const last = lastDayOf(ty, tm);
+  const td = d === lastDayOf(y, m) ? last : Math.min(d, last);
+  return `${pad(ty, 4)}-${pad(tm, 2)}-${pad(td, 2)}`;
+}
+
+/**
+ * Whether a period is still under way on `today`: it has begun and today isn't its last day yet. On its last day it
+ * counts as whole (compared with all of the period before, in the average), as a month gone by does.
+ */
+export const underWay = (from: LocalDate, to: LocalDate, today: LocalDate): boolean => from <= today && today < to;
+
+/**
+ * What a period (a month, `months` 1, or a year, 12) is compared with: the
+ * period before, and while it's still under way (today in it, before its last
+ * day) only the same days of it, through `sameDayEarlier(today)`, so a month
+ * four hours old is never set against a whole one ("$0.00 so far: Dec 1 was
+ * $120.00"). `soFar` says which. `today` is the caller's (New York's) day: the
+ * ledger reads no clock.
+ */
+export function comparedRange(from: LocalDate, to: LocalDate, months: number, today: LocalDate): { from: LocalDate; to: LocalDate; soFar: boolean } {
+  const soFar = underWay(from, to, today);
+  return { from: sameDayEarlier(from, months), to: sameDayEarlier(soFar ? today : to, months), soFar };
 }
 
 /** `a / b` to the nearest whole number, halves away from zero, in integers only. `b` must be above 0. */

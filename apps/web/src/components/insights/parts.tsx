@@ -7,10 +7,10 @@ import { MerchantTile } from "@/components/avatar";
 import { categoryColorClass, CategoryDot } from "@/components/category-dot";
 import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
-import { monthName, shortMonth } from "@/lib/dates";
+import { formatRange, monthName, shortMonth } from "@/lib/dates";
 import type { CategoryColor } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
-import { activityHref, changeWords, insightsHref, insightsKinds, percentWords, type InsightsLine, type InsightsPlace, type InsightsYear } from "@/lib/tab/insights";
+import { activityHref, changeWords, insightsHref, insightsKinds, percentWords, trendLabel, type InsightsLine, type InsightsPlace, type InsightsTrend } from "@/lib/tab/insights";
 import { periodLabel, shiftPeriod, switchPeriod, type Period } from "@/lib/tab/period";
 import type { Filters } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -70,8 +70,25 @@ export function InsightsPeriodBar({ period, today, category }: { period: Period;
   );
 }
 
-/** "December" for a month, "2026" for a year: what a column or a key calls the period. */
-export const periodName = (p: Period) => (p.kind === "year" ? p.from.slice(0, 4) : monthName(p.from));
+/**
+ * What a column or a key calls a period: "December" for a month, "2026" for a year, and days (the same days of a
+ * month, what a month still under way is compared with) by their days: "Dec 1", "Dec 1–15", or across months with
+ * the year ("Nov 20 – Dec 5, 2026").
+ */
+export function periodName(p: Period): string {
+  if (p.kind === "year") return p.from.slice(0, 4);
+  if (p.kind !== "custom") return monthName(p.from);
+  const day = (d: string) => String(Number(d.slice(8)));
+  if (p.from.slice(0, 7) !== p.to.slice(0, 7)) return formatRange(p.from, p.to, null);
+  return p.from === p.to ? `${shortMonth(p.from)} ${day(p.from)}` : `${shortMonth(p.from)} ${day(p.from)}–${day(p.to)}`;
+}
+
+/**
+ * What Insights compares a period with, named: the period before ("November", "2025"), or while the period is under
+ * way the same days of it, with their year in a year's comparison ("Dec 1–15"; "Jan 1, 2026", "Jan 1 – Mar 5, 2026").
+ */
+export const beforeName = (view: { period: Period; previous: Period }): string =>
+  view.previous.kind === "custom" && view.period.kind === "year" ? formatRange(view.previous.from, view.previous.to, null) : periodName(view.previous);
 
 /**
  * A bar as long as `cents` is of `most` (the longest line's), drawn by CSS, so no number is worked out here. Nothing
@@ -92,7 +109,7 @@ export function CompareBars({ line, most, color, withBefore }: { line: InsightsL
   );
 }
 
-/** The key under a comparison: this period's mark, and the one before's. */
+/** The key under a comparison: this period's mark, and the one before's (`beforeName`: the same days, while it's under way). */
 export function CompareKey({ period, previous, color }: { period: Period; previous: Period; color: CategoryColor | null }) {
   return (
     <span data-testid="compare-key" className="flex items-center gap-3 text-caption text-muted-foreground">
@@ -102,7 +119,7 @@ export function CompareKey({ period, previous, color }: { period: Period; previo
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span aria-hidden className="inline-block h-1 w-3 rounded-full bg-muted-foreground/25" />
-        {periodName(previous)}
+        {beforeName({ period, previous })}
       </span>
     </span>
   );
@@ -158,21 +175,21 @@ export function LineList({
 }
 
 /**
- * The year's months as columns (a single series: no legend), the period's month picked out in ink (or the
+ * The chart's twelve months as columns (`InsightsTrend`: a year's, or the twelve up to a month; a single series, no legend), the period's month picked out in ink (or the
  * category's color), and the average as a dashed line, named with its number in the key under the chart (beside the
  * same dash). With a mouse each column is a link the height of the chart, opening its month in Insights; hover or
  * focus shows its amount. The month list under it is the same numbers as text: each month's name opens it (the way
  * in on a touch screen, where a column is too narrow to tap), each amount its payments.
  */
 export function MonthBars({
-  year,
+  trend,
   period,
   today,
   category,
   color,
   filters,
 }: {
-  year: InsightsYear;
+  trend: InsightsTrend;
   period: Period;
   today: string;
   category: string | null;
@@ -180,7 +197,8 @@ export function MonthBars({
   /** What each month's payments are narrowed to (a category), for the list's links. */
   filters: Partial<Filters>;
 }) {
-  const most = Math.max(0, ...year.months.map((m) => m.yourSpend ?? 0), year.average ?? 0);
+  const most = Math.max(0, ...trend.months.map((m) => m.yourSpend ?? 0), trend.average ?? 0);
+  const monthWords = (m: { from: string }) => `${shortMonth(m.from)} ${m.from.slice(0, 4)}`;
   const picked = period.kind === "month" ? period.from : null;
   const pickedClass = color ? categoryColorClass[color] : "bg-foreground";
   return (
@@ -188,10 +206,10 @@ export function MonthBars({
       <div className="relative">
         {/* The plot: twelve columns, bars grow up from one baseline. With a mouse each column opens its month; on a touch
             screen a twelfth of a phone is too narrow to tap (DESIGN.md's 44px), so there the month list below is the way in. */}
-        <ol aria-label={`Your spend each month of ${year.year}`} className="relative grid h-40 grid-cols-12 items-end border-b border-border pointer-coarse:pointer-events-none">
-          {year.months.map((m) => {
+        <ol aria-label={`Your spend each month, ${trendLabel(trend)}`} className="relative grid h-40 grid-cols-12 items-end border-b border-border pointer-coarse:pointer-events-none">
+          {trend.months.map((m) => {
             const on = m.from === picked;
-            const name = `${shortMonth(m.from)} ${year.year}`;
+            const name = monthWords(m);
             const words = m.yourSpend === null ? `${name}: nothing yet` : `${name}: ${formatCents(m.yourSpend)}`;
             return (
               <li key={m.month} className="group relative flex h-full">
@@ -221,30 +239,30 @@ export function MonthBars({
               </li>
             );
           })}
-          {year.average !== null && most > 0 && (
+          {trend.average !== null && most > 0 && (
             <li
               aria-hidden
               data-testid="average-line"
               className="pointer-events-none absolute inset-x-0 border-t-[1.5px] border-dashed border-muted-foreground"
-              style={{ bottom: `calc(100% * ${year.average} / ${most})` }}
+              style={{ bottom: `calc(100% * ${trend.average} / ${most})` }}
             />
           )}
           {/* Its name and number are in the key under the chart, beside the same dash: a label on the line would sit on a bar. */}
         </ol>
         <ol aria-hidden className="mt-1.5 grid grid-cols-12 text-center text-[0.6875rem] text-muted-foreground">
-          {year.months.map((m) => (
+          {trend.months.map((m) => (
             <li key={m.month} className={cn(m.from === picked && "font-semibold text-foreground")}>
               {shortMonth(m.from).slice(0, 1)}
             </li>
           ))}
         </ol>
       </div>
-      {year.average !== null && (
+      {trend.average !== null && (
         <figcaption className="flex items-center gap-2 text-caption text-muted-foreground">
           <span aria-hidden className="inline-block w-4 border-t-[1.5px] border-dashed border-muted-foreground" />
           <span>
-            Average <span data-testid="average"><Money cents={year.average} className="text-foreground" /></span> a month
-            {year.averageOver < 12 && ` over ${countOf(year.averageOver, "month")}`}
+            Average <span data-testid="average"><Money cents={trend.average} className="text-foreground" /></span> a month
+            {trend.averageOver < 12 && ` over ${countOf(trend.averageOver, "month")}`}
           </span>
         </figcaption>
       )}
@@ -253,7 +271,7 @@ export function MonthBars({
         <summary className="tap inline-flex h-8 cursor-pointer items-center rounded-md text-link marker:content-none">Each month as a list</summary>
         {/* Each month's name opens it here in Insights; its amount opens its payments. Both 44px on a touch screen. */}
         <ul className="mt-1 flex flex-col divide-y">
-          {year.months.map((m) => (
+          {trend.months.map((m) => (
             <li key={m.month} className="flex min-h-11 items-center justify-between gap-3">
               <Link
                 href={insightsHref({ kind: "month", from: m.from, to: m.to }, today, category)}
@@ -261,7 +279,7 @@ export function MonthBars({
                 className={cn("tap inline-flex items-center gap-0.5 rounded-md text-link", m.from === picked && "font-semibold text-foreground")}
                 aria-current={m.from === picked ? "true" : undefined}
               >
-                {`${shortMonth(m.from)} ${year.year}`}
+                {monthWords(m)}
                 <ChevronRight className="size-3.5" aria-hidden />
               </Link>
               {m.yourSpend === null ? (

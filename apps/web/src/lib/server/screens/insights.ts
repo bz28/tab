@@ -7,17 +7,20 @@ import {
   byMonth,
   byPlace,
   changeOf,
+  comparedRange,
   compareSpend,
   leadingChange,
   nameKey,
   NEW_YORK,
   purchaseDate,
   percentTenths,
+  sameDayEarlier,
   placeNameOf,
   spendGroupOf,
   sum,
   totals,
   UNCATEGORIZED,
+  underWay,
   within,
   yourSpendBy,
   type CategoryId,
@@ -28,7 +31,7 @@ import {
 
 import type { TabState } from "@/lib/labels/state";
 import type { TabRead } from "@/lib/server/labels/read";
-import { CATEGORY_PLACES, TOP_PLACES, type InsightsCategory, type InsightsLine, type InsightsMonth, type InsightsPlace, type InsightsView, type InsightsYear } from "@/lib/tab/insights";
+import { CATEGORY_PLACES, TOP_PLACES, type InsightsCategory, type InsightsLine, type InsightsMonth, type InsightsPlace, type InsightsTrend, type InsightsView } from "@/lib/tab/insights";
 import { beforeTab, periodAround, shiftPeriod, type Period } from "@/lib/tab/period";
 import { findCategory, parentsOf } from "@/lib/tab/views";
 
@@ -63,31 +66,37 @@ function lineOf(state: TabState, c: SpendChange, whole: number, own = false): In
 }
 
 /**
- * The twelve months of `year` (of the payments `keep` takes): each one's your spend, or none for a month after
- * today's or before your first payment (not $0.00: Tab didn't know it yet, so it isn't in the average either).
+ * The twelve months the chart shows (of the payments `keep` takes): a year's own, or for a month the twelve up to and
+ * including it. Each one's your spend, or none for a month after today's or before your first payment (not $0.00:
+ * Tab didn't know it yet). The average is over the months that are over: not one still under way, which would read
+ * low (Jan 1's $0.00 is a day, not a month).
  */
-function yearOf(state: TabState, period: Period, today: LocalDate, keep: Keep): InsightsYear {
-  const year = period.from.slice(0, 4);
-  const parts = yourSpendBy(state.ledger, rangeOf({ from: `${year}-01-01`, to: `${year}-12-31` }), within(keep, byMonth(NEW_YORK)));
-  const first = state.ledger.rows.reduce<string | null>((a, r) => {
+function trendOf(state: TabState, period: Period, today: LocalDate, keep: Keep): InsightsTrend {
+  const last = period.kind === "year" ? periodAround("month", period.to) : periodAround("month", period.from);
+  const first = periodAround("month", sameDayEarlier(last.from, 11));
+  const range = rangeOf({ from: first.from, to: last.to });
+  const parts = yourSpendBy(state.ledger, range, within(keep, byMonth(NEW_YORK)));
+  const firstPayment = state.ledger.rows.reduce<string | null>((a, r) => {
     if (r.removed) return a;
     const month = purchaseDate(r, NEW_YORK).slice(0, 7);
     return a === null || month < a ? month : a;
   }, null);
   const thisMonth = today.slice(0, 7);
-  const months: InsightsMonth[] = Array.from({ length: 12 }, (_, i) => {
-    const p = periodAround("month", `${year}-${String(i + 1).padStart(2, "0")}-01`);
+  const spans = [first];
+  while (spans.length < 12) spans.push(shiftPeriod(spans.at(-1) ?? first, 1));
+  const months: InsightsMonth[] = spans.map((p) => {
     const month = p.from.slice(0, 7);
     const part = parts.find((x) => x.key === month);
-    const known = first !== null && month >= first && month <= thisMonth;
+    const known = firstPayment !== null && month >= firstPayment && month <= thisMonth;
     return { month, from: p.from, to: p.to, yourSpend: known ? (part?.yourSpend ?? 0) : null, payments: part?.payments ?? 0 };
   });
-  const counted = months.flatMap((m) => (m.yourSpend === null ? [] : [m.yourSpend]));
+  // Only months that aren't under way (`underWay`, the rule the comparison uses): future ones are none already.
+  const counted = months.flatMap((m) => (m.yourSpend === null || underWay(m.from, m.to, today) ? [] : [m.yourSpend]));
   const average = averageCents(counted);
-  // A month against its year's average: only a month that's happened, with other months to compare it with.
+  // A month against the average: only a month that's over, with other months to compare it with.
   const month = period.kind === "month" ? months.find((m) => m.from === period.from) : undefined;
-  const vsAverage = month?.yourSpend != null && average !== null && counted.length > 1 ? changeOf(month.yourSpend, average) : null;
-  return { year, months, total: sum(parts.map((p) => p.yourSpend)), average, averageOver: counted.length, vsAverage };
+  const vsAverage = month !== undefined && !underWay(month.from, month.to, today) && month.yourSpend !== null && average !== null && counted.length > 1 ? changeOf(month.yourSpend, average) : null;
+  return { from: first.from, to: last.to, months, total: sum(parts.map((p) => p.yourSpend)), average, averageOver: counted.length, vsAverage };
 }
 
 /** The top places by your spend in a range (of the payments `keep` takes), each with the category most of its your spend there is in. */
@@ -135,7 +144,7 @@ function categoryOf(state: TabState, period: Period, previous: Period, key: Cate
   return {
     line,
     parent: parent ? { key: parent.id, name: parent.name } : null,
-    year: yearOf(state, period, today, keep),
+    trend: trendOf(state, period, today, keep),
     // Its own payments ("Other") after its subcategories, whatever their size, as Home puts Other last.
     subs: hasSubs
       ? compareSpend(exact(rangeOf(period)), exact(rangeOf(previous)))
@@ -150,7 +159,9 @@ function categoryOf(state: TabState, period: Period, previous: Period, key: Cate
 export function insightsView(tab: TabRead, period: Period, category: CategoryId | null, today: LocalDate): InsightsView {
   const { state } = tab;
   const ledger = state.ledger;
-  const previous = shiftPeriod(period, -1);
+  // The period before, or while this one is under way only the same days of it: one rule (`comparedRange`), in New York's today.
+  const compared = comparedRange(period.from, period.to, period.kind === "year" ? 12 : 1, today);
+  const previous: Period = { kind: compared.soFar ? "custom" : period.kind, from: compared.from, to: compared.to };
   const groups = byCategoryGroup(parentsOf(state));
   const now = yourSpendBy(ledger, rangeOf(period), groups);
   const parts = compareSpend(now, yourSpendBy(ledger, rangeOf(previous), groups));
@@ -162,13 +173,14 @@ export function insightsView(tab: TabRead, period: Period, category: CategoryId 
   return {
     period,
     previous,
+    soFar: compared.soFar,
     yourSpend,
     payments: sum(now.map((p) => p.payments)),
     before,
     change: changeOf(yourSpend, before),
     lead: lead ? { key: lead.part.key, mostOf: lead.mostOf } : null,
     lines,
-    year: yearOf(state, period, today, everything),
+    trend: trendOf(state, period, today, everything),
     places: placesOf(state, rangeOf(period), TOP_PLACES, everything),
     category: category ? categoryOf(state, period, previous, category, lines, yourSpend, today) : null,
     beforeTab: beforeTab(period, state.startDate),
