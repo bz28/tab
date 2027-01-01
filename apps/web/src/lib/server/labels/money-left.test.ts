@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { owedPaid } from "@/components/money-in/paid-back-for";
 import { purchasesFor } from "@/lib/labels/lists";
 import { waitingFrom, waitingSum } from "@/lib/labels/sheets";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 
 import { december, type December } from "./test-helpers";
 
@@ -132,8 +133,28 @@ describe.skipIf(!serverUrl)("money left on a payment", () => {
     expect(sum.total).toBe(waiting.reduce((t, m) => t + m.left, 0));
     expect(sum.count).toBe(waiting.length);
     // Pure: more sent than owed is the difference, never below nothing.
-    expect(waitingSum([{ left: 2000 }, { left: 1500 }], 2329)).toEqual({ total: 3500, count: 2, over: 1171 });
-    expect(waitingSum([{ left: 2000 }], 2371)).toEqual({ total: 2000, count: 1, over: 0 });
-    expect(waitingSum([{ left: 500 }], -300)).toEqual({ total: 500, count: 1, over: 500 });
+    expect(waitingSum([{ left: 2000 }, { left: 1500 }], 2329)).toEqual({ total: 3500, count: 2, over: 1171, notTakenOff: 3500 });
+    expect(waitingSum([{ left: 2000 }], 2371)).toEqual({ total: 2000, count: 1, over: 0, notTakenOff: 2000 });
+    // Owing nothing (or you owe them): nothing for it to come off, so the line under what they owe says nothing.
+    expect(waitingSum([{ left: 500 }], -300)).toEqual({ total: 500, count: 1, over: 500, notTakenOff: 0 });
+    expect(waitingSum([{ left: 500 }], 0)).toEqual({ total: 500, count: 1, over: 500, notTakenOff: 0 });
+  });
+
+  test("AA9 Keep it as income is one answer everywhere: nothing linked, the payment becomes Income, filed as income (as Income or a gift); part linked, its links stay and the rest counts as income", async () => {
+    const { pay, lunch } = await setUp();
+    const whole = await d.ok(keepAsIncome({ id: pay, amount: 9000 }, 9000));
+    let view = await d.view();
+    let row = view.rows.find((r) => r.row.id === pay);
+    expect(row?.labels.type).toBe("Income");
+    expect(row?.labels.categoryId).toBeTruthy();
+    expect(view.toReview).not.toContain(pay);
+    await d.undo(whole.id);
+    await d.ok({ kind: "paidBackFor", paymentRowId: pay, from: { person: d.person("alex") }, picks: [{ rowId: lunch, amount: 8945 }], leaveRest: true });
+    await d.ok(keepAsIncome({ id: pay, amount: 9000 }, 55));
+    view = await d.view();
+    row = view.rows.find((r) => r.row.id === pay);
+    expect(row?.labels).toMatchObject({ type: "Payback", restIsIncome: true });
+    expect(view.moneyLeft.map((m) => m.rowId)).not.toContain(pay);
+    expect(view.toReview).not.toContain(pay);
   });
 });

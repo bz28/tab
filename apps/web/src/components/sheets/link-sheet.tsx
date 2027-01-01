@@ -8,6 +8,7 @@ import { Money } from "@/components/money";
 import { Button } from "@/components/ui/button";
 import { PaidBackFor, type Asked } from "@/components/money-in/paid-back-for";
 import { RestOfPayment } from "@/components/money-in/rest-of-payment";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 import { WhoIsThis, type Sender, type SenderHow } from "@/components/money-in/who-is-this";
 import { purchasesWithDrafts, type Purchase } from "@/lib/labels/lists";
 import type { OpenBalance, RowSheet } from "@/lib/labels/sheets";
@@ -190,7 +191,7 @@ export function LinkSheet({
             </span>
             <Button
               variant="secondary"
-              onClick={() => void save({ kind: "setRestIsIncome", paymentRowId, restIsIncome: true }, `Kept ${formatCents(left)} as income`)}
+              onClick={() => void save(keepAsIncome({ id: paymentRowId, amount: sheet.row.amount }, left), `Kept ${formatCents(left)} as income`)}
             >
               Keep it
             </Button>

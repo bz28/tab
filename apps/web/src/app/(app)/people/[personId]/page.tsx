@@ -111,9 +111,9 @@ export default async function PersonPage({
                 <Avatar name={name} size="xl" />
                 <p className="font-semibold">{card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}</p>
                 <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
-                {waiting.total > 0 && (
+                {waiting.notTakenOff > 0 && (
                   <p data-testid="owes-not-yet" className="text-caption text-muted-foreground">
-                    The {formatCents(waiting.total)} {first} sent isn&apos;t taken off yet
+                    The {formatCents(waiting.notTakenOff)} {first} sent isn&apos;t taken off yet
                   </p>
                 )}
               </>

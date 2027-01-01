@@ -16,6 +16,7 @@ import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, typ
 import type { Change } from "@/lib/labels/changes";
 import { settlementKey } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
@@ -335,7 +336,7 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
                     <button
                       type="button"
                       data-testid="keep-as-income"
-                      onClick={() => void onChange({ kind: "setRestIsIncome", paymentRowId: row.id, restIsIncome: true })}
+                      onClick={() => void onChange(keepAsIncome(row, left))}
                       className="hit text-left text-caption font-medium text-link outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
                     >
                       Keep {formatCents(left, row.currency)} as income

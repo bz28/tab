@@ -9,6 +9,7 @@ import { useKeys, useNow } from "@/lib/use-now";
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, pickId, type Asked } from "@/components/money-in/paid-back-for";
 import { RestOfPayment } from "@/components/money-in/rest-of-payment";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -160,8 +161,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   // here, or kept as income, the one way to close it that keeps its links ("Keep $0.55 as income").
   const left = view.left ?? 0;
   const partLinked = left > 0 && left < row.amount;
-  const notPayback = () =>
-    onAnswer(partLinked ? { kind: "setRestIsIncome", paymentRowId: row.id, restIsIncome: true } : { kind: "notPayback", paymentRowId: row.id });
+  const notPayback = () => onAnswer(keepAsIncome(row, left > 0 ? left : row.amount));
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {

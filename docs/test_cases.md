@@ -507,4 +507,4 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | AA6 | The footer's states | Something left: "$X left on the payment", Leave it ticked, or Count it as income; adds up: what Save does; a problem quiet, then an alert once Save was pressed; "After Save, Alex owes you" with the old amount struck through only when Save changes it |
 | AA7 | Ben's case on the Link sheet, at phone and laptop size | Titled "What was Alex's $X for?" with where it came from; tick part, the footer says "$0.55 left on the payment" with Leave it, and Save saves in one tap and says what it did; Count it as income saves the rest as income; the old checkbox and "Count the $X left as income" row are gone |
 | AA8 | Keep it as income from the row's screen and from To review's card | One tap, Saved with Undo; the row shows no "Not linked yet" after; Undo brings it back |
-
+| AA9 | Keep it as income on a payment with nothing linked, and on one part linked | Nothing linked: it becomes Income, filed as income, like Income or a gift; part linked: its links stay, the rest counts as income; either way it leaves To review and Not linked |

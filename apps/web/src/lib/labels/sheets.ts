@@ -431,7 +431,7 @@ export interface WaitingPayment extends MoneyIn {
  * one definition Home's "Not linked yet" and Activity's Not linked use; a rest you kept as income isn't waiting) whose
  * sender is someone of yours (`senderOf`: a name you told it they go by, else their own exact name). Newest first,
  * nothing ranked or guessed: a payment from a name Tab doesn't know is in Not linked ("Who is this?"), never here.
- * What a person's page puts at its top and To review lists as "Money sent to you, not counted yet".
+ * What a person's page puts at its top (`waitingFrom`); To review holds the same payments as cards (`needsReview`).
  */
 export function waitingPayments(state: TabState): WaitingPayment[] {
   const ledger = state.ledger;
@@ -456,10 +456,12 @@ export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
  * What a person's waiting money adds up to, against what they owe you today (`owesYou`, which takes off only what's
  * linked): `total` of every waiting payment's "$X left", how many, and `over`, how much more than they owe it is
  * (0 when it isn't): money that can't all be linked to what they owe, so it's for purchases they weren't on yet, or income.
+ * `notTakenOff`: what the line under what they owe says isn't taken off yet: all of it while they owe you something,
+ * nothing when they don't (settled up, or you owe them: there's nothing for it to come off).
  */
-export function waitingSum(waiting: readonly { left: Cents }[], owesYou: Cents): { total: Cents; count: number; over: Cents } {
+export function waitingSum(waiting: readonly { left: Cents }[], owesYou: Cents): { total: Cents; count: number; over: Cents; notTakenOff: Cents } {
   const total = waiting.reduce((sum, m) => sum + m.left, 0);
-  return { total, count: waiting.length, over: Math.max(0, total - Math.max(0, owesYou)) };
+  return { total, count: waiting.length, over: Math.max(0, total - Math.max(0, owesYou)), notTakenOff: owesYou > 0 ? total : 0 };
 }
 
 /** One share's own sheet: what it is, what's settled, and what's open. */
