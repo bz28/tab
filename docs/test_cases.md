@@ -500,3 +500,17 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | O10 | Via Carota −$45.00 split with Sam, Sam's Venmo linked; made a Transfer; the split undone after the link; Ticketmaster (split, Alex's Venmo linked) made a Transfer on its screen | Before saving it says whose shares go and which payback comes loose; the entry reads "Transfer, Sam Park's $22.50 link came loose", shows on the Venmo's history naming Via Carota, and the person's page lists the loose payback with Relink it; Undo of the split lets the link go the same way, flagged and named, never left on a share that's gone |
 | O11 | Sam's linked Venmo made a Refund | Asks first like Income; "Remove Sam from Pietro's Pizzeria, then pick the charge" carries on to the charge, and saving takes Sam off in the same change |
 | O12 | Sam's share made by his Venmo, whose link goes some way other than Unlink (Income: they still owe) | The mark goes with the link: linked again, Unlink asks nothing |
+
+**AA. Money sent to you, not counted yet** ([decision](decisions/2027-01-01_money_sent_not_counted.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| AA1 | Alex's +$90.00 saved paid back for $89.45, then the $0.55 linked, then that undone | Saved with $0.55 left, it's still in To review with its left; linking the rest takes it out; Undo brings it back, $0.55 left |
+| AA2 | Keep it as income on a payment with $0.55 left, then Undo | Income is $0.55 more, once; the payment leaves Not linked, Alex's waiting money and To review; Undo restores income and all three |
+| AA3 | The footer's Count it as income saved with the picks | One change, one history entry ("the $0.55 left is income"); income counts it once; one Undo takes back links and income |
+| AA4 | "After Save, Alex owes you" with a purchase Alex owes $30.00 on picked for $31.00 and one Alex wasn't on for $4.00 | The footer's number (`owedPaid`) is what `personCard` says after saving: $30.00 less, not $35.00 |
+| AA5 | Alex's page with two payments waiting, and more sent than owed | The heading adds every waiting payment ("$35.00 Alex sent isn't counted yet · 2 payments"); more than owed says by how much (`waitingSum`), never below nothing |
+| AA6 | The footer's states | Something left: "$X left on the payment", Leave it ticked, or Count it as income; adds up: what Save does; a problem quiet, then an alert once Save was pressed; "After Save, Alex owes you" with the old amount struck through only when Save changes it |
+| AA7 | Ben's case on the Link sheet, at phone and laptop size | Titled "What was Alex's $X for?" with where it came from; tick part, the footer says "$0.55 left on the payment" with Leave it, and Save saves in one tap and says what it did; Count it as income saves the rest as income; the old checkbox and "Count the $X left as income" row are gone |
+| AA8 | Keep it as income from the row's screen and from To review's card | One tap, Saved with Undo; the row shows no "Not linked yet" after; Undo brings it back |
+| AA9 | Keep it as income on a payment with nothing linked, and on one part linked | Nothing linked: it becomes Income, filed as income, like Income or a gift; part linked: its links stay, the rest counts as income; either way it leaves To review and Not linked |

@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
-import type { RowId } from "@tab/ledger";
+import { withMoneyLeft, type RowId } from "@tab/ledger";
 import { and, eq, inArray } from "drizzle-orm";
 
 import {
@@ -80,7 +80,7 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
     if (!row) return { ok: false, error: "That row isn't here" };
     const picks = await picksOf(tx);
     const [had] = await tx.select({ id: s.reviewDrafts.transactionId }).from(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), eq(s.reviewDrafts.transactionId, rowId)));
-    if (!had && !needsReview(state, picks, row, pairChecks(state))) return { ok: false, error: `${row.name} isn't in To review any more` };
+    if (!had && !needsReview(state, picks, row, pairChecks(state), new Set(withMoneyLeft(state.ledger).map((m) => m.rowId)))) return { ok: false, error: `${row.name} isn't in To review any more` };
     const stored: StoredDraft = { rowId, draft, rowVersion: seen.version, draftedAmount: seen.amount };
     const status = draftStatus(state, picks, stored);
     if (status.status === "dropped") return { ok: false, error: status.why ?? "That row isn't here" };

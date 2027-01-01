@@ -52,6 +52,7 @@ const change = z.discriminatedUnion("kind", [
       .min(1)
       .max(50),
     leaveRest: z.boolean().optional(),
+    restIsIncome: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal("paidAnotherWay"),

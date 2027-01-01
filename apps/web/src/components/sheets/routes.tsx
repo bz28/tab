@@ -9,6 +9,8 @@ import { SplitSheet } from "@/components/sheets/split-sheet";
 import { backHref } from "@/lib/back";
 import { yearIn } from "@/lib/dates";
 import { calendarNow } from "@/lib/server/clock";
+import { firstName } from "@/lib/tab/review";
+import { fromWords, linkTitle } from "@/lib/labels/waiting-words";
 import { linkScreen, pairScreen, refundScreen, shareScreen, splitScreen } from "@/lib/server/labels/sheets";
 
 /**
@@ -48,13 +50,27 @@ export async function linkRoute(rowId: string, query: Query): Promise<SheetRoute
   const screen = await linkScreen(rowId);
   if (!screen) return null;
   const year = thisYear();
+  const { sheet } = screen;
+  const row = sheet.row;
+  // Money in that can pay someone back is titled by what it is: "What was Sam's $20.00 for?", what's still to link
+  // (all of it, once every dollar is linked), by who sent it when Tab knows them; where it came from under it.
+  const paysBack = row.amount > 0 && row.type !== "Refund" && !sheet.refundOf && (row.type !== "Transfer" || sheet.canPayBack);
+  const person = screen.match ? screen.people.find((p) => p.id === screen.match?.person) : undefined;
+  const first = person ? firstName(person.name) : null;
+  const left = sheet.left ?? 0;
   return {
-    title: "Link",
+    title: paysBack ? linkTitle(left > 0 ? left : row.amount, first) : "Link",
     back: backHref(query.back, `/activity/${rowId}`),
     body: (
       <>
-        <RowSummary row={screen.sheet.row} year={year} />
-        <LinkSheet sheet={screen.sheet} sentAs={screen.sentAs} isName={screen.isName} match={screen.match} balances={screen.balances} people={screen.people} purchases={screen.purchases} />
+        {paysBack && first ? (
+          <p data-testid="link-from" className="-mt-2 text-caption text-muted-foreground">
+            {fromWords({ amount: row.amount, left: left > 0 ? left : row.amount, account: row.account, date: row.date, ...(row.note ? { note: row.note } : {}) }, first, year)}
+          </p>
+        ) : (
+          <RowSummary row={row} year={year} />
+        )}
+        <LinkSheet sheet={sheet} sentAs={screen.sentAs} isName={screen.isName} match={screen.match} balances={screen.balances} people={screen.people} purchases={screen.purchases} owed={screen.owed} />
       </>
     ),
   };

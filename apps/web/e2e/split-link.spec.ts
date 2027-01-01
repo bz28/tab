@@ -77,15 +77,13 @@ test("J4 split, remove Jordan, relink his payment", async ({ page, december }, t
   // Relink it: to what Jordan still owes (his half of Lilia), from the Link sheet's list of purchases.
   await flag.getByRole("link", { name: "Relink it" }).click();
   await page.waitForURL(new RegExp(`/activity/${gift}/link`));
-  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
-  await expect(page.getByText("What did Jordan pay you back for?")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^What was Jordan's \$[\d.]+ for\?$/ })).toBeVisible();
   const lilia = page.getByTestId("purchase").filter({ hasText: "Jordan owes $20.00" });
   await lilia.getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Lilia")).toHaveValue("20.00");
-  await expect(page.getByTestId("adds-up")).toContainText("$5.00 to go");
-  await page.getByText(/Leave the \$5\.00 on the payment/).click();
+  await expect(page.getByTestId("rest-left")).toHaveText("$5.00 left on the payment");
   await bar(page).click();
-  await saved(page, "Jordan paid you back $20.00 for Lilia · $5.00 left");
+  await saved(page, "Jordan paid you back $20.00 for Lilia · $5.00 left on the payment");
   await expect(page.getByTestId("loose"), "relinking clears the flag").toHaveCount(0);
   await expect(page.getByTestId("linked")).toContainText("$20.00");
 
@@ -100,14 +98,14 @@ test("J5 link $150 from Alex to two purchases, then change one amount by hand", 
   await expect(page.getByLabel("Amount for Los Tacos No. 1")).toHaveValue("40.00");
   await page.getByTestId("purchase").filter({ hasText: "Whole Foods" }).first().getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Whole Foods")).toHaveValue("86.40");
-  await expect(page.getByTestId("adds-up")).toContainText("$126.40 of $150.00 · $23.60 to go");
+  await expect(page.getByTestId("rest-left")).toHaveText("$23.60 left on the payment");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "link-person");
   await page.getByLabel("Amount for Whole Foods").fill("30");
-  await page.getByText(/Leave the \$80\.00 on the payment/).click();
+  await expect(page.getByTestId("rest-left")).toHaveText("$80.00 left on the payment");
   await screenshot(page, testInfo, "link-pick");
   await bar(page).click();
-  await saved(page, "Alex paid you back $70.00 for 2 purchases · $80.00 left");
+  await saved(page, "Alex paid you back $70.00 for 2 purchases · $80.00 left on the payment");
   await expect(page.getByTestId("linked")).toHaveText([/Los Tacos No\. 1.*\$40\.00/, /Whole Foods.*\$30\.00/]);
 
   // H3: Alex's card adds up, all time.
@@ -307,7 +305,6 @@ test("C6 picking more than came in: Save waits, \"$X over\"", async ({ page, dec
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
   await page.getByTestId("purchase").filter({ hasText: "Ticketmaster" }).getByRole("checkbox").click();
   await page.getByLabel("Amount for Ticketmaster").fill("10");
-  await expect(page.getByTestId("adds-up")).toHaveText("$10.00 over");
   await expect(page.getByTestId("link-problem")).toContainText("$10.00 over");
   // Save never greys out: pressed now, it saves nothing and says why.
   await bar(page).click();
@@ -324,7 +321,7 @@ test("C15 one payment for two people: Sam's share from its own sheet, the rest t
   await open(page, `/activity/${december.rows["venmo-alex-100"]}/link`);
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Los Tacos No. 1")).toHaveValue("30.00");
-  await expect(page.getByTestId("adds-up")).toHaveText("Adds up to $30.00 ✓");
+  await expect(page.getByTestId("link-left")).toHaveText("Alex paid you back $30.00 for Los Tacos No. 1");
 });
 
 test("C12 C13 a share paid in cash, another on me (now your spend)", async ({ page, december }) => {
@@ -347,33 +344,30 @@ test("C12 C13 a share paid in cash, another on me (now your spend)", async ({ pa
   await expect(page.getByRole("radio", { name: /On me/ })).toBeVisible();
 });
 
-test("C14 C16 Income or a gift: not a payback, and it says so; the $X left can be counted as income", async ({ page, december }) => {
+test("C14 C16 AA2 Keep it: what's left counts as income, in one tap, whether none or part of it is linked", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["deposit"]}/link`);
-  await page.getByRole("button", { name: "Income or a gift" }).click();
-  await saved(page, "Counted as income: not a payback");
+  await page.getByTestId("keep-it").getByRole("button", { name: "Keep it" }).click();
+  await saved(page, "Kept $500.00 as income");
 
   await open(page, `/activity/${december.rows["venmo-alex-160"]}/link`);
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
-  await page.getByText(/Leave the \$120\.00 on the payment/).click();
   await bar(page).click();
-  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $120.00 left");
-  await page.getByLabel("Count the $120.00 left as income").check();
-  await saved(page, "The $120.00 left counts as income");
-  await expect(page.getByLabel("Count the $120.00 left as income")).toBeChecked();
+  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $120.00 left on the payment");
+  await expect(page.getByTestId("keep-it")).toContainText("Keep it: count the $120.00 as income");
+  await page.getByTestId("keep-it").getByRole("button", { name: "Keep it" }).click();
+  await saved(page, "Kept $120.00 as income");
+  await expect(page.getByTestId("keep-it")).toHaveCount(0);
 });
 
 test("R11 the Link sheet's Save right after a tick, in the same moment, saves with that tick: never a stale answer", async ({ page, december }) => {
   await open(page, `/activity/${december.rows["venmo-alex-160"]}/link`);
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
-  // Leave the rest and press Save in one go, nothing in between (as fast as any keyboard).
+  // Count the rest as income and press Save in one go, nothing in between (as fast as any keyboard).
   await page.evaluate(() => {
-    [...document.querySelectorAll("label")]
-      .find((l) => /Leave the \$120\.00 on the payment/.test(l.textContent ?? ""))
-      ?.querySelector("input")
-      ?.click();
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find((r) => r.textContent?.trim() === "Count it as income")?.click();
     [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")?.click();
   });
-  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $120.00 left");
+  await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1 · $120.00 left counts as income");
 });
 
 test("a refund and a transfer say why there's nothing to link or split", async ({ page, december }) => {
@@ -411,14 +405,15 @@ test("G11 a row from before Tab, split from its own screen: counts as reviewed, 
   await expect(page.getByRole("heading", { level: 1, name: "Alex Chen's share" })).toBeVisible();
 });
 
-test("money in out of To review opens the Link sheet from its row, and comes back to it linked", async ({ page, workerEmail }) => {
+test("AA1 money in with money left stays in To review: its row's Link opens its card; the Link sheet saves and comes back to the row linked", async ({ page, workerEmail }) => {
   const december = JSON.parse((await runDecember(workerEmail, "--reviewed", "venmo-alex-150")).stdout) as DecemberIds;
   await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
   await page.getByRole("main").getByRole("link", { name: "Link", exact: true }).click();
-  await page.waitForURL(/\/link/);
-  await expect(page.getByRole("heading", { level: 1, name: "Link" })).toBeVisible();
+  await page.waitForURL(/\/review\?row=/);
+  await open(page, `/activity/${december.rows["venmo-alex-150"]}`);
+  await page.goto(`/activity/${december.rows["venmo-alex-150"]}/link`);
+  await expect(page.getByRole("heading", { level: 1, name: "What was Alex's $150.00 for?" })).toBeVisible();
   await page.getByTestId("purchase").filter({ hasText: "Los Tacos No. 1" }).getByRole("checkbox").click();
-  await page.getByText(/Leave the \$110\.00 on the payment/).click();
   await bar(page).click();
   await saved(page, "Alex paid you back $40.00 for Los Tacos No. 1");
   await page.getByRole("main").getByRole("link", { name: "Back" }).click();
