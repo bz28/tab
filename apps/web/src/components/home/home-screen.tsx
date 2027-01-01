@@ -14,6 +14,7 @@ import { HeroMoney, Money } from "@/components/money";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import { periodFilters, type HomeGroup } from "@/lib/tab/home";
+import { insightsHref } from "@/lib/tab/insights";
 import {
   periodHref,
   periodKinds,
@@ -118,7 +119,11 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
         <section aria-labelledby="by-category" className="flex flex-col gap-3">
           <div className="-mb-2 flex items-center justify-between">
             <h2 id="by-category" className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
-              By category
+              {/* A preview: Insights compares it with the period before, month by month and by place. */}
+              <Link href={insightsHref(period.kind === "year" ? period : switchPeriod(period, "month"), today)} data-testid="home-insights" className="tap -ml-1 inline-flex h-8 items-center gap-0.5 rounded-md px-1 hover:text-foreground">
+                By category
+                <ChevronRight className="size-3.5" aria-hidden />
+              </Link>
             </h2>
             <Link href={categoriesHref("/")} className="tap inline-flex h-8 items-center rounded-md px-2 text-caption font-medium text-link">
               Edit categories

@@ -18,16 +18,19 @@ export function CategorySheet({
   editing,
   counts,
   onClose,
+  start = "top",
 }: {
   editing: Category | "new" | null;
   counts: Record<string, number>;
   onClose: () => void;
+  /** Where it opens: at the top (the name ready to type in with "name"), or on Merge or archive ("more"). */
+  start?: "top" | "name" | "more";
 }) {
   const title = editing === "new" ? "New category" : editing ? editing.name : "";
   return (
     <Sheet open={editing !== null} onOpenChange={(open) => !open && onClose()} title={title}>
       {editing && (
-        <CategoryForm key={editing === "new" ? "new" : editing.id} editing={editing} counts={counts} onClose={onClose} />
+        <CategoryForm key={editing === "new" ? "new" : editing.id} editing={editing} counts={counts} onClose={onClose} start={start} />
       )}
     </Sheet>
   );
@@ -47,7 +50,7 @@ function mergeHint(name: string, payments: number, under: number): string {
   return `${what.charAt(0).toUpperCase()}${what.slice(1)} ${verb} there, and ${name} goes away. You can undo it.`;
 }
 
-function CategoryForm({ editing, counts, onClose }: { editing: Category | "new"; counts: Record<string, number>; onClose: () => void }) {
+function CategoryForm({ editing, counts, onClose, start }: { editing: Category | "new"; counts: Record<string, number>; onClose: () => void; start: "top" | "name" | "more" }) {
   const { state } = useTabView();
   const [saving, setSaving] = useState(false);
   const store = useTabStore();
@@ -55,7 +58,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
   const [name, setName] = useState(existing?.name ?? "");
   const [color, setColor] = useState<CategoryColor>(existing?.color ?? "blue");
   const [parentId, setParentId] = useState<string | null>(existing?.parentId ?? null);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(start === "more");
   const [mergeInto, setMergeInto] = useState("");
   const [bankTo, setBankTo] = useState("");
   const [error, setError] = useState<{ at: Where; words: string } | null>(null);
@@ -119,7 +122,7 @@ function CategoryForm({ editing, counts, onClose }: { editing: Category | "new";
       }}
     >
       <Field label="Name">
-        <input autoFocus={!existing} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={inputClass} />
+        <input autoFocus={!existing || start === "name"} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={inputClass} />
       </Field>
 
       <fieldset className="flex flex-col gap-1.5">

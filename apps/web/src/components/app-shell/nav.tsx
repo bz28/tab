@@ -1,6 +1,6 @@
 "use client";
 
-import { House, Inbox, Landmark, List, Users } from "lucide-react";
+import { ChartColumn, House, Inbox, Landmark, List, Tags, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSelectedLayoutSegments } from "next/navigation";
 
@@ -12,6 +12,7 @@ export const navItems = [
   { href: "/", label: "Home", icon: House },
   { href: "/review", label: "To review", icon: Inbox },
   { href: "/activity", label: "Activity", icon: List },
+  { href: "/insights", label: "Insights", icon: ChartColumn },
   { href: "/people", label: "People", icon: Users },
   { href: "/accounts", label: "Accounts", icon: Landmark },
 ] as const;
@@ -20,6 +21,18 @@ export const navItems = [
 export function isCurrent(href: string, pathname: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
+
+/** Of some places, the one a page is in: the most specific that holds it (Categories over Accounts, where both are listed). */
+export function currentOf(hrefs: readonly string[], pathname: string): string | null {
+  return hrefs.filter((href) => isCurrent(href, pathname)).sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
+/** The laptop's sidebar lists Categories too, beside Insights (on a phone, Insights and Accounts lead there). */
+export const sidebarItems = [
+  ...navItems.slice(0, 4),
+  { href: "/accounts/categories", label: "Categories", icon: Tags },
+  ...navItems.slice(4),
+] as const;
 
 /** The phone's bottom bar. */
 export function BottomBar() {
@@ -31,8 +44,8 @@ export function BottomBar() {
       aria-label="Main"
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
-      {/* Four places; To review is Home's bar on a phone. */}
-      <ul className="mx-auto grid max-w-md grid-cols-4">
+      {/* Five places; To review is Home's bar on a phone. */}
+      <ul className="mx-auto grid max-w-md grid-cols-5">
         {navItems.filter((i) => i.href !== "/review").map(({ href, label, icon: Icon }) => {
           const current = isCurrent(href, pathname);
           return (
@@ -62,6 +75,7 @@ export function BottomBar() {
  */
 export function Sidebar() {
   const pathname = usePathname();
+  const here = currentOf(sidebarItems.map((i) => i.href), pathname);
   const queue = reviewQueue(useTabView());
   const reviewCount = queueCounts(queue).left;
   // Of those, the answers not saved yet: said under To review, in amber, while any wait.
@@ -73,8 +87,8 @@ export function Sidebar() {
       </Link>
       <nav aria-label="Main">
         <ul className="flex flex-col gap-1">
-          {navItems.map(({ href, label, icon: Icon }) => {
-            const current = isCurrent(href, pathname);
+          {sidebarItems.map(({ href, label, icon: Icon }) => {
+            const current = href === here;
             return (
               <li key={href} className="relative">
                 <Link
@@ -118,7 +132,7 @@ export function PageWidth({ children }: { children: React.ReactNode }) {
   // but the screen underneath is still Activity and keeps its width.
   const segments = useSelectedLayoutSegments();
   const wide = segments.length === 0 || (segments.length === 1 && segments[0] === "review");
-  // Activity is a table beside a row on a laptop: the widest.
-  const widest = segments.length === 1 && segments[0] === "activity";
+  // Activity is a table beside a row on a laptop, and Insights a table beside a category: the widest.
+  const widest = segments.length === 1 && (segments[0] === "activity" || segments[0] === "insights");
   return <div className={cn("mx-auto w-full px-4 pt-6 md:px-10 md:pt-12", widest ? "max-w-7xl" : wide ? "max-w-6xl" : "max-w-2xl")}>{children}</div>;
 }

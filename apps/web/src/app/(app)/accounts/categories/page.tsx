@@ -7,9 +7,11 @@ import { categoriesBack } from "@/lib/tab/views";
 export const metadata: Metadata = { title: "Categories · Tab" };
 
 /**
- * Categories lives under Accounts, and opens from Home's By category and the
- * category picker too: `?back=` is where its back link goes (a path in Tab
- * only; anything else goes back to Accounts).
+ * Categories: from Insights' "Edit categories" and the laptop's sidebar first,
+ * and from Accounts, Home's By category and the category picker too. `?back=`
+ * is where its back link goes (a path in Tab only; anything else goes back to
+ * Accounts). Each category's page, with its spend and Rename, Color, Merge and
+ * Archive, is in Insights.
  */
 export default async function CategoriesPage({ searchParams }: { searchParams: Promise<{ back?: string | string[] }> }) {
   const { back } = await searchParams;
