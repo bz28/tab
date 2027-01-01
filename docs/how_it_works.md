@@ -52,6 +52,7 @@ Every number on Home opens exactly what it adds up. Tap Your spend, Total paid, 
 | **Plaid** | The service that connects to your bank, read-only. Your bank password never reaches Tab |
 | **Passkey** | Signing in with Face ID or Touch ID instead of a password |
 | **Added by you** | A payment you added for money your bank won't show, like cash. It's there to split and link paybacks to; it's never in your spend, which counted the money when it left your bank |
+| **Rule** | Sets the type or category of every payment with one payee, unless you changed that payment yourself |
 
 Every row has one of five types: Spending, Income, Transfer, Payback, Refund.
 
@@ -286,6 +287,16 @@ On a purchase's screen, each open share shows **Paid in cash** and **On me** as 
 - **Paid back another way**: on a person's page, Paid me back · **Another way**, with **How**: Cash, Zelle, or Other (in your words: Apple Cash, a check). An amount, a day and a note; the amount starts at what they owe you now, or at what the shares you tick have open. It covers their oldest open shares first, or the ones you tick, as cash settlements of one payment, and shows in their history as "Paid in cash · $20.00 · Dec 30 · at the bar". You can edit it or remove it, and Undo puts it back. A Zelle or Venmo they sent shows up as a bank row: link that instead.
 - **On me**: their share becomes yours, so your spend goes up.
 - **Leave it open**: it stays in what's owed to you.
+
+### Rules: one payee, every payment
+
+Rent goes to the same landlord by Zelle every month; a prediction market's deposits and payouts are your own money moving. Change one payment's type or category on its screen and Tab asks **"Do this for every Kalshi payment?"**: how many past payments it would change, **and every new Kalshi payment from now on**, **Only Chase Checking ··0193** to keep it to that account, **Every Kalshi payment** or **Just this one**. **See them** lists each payment that changes ("Dec 29 · Spending → Transfer") and the ones you changed yourself, which **stay as they are**. Made, it says "Rule made · 6 Kalshi payments are now Transfers", with Undo, and each row it answers says **by rule** ([decision](decisions/2027-01-01_payee_rules.md)).
+
+- **A rule is one exact payee**: the merchant as the row is called, or the person a Zelle or Venmo is with, and which way ("Zelle to Greenpoint Mgmt" is not "Zelle from Greenpoint Mgmt"). Never a guess: "Kalshi payout" is another payee. It sets a type, a category, or both; never a split, never a refund.
+- **Your own change always wins.** A rule answers only payments you haven't changed yourself, and never one money is linked from or to. Change a payment a rule answered and it's yours from then on.
+- **It's worked out as payments are read**, never written on them: a new Kalshi payment is a Transfer the moment it arrives and skips To review; edit or delete the rule and every payment it answered follows at once, back to exactly what it would be without it.
+- **A new payment a rule answered** says so on its screen: **Edit rule**, or **Not this time**, which makes that one payment yours, as the bank had it, and asks you about it like any payment.
+- **Rules**, under Accounts & settings, lists each rule, what it sets, where, and how many payments it answers. A rule's page changes its account, type and category, lists its payments, and deletes it; every change says so, with Undo. One rule per payee per account: making a second asks to replace the first.
 
 ### Paying someone back (phase 1 version)
 
