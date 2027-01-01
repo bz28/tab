@@ -18,7 +18,7 @@ describe("T8 every count has thousands separators", () => {
 });
 
 describe("T8 no screen writes a count by hand", () => {
-  it("every count with its noun goes through countOf: no \"n === 1 ? 'payment' : 'payments'\" left in the app", async () => {
+  it("every count goes through formatCount or countOf: no hand-built plural and no bare length or count written into words", async () => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const root = new URL("..", import.meta.url).pathname;
@@ -28,7 +28,16 @@ describe("T8 no screen writes a count by hand", () => {
       );
     // A number beside a noun picked by "=== 1": the shape a hand-built count takes ("2491 payments", no comma).
     const byHand = /\{?\$?\{?[\w.]+\}? \{?\$?\{?[\w.]+ === 1 \? "(payment|answer|month|card|row|category|person)s?" : "\w+"\}/;
-    const found = files(root).filter((f) => byHand.test(readFileSync(f, "utf8"))).map((f) => f.slice(root.length));
+    // A count written straight into words ("${run.confirmed.length} saved", "{toDo} to do"): a length or a count-named
+    // value interpolated right before a word, never through formatCount or countOf.
+    const bare = /(\$|[^=])\{[\w.]*(\.length|(?<![aA]c)count|Count|toDo|drafted|restored|payments|look|splits|minutes)\}\s*[a-zA-Z]/;
+    const found = files(root)
+      .filter((f) => !f.endsWith("lib/counts.ts"))
+      .filter((f) => {
+        const text = readFileSync(f, "utf8");
+        return byHand.test(text) || bare.test(text);
+      })
+      .map((f) => f.slice(root.length));
     expect(found).toEqual([]);
   });
 });

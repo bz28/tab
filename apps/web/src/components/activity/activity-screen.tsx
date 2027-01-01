@@ -346,7 +346,7 @@ export function ActivityScreen() {
             className={cn(inputClass, "pl-9")}
           />
         </label>
-        <Button variant="outline" onClick={() => setSheetOpen(true)} aria-label={`Filters${filterCount ? `, ${filterCount} on` : ""}`}>
+        <Button variant="outline" onClick={() => setSheetOpen(true)} aria-label={`Filters${filterCount ? `, ${formatCount(filterCount)} on` : ""}`}>
           <SlidersHorizontal aria-hidden />
           <span>Filters</span>
           {filterCount > 0 && (

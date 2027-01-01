@@ -14,6 +14,7 @@ import { SAVE_CHANGES_NUMBERS } from "@/lib/labels/words";
 import { readyToSave, SUMMARY_GROUPS, type QueueCard, type SaveLine, type SummaryGroup } from "@/lib/tab/review";
 import { useTabStore, useTabView, type ConfirmRun } from "@/lib/tab/store";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /** A line Save wrote: what it said, and the answer itself (for Save's Undo, which puts it back as it was). */
 export type SavedLine = SaveLine;
@@ -86,7 +87,7 @@ export function Summary({ queue, onOpen, onSave, busy }: { queue: readonly Queue
       <div className="flex flex-col gap-1">
         <h1 className="text-heading font-semibold tracking-tight">Ready to save</h1>
         <p className="text-muted-foreground">
-          {SAVE_CHANGES_NUMBERS} Tap one to change it{toDo > 0 ? `; ${toDo} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
+          {SAVE_CHANGES_NUMBERS} Tap one to change it{toDo > 0 ? `; ${formatCount(toDo)} still ${toDo === 1 ? "waits" : "wait"} to do` : ""}.
         </p>
       </div>
 

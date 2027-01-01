@@ -15,6 +15,7 @@ import { accountLabel, rowById } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
 import { useThisYear } from "@/lib/tab/today";
 import { cn } from "@/lib/utils";
+import { formatCount } from "@/lib/counts";
 
 /**
  * Two or more payments could be the same money as this one, so Tab won't
@@ -79,7 +80,7 @@ function TieAsk({
         </h2>
         <p className="text-caption text-muted-foreground">
           {accountLabel(bank)} {out ? "sent" : "got"} <Money cents={Math.abs(row.amount)} className="font-medium text-foreground" /> on{" "}
-          {formatDay(bank.date, thisYear, { weekday: true })} (<span className="font-medium text-foreground">{row.name}</span>). {candidates.length} payments could be the same money,
+          {formatDay(bank.date, thisYear, { weekday: true })} (<span className="font-medium text-foreground">{row.name}</span>). {formatCount(candidates.length)} payments could be the same money,
           so Tab won&apos;t guess. Pick the one it paid for and it counts once (as a <Term name="transfer" label="transfer" /> where it only moved
           between your accounts), or tap Neither.
         </p>

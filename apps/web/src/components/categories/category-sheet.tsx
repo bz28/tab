@@ -12,7 +12,7 @@ import { bankWords } from "@/lib/labels/words";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { activeCategories } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
-import { countOf } from "@/lib/counts";
+import { countOf, formatCount } from "@/lib/counts";
 
 /** Create a category, or change one: name, color, where it sits, merge, archive. */
 export function CategorySheet({
@@ -218,7 +218,7 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
                 </p>
                 {landing.length > 0 && (
                   <Field
-                    label={`${landing.length === 1 ? "1 bank category lands" : `${landing.length} bank categories land`} here. Move ${landing.length === 1 ? "it" : "them"} to`}
+                    label={`${landing.length === 1 ? "1 bank category lands" : `${formatCount(landing.length)} bank categories land`} here. Move ${landing.length === 1 ? "it" : "them"} to`}
                     hint={`The bank's ${landing.join(", ")}: new payments go there. Payments already here keep theirs.`}
                   >
                     <select value={bankTo} onChange={(e) => setBankTo(e.target.value)} className={inputClass}>
@@ -238,7 +238,7 @@ function CategoryForm({ editing, counts, onClose, start }: { editing: Category |
                   disabled={saving}
                   onClick={() => void run("archive", [{ kind: "archiveCategory", id: existing.id, archived: true, bankTo: bankTo || null }])}
                 >
-                  {under.length > 0 ? `Archive ${existing.name} and the ${under.length} under it` : `Archive ${existing.name}`}
+                  {under.length > 0 ? `Archive ${existing.name} and the ${formatCount(under.length)} under it` : `Archive ${existing.name}`}
                 </Button>
               </section>
             </div>

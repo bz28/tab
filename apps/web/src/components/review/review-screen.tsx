@@ -24,6 +24,7 @@ import { PaybackCard } from "./payback-card";
 import { countWords, QueueColumn, QueueSheet } from "./queue";
 import { SpendCard } from "./spend-card";
 import { AllCaughtUp, Saved, Summary, type SavedLine } from "./summary";
+import { formatCount } from "@/lib/counts";
 
 /** Where you are: a card, or the summary. */
 type Place = { card: string } | "summary";
@@ -100,7 +101,7 @@ export function ReviewScreen() {
     setSaved(null);
     // Exactly as before Save: the summary, with every answer back.
     setPlace("summary");
-    setNotice({ words: `Undone: ${result.restored} not saved yet`, ok: true });
+    setNotice({ words: `Undone: ${formatCount(result.restored)} not saved yet`, ok: true });
   };
   const [sheet, setSheet] = useState(false);
   // A card cleared back to To do opens fresh.
@@ -369,7 +370,7 @@ export function ReviewScreen() {
             {ready > 0 && (
               // One tap: it saves every answer ready, then shows what it saved (the summary is for the end of a run).
               <Button data-testid="save-all" size="sm" className="tap h-9 rounded-full px-4" aria-busy={saving || undefined} onClick={() => void saveAll()}>
-                {saving ? "Saving…" : `Save ${ready}`}
+                {saving ? "Saving…" : `Save ${formatCount(ready)}`}
               </Button>
             )}
           </div>
