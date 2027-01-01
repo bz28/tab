@@ -88,6 +88,7 @@ test("P39 N15 everyone who owes you with a Venmo username has Remind; for Jordan
   // Jordan is the one without: the line under the list names him.
   const nudge = page.getByTestId("add-venmo");
   await expect(nudge).toHaveText("Add Jordan's Venmo username to send a reminder");
+  await page.getByRole("list", { name: "Who owes you" }).scrollIntoViewIfNeeded();
   await screenshot(page, testInfo, "home-add-venmo", { fullPage: false });
   await nudge.click();
   await page.waitForURL((url) => url.pathname === `/people/${december.people["jordan"]}`);
