@@ -244,7 +244,16 @@ test("H6 payments to sort: a nudge with how many and how much, and Sort opens Ac
   expect(amount, "December is all from the start date on: To sort is the No category line").toBe(
     await cents(page.locator('[data-testid="category"][data-category="No category"] [data-slot="money"]')),
   );
-  const to = await tapThrough(page, page.getByTestId("need-category-link"), DECEMBER);
+  // Anywhere on the count line opens the list, its start and top included: the ⓘ's tap area above never covers it.
+  const link = page.getByTestId("need-category-link");
+  const line = link.locator("span").first();
+  await line.scrollIntoViewIfNeeded();
+  const box = await line.boundingBox();
+  for (const [x, y] of [[8, 2], [8, (box?.height ?? 0) / 2], [(box?.width ?? 0) / 2, 2]] as const) {
+    const hit = await page.evaluate(([px, py]) => document.elementFromPoint(px ?? 0, py ?? 0)?.closest("a")?.getAttribute("data-testid") ?? null, [(box?.x ?? 0) + x, (box?.y ?? 0) + y]);
+    expect(hit, `a tap at ${x},${y} on the count line`).toBe("need-category-link");
+  }
+  const to = await tapThrough(page, link, DECEMBER);
   expect(to.url.searchParams.get("view")).toBe("sort");
   expect(to.url.searchParams.get("category")).toBeNull();
   // Its own chip, named as the nudge names it.

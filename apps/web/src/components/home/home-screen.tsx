@@ -180,16 +180,15 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               </ul>
               {home.needCategory.payments > 0 && home.needCategory.cents !== 0 && (
                 // To sort: No category's payments that are yours to sort (not the ones from before Tab), Activity's To sort.
-                // The whole card opens the list (the link's after covers it); its ⓘ sits above that, a button of its own.
-                <div data-testid="need-category" className="press relative flex min-h-12 items-center gap-3 rounded-[14px] bg-attention-soft px-3.5 py-3 transition-colors">
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <Term name="toSort" className="relative z-10 w-fit font-semibold" />
-                    <span>
+                // Its ⓘ is a button on a line of its own; the count and Sort → are one link under it, stacked above the ⓘ's
+                // enlarged tap area (z-10), so a tap anywhere on the count opens the list, never the meaning.
+                <div data-testid="need-category" className="flex flex-col rounded-[14px] bg-attention-soft px-3.5 pt-3 pb-1">
+                  <Term name="toSort" className="w-fit font-semibold" />
+                  <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="press relative z-10 flex min-h-11 items-center gap-3 transition-colors">
+                    <span className="min-w-0 flex-1">
                       {countOf(home.needCategory.payments, "payment")} (<Money cents={home.needCategory.cents} />) with no category yet
                     </span>
-                  </span>
-                  <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="text-caption font-semibold after:absolute after:inset-0 after:rounded-[14px]">
-                    Sort →
+                    <span className="text-caption font-semibold">Sort →</span>
                   </Link>
                 </div>
               )}
