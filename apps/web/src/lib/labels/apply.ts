@@ -417,11 +417,16 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   next = withTies(withoutEmptyCashPayments(gone.state));
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
+  // The undo says what it undid in that change's own words, in their own order ("Undid: Merged: Bars → Restaurants"),
+  // never swapped under the original verb, which reads as the opposite change ("Merged: Restaurants → Bars"). What
+  // undoing it let go of is said as the undo's own doing, after them ("; undoing it, Sam Park's $22.50 link came
+  // loose"). Undoing an undo is the change again, in the same words.
   const what = entry.what.startsWith("Undid: ") ? entry.what.slice("Undid: ".length) : `Undid: ${entry.what}`;
+  const lost = looseSaid(next, gone.loose).replace(/^, /, "");
   return {
     ok: true,
     state: next,
-    entry: { what, before: entry.after, after: entry.before + looseSaid(next, gone.loose), entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
+    entry: { what, before: entry.before, after: lost ? `${entry.after}; undoing it, ${lost}` : entry.after, entityId: entry.entityId, ...(entry.rowId ? { rowId: entry.rowId } : {}), patches: diff(state, next) },
     loose: gone.loose,
   };
 }

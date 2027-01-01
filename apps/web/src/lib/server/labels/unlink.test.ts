@@ -150,7 +150,9 @@ describe.skipIf(!serverUrl)("O. Undoing a link", () => {
     const undone = await d.undo(split.id);
     expect(undone.ok).toBe(true);
     if (!undone.ok) return;
-    expect(undone.entry?.after).toBe("just you, Sam Park's $22.50 link came loose");
+    // The split's own words, in their order, and what undoing it let go of, said as the undo's doing (G23).
+    expect(undone.entry).toMatchObject({ what: "Undid: Split", before: "just you" });
+    expect(undone.entry?.after).toMatch(/; undoing it, Sam Park's \$22\.50 link came loose$/);
     const state = await d.state();
     expect(state.ledger.labels[carota]).toBeUndefined();
     expect(state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === venmo)).toEqual([]);
