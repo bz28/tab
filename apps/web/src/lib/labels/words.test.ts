@@ -39,17 +39,22 @@ test("N14 one word list: what they owed before Tab, a link from someone's page, 
   });
 });
 
+/** The phrase spelled out: "what they", or a name put in by a template literal or JSX, before "owed before Tab". */
+const SPELLED = /[Ww]hat (they|\$?\{[^}]+\}) owed before Tab/;
+
 test("N14 the words for a debt from before Tab are built in one place: no screen writes them itself", () => {
   // Every .ts/.tsx under src except the word list, the glossary and tests: code (not comments) that spells the phrase.
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const files = (readdirSync(root, { recursive: true }) as string[]).filter(
-    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith("audit") && !/lib\/(labels\/words|glossary)\.ts$/.test(f),
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !/lib\/(labels\/words|glossary)\.ts$/.test(f),
   );
   const spelled = files.flatMap((f) =>
     readFileSync(join(root, f), "utf8")
       .split("\n")
       .map((line, i) => ({ at: `${f}:${i + 1}`, code: line.replace(/\/\*.*?\*\/|\/\/.*$|^\s*(\/\*\*|\*).*$/g, "") }))
-      .filter(({ code }) => /[Ww]hat (they|\$\{[^}]+\}) owed before Tab/.test(code)),
+      .filter(({ code }) => SPELLED.test(code)),
   );
   expect(spelled.map((s) => s.at)).toEqual([]);
+  // The scan reaches every way a screen could spell it: words, a template literal's hole, a JSX expression.
+  for (const written of ["what they owed before Tab", "What ${first} owed before Tab", "What {first} owed before Tab"]) expect(written).toMatch(SPELLED);
 });
