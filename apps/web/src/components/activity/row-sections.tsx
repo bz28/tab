@@ -12,7 +12,7 @@ import { RowBadge } from "@/components/row-badge";
 import { SaveNotice, type Notice } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
 import { Unlink } from "@/components/links/unlink";
-import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, type Settlement, type ShareRef } from "@tab/ledger";
+import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, type ShareRef } from "@tab/ledger";
 import type { Change } from "@/lib/labels/changes";
 import { settlementKey } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
