@@ -23,7 +23,7 @@ export function SectionHeading({ id, children, aside }: { id: string; children: 
       <h2 id={id} className="text-[0.75rem] tracking-[0.04em] text-muted-foreground uppercase">
         {children}
       </h2>
-      {aside && <span className="text-caption text-muted-foreground">{aside}</span>}
+      {aside && <span className="shrink-0 text-caption whitespace-nowrap text-muted-foreground">{aside}</span>}
     </div>
   );
 }

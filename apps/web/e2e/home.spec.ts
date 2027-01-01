@@ -238,9 +238,9 @@ test("Before Tab: months before you connected say they're as the bank labeled th
 test("H6 payments to sort: a nudge with how many and how much, and Sort opens Activity's To sort on exactly them", async ({ page }) => {
   await open(page, DECEMBER);
   const nudge = page.getByTestId("need-category");
-  await expect(nudge).toHaveText(/^To sort\s*· \d+ payments? \(\$[\d,]+\.\d{2}\) with no category yet ?Sort →$/);
+  await expect(nudge).toHaveText(/^To sort\s*\d+ payments? \(\$[\d,]+\.\d{2}\) with no category yet ?Sort →$/);
   const amount = await cents(nudge.locator('[data-slot="money"]'));
-  const count = Number(/· (\d+)/.exec(await nudge.innerText())?.[1]);
+  const count = Number(/(\d+) payments?/.exec(await nudge.innerText())?.[1]);
   expect(amount, "December is all from the start date on: To sort is the No category line").toBe(
     await cents(page.locator('[data-testid="category"][data-category="No category"] [data-slot="money"]')),
   );

@@ -180,14 +180,16 @@ export function HomeScreen({ period, today }: { period: Period; today: string })
               </ul>
               {home.needCategory.payments > 0 && home.needCategory.cents !== 0 && (
                 // To sort: No category's payments that are yours to sort (not the ones from before Tab), Activity's To sort.
-                // Its ⓘ sits beside the link, never inside it (a button in a link); the link takes the rest of the line.
-                <div data-testid="need-category" className="flex min-h-12 items-center gap-1 rounded-[14px] bg-attention-soft pl-3.5">
-                  <Term name="toSort" className="font-semibold" />
-                  <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 py-3 pr-3.5 transition-colors">
-                    <span className="min-w-0 flex-1">
-                      · {countOf(home.needCategory.payments, "payment")} (<Money cents={home.needCategory.cents} />) with no category yet
+                // The whole card opens the list (the link's after covers it); its ⓘ sits above that, a button of its own.
+                <div data-testid="need-category" className="press relative flex min-h-12 items-center gap-3 rounded-[14px] bg-attention-soft px-3.5 py-3 transition-colors">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <Term name="toSort" className="relative z-10 w-fit font-semibold" />
+                    <span>
+                      {countOf(home.needCategory.payments, "payment")} (<Money cents={home.needCategory.cents} />) with no category yet
                     </span>
-                    <span className="text-caption font-semibold">Sort →</span>
+                  </span>
+                  <Link href={activity({ view: "sort" })} data-testid="need-category-link" className="text-caption font-semibold after:absolute after:inset-0 after:rounded-[14px]">
+                    Sort →
                   </Link>
                 </div>
               )}
