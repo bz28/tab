@@ -222,6 +222,22 @@ function Item({ item, personId, name, back, year }: { item: PersonItem; personId
           <PersonUnlink paymentRowId={item.payment.id} share={item.share} made={item.made} who={name} purchase={item.what} amount={formatCents(item.amount)} />
         </div>
       );
+    case "loose":
+      // A payback of theirs came loose: waiting for you (amber), with where to link it again.
+      return (
+        <div data-testid="person-loose" className="flex min-h-14 items-center gap-3 py-2">
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-cat-amber" />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-medium">{item.words}</span>
+            <span className="text-caption text-muted-foreground">{formatDay(item.date, year)} · not counted as paid back until it&apos;s linked again</span>
+          </span>
+          {item.relink && (
+            <Button asChild variant="ghost" size="sm" className="text-link">
+              <Link href={`${item.relink}${q}`}>Relink it</Link>
+            </Button>
+          )}
+        </div>
+      );
     case "cashPayment": {
       const { payment } = item;
       const how = payment.how === "Cash" ? "Paid in cash" : `Paid by ${payment.how}`;

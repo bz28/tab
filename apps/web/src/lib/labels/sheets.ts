@@ -39,7 +39,7 @@ import {
 
 import { inSplitOrder } from "../people";
 
-import { pairOf, typesFor } from "./changes";
+import { pairOf, typesFor } from "./retype";
 import { personName } from "./plan-parts";
 import { accountWords, settlementKey, type CashPayment, type Loose, type SourceRow, type TabState } from "./state";
 import { money } from "./words";
@@ -175,6 +175,12 @@ function looseWords(state: TabState, item: Loose, rowId: RowId): Omit<LooseLine,
   const what = shareWhat(state, item.share);
   if (item.kind === "link" && "rowId" in item.share && !findRow(state.ledger, item.share.rowId)) {
     return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the payment it paid for was deleted` };
+  }
+  // The payment itself stopped being a payback (a new type, a refund): say that, not that the share changed.
+  const payment = findRow(state.ledger, rowId);
+  const paymentType = payment ? effectiveLabels(state.ledger, payment).type : undefined;
+  if (item.kind === "link" && payment && payment.amount > 0 && paymentType !== "Payback") {
+    return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked (${what}): this payment is ${paymentType === "Transfer" ? "a transfer" : paymentType === "Refund" ? "a refund" : paymentType} now` };
   }
   if (item.kind === "link") {
     return { kind: "link", rowId, words: `${who}'s ${money(item.amount)} payback is no longer linked: the share it paid (${what}) changed` };
@@ -353,6 +359,8 @@ export type PersonItem =
   /** `made`: the payment's payback made the share it pays, so Unlink asks whether they were in it. */
   | { kind: "link"; key: string; date: LocalDate; payment: RowLine; what: string; amount: Cents; share: ShareRef; made: boolean }
   | { kind: "cash" | "onMe"; key: string; date: LocalDate; what: string; rowId: RowId | null; amount: Cents }
+  /** A payback of theirs that came loose (its purchase changed: retyped, re-split, undone), with where to link it again. */
+  | { kind: "loose"; key: string; date: LocalDate; words: string; relink?: string; amount: Cents }
   /** Paid back another way (cash, or how you said): one line however many shares it covered. */
   | { kind: "cashPayment"; key: string; date: LocalDate; payment: CashPayment; what: string[]; shares: ShareRef[]; amount: Cents };
 
@@ -417,6 +425,15 @@ export function personSheet(state: TabState, person: PersonId): PersonSheet | nu
     const at = state.settledAt[settlementKey(s)];
     items.push({ kind: s.kind, key: `${s.kind}:${i}`, date: at ? localDate(at, NEW_YORK) : refDate(state, s.share), what, rowId, amount: s.amount });
   });
+  // What came loose from their paybacks: said here too, so a balance that changed under a payment is never unexplained.
+  for (const [rowId, flags] of Object.entries(state.loose)) {
+    const row = findRow(ledger, rowId) as SourceRow | undefined;
+    flags.forEach((item, i) => {
+      if (item.kind !== "link" || startingPerson(state, item.share) !== person) return;
+      const relink = relinkPath(state, rowId, item.share);
+      items.push({ kind: "loose", key: `loose:${rowId}:${i}`, date: row ? purchaseDate(row, NEW_YORK) : "", words: looseWords(state, item, rowId).words, amount: item.amount, ...(relink ? { relink } : {}) });
+    });
+  }
   // Newest first; on one day, what was paid back before what it paid.
   const rank = (item: PersonItem) => (item.kind === "share" || item.kind === "startingBalance" ? 1 : 0);
   items.sort((a, b) => (a.date === b.date ? rank(a) - rank(b) : a.date < b.date ? 1 : -1));

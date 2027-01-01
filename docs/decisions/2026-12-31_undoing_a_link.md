@@ -8,7 +8,8 @@
 - **A share records which payment made it.** "What did Sam pay you back for?" puts Sam on a purchase he wasn't on; that share keeps the payment's id (`Share.madeBy`, the `shares.made_by_transaction_id` column). A share Sam already had, that the payback only grew, records nothing. The record stays with Sam's share while he's on the row, through any other split change (`withShares` carries it), the purchase posting and the payment posting (`carryOver` renames it). A plain unlink clears it: you said he was in it.
 - **Unlinking that link asks one question**: "This payment put Sam on Pietro's Pizzeria. Was Sam in it?" **Sam wasn't in this** unlinks and takes his share off in one change (`takeBack`); **Just unlink** keeps the share, owed.
 - **What comes back goes where it came from.** On a split set by amount (every paid-back-for purchase is one, since it set Sam's amount), Sam's share goes back to your part. On an even split (you re-split it evenly with Sam on it), it re-splits evenly among everyone left.
-- **A linked payment made Income or a Transfer** says which links come off before saving, asks the same question for the shares it made (`setType`'s `takeShares`), and does it all in one change. The links it takes off aren't flagged as come loose: the screen told you. The Link sheet doesn't offer Income or Transfer for a payment that's already linked; its own screen does, and asks.
+- **A type that takes something away says what first**, worked out by the write path's own planner on the screen's state (`typeEffects`), so it's exactly what saving does: shares that go (a split purchase made a Transfer), paybacks that come loose, a payment's links that come off. A linked payment made Income, a Transfer or a Refund asks the same question for the shares it made (`takeShares` on setType and refund, one step: `linksOff`).
+- **One step lets go of what no longer fits, for every change and Undo** (`letGo`): a payback on a share that's gone or smaller comes loose, flagged on the payment and listed on the person's page, and the history names it ("…, Alex Chen's $70.00 link came loose"), shown on every row the entry touched with the row it was made on named. A share's `madeBy` holds only while its link does (`withoutStaleMarks`), so however a link goes, the share is simply theirs after.
 - **Inside To review**, before Save, nothing is linked: changing the answer on its card is the way.
 
 ## Why
@@ -19,7 +20,7 @@ Returning the share to you rather than removing Sam the usual way is what makes 
 
 Asking at a type change for the same reason: once the link is gone, the share it made can't be taken back with it, and removing Sam by hand would spread it.
 
-What else the same cause touched: the Link sheet's Income and Transfer dropped every link of a partly linked payment without saying so; they now show only while nothing is linked.
+What else the same cause touched: a split purchase made a Transfer dropped its paybacks with only "Saved" (the person's page then said settled while the payment said "$X left"); the Link sheet's Income and Transfer dropped every link of a partly linked payment without saying so, and now show only while nothing is linked; a Refund took links off without asking; and the screens' store had no Unlink action at all (one complete map now, `change-actions.ts`).
 
 ## Worked example
 

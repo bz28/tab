@@ -127,7 +127,14 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const rows = new Set(state.ledger.rows.map((r) => r.id));
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
   return {
-    entries: entries.map((e) => ({ ...e, undoable: canUndo(state, e.patches) })),
+    entries: entries.map((e) => {
+      // A change made on another row (a purchase whose payback came loose) names that row on this one's history.
+      // (Another version of this same row, a payment you added and edited, keeps its own name and isn't named.)
+      const here = state.ledger.rows.find((r) => r.id === rowId)?.name;
+      const other = rowId && e.entityId !== rowId ? state.ledger.rows.find((r) => r.id === e.entityId)?.name : undefined;
+      const on = other !== here ? other : undefined;
+      return { ...e, undoable: canUndo(state, e.patches), ...(on ? { on } : {}) };
+    }),
     here: [...new Set(named)].filter((id) => rows.has(id)),
   };
 });

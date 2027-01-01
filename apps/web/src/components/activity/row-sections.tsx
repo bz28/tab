@@ -204,8 +204,10 @@ export function SharesSection({ view, tab, onChange, back: backTo }: { view: Row
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="text-caption text-muted-foreground">Paid back by</span>
                       {fromView ? (
-                        <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit truncate text-caption font-medium text-link">
-                          {fromView.row.name} · {accountLabel(fromView)} · {formatDay(fromView.date, thisYear, { weekday: true })}
+                        <Link href={`/activity/${encodeURIComponent(fromView.row.id)}`} className="hit block min-w-0 text-caption font-medium text-link">
+                          <span className="block truncate">
+                            {fromView.row.name} · {accountLabel(fromView)} · {formatDay(fromView.date, thisYear, { weekday: true })}
+                          </span>
                         </Link>
                       ) : (
                         <span className="truncate text-caption">A payment</span>
@@ -275,8 +277,8 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
               <li key={settlementKey(s)} data-testid="linked-to" className="flex flex-wrap items-center gap-x-3 py-3">
                 <span className="flex min-w-0 flex-1 flex-col">
                   {target ? (
-                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit truncate font-medium text-link">
-                      {target.name}
+                    <Link href={`/activity/${encodeURIComponent(target.id)}`} className="hit block min-w-0 font-medium text-link">
+                      <span className="block truncate">{target.name}</span>
                     </Link>
                   ) : (
                     <span className="truncate font-medium">{what}</span>

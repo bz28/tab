@@ -143,7 +143,7 @@ test("Z8 making Sam's Venmo Income says what happens to its link first, and does
   await saved(page, "Saved");
   await expect(page.getByRole("radio", { name: "Income" })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("linked-to")).toHaveCount(0);
-  // Nothing flagged as come loose: you said so.
+  // The only link was taken back with its share, so nothing is left to flag.
   await expect(page.getByText(/no longer linked/)).toHaveCount(0);
   expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$60\.00$/)]);
 });
@@ -159,4 +159,42 @@ test("Z9 Keep Sam on it: Income takes only the link off, and Sam owes his share;
   await page.getByTestId("links-off").getByRole("button", { name: "Make it Income: they still owe" }).click();
   await saved(page, "Saved");
   expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$40\.00$/), expect.stringMatching(/Sam Park Owes \$20\.00/)]);
+});
+
+test("Z10 a split, paid-back purchase made a Transfer says first whose shares go and which payback comes loose; the payment's history and the person's page name it", async ({ page, december }, testInfo) => {
+  const tickets = december.rows["tickets"];
+  await open(page, `/activity/${tickets}`);
+  await page.getByRole("radio", { name: "Transfer" }).click();
+  const panel = page.getByTestId("links-off");
+  await expect(panel).toContainText("Making it a transfer means nobody owes you for Ticketmaster: Alex Chen's $70.00 and Sam Park's $70.00 shares go.");
+  await expect(panel).toContainText("What paid them back comes loose, to link again:");
+  await expect(panel).toContainText("Alex Chen · Alex Chen");
+  // Nothing saved yet.
+  await expect(page.getByRole("radio", { name: "Spending" })).toHaveAttribute("aria-checked", "true");
+  await expectFitsWidth(page);
+  await screenshot(page, testInfo, "unlink/retype-purchase");
+  await panel.getByRole("button", { name: "Make it a transfer" }).click();
+  await saved(page, "Saved");
+  await expect(page.getByTestId("history-entry").first()).toContainText("Transfer, Alex Chen's $70.00 link came loose");
+  // Alex's Venmo: its history names Ticketmaster, and the flag says where to link it again.
+  await open(page, `/activity/${december.rows["venmo-alex-tickets"]}`);
+  await expect(page.getByTestId("history-entry").filter({ hasText: "Ticketmaster · Type" })).toContainText("Alex Chen's $70.00 link came loose");
+  // Alex's page says it too, never a quiet "settled".
+  await open(page, `/people/${december.people["alex"]}`);
+  await expect(page.getByTestId("person-loose")).toContainText("Alex Chen's $70.00 payback is no longer linked: the share it paid (Ticketmaster) changed");
+  await expect(page.getByTestId("person-loose").getByRole("link", { name: "Relink it" })).toBeVisible();
+  await screenshot(page, testInfo, "unlink/person-loose");
+});
+
+test("Z11 a linked payback made a Refund asks first, and its answer goes on to the charge", async ({ page }) => {
+  const { pietros, venmo } = await samPaidForPietros(page);
+  await open(page, `/activity/${venmo}`);
+  await page.getByRole("radio", { name: "Refund" }).click();
+  const panel = page.getByTestId("links-off");
+  await expect(panel).toContainText("Making it a refund takes its link off.");
+  await panel.getByRole("button", { name: "Remove Sam from Pietro's Pizzeria, then pick the charge" }).click();
+  await expect(page).toHaveURL(/\/refund\?.*take=shares/);
+  await page.getByTestId("pick-row").filter({ hasText: "Ticketmaster" }).first().click();
+  await saved(page, /Refund of Ticketmaster/);
+  expect(await shares(page, pietros)).toEqual([expect.stringMatching(/You \$60\.00$/)]);
 });

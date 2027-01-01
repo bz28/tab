@@ -32,7 +32,7 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("notMine"), rowId: id, people: z.array(id).max(50) }),
   z.strictObject({ kind: z.literal("addPerson"), rowId: id, person: id }),
   z.strictObject({ kind: z.literal("removePerson"), rowId: id, person: id }),
-  z.strictObject({ kind: z.literal("refund"), rowId: id, of: id }),
+  z.strictObject({ kind: z.literal("refund"), rowId: id, of: id, takeShares: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("carryOver"), fromRowId: id, toRowId: id }),
   z.strictObject({ kind: z.literal("link"), paymentRowId: id, picks: z.array(z.strictObject({ share: shareRef, amount: cents.optional() })).min(1).max(100), sender: id.optional() }),
   z.strictObject({ kind: z.literal("linkToPerson"), paymentRowId: id, person: id, amount: cents.optional() }),

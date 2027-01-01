@@ -2,7 +2,10 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { check, ME, leftOnPayment, openOn, owedToYou } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { personSheet } from "@/lib/labels/sheets";
+
 import { december, type December } from "./test-helpers";
+import { history } from "./write-path";
 
 /**
  * Undoing a link through the write path, against a real Postgres: a share a payback made is recorded on the share
@@ -112,5 +115,64 @@ describe.skipIf(!serverUrl)("Z. Undoing a link", () => {
     state = await d.state();
     expect(state.ledger.labels[pietros]).toEqual(paid.ledger.labels[pietros]);
     expect(state.ledger.settlements).toEqual(paid.ledger.settlements);
+  });
+
+  test("Z10 a split purchase made a Transfer: its history names the link that came loose, the payment's history names the purchase, and the person's page says so", async () => {
+    d = await december(testDb.db);
+    const carota = await d.arrive({ amount: -4500, name: "Via Carota", bankCategory: "FOOD_AND_DRINK", date: "2026-12-20" });
+    const venmo = await d.arrive({ amount: 7000, name: "Sam Park", bankCategory: null, date: "2026-12-22", account: "venmo" });
+    await d.ok({ kind: "splitEven", rowId: carota, people: [ME, d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: carota, person: d.person("sam") } }] });
+    const entry = await d.ok({ kind: "setType", rowId: carota, type: "Transfer" });
+    expect(entry.after).toBe("Transfer, Sam Park's $22.50 link came loose");
+    const state = await d.state();
+    expect(state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(false);
+    expect(state.loose[venmo]).toEqual([{ kind: "link", share: { rowId: carota, person: d.person("sam") }, amount: 2250 }]);
+    // On the payment's history too (the entry touched it), and on Sam's page, with where to link it again.
+    expect((await history(testDb.db, d.userId, venmo)).map((e) => e.id)).toContain(entry.id);
+    const sam = personSheet(state, d.person("sam"));
+    expect(sam?.items.filter((i) => i.kind === "loose")).toEqual([
+      expect.objectContaining({ words: "Sam Park's $22.50 payback is no longer linked: the share it paid (Via Carota) changed", relink: `/activity/${venmo}/link` }),
+    ]);
+    // One Undo puts the split and the link back, and the flag goes.
+    await d.undo(entry.id);
+    const back = await d.state();
+    expect(back.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === venmo)).toBe(true);
+    expect(back.loose[venmo]).toBeUndefined();
+  });
+
+  test("Z10 undoing a split after a payback was linked to it: the payback lets go by the same step, flagged and named, never left on a share that's gone", async () => {
+    d = await december(testDb.db);
+    const carota = await d.arrive({ amount: -4500, name: "Via Carota", bankCategory: "FOOD_AND_DRINK", date: "2026-12-20" });
+    const venmo = await d.arrive({ amount: 2250, name: "Sam Park", bankCategory: null, date: "2026-12-22", account: "venmo" });
+    const split = await d.ok({ kind: "splitEven", rowId: carota, people: [ME, d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: carota, person: d.person("sam") } }] });
+    const undone = await d.undo(split.id);
+    expect(undone.ok).toBe(true);
+    if (!undone.ok) return;
+    expect(undone.entry?.after).toBe("just you, Sam Park's $22.50 link came loose");
+    const state = await d.state();
+    expect(state.ledger.labels[carota]).toBeUndefined();
+    expect(state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === venmo)).toEqual([]);
+    expect(state.loose[venmo]).toEqual([{ kind: "link", share: { rowId: carota, person: d.person("sam") }, amount: 2250 }]);
+    expect(check(state.ledger)).toEqual([]);
+  });
+
+  test("Z11 a linked payback made a Refund: its links come off by the same step as a new type's, and They weren't in these takes the share it made off too", async () => {
+    const { pietros, venmo } = await samPaidForPietros();
+    const charge = await d.arrive({ amount: -9000, name: "Ugg", bankCategory: null, date: "2026-12-15" });
+    const entry = await d.ok({ kind: "refund", rowId: venmo, of: charge, takeShares: true });
+    expect(entry.after).toBe("Refund of Ugg −$90.00, Sam Park taken off Pietro's Pizzeria");
+    const state = await d.state();
+    expect(state.ledger.labels[pietros]?.shares).toEqual([{ person: ME, amount: -6000 }]);
+    expect(state.loose[venmo]).toBeUndefined();
+  });
+
+  test("Z12 a link that comes off any way but Unlink (Make it Income: they still owe) leaves Sam's share simply his: linked again, Unlink asks nothing", async () => {
+    const { pietros, venmo, sam } = await samPaidForPietros();
+    await d.ok({ kind: "setType", rowId: venmo, type: "Income" });
+    expect((await d.state()).ledger.labels[pietros]?.shares[1]).toEqual({ person: d.person("sam"), amount: -2000 });
+    await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: sam }] });
+    expect(await d.refused({ kind: "unlink", paymentRowId: venmo, share: sam, takeShare: true })).toMatch(/wasn't added by this payment/);
   });
 });

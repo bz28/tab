@@ -114,7 +114,8 @@ export const sameScreen = (a: ScreenKey, b: ScreenKey) => keyText(a) === keyText
 export type HistoryAsk = { rowId?: string; about?: "categories"; limit?: number };
 
 /** A change as a history list shows it: with whether Undo would work on it now (the write path's answer, on the server). */
-export type ShownEntry = HistoryEntry & { undoable: boolean };
+/** `on`: the row the change was made on, by name, when it isn't the row whose history this is (a purchase retyped, on its payment's history). */
+export type ShownEntry = HistoryEntry & { undoable: boolean; on?: string };
 
 export interface ShownHistory {
   entries: ShownEntry[];

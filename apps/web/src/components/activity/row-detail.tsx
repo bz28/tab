@@ -10,7 +10,7 @@ import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { RowDraft } from "@/components/activity/row-draft";
 import { LinksSection, PairSection, RowNotice, Section, SharesSection, useRowNotice, type RowNotices } from "@/components/activity/row-sections";
 import { TieCard } from "@/components/activity/tie-card";
-import { LinksOff } from "@/components/links/links-off";
+import { LinksOff, typeEffects } from "@/components/links/links-off";
 import { HistoryList } from "@/components/history-list";
 import { Term } from "@/components/info-tip";
 import { MerchantTile } from "@/components/avatar";
@@ -20,7 +20,7 @@ import { RowBadge } from "@/components/row-badge";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { RowType } from "@tab/ledger";
-import { pairBreaks } from "@/lib/labels/changes";
+import { pairBreaks } from "@/lib/labels/retype";
 import { useTabStore, useTabView } from "@/lib/tab/store";
 import { accountLabel, badgesOf, categoryName, isSaid, rowById, SAID, typesFor, withoutNotice, type Said } from "@/lib/tab/views";
 import { formatDay } from "@/lib/dates";
@@ -103,8 +103,9 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
     if (type === labels.type && type !== "Refund") return;
     // A type its pair can't keep asks first, the write path's own rule (Refund too).
     if (pairBreaks(state, row.id, type)) return setUnpairFor(type);
-    // Money in that stops being a payback loses its links: say which, and what happens to them, before saving.
-    if (type !== "Payback" && type !== "Refund" && state.ledger.settlements.some((s) => s.kind === "link" && s.paymentRowId === row.id)) return setRetypeFor(type);
+    // A type that takes something away (shares that go, paybacks that come loose, a payment's links) says what, first:
+    // worked out by the write path's own planner, so it's exactly what saving does.
+    if (typeEffects(tab, row.id, type)) return setRetypeFor(type);
     // A refund is a refund of a charge: pick which one (picking it again changes the charge).
     if (type === "Refund") return router.push(refundHref);
     void change({ kind: "setType", rowId: row.id, type });
@@ -194,11 +195,13 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
         {retypeFor ? (
           <LinksOff
             tab={tab}
-            paymentRowId={row.id}
+            rowId={row.id}
             type={retypeFor}
             onPick={(takeShares) => {
               setRetypeFor(null);
-              void change({ kind: "setType", rowId: row.id, type: retypeFor, ...(takeShares ? { takeShares: true } : {}) });
+              // A refund goes on to pick its charge, carrying the answer; any other type saves here, in one change.
+              if (retypeFor === "Refund") router.push(`${refundHref}${takeShares ? "&take=shares" : ""}`);
+              else void change({ kind: "setType", rowId: row.id, type: retypeFor, ...(takeShares ? { takeShares: true } : {}) });
             }}
             onCancel={() => setRetypeFor(null)}
           />

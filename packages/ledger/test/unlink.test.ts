@@ -17,6 +17,7 @@ import {
   totals,
   unlink,
   UTC,
+  withoutStaleMarks,
   type Ledger,
 } from "../src";
 import { labelsOf, ledgerOf, must, row } from "./helpers";
@@ -144,5 +145,14 @@ describe("Z. Undoing a link", () => {
         expect(check(back)).toEqual([]);
       }),
     );
+  });
+
+  test("Z12 a mark holds only while its link does: any way the link goes, the share is simply theirs", () => {
+    const paid = samPaysFor(pietros());
+    // The link dropped some other way than unlink (a new type, a refund): the mark goes with it.
+    const dropped = withoutStaleMarks({ ...paid, settlements: [] });
+    expect(labelsOf(dropped, "pietros").shares.find((s) => s.person === "sam")).toEqual({ person: "sam", amount: -2000 });
+    // While the link is there, nothing changes (the same ledger back).
+    expect(withoutStaleMarks(paid)).toBe(paid);
   });
 });
