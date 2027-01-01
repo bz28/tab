@@ -55,6 +55,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [Review cards, faster](2026-12-31_review_cards_faster.md) | A pre-tick needs more than half of your answered rows at that place ("3 of 4 times"); the category search picks the highlighted match on Enter and creates only when nothing matches, likely ones first; "No category · pick one" and "Still no category"; a tie before the payments it's about |
 | [Property tests are awaited](2026-12-31_property_tests_awaited.md) | Every `fc.assert` is awaited; type-aware lint refuses any floating promise, in source and tests |
 | [Periods around today](2026-12-31_periods_around_today.md) | Switching Week, Month, Quarter or Year lands around the day in view closest to today: Week from this month is this week |
+| [Accounts by bank login](2026-12-31_accounts_by_login.md) | Accounts shows each bank login once, under its bank's name, with one state and one action over its accounts; Sync now's words come from that same state |
 
 ## Adding a decision
 
