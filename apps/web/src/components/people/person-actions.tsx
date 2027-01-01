@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createContext, useContext, useMemo, useState } from "react";
 
 import { Money } from "@/components/money";
-import { Sheet } from "@/components/sheet";
+import { inputClass, Sheet } from "@/components/sheet";
 import { AmountInput, Segments } from "@/components/sheets/parts";
 import { SaveNotice, useSave } from "@/components/sheets/use-change";
 import { Button } from "@/components/ui/button";
@@ -253,8 +253,6 @@ export function EditPayment({ payment }: { payment: NonNullable<Editing> }) {
 
 type Run = (change: Change, words: string, then?: (entryId: string | null) => void) => Promise<unknown>;
 
-const field = "tap h-11 w-full rounded-lg border border-input bg-card px-3 outline-none focus:border-primary focus:ring-[3px] focus:ring-ring";
-
 /** Link a transaction · Cash · Other: exactly these three. */
 function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing: Editing; busy: boolean; run: Run }) {
   const thisYear = useThisYear();
@@ -445,7 +443,7 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                 value={date}
                 max={facts.today}
                 onChange={(e) => setDate(e.target.value)}
-                className={cn(field, "text-foreground")}
+                className={cn(inputClass, "text-foreground")}
               />
             </label>
           </div>
@@ -458,13 +456,13 @@ function PaidMeBack({ facts, editing, busy, run }: { facts: PersonFacts; editing
                 maxLength={40}
                 placeholder="Apple Cash, a check…"
                 onChange={(e) => setHow(e.target.value)}
-                className={cn(field, "text-foreground")}
+                className={cn(inputClass, "text-foreground")}
               />
             </label>
           )}
           <label className="flex flex-col gap-1.5 text-caption text-muted-foreground">
             Note (optional)
-            <input aria-label="Note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={cn(field, "text-foreground")} />
+            <input aria-label="Note" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} className={cn(inputClass, "text-foreground")} />
           </label>
           {coverable.length > 0 && (
             <fieldset className="flex flex-col gap-1">
@@ -583,7 +581,7 @@ function Rename({ facts, busy, run }: { facts: PersonFacts; busy: boolean; run: 
         void run({ kind: "renamePerson", id: facts.person, name }, `Renamed ${facts.name} to ${name.trim()}`);
       }}
     >
-      <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={cn(field, "text-foreground")} />
+      <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} className={cn(inputClass, "text-foreground")} />
       <Button type="submit" disabled={busy}>
         Save
       </Button>

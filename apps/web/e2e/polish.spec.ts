@@ -88,8 +88,34 @@ function roomAboveBars(page: Page) {
   });
 }
 
+/**
+ * Big amounts whose drawn glyphs (the serif "$" reaches well above its digits) leave their own line box, so they paint
+ * over the tile, avatar or line above or below them. Measured from the font itself: where the browser puts the
+ * baseline in the line box, and how far the text's ink reaches above and below it.
+ */
+function heroInkOutside(page: Page) {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    return Array.from(document.querySelectorAll<HTMLElement>('.hero[data-slot="money"]'))
+      .filter((el) => el.getBoundingClientRect().height > 0)
+      .flatMap((el) => {
+        const style = getComputedStyle(el);
+        ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const m = ctx.measureText(el.innerText);
+        const content = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
+        const line = style.lineHeight === "normal" ? content : parseFloat(style.lineHeight);
+        const baseline = (line - content) / 2 + m.fontBoundingBoxAscent;
+        const height = el.getBoundingClientRect().height;
+        const above = m.actualBoundingBoxAscent - baseline;
+        const below = baseline + m.actualBoundingBoxDescent - height;
+        return above > 0.5 || below > 0.5 ? [`${el.innerText}: ${Math.round(above)}px above, ${Math.round(below)}px below its line`] : [];
+      });
+  });
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`J8 every screen fits, ends above the bottom bar, and (on a phone) every tap target is 44px, ${colorScheme}`, async ({ page, december }, testInfo) => {
+  test(`J8 every screen fits, ends above the bottom bar, draws big amounts inside their line, and (on a phone) every tap target is 44px, ${colorScheme}`, async ({ page, december }, testInfo) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ colorScheme });
     for (const [name, path] of screens(december)) {
@@ -100,6 +126,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectOneMoneyFormat(page);
       if (isPhone(testInfo)) expect(await smallTargets(page), `${name}: controls under 44px`).toEqual([]);
       expect(await roomAboveBars(page), `${name}: content hidden under the bottom bars`).toBeGreaterThanOrEqual(0);
+      expect(await heroInkOutside(page), `${name}: big amounts drawn over what's beside them`).toEqual([]);
     }
   });
 }
@@ -119,4 +146,33 @@ test("J8 long names truncate or wrap without pushing anything off the screen", a
   await page.goto(`/people/${d.people["alex"]}`);
   await expect(page.getByRole("heading", { level: 1, name: long })).toBeVisible();
   expect(december.people["alex"], "a fresh December, not the one the test started with").not.toBe(d.people["alex"]);
+});
+
+/** The two boxes side by side in a form: the same height and top, so their labels sit on one line. */
+async function expectSideBySide(page: Page, form: string, first: string, second: string) {
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel(second, { exact: true })).toBeVisible();
+  // Both measured at once, once the sheet has finished sliding in. The amount's box is the bordered frame around its
+  // input (the "$" sits inside it), the date's the input itself.
+  const [a, b] = await dialog.evaluate(async (sheet, labels) => {
+    await Promise.all(sheet.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    return labels.map((label) => {
+      const input = sheet.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
+      const box = (label === "Amount" ? input.parentElement! : input).getBoundingClientRect();
+      return { top: Math.round(box.top), height: Math.round(box.height) };
+    });
+  }, [first, second]);
+  expect(a, `${form}: ${first} and ${second} line up`).toEqual(b);
+}
+
+test("J8 Amount and Date sit on one line, in Add a payment and in Paid me back's Cash", async ({ page, december }) => {
+  await page.goto("/activity");
+  await page.getByTestId("add-row").click();
+  await expect(page.getByRole("dialog", { name: "Add a payment" })).toBeVisible();
+  await expectSideBySide(page, "Add a payment", "Amount", "Date");
+
+  await page.goto(`/people/${december.people["alex"]}`);
+  await page.getByRole("button", { name: "Paid me back" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Cash" }).click();
+  await expectSideBySide(page, "Cash", "Amount", "Date");
 });

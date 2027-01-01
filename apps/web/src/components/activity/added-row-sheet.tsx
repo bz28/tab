@@ -86,7 +86,6 @@ export function AddedRowSheet({
     if (result.entry && !editing) router.push(addedRowHref(result.entry.entityId, result.entry.id, "added"));
   };
 
-  const field = cn(inputClass, "h-11");
   return (
     <Sheet
       open={open}
@@ -122,7 +121,7 @@ export function AddedRowSheet({
           </label>
           <label className="flex min-w-36 flex-1 flex-col gap-1.5 text-caption font-medium text-muted-foreground">
             Date
-            <input type="date" aria-label="Date" value={date} max={day} required onChange={(e) => setDate(e.target.value)} className={cn(field, "text-foreground")} />
+            <input type="date" aria-label="Date" value={date} max={day} required onChange={(e) => setDate(e.target.value)} className={cn(inputClass, "text-foreground")} />
           </label>
         </div>
         <label className="flex flex-col gap-1.5 text-caption font-medium text-muted-foreground">
@@ -133,7 +132,7 @@ export function AddedRowSheet({
             maxLength={60}
             placeholder={out ? "Dinner at Lupa" : "Sold my old bike"}
             onChange={(e) => setName(e.target.value)}
-            className={cn(field, "text-foreground")}
+            className={cn(inputClass, "text-foreground")}
           />
         </label>
         <div className="flex flex-col gap-1.5">
@@ -154,7 +153,7 @@ export function AddedRowSheet({
               maxLength={40}
               placeholder="Apple Cash, a check…"
               onChange={(e) => setHow(e.target.value)}
-              className={cn(field, "text-foreground")}
+              className={cn(inputClass, "text-foreground")}
             />
           )}
         </div>
