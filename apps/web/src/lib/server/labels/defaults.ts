@@ -1,7 +1,9 @@
 import "server-only";
 
 import { type Db, schema as s, type UserTx, withUser } from "@tab/db";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+
+import { remapOnly, REMAP_KINDS, type LabelsEvent } from "@/lib/labels/remap-only";
 
 import { changeIn } from "./write-path";
 
@@ -46,4 +48,46 @@ export async function unmapArchived(tx: UserTx, userId: string): Promise<number>
     if (result.ok && result.entry) moved++;
   }
   return moved;
+}
+
+/**
+ * Remaps, archives and merges once wrote labels on rows you never labeled, to keep their category; that froze the
+ * type they had then and made them look changed by you. They write none now (`landed`). Here, rows whose labels your
+ * history shows only a remap, an archive or a merge ever set (`remapOnly`) go back to as is, in the same category,
+ * through the write path as the sync, with history, in one entry (one Undo), before the sync's new rows arrive.
+ * Labels anyone else set or touched stay exactly as they are. Reads only when a remap ever wrote labels; does nothing
+ * once none is left.
+ */
+export async function backToAsIs(tx: UserTx, userId: string): Promise<number> {
+  const kinds = sql.join([...REMAP_KINDS].map((k) => sql`${k}`), sql`, `);
+  // Only while a remap that wrote labels is newer than the last time this put rows back: remaps write none now.
+  const [due] = await tx.execute<{ due: boolean }>(sql`
+    select coalesce(max(e.created_at) filter (where e.entity in (${kinds}) and e.after @> '[{"slot":{"k":"labels"}}]'::jsonb)
+      > coalesce(max(e.created_at) filter (where e.entity = 'backToAsIs'), '-infinity'), false) as due
+    from label_events e where e.user_id = ${userId}`);
+  if (!due?.due) return 0;
+  const touched = await tx.execute<{ id: string; kind: string; undoes: string | null; row_id: string; had: boolean; has: boolean }>(sql`
+    select e.id::text as id, e.entity as kind, e.undoes_id::text as undoes, b.elem->'slot'->>'rowId' as row_id,
+      b.elem ? 'value' as had, coalesce(e.after->(b.n::int - 1) ? 'value', false) as has
+    from label_events e, jsonb_array_elements(coalesce(e.before, '[]'::jsonb)) with ordinality as b(elem, n)
+    where e.user_id = ${userId} and b.elem->'slot'->>'k' = 'labels'
+    order by e.created_at, e.id, b.n`);
+  const events: LabelsEvent[] = [];
+  for (const t of touched) {
+    const last = events.at(-1);
+    const event = last?.id === t.id ? last : { id: t.id, kind: t.kind, undoes: t.undoes, rows: [] };
+    if (event !== last) events.push(event);
+    event.rows.push({ rowId: t.row_id, had: t.had, has: t.has });
+  }
+  const candidates = [...remapOnly(events)];
+  // Of those, the rows that still have labels (the rest are as is already).
+  const labeled = candidates.length
+    ? await tx
+        .select({ id: s.labels.transactionId })
+        .from(s.labels)
+        .where(and(eq(s.labels.userId, userId), isNotNull(s.labels.type), inArray(s.labels.transactionId, candidates)))
+    : [];
+  if (labeled.length === 0) return 0;
+  const result = await changeIn(tx, userId, "sync", { kind: "backToAsIs", rowIds: labeled.map((l) => l.id) });
+  return result.ok && result.entry ? result.entry.rows.length : 0;
 }

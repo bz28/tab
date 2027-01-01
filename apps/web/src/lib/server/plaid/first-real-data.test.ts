@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { ME, type RowType } from "@tab/ledger";
 
 import { addDefaultCategories } from "@/lib/server/labels/defaults";
+import { writeOldRemap } from "@/lib/server/labels/test-helpers";
 import { readTab } from "@/lib/server/labels/read";
 import { change, history, undo } from "@/lib/server/labels/write-path";
 import { FakeBank, plaidTxn } from "@/test/fake-plaid";
@@ -202,8 +203,23 @@ describe.skipIf(!serverUrl)("first real data", () => {
       expect((await view()).toReview).not.toContain(pay);
       const bills = (await view()).state.categories.find((c) => c.name === "Bills & utilities")!.id;
       await ok({ kind: "mapBankCategory", name: "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT", categoryId: bills });
-      expect((await byName("Payment to Chase card ending in 8811 12/16")).asIs).toBe(false);
+      // The remap keeps it where it landed without labels of yours: it's still as is, a Transfer by the bank's words (P43).
+      expect((await byName("Payment to Chase card ending in 8811 12/16")).asIs).toBe(true);
+      expect(await typeOf("Payment to Chase card ending in 8811 12/16")).toBe("Transfer");
       expect((await view()).toReview).not.toContain(pay);
+    });
+
+    test("P47 the next sync puts a card payment an older remap froze as Spending back to a Transfer, in the same category", async () => {
+      bank.add(...month());
+      await sync();
+      const pay = (await byName("Payment to Chase card ending in 8811 11/10")).row.id;
+      const bills = (await view()).state.categories.find((c) => c.name === "Bills & utilities")!.id;
+      await writeOldRemap(db, userId, pay, "Spending", bills);
+      expect(await typeOf("Payment to Chase card ending in 8811 11/10")).toBe("Spending");
+      await sync();
+      const after = await byName("Payment to Chase card ending in 8811 11/10");
+      expect(after.asIs).toBe(true);
+      expect(after.labels).toMatchObject({ type: "Transfer", categoryId: bills });
     });
 
     test("L4 card payments and a move to savings are Transfers; Zelles to people and the car loan stay as they are", async () => {
