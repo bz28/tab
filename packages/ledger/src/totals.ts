@@ -1,6 +1,6 @@
 import { countsInSpend } from "./added";
 import { purchaseDate, type TimeZone } from "./dates";
-import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refKey, refPerson } from "./ledger";
+import { allRefs, effectiveLabels, indexLedger, type LedgerIndex, owedOn, refKey, refPerson, settlementCounts } from "./ledger";
 import { leftOnPayment } from "./links";
 import { sum } from "./money";
 import { ME, type CategoryId, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId } from "./types";
@@ -134,7 +134,7 @@ export function totals(ledger: Ledger, range: Range): Totals {
 /**
  * One person's card, all time:
  * - paidFor: their shares you paid (less refunds) plus any starting balance, less what you put on you.
- * - paidBack: linked to their shares (whoever sent it) or paid in cash.
+ * - paidBack: linked to their shares (whoever sent it) or paid in cash, while it counts (`settlementCounts`).
  * - onMe: shown for interest; already in your spend, not in paidFor.
  * - owesYou: paidFor − paidBack, a balance as of today.
  */
@@ -149,7 +149,9 @@ export interface PersonCard {
 export function personCard(ledger: Ledger, person: PersonId, at: LedgerIndex = indexLedger(ledger)): PersonCard {
   const refs = allRefs(ledger).filter((ref) => refPerson(ledger, ref) === person);
   const theirs = new Set(refs.map(refKey));
-  const settled = (kind: "link" | "cash" | "onMe") => sum(ledger.settlements.filter((s) => s.kind === kind && theirs.has(refKey(s.share))).map((s) => s.amount));
+  // Only what counts (`settlementCounts`): a payback through a row the bank dropped pays nothing back.
+  const counting = ledger.settlements.filter((s) => theirs.has(refKey(s.share)) && settlementCounts(s, at.row));
+  const settled = (kind: "link" | "cash" | "onMe") => sum(counting.filter((s) => s.kind === kind).map((s) => s.amount));
   const onMe = settled("onMe");
   const paidFor = sum(refs.map((ref) => owedOn(ledger, ref, at))) - onMe;
   const paidBack = settled("link") + settled("cash");
