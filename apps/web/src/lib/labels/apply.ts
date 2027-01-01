@@ -397,11 +397,12 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
 
 
 /**
- * What an undo let go of goes after its "what" ("Undid: Split · Sam Park's $22.50 link came loose"), never into the
- * change's own words: "what" is only ever Tab's words, so it can be read back exactly, where a change's words can
- * hold anything you typed (a note, a name).
+ * What an undo let go of goes after its "what" ("Undid: Split — Sam Park's $22.50 link came loose"), never into the
+ * change's own words, which can hold anything you typed (a note, a name). A "what" is only ever Tab's words, a unit's
+ * several joined with " · " ("Split · Category"), and never holds this mark, so an undo reads the change's "what" back
+ * exactly: everything before it.
  */
-const LET_GO = " · ";
+const LET_GO = " — ";
 
 /**
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
@@ -429,7 +430,8 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   // an undo is the change again, in the same words. What this undo lets go of is its own, after its "what" (`LET_GO`);
   // what an earlier undo let go of stays with that one.
   const undid = entry.what.startsWith("Undid: ");
-  const base = (undid ? entry.what.slice("Undid: ".length) : entry.what).split(LET_GO)[0] ?? entry.what;
+  const own = entry.what.includes(LET_GO) ? entry.what.slice(0, entry.what.indexOf(LET_GO)) : entry.what;
+  const base = undid ? own.slice("Undid: ".length) : own;
   const lost = looseSaid(next, gone.loose).replace(/^, /, "");
   const what = `${undid ? base : `Undid: ${base}`}${lost ? `${LET_GO}${lost}` : ""}`;
   return {

@@ -4,6 +4,8 @@ import { ME } from "@tab/ledger";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
+import { applyUnit, undoEntry } from "@/lib/labels/apply";
+
 import { december, type December } from "./test-helpers";
 
 /**
@@ -303,6 +305,17 @@ describe.skipIf(!serverUrl)("the write path", () => {
       if (!redoNote.ok || !redoNote.entry) throw new Error("redo refused");
       expect(undoNote.entry).toMatchObject({ what: "Undid: Note", after: words });
       expect(redoNote.entry).toMatchObject({ what: "Note", before: note.before, after: words });
+      // A card's answer and its category saved together are one entry, "Split · Category": its undo keeps the whole
+      // "what", and undoing that is the same "what" again.
+      const ctx = { who: "user" as const, at: "2026-12-30T16:00:00.000Z", newId: () => crypto.randomUUID() };
+      const saved = applyUnit(await d.state(), [{ kind: "splitEven", rowId: d.row("whole-foods"), people: [ME, d.person("sam")] }, { kind: "setCategory", rowId: d.row("whole-foods"), categoryId: d.category("bars") }], ctx);
+      if (!saved.ok || !saved.entry) throw new Error("unit refused");
+      expect(saved.entry.what).toContain(" · ");
+      const undoUnit = undoEntry(saved.state, saved.entry);
+      if (!undoUnit.ok || !undoUnit.entry) throw new Error("undo refused");
+      expect(undoUnit.entry).toMatchObject({ what: `Undid: ${saved.entry.what}`, before: saved.entry.before, after: saved.entry.after });
+      const redoUnit = undoEntry(undoUnit.state, undoUnit.entry);
+      expect(redoUnit.ok && redoUnit.entry?.what).toBe(saved.entry.what);
     });
 
     test("G5 archive a category: stays on old rows, gone from the picker", async () => {
