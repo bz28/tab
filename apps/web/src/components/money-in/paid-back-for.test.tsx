@@ -32,7 +32,7 @@ test("R11 the paid-back-for list says you edited it only when you do: never for 
           onAsked={onAsked}
           onEdit={onEdit}
           inQueue
-          initial={{ picked: [{ id: "wf", text: "20.00" }], leaveRest: false }}
+          initial={{ picked: [{ id: "wf", text: "20.00" }] }}
         />
         </TodayProvider>
       </StrictMode>,
@@ -95,7 +95,7 @@ test("X1 no one said yet: no purchase list at all, and nothing it could save; it
   );
   expect(el.querySelector('[data-testid="purchase"]')).toBeNull();
   expect(el.textContent).not.toContain("pay you back for");
-  expect(onAsked.mock.calls.at(-1)?.[0]).toEqual({ problem: "Who is this? Pick who sent it first" });
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ problem: "Who is this? Pick who sent it first", picked: false });
   await act(async () => root.unmount());
   el.remove();
 });
@@ -141,7 +141,7 @@ test("X2 a sender's open shares come newest first, none ticked; every purchase a
           people={[{ id: "alex", name: "Alex Chen" }]}
           onAsked={vi.fn()}
           inQueue
-          initial={{ picked: [{ id: "s30", text: "10.00" }], leaveRest: true }}
+          initial={{ picked: [{ id: "s30", text: "10.00" }] }}
         />
       </TodayProvider>,
     ),
@@ -207,7 +207,7 @@ test("X2 Show N more says exactly what the next page adds: picks always show and
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 1000, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p30", text: "10.00" }] }} />
       </TodayProvider>,
     ),
   );
@@ -234,7 +234,7 @@ test("X2 a whole page of picks never hides the rest: 25 drafted picks at 26-50 s
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked, leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 2500, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked }} />
       </TodayProvider>,
     ),
   );
@@ -284,7 +284,7 @@ test("X2 unticking a pick past the first page keeps its line, unticked, where it
   await act(async () =>
     root.render(
       <TodayProvider today="2026-12-31">
-        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }], leaveRest: false }} />
+        <PaidBackFor payment={{ id: "p", name: "Sam Park", left: 100, date: "2026-12-31" }} sender={{ person: "sam" }} purchases={all} balances={[]} people={[{ id: "sam", name: "Sam Park" }]} onAsked={vi.fn()} inQueue initial={{ picked: [{ id: "p40", text: "1.00" }] }} />
       </TodayProvider>,
     ),
   );
@@ -379,6 +379,9 @@ test("X7 with nothing open from before Tab, 'What Sean owed before Tab' is a lin
   expect(onAsked).toHaveBeenLastCalledWith({
     change: { kind: "paidBackFor", paymentRowId: "p", from: { name: "Sean Diaz" }, picks: [{ beforeTab: true, amount: 4700 }] },
     words: "Sean paid you back $47.00 for what Sean owed before Tab",
+    picked: true,
+    short: 0,
+    paysOwed: 0,
   });
   // Sam has $20.00 open from before Tab: that's the line, no second one.
   await act(async () =>
@@ -393,3 +396,73 @@ test("X7 with nothing open from before Tab, 'What Sean owed before Tab' is a lin
   await act(async () => root.unmount());
   el.remove();
 });
+
+test("AA7 more on a purchase than the write path takes is said by the button before Save, and the picks' 'Pays it off' shows on what they owe", async () => {
+  const onAsked = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // Alex owes $40.00 on Los Tacos; Whole Foods is all yours ($86.40). $150.00 came in.
+  const tacos = { ...purchase("lt", "Los Tacos No. 1"), amount: 12000, yours: 8000, owedBy: { alex: 4000 } };
+  const render = (picked: { id: string; text: string | null }[]) =>
+    act(async () =>
+      root.render(
+        <TodayProvider today="2026-12-31">
+          <PaidBackFor
+            key={JSON.stringify(picked)}
+            payment={{ id: "p", name: "Alex Chen", left: 15000, date: "2026-12-31" }}
+            sender={{ person: "alex" }}
+            purchases={[purchase("wf", "Whole Foods"), tacos]}
+            balances={[]}
+            people={[{ id: "alex", name: "Alex Chen" }]}
+            onAsked={onAsked}
+            inQueue
+            initial={{ picked }}
+          />
+        </TodayProvider>,
+      ),
+    );
+  await render([{ id: "lt", text: null }, { id: "wf", text: "109.45" }]);
+  // $109.45 on Whole Foods is $23.05 more than your part of it: the write path would refuse it, so it's said now.
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ problem: "That's $23.05 more than your part of Whole Foods", picked: true });
+  const line = [...el.querySelectorAll('[data-testid="purchase"]')].find((li) => li.textContent?.includes("Los Tacos"));
+  expect(line?.querySelector('[data-testid="pays"]')?.textContent).toBe("Pays it off");
+  // Within your part: it saves, leaving the rest, and what it takes off what Alex owes is the $40.00 open on Los Tacos.
+  await render([{ id: "lt", text: "30.00" }, { id: "wf", text: "86.40" }]);
+  expect(onAsked.mock.calls.at(-1)?.[0]).toMatchObject({ picked: true, short: 3360, paysOwed: 3000, change: { kind: "paidBackFor", leaveRest: true, restIsIncome: false } });
+  const part = [...el.querySelectorAll('[data-testid="purchase"]')].find((li) => li.textContent?.includes("Los Tacos"));
+  expect(part?.querySelector('[data-testid="pays"]')?.textContent).toBe("Pays $30.00 of $40.00");
+  await act(async () => root.unmount());
+  el.remove();
+});
+
+test("AA7 on a purchase with a refund, more than what the sender owes on it is said before Save, as the write path would refuse it", async () => {
+  const onAsked = vi.fn();
+  const el = document.createElement("div");
+  document.body.append(el);
+  const root = createRoot(el);
+  // Alex owes $20.00 on Carbone, which has a refund; your part is $40.00. $50.00 came in; $30.00 typed on it.
+  const carbone = { ...purchase("cb", "Carbone"), amount: 6000, yours: 4000, owedBy: { alex: 2000 }, refunded: true };
+  await act(async () =>
+    root.render(
+      <TodayProvider today="2026-12-31">
+        <PaidBackFor
+          payment={{ id: "p", name: "Alex Chen", left: 5000, date: "2026-12-31" }}
+          sender={{ person: "alex" }}
+          purchases={[carbone]}
+          balances={[]}
+          people={[{ id: "alex", name: "Alex Chen" }]}
+          onAsked={onAsked}
+          inQueue
+          initial={{ picked: [{ id: "cb", text: "30.00" }] }}
+        />
+      </TodayProvider>,
+    ),
+  );
+  const last = onAsked.mock.calls.at(-1)?.[0];
+  expect(last).toMatchObject({ problem: "That's $10.00 more than Alex owes on Carbone: it has a refund, so a bigger share is set on its own screen", picked: true });
+  expect(last).not.toHaveProperty("change");
+  await act(async () => root.unmount());
+  el.remove();
+});
+

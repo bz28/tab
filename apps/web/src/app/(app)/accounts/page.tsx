@@ -1,5 +1,5 @@
 import { Screen } from "@/components/app-shell/screen";
-import { ChevronRight, Tags } from "lucide-react";
+import { ChevronRight, ListChecks, Tags } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -31,6 +31,20 @@ export default async function AccountsPage() {
           <span className="flex flex-1 flex-col">
             <span className="font-medium">Categories</span>
             <span className="text-caption text-muted-foreground">Rename, merge and archive</span>
+          </span>
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        </Link>
+
+        <Link
+          href="/accounts/rules"
+          className="flex items-center gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-accent"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary">
+            <ListChecks className="size-[18px]" aria-hidden />
+          </span>
+          <span className="flex flex-1 flex-col">
+            <span className="font-medium">Rules</span>
+            <span className="text-caption text-muted-foreground">A type or category for every payment with one payee</span>
           </span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
         </Link>

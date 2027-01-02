@@ -1,10 +1,10 @@
 import "server-only";
 
 import { schema as s, type UserTx } from "@tab/db";
-import { ME, type Labels, type SenderName, type StartingBalance } from "@tab/ledger";
+import { ME, nameKey, type Labels, type PayeeRule, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairKept, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
+import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairedOver, type PairKept, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -45,6 +45,16 @@ async function writeLanded({ tx, userId }: Ctx, patches: Patch[]) {
       target: [s.labels.userId, s.labels.transactionId],
       set: { landedKept: sql`excluded.landed_kept`, landedCategoryId: sql`excluded.landed_category_id`, updatedAt: sql`excluded.updated_at` },
     });
+}
+
+/** What pairs put on their rows (`pairedOver`), every patch of a change at once (a sync pairs a year of Venmo): one upsert, that column only. */
+async function writePairedOver({ tx, userId }: Ctx, patches: Patch[]) {
+  const values = patches.flatMap((p) => (p.slot.k === "pairedOver" ? [{ userId, transactionId: p.slot.rowId, pairedOver: (p.after as PairedOver | undefined) ?? null, updatedAt: new Date() }] : []));
+  if (values.length === 0) return;
+  await tx
+    .insert(s.labels)
+    .values(values)
+    .onConflictDoUpdate({ target: [s.labels.userId, s.labels.transactionId], set: { pairedOver: sql`excluded.paired_over`, updatedAt: sql`excluded.updated_at` } });
 }
 
 /**
@@ -223,6 +233,20 @@ async function writeCashPayment({ tx, userId }: Ctx, c: CashPayment) {
   await tx.insert(s.cashPayments).values({ id: c.id, userId, ...values }).onConflictDoUpdate({ target: s.cashPayments.id, set: values });
 }
 
+async function writeRule({ tx, userId }: Ctx, r: PayeeRule) {
+  const values = {
+    payeeName: r.payee.name,
+    payeeKey: nameKey(r.payee.name),
+    payeeVia: r.payee.via,
+    payeeDirection: r.payee.direction,
+    accountId: r.accountId,
+    type: r.type ? fromRowType(r.type) : null,
+    setsCategory: r.categoryId !== undefined,
+    categoryId: r.categoryId ?? null,
+  };
+  await tx.insert(s.payeeRules).values({ id: r.id, userId, ...values }).onConflictDoUpdate({ target: s.payeeRules.id, set: values });
+}
+
 async function writeStartingBalance({ tx, userId }: Ctx, b: StartingBalance) {
   const values = { personId: b.person, amountCents: b.amount, currency: "USD", asOf: b.date };
   await tx.insert(s.startingBalances).values({ id: b.id, userId, ...values }).onConflictDoUpdate({ target: s.startingBalances.id, set: values });
@@ -332,6 +356,9 @@ async function writeOne(ctx: Ctx, p: Patch) {
     case "cashPayment":
       if (p.after === undefined) return tx.delete(s.cashPayments).where(and(eq(s.cashPayments.userId, userId), eq(s.cashPayments.id, slot.id)));
       return writeCashPayment(ctx, p.after as CashPayment);
+    case "rule":
+      if (p.after === undefined) return tx.delete(s.payeeRules).where(and(eq(s.payeeRules.userId, userId), eq(s.payeeRules.id, slot.id)));
+      return writeRule(ctx, p.after as PayeeRule);
     case "settlement":
       if (p.after !== undefined) return putSettlement(ctx, slot, p.after as SettlementValue);
       return;
@@ -366,7 +393,8 @@ export async function persist(tx: UserTx, userId: string, who: Who, patches: Pat
   );
   await writePairs(ctx, rest.filter((p) => p.slot.k === "pair"));
   await writeLanded(ctx, rest.filter((p) => p.slot.k === "landed"));
-  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "landed") await writeOne(ctx, p);
+  await writePairedOver(ctx, rest.filter((p) => p.slot.k === "pairedOver"));
+  for (const p of rest) if (p.slot.k !== "labels" && p.slot.k !== "pair" && p.slot.k !== "landed" && p.slot.k !== "pairedOver") await writeOne(ctx, p);
   for (const p of settlements) await writeOne(ctx, p);
   // Removed last, children first: a category under another goes before its parent (undoing Tab's starting categories removes both).
   const removed = things.filter(removesThing);

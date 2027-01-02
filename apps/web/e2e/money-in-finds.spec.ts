@@ -24,7 +24,7 @@ async function withSean(page: Page, email: string): Promise<DecemberIds> {
   return JSON.parse(stdout) as DecemberIds;
 }
 
-test("X6 nothing picked says so right at the button; Leave it unlinked · Next keeps all of it left", async ({ page, workerEmail }, testInfo) => {
+test("X6 AA1 nothing picked says so right at the button; money left can't be waved through: it stays in To review until linked or kept", async ({ page, workerEmail }, testInfo) => {
   const ids = await withSean(page, workerEmail);
   const sean = ids.rows["venmo-sean-47"] ?? "";
   await open(page, `/review?row=${sean}`);
@@ -38,10 +38,10 @@ test("X6 nothing picked says so right at the button; Leave it unlinked · Next k
   await expect(main(page)).toBeInViewport();
   await expect(page.getByTestId("save-all")).toHaveCount(0);
   await screenshot(page, testInfo, "money-in-nothing-picked", { fullPage: false });
-  // Not sure yet: leave it, and the next card shows; it waits with all $47.00 left.
-  await page.getByTestId("leave-unlinked").click();
+  // Not sure yet: there's no "leave it unlinked" (it would close nothing); Skip moves on, and it waits with all $47.00 left.
+  await expect(page.getByTestId("leave-unlinked")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Skip/ }).click();
   await expect(page.getByTestId("card-slot")).not.toHaveAttribute("data-row-id", sean);
-  expect(await confirmDrafts(page)).toContainEqual(expect.stringMatching(/Sean Diaz \+\$47\.00 · Dec 28 → left unlinked · \$47\.00 left/));
   await open(page, `/activity/${sean}`);
   await expect(page.getByRole("main")).toContainText("$47.00 left");
 });
@@ -54,7 +54,7 @@ test("X7 What Sean owed before Tab: ticked on the card, it takes what's left; sa
   await expect(before).toContainText("What Sean owed before Tab");
   await before.getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for What Sean owed before Tab")).toHaveValue("47.00");
-  await expect(page.getByTestId("adds-up")).toHaveText("Adds up to $47.00 ✓");
+  await expect(page.getByTestId("link-left")).toHaveText("Sean paid you back $47.00 for what Sean owed before Tab");
   await expectFitsWidth(page);
   await screenshot(page, testInfo, "money-in-before-tab");
   await main(page).click();
@@ -79,7 +79,6 @@ test("X9 Paid me back · Link a transaction: Sam's own payments first (his name,
   await whoIs(page).getByRole("checkbox", { name: "Sam Park", exact: true }).click();
   await page.getByTestId("purchase").filter({ hasText: "Ticketmaster" }).getByRole("checkbox").click();
   await page.getByLabel("Amount for Ticketmaster").fill("10");
-  await page.getByText(/^Leave the \$20\.00 on the payment/).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("status").filter({ hasText: /paid you back/ }).waitFor();
   await open(page, `/people/${december.people["sam"]}`);

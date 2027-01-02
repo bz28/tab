@@ -75,6 +75,7 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
       pairs: { chase: "venmo" },
       apart: {},
       pairKept: {},
+      pairedOver: {},
       ties: {},
       loose: {},
       settledAt: {},

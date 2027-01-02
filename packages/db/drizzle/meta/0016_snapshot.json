@@ -1,5 +1,5 @@
 {
-  "id": "00d45d5e-974a-46f5-a94b-df9be7b930c9",
+  "id": "a225d8a0-edd4-4e45-8dd2-145f163b54ee",
   "prevId": "78bef7b5-1b8b-42ad-bad0-1b98ee9bd17d",
   "version": "7",
   "dialect": "postgresql",
@@ -734,6 +734,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "paired_over": {
+          "name": "paired_over",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "landed_kept": {
           "name": "landed_kept",
           "type": "boolean",
@@ -1143,6 +1149,170 @@
         "on_me_marks_amount_positive": {
           "name": "on_me_marks_amount_positive",
           "value": "\"on_me_marks\".\"amount_cents\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.payee_rules": {
+      "name": "payee_rules",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payee_name": {
+          "name": "payee_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payee_key": {
+          "name": "payee_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payee_via": {
+          "name": "payee_via",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "payee_direction": {
+          "name": "payee_direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "type": {
+          "name": "type",
+          "type": "row_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "sets_category": {
+          "name": "sets_category",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "payee_rules_user_id_users_id_fk": {
+          "name": "payee_rules_user_id_users_id_fk",
+          "tableFrom": "payee_rules",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payee_rules_user_id_account_id_accounts_user_id_id_fk": {
+          "name": "payee_rules_user_id_account_id_accounts_user_id_id_fk",
+          "tableFrom": "payee_rules",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "user_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "payee_rules_user_id_category_id_categories_user_id_id_fk": {
+          "name": "payee_rules_user_id_category_id_categories_user_id_id_fk",
+          "tableFrom": "payee_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "user_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "user_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "payee_rules_user_id_id": {
+          "name": "payee_rules_user_id_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "id"
+          ]
+        },
+        "payee_rules_one_per_payee": {
+          "name": "payee_rules_one_per_payee",
+          "nullsNotDistinct": true,
+          "columns": [
+            "user_id",
+            "payee_via",
+            "payee_direction",
+            "payee_key",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "payee_rules_sets_something": {
+          "name": "payee_rules_sets_something",
+          "value": "\"payee_rules\".\"type\" is not null or \"payee_rules\".\"sets_category\""
+        },
+        "payee_rules_no_refund": {
+          "name": "payee_rules_no_refund",
+          "value": "\"payee_rules\".\"type\" is null or \"payee_rules\".\"type\" <> 'refund'"
+        },
+        "payee_rules_category_only_when_set": {
+          "name": "payee_rules_category_only_when_set",
+          "value": "\"payee_rules\".\"sets_category\" or \"payee_rules\".\"category_id\" is null"
+        },
+        "payee_rules_person": {
+          "name": "payee_rules_person",
+          "value": "(\"payee_rules\".\"payee_via\" is null) = (\"payee_rules\".\"payee_direction\" is null) and (\"payee_rules\".\"payee_via\" is null or \"payee_rules\".\"payee_via\" in ('Zelle', 'Venmo')) and (\"payee_rules\".\"payee_direction\" is null or \"payee_rules\".\"payee_direction\" in ('to', 'from'))"
         }
       },
       "isRLSEnabled": false
@@ -1987,12 +2157,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "needs_attention": {
           "name": "needs_attention",

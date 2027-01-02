@@ -16,6 +16,7 @@ import { madeShare, ME, owedOn, refPerson, refundedOn, refundsOf, settledBy, typ
 import type { Change } from "@/lib/labels/changes";
 import { settlementKey } from "@/lib/labels/state";
 import { formatCents } from "@/lib/money";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 import { rowLinks } from "@/lib/labels/sheets";
 import type { TabView } from "@/lib/tab/screen";
 import type { SavedResult, TabStore } from "@/lib/tab/store";
@@ -326,9 +327,21 @@ export function LinksSection({ view, tab, onChange, back }: { view: RowView; tab
                 {offer.left === "removed" ? (
                   <span className="text-caption text-muted-foreground">The bank removed this payment, so it can&apos;t be linked</span>
                 ) : offer.left === "link" ? (
-                  <Link href={linkTo} className="hit text-caption text-link">
-                    Link it to what someone owes
-                  </Link>
+                  // Above the ⓘ term's taller tap area just over it, so each tap lands on what it shows.
+                  <span className="relative z-[1] flex flex-wrap gap-x-4 gap-y-1">
+                    <Link href={linkTo} className="hit text-caption text-link">
+                      Link it to what someone owes
+                    </Link>
+                    {/* The other way to close it: the rest counts as income, its links stay (Undo is in History). */}
+                    <button
+                      type="button"
+                      data-testid="keep-as-income"
+                      onClick={() => void onChange(keepAsIncome(row, left))}
+                      className="hit text-left text-caption font-medium text-link outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                    >
+                      Keep {formatCents(left, row.currency)} as income
+                    </button>
+                  </span>
                 ) : (
                   <span className="text-caption text-muted-foreground">Waiting to be linked</span>
                 )}

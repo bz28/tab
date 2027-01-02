@@ -21,6 +21,9 @@ const loose = z.union([
   z.strictObject({ kind: z.literal("refund"), of: id }),
 ]);
 
+/** What a payee rule sets: a type (never a refund), a category (null id: No category), or both. */
+const ruleSets = z.strictObject({ type: z.enum(["Spending", "Income", "Transfer", "Payback"]).nullable(), category: z.strictObject({ id: id.nullable() }).nullable() });
+
 const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("setType"), rowId: id, type: rowType, unpair: z.boolean().optional(), takeShares: z.boolean().optional() }),
   z.strictObject({ kind: z.literal("setCategory"), rowId: id, categoryId: id.nullable() }),
@@ -52,6 +55,7 @@ const change = z.discriminatedUnion("kind", [
       .min(1)
       .max(50),
     leaveRest: z.boolean().optional(),
+    restIsIncome: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal("paidAnotherWay"),
@@ -87,6 +91,10 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("addRow"), amount: cents, date: z.string().max(10), name, how: z.string().max(200), categoryId: id.nullable().optional(), people: z.array(id).max(50).optional() }),
   z.strictObject({ kind: z.literal("editRow"), rowId: id, amount: cents, date: z.string().max(10), name, how: z.string().max(200) }),
   z.strictObject({ kind: z.literal("deleteRow"), rowId: id }),
+  z.strictObject({ kind: z.literal("makeRule"), rowId: id, onlyAccount: z.boolean(), sets: ruleSets, replace: z.boolean().optional() }),
+  z.strictObject({ kind: z.literal("editRule"), id, accountId: id.nullable(), sets: ruleSets }),
+  z.strictObject({ kind: z.literal("deleteRule"), id }),
+  z.strictObject({ kind: z.literal("notThisTime"), rowId: id }),
 ]);
 
 /** The change, if it has a change's shape; otherwise null. */

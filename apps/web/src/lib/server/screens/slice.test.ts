@@ -206,3 +206,42 @@ describe.skipIf(!serverUrl)("V8 a screen's slice holds the rows the bank dropped
   });
 });
 
+
+describe.skipIf(!serverUrl)("RU9 a screen's slice answers payee rules as your whole state does", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+  beforeAll(async () => (testDb = await createTestDatabase(serverUrl ?? "")));
+  afterAll(async () => testDb?.drop());
+
+  test("RU9 every row a screen holds, under payee rules, reads as it does in your whole state (a linked payment a rule leaves alone included)", async () => {
+    const d = await december(testDb.db);
+    await d.addNovember();
+    // Alex's $70.00 Venmo pays his tickets share: a Transfer rule on Alex's Venmos leaves that one a Payback, on any slice.
+    await d.ok({ kind: "splitEven", rowId: d.row("tickets"), people: [ME, d.person("alex"), d.person("sam")] });
+    await d.ok({ kind: "link", paymentRowId: d.row("venmo-alex-tickets"), picks: [{ share: d.share("tickets", "alex") }] });
+    const rule = (await d.ok({ kind: "makeRule", rowId: d.row("venmo-alex-150"), onlyAccount: false, sets: { type: "Transfer", category: null } })).entityId;
+    await d.ok({ kind: "makeRule", rowId: d.row("whole-foods"), onlyAccount: false, sets: { type: null, category: { id: d.category("gifts") } } });
+    const tab = await d.view();
+    const keys: ScreenKey[] = [
+      { screen: "shell" },
+      { screen: "home", period: periodAround("month", "2026-12-15") },
+      { screen: "activity", query: "", rows: 150, beside: null },
+      { screen: "review", row: null },
+      { screen: "rules" },
+      { screen: "rule", id: rule },
+      ...tab.rows.map((r): ScreenKey => ({ screen: "row", rowId: r.row.id })),
+    ];
+    for (const key of keys) {
+      const view = screenOf(tab, key, TODAY);
+      for (const row of view.state.ledger.rows) {
+        expect(rowFacts(view.state, row.id), `${JSON.stringify(key)} ${row.name}`).toEqual(rowFacts(tab.state, row.id));
+        expect(view.rows.find((r) => r.row.id === row.id), row.name).toEqual(tab.rows.find((r) => r.row.id === row.id));
+      }
+      expect(reviewQueue(view)).toEqual(reviewQueue(whole(tab)));
+    }
+    // The rule's page holds every payment it answers.
+    const page = screenOf(tab, { screen: "rule", id: rule }, TODAY);
+    expect(page.ruleRows?.length).toBeGreaterThan(0);
+    for (const id of page.ruleRows ?? []) expect(page.rows.find((r) => r.row.id === id)?.rule?.id).toBe(rule);
+    expect(page.rows.find((r) => r.row.id === d.row("venmo-alex-tickets"))?.rule ?? null).toBeNull();
+  });
+});

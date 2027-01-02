@@ -3,6 +3,7 @@ import "server-only";
 import { withUser, type Db } from "@tab/db";
 import {
   asIsType,
+  byRule,
   changedByYou,
   canPayBack,
   effectiveLabels,
@@ -22,6 +23,7 @@ import {
 } from "@tab/ledger";
 
 import { askedPicks, countsTwice, pairChecks, type PairCheck } from "@/lib/labels/pair-check";
+import { ruleOn, type RuleOn } from "@/lib/labels/rules";
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
 import { calendarNow } from "@/lib/server/clock";
@@ -36,8 +38,10 @@ import { loadState } from "./load";
 export interface RowView {
   row: SourceRow;
   labels: Labels;
-  /** You never labeled it: it counts "as is" (just you, the bank's category). */
+  /** You never labeled it (`changedByYou`): it counts "as is" (just you, the bank's category), or as a rule answers it. */
   asIs: boolean;
+  /** The payee rule that answers it ("by rule"): the rule, and what it made it. None where you changed it yourself, or no rule does. */
+  rule: RuleOn | null;
   reviewed: boolean;
   toReview: boolean;
   note: string | null;
@@ -87,17 +91,29 @@ export interface TabRead {
 }
 
 /**
- * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab (ties
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows a payee rule answers (unless something
+ * else still waits on them there: money left to link, a tie), not rows from before Tab (ties
  * included), not rows the bank dropped, not transfers that paired up (the hidden side, or a side that's a
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairCheck>): boolean {
+export function needsReview(
+  state: TabState,
+  pendingPicks: Record<string, string[]>,
+  row: SourceRow,
+  checks: Record<string, PairCheck>,
+  moneyLeft: ReadonlySet<string>,
+): boolean {
   if (row.beforeTab || row.removed) return false;
   // A tie, a pending row to pick, or a pair whose amounts came to differ waits for you, whatever marked the row reviewed.
   if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id]) return true;
+  // So does money in with some of it still unsorted (`withMoneyLeft`, the one definition of "$X left"): it stays until
+  // it's all linked or the rest is kept as income, so what someone sent never sits uncounted out of sight.
+  if (moneyLeft.has(row.id)) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
+  // A payment your rule answers was answered by you, once, for every payment like it.
+  if (byRule(state.ledger, row)) return false;
   // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
   // refund): nothing to ask while it still counts as that, written down or not. Spending and paybacks wait for you.
   const asIs = asIsType(row);
@@ -127,13 +143,16 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   // The week's card waits while the pending pick asks what a dropped row became; both count, marked, until you pick.
   const checks = pairChecks(state, range.now ?? calendarNow().toISOString(), pendingPicks);
   const twice = countsTwice(state, pendingPicks);
+  const moneyLeft = withMoneyLeft(ledger);
+  const leftOn = new Set(moneyLeft.map((m) => m.rowId));
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,
       labels: effectiveLabels(ledger, row),
       asIs: !changedByYou(ledger, row),
+      rule: ruleOn(state, row),
       reviewed: !!state.reviewed[row.id],
-      toReview: needsReview(state, pendingPicks, row, checks),
+      toReview: needsReview(state, pendingPicks, row, checks, leftOn),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
@@ -151,7 +170,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     totals: totals(ledger, { ...range, tz: NEW_YORK }),
     owedToYou: owedToYou(ledger),
     personCards: ledger.people.map((p) => personCard(ledger, p.id, at)),
-    moneyLeft: withMoneyLeft(ledger),
+    moneyLeft,
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),
     pendingPicks,

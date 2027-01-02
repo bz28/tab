@@ -51,7 +51,7 @@ const refund: RowSheet = {
 };
 
 for (const [name, sheet] of [
-  ["Link", <LinkSheet key="l" sheet={refund} sentAs="Alex Chen" isName match={null} balances={[]} people={[]} purchases={[]} />],
+  ["Link", <LinkSheet key="l" sheet={refund} sentAs="Alex Chen" isName match={null} balances={[]} people={[]} purchases={[]} owed={{}} />],
   ["Split", <SplitSheet key="s" sheet={refund} people={[]} />],
 ] as const) {
   test(`signed out, "It's handled" on a refund's ${name} sheet says to sign in again`, async () => {

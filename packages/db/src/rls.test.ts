@@ -20,6 +20,7 @@ const dataTables: PgTable[] = [
   s.labels,
   s.people,
   s.personNames,
+  s.payeeRules,
   s.startingBalances,
   s.shares,
   s.cashPayments,
@@ -94,6 +95,7 @@ async function fillEverything(db: Db, userId: string) {
     const alex = one(await tx.insert(s.people).values({ userId, name: "Alex", venmoHandle: "alex-example" }).returning());
     await tx.insert(s.startingBalances).values({ userId, personId: alex.id, amountCents: 2500, currency: "USD", asOf: "2026-12-01" });
     await tx.insert(s.personNames).values({ userId, personId: alex.id, name: "Alex C", nameKey: "alex c" });
+    await tx.insert(s.payeeRules).values({ userId, payeeName: "Ticketmaster", payeeKey: "ticketmaster", accountId: account.id, setsCategory: true, categoryId: category.id });
     const [, alexShare] = await tx
       .insert(s.shares)
       .values([
@@ -277,8 +279,8 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     expect(await errorOf(db.insert(s.transactions).values({ ...data, providerTransactionId: "born-dropped", removedAt: "2026-12-20T12:00:00.000Z" }))).toMatch(/only on a removed bank row/);
   });
 
-  test("D15 migration 0016 dates bank rows dropped before it at the migration, and nothing else", async () => {
-    const backfill = readFileSync(new URL("../drizzle/0016_removed_at.sql", import.meta.url), "utf8")
+  test("D15 migration 0017 dates bank rows dropped before it at the migration, and nothing else", async () => {
+    const backfill = readFileSync(new URL("../drizzle/0017_removed_at.sql", import.meta.url), "utf8")
       .split("--> statement-breakpoint")
       .map((part) => part.trim())
       .find((part) => /^(--.*\n)*UPDATE "transactions"/.test(part));
@@ -287,7 +289,7 @@ describe.skipIf(!serverUrl)("row-level security", () => {
     if (!old) throw new Error("fixture row missing");
     const { id: _id, createdAt: _c, supersededById: _s, removed: _r, removedAt: _ra, ...data } = old;
     // Dropped before the column: removed, with no time.
-    const before = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-before-0016", removed: true }).returning());
+    const before = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-before-0017", removed: true }).returning());
     const dated = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "dropped-dated", removed: true, removedAt: "2026-12-20T12:00:00.000Z" }).returning());
     const live = one(await db.insert(s.transactions).values({ ...data, providerTransactionId: "still-here" }).returning());
     const started = Date.now();

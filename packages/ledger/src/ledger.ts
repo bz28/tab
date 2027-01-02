@@ -1,5 +1,6 @@
 import { proportionalParts, sum } from "./money";
-import { ME, type Cents, type Labels, type Ledger, type PersonId, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
+import { pinnedTypes, ruleFor, withRule } from "./rules";
+import { ME, type Cents, type Labels, type Ledger, type PayeeRule, type PersonId, type Row, type RowId, type RowType, type Settlement, type Share, type ShareRef } from "./types";
 
 /**
  * Shared lookups. A share is identified by its row and person (one share per
@@ -139,22 +140,36 @@ export function changedByYou(ledger: Pick<Ledger, "labels">, row: Pick<Row, "id"
 }
 
 /**
- * A row's labels, or the "as is" labels of a row you never touched: 100%
- * yours, in the bank's category, with its as-is type (`asIsType`). From your
- * start date on, money out is your Spending, and money in is unsorted: a
- * Payback with nothing linked, so all of it shows as "$X left" and it never
- * counts as income until you label it Income. Before it, the bank's type.
+ * A row's "as is" labels, as though you never touched it and no rule answered it: 100% yours, in the bank's
+ * category, with its as-is type (`asIsType`).
+ */
+export function asIsLabels(row: Row): Labels {
+  return { type: asIsType(row), categoryId: row.bankCategoryId, mode: "even", shares: [{ person: ME, amount: row.amount }] };
+}
+
+/**
+ * The payee rule that answers a row, and the labels it gives it: only on a row you haven't changed yourself
+ * (`changedByYou`), wherever the rule applies (`withRule`): its type where it fits and no other money holds the row,
+ * or its category, even where that's what the row had already (it answered the row all the same). Its type never reaches a row other money
+ * holds (`pinnedTypes`: a payment linked to shares, a refunded charge); its category always does.
+ * Null: no rule answers it.
+ */
+export function byRule(ledger: Ledger, row: Row): { rule: PayeeRule; labels: Labels } | null {
+  if (!ledger.rules || ledger.rules.length === 0 || changedByYou(ledger, row)) return null;
+  const rule = ruleFor(ledger.rules, row);
+  if (!rule) return null;
+  const labels = withRule(rule, row, asIsLabels(row), pinnedTypes(ledger).has(row.id));
+  return labels ? { rule, labels } : null;
+}
+
+/**
+ * A row's labels, in order: yours (`changedByYou`), else a payee rule's (`byRule`), else its "as is" labels (the
+ * bank's category, its as-is type: `asIsLabels`). From your start date on, untouched money out is your Spending,
+ * and money in is unsorted: a Payback with nothing linked, so all of it shows as "$X left" and it never counts as
+ * income until you label it Income. Before it, the bank's type.
  */
 export function effectiveLabels(ledger: Ledger, row: Row): Labels {
-  // Labels of its own (`changedByYou`), else as is.
-  return (
-    ledger.labels[row.id] ?? {
-      type: asIsType(row),
-      categoryId: row.bankCategoryId,
-      mode: "even",
-      shares: [{ person: ME, amount: row.amount }],
-    }
-  );
+  return ledger.labels[row.id] ?? byRule(ledger, row)?.labels ?? asIsLabels(row);
 }
 
 /**

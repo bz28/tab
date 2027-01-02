@@ -354,9 +354,13 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
       const named = purchaseNames(a.picks.flatMap((p) => ("rowId" in p ? [p.rowId] : [])));
       let n = 0;
       const what = a.picks.map((p) => ("rowId" in p ? `${named[n++] ?? ""} ${formatCents(p.amount)}` : `owed before Tab ${formatCents(p.amount)}`)).join(", ");
-      const left = row.amount - total;
-      return { group: "Paybacks", what: withCategory(`${what}${left > 0 ? ` · ${formatCents(left)} left` : ""}`) };
+      // What the payment still had before this answer (some of it may be linked already), less what it links now.
+      const left = leftOnPayment(state.ledger, row.id) - total;
+      const rest = left <= 0 ? "" : a.restIsIncome ? ` · ${formatCents(left)} kept as income` : ` · ${formatCents(left)} left`;
+      return { group: "Paybacks", what: withCategory(`${what}${rest}`) };
     }
+    case "setRestIsIncome":
+      return { group: "Paybacks", what: a.restIsIncome ? `${formatCents(leftOnPayment(state.ledger, row.id))} kept as income` : "the rest waits to be linked" };
     case "pickTie":
       return { group: "Matches", what: a.pick ? `the same money as ${rowName(a.pick)}, counted once` : "counts on its own" };
     case "keepPair": {

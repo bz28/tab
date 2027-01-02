@@ -45,7 +45,10 @@ export function parseKey(input: unknown): ScreenKey | null {
   switch (k.screen) {
     case "shell":
     case "categories":
+    case "rules":
       return { screen: k.screen };
+    case "rule":
+      return id(k.id) ? { screen: "rule", id: k.id } : null;
     case "home": {
       const p = k.period as Partial<Period> | undefined;
       const kind = periodKinds.find((x) => x.value === p?.kind)?.value;

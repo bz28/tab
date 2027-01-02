@@ -7,7 +7,6 @@
 import {
   droppedSettlements,
   applyRefund,
-  asIsType,
   carryOver,
   changedByYou,
   addPerson,
@@ -61,7 +60,9 @@ import {
 } from "@tab/ledger";
 
 import { planAddedRow } from "./added-rows";
-import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
+import { typeFits } from "@tab/ledger";
+import { planRule, type RuleChange } from "./rules";
+import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare } from "./retype";
 import { pairQuestions } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
@@ -143,11 +144,12 @@ export type Change =
   /**
    * "What did Sean pay you back for?": for each purchase picked, the sender gets a share of that much (out of
    * yours), and the payment is linked to it. The sender is someone of yours, or a name: the one person with
-   * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so.
+   * exactly that name, or someone new. What the picks leave stays on the payment only when `leaveRest` says so, and
+   * `restIsIncome` says what it is then: counted as income, or left to link later (the same label `setRestIsIncome` sets).
    * A `beforeTab` pick is what they owed before Tab, not in Tab yet: it becomes a starting balance of that much
    * (dated your start date), which the payment pays, in the same change.
    */
-  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidBackPick[]; leaveRest?: boolean | undefined }
+  | { kind: "paidBackFor"; paymentRowId: RowId; from: { person: PersonId } | { name: string }; picks: PaidBackPick[]; leaveRest?: boolean | undefined; restIsIncome?: boolean | undefined }
   /**
    * Paid back off your accounts: cash, or another way you name. Covers their open shares oldest first, or the
    * shares you pick, as cash settlements tagged with its id. With `id`: an edit of that payment, all of it.
@@ -231,7 +233,9 @@ export type Change =
   /** A row you added, as you now say it was: its next version, with everything on it carried over. */
   | { kind: "editRow"; rowId: RowId; amount: Cents; date: LocalDate; name: string; how: string }
   /** A row you added, gone, with what was on it (its split, links to and from it): Undo brings it all back. */
-  | { kind: "deleteRow"; rowId: RowId };
+  | { kind: "deleteRow"; rowId: RowId }
+  // Payee rules (rules.ts): the type or category every payment with one payee gets, unless you changed it yourself.
+  | RuleChange;
 
 export type ChangeKind = Change["kind"];
 
@@ -684,15 +688,20 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const before = beforeTabBalance(named.state, payment, named.person.id, change.picks, ctx);
       if (typeof before === "string") return before;
       const sender = { ...named, state: before.state };
-      const result = paidBackFor(sender.state.ledger, payment.id, sender.person.id, before.picks);
-      if (!result.ok) return fail(result.error);
+      const linked = paidBackFor(sender.state.ledger, payment.id, sender.person.id, before.picks);
+      if (!linked.ok) return fail(linked.error);
+      // What the picks leave is said in the same change: counted as income, or left to link later ("$X left").
+      const rest = total < left && change.restIsIncome !== undefined ? setRestIsIncome(linked.value.ledger, payment.id, change.restIsIncome) : null;
+      if (rest && !rest.ok) return fail(rest.error);
+      const result = rest ? { ok: true as const, value: { ...linked.value, ledger: rest.value } } : linked;
       // As any link does, settling a share again answers a flag that an earlier payback for it came loose.
       const settled = clearLooseFor(clearLoose(sender.state, payment.id), result.value.links.map((l) => l.share));
       const flagged = flagLoose(withLedger(settled, result.value.ledger), result.value.loose);
       const reviewed = change.picks.reduce((st, p) => ("rowId" in p ? markReviewed(st, p.rowId) : st), markReviewed(flagged.state, payment.id));
       const remembered = rememberSender(reviewed, payment, sender.person.id);
       const next = remembered.state;
-      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ") + remembered.words;
+      const restWords = total < left && change.restIsIncome ? `, the ${money(left - total)} left is income` : "";
+      const pieces = result.value.links.map((l) => `${refWords(next, l.share)} ${money(l.amount)}`).join(", ") + restWords + remembered.words;
       return { next, what: "Paid back", before: `${signedMoney(payment.amount)} from ${payment.name}`, after: pieces, entityId: payment.id, rowId: payment.id, loose: flagged.loose };
     }
     case "paidAnotherWay": {
@@ -753,10 +762,17 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       }
       // Money moving between your accounts (opposite ways) is a transfer on both sides;
       // the same payment seen twice (a Venmo and the bank row that funded it) hides only the bank row.
-      let retyped = retypeRow(state, hidden.id, "Transfer");
+      // Each side the pair makes a Transfer remembers its labels from before (`pairedOver`), for unpairing to put back.
+      const overWith = (s: TabState, id: RowId): { state: TabState; loose: Loose[] } => {
+        const out = retypeRow(s, id, "Transfer");
+        const written = out.state.ledger.labels[id];
+        if (!written || s.pairedOver[id]) return out;
+        return { ...out, state: { ...out.state, pairedOver: { ...out.state.pairedOver, [id]: { before: s.ledger.labels[id] ?? null, written } } } };
+      };
+      let retyped = overWith(state, hidden.id);
       const loose = [...retyped.loose];
       if (hidden.amount * counted.amount < 0) {
-        retyped = retypeRow(retyped.state, counted.id, "Transfer");
+        retyped = overWith(retyped.state, counted.id);
         loose.push(...retyped.loose);
       }
       const next = { ...retyped.state, pairs: { ...retyped.state.pairs, [hidden.id]: counted.id } };
@@ -780,11 +796,28 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         return row !== undefined && !row.removed;
       };
       let next: TabState = live(change.hiddenRowId) && live(countedId) ? keepApart({ ...state, pairs, pairKept }, change.hiddenRowId, countedId) : { ...state, pairs, pairKept };
+      // A same-way pair made only its hidden row a Transfer: the other side it never labeled is left as it is.
+      const hiddenRow = findRow(ledger, change.hiddenRowId);
+      const countedRow = findRow(ledger, countedId);
+      const sameWay = !!hiddenRow && !!countedRow && hiddenRow.amount * countedRow.amount > 0;
       for (const id of [change.hiddenRowId, countedId]) {
         const row = findRow(ledger, id);
-        if (row && effectiveLabels(next.ledger, row).type === "Transfer") {
-          next = retypeRow(next, id, asIsType(row)).state;
+        const own = next.ledger.labels[id];
+        const over = next.pairedOver[id];
+        if (over) next = { ...next, pairedOver: Object.fromEntries(Object.entries(next.pairedOver).filter(([k]) => k !== id)) };
+        if (!row || !own || (sameWay && id === countedId)) continue;
+        // Nothing but the pair's Transfer on it since: its labels from before come back exactly. Untouched before, it's
+        // untouched again, as the bank sent it or as a payee rule answers it (never frozen as yours, whatever rule came or
+        // went while it was paired). Not a refund's: the charge it pointed at may have changed since, so that goes below.
+        if (over && deepEqual(own, over.written) && over.before?.refundOf === undefined) {
+          const { [id]: _, ...others } = next.ledger.labels;
+          next = withLedger(next, { ...next.ledger, labels: over.before ? { ...others, [id]: over.before } : others });
+          continue;
         }
+        // Yours (before the pair, or since): back to the type it reads as with no labels of its own, all else you set kept.
+        if (own.type !== "Transfer") continue;
+        const { [id]: _, ...others } = next.ledger.labels;
+        next = retypeRow(next, id, effectiveLabels({ ...next.ledger, labels: others }, row).type).state;
       }
       return { next, what: "Unpaired", before: "paired", after: "both count by type", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
@@ -982,6 +1015,11 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const flagged = flagLoose(next, ledger.settlements.filter((s) => on(s) && s.kind === "link"));
       return { next: flagged.state, what: sentence(OWED_BEFORE_TAB), before: `${personName(state, existing.person)} owed ${money(existing.amount)}`, after: "none", entityId: existing.id, loose: flagged.loose };
     }
+    case "makeRule":
+    case "editRule":
+    case "deleteRule":
+    case "notThisTime":
+      return planRule(state, change, ctx.newId);
     case "addRow":
     case "editRow":
     case "deleteRow":
@@ -1294,7 +1332,9 @@ function planMerge(state: TabState, change: Extract<Change, { kind: "mergeCatego
     if (!c.mergedInto && c.parentId === from.id) return { ...c, parentId: newParent };
     return c;
   });
+  // A rule that sets the category sets the one it's merged into.
+  const rules = ledger.rules?.map((r) => (r.categoryId === from.id ? { ...r, categoryId: into.id } : r));
   const mapped = withBankMap({ ...state, categories, landed }, bankMap);
-  const next = withLedger(mapped, { ...mapped.ledger, labels });
+  const next = withLedger(mapped, { ...mapped.ledger, labels, ...(rules ? { rules } : {}) });
   return { next, what: "Merged", before: from.name, after: into.name, entityId: from.id, loose: [] };
 }

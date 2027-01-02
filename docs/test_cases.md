@@ -501,3 +501,44 @@ Everything runs on one made-up December (Chase Checking, Chase Sapphire card, Ve
 | O10 | Via Carota −$45.00 split with Sam, Sam's Venmo linked; made a Transfer; the split undone after the link; Ticketmaster (split, Alex's Venmo linked) made a Transfer on its screen | Before saving it says whose shares go and which payback comes loose; the entry reads "Transfer, Sam Park's $22.50 link came loose", shows on the Venmo's history naming Via Carota, and the person's page lists the loose payback with Relink it; Undo of the split lets the link go the same way, flagged and named, never left on a share that's gone |
 | O11 | Sam's linked Venmo made a Refund | Asks first like Income; "Remove Sam from Pietro's Pizzeria, then pick the charge" carries on to the charge, and saving takes Sam off in the same change |
 | O12 | Sam's share made by his Venmo, whose link goes some way other than Unlink (Income: they still owe) | The mark goes with the link: linked again, Unlink asks nothing |
+
+**AA. Money sent to you, not counted yet** ([decision](decisions/2027-01-01_money_sent_not_counted.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| AA1 | Alex's +$90.00 saved paid back for $89.45, then the $0.55 linked, then that undone | Saved with $0.55 left, it's still in To review with its left; linking the rest takes it out; Undo brings it back, $0.55 left |
+| AA2 | Keep it as income on a payment with $0.55 left, then Undo | Income is $0.55 more, once; the payment leaves Not linked, Alex's waiting money and To review; Undo restores income and all three |
+| AA3 | The footer's Count it as income saved with the picks | One change, one history entry ("the $0.55 left is income"); income counts it once; one Undo takes back links and income |
+| AA4 | "After Save, Alex owes you" with a purchase Alex owes $30.00 on picked for $31.00 and one Alex wasn't on for $4.00 | The footer's number (`owedPaid`) is what `personCard` says after saving: $30.00 less, not $35.00 |
+| AA5 | Alex's page with two payments waiting, and more sent than owed | The heading adds every waiting payment ("$35.00 Alex sent isn't counted yet · 2 payments"); more than owed says by how much (`waitingSum`), never below nothing |
+| AA6 | The footer's states | Something left: "$X left on the payment", Leave it ticked, or Count it as income; adds up: what Save does; a problem quiet, then an alert once Save was pressed; "After Save, Alex owes you" with the old amount struck through only when Save changes it |
+| AA7 | Ben's case on the Link sheet, at phone and laptop size | Titled "What was Alex's $X for?" with where it came from; tick part, the footer says "$0.55 left on the payment" with Leave it, and Save saves in one tap and says what it did; Count it as income saves the rest as income; the old checkbox and "Count the $X left as income" row are gone |
+| AA8 | Keep it as income from the row's screen and from To review's card | One tap, Saved with Undo; the row shows no "Not linked yet" after; Undo brings it back |
+| AA9 | Keep it as income on a payment with nothing linked, and on one part linked | Nothing linked: it becomes Income, filed as income, like Income or a gift; part linked: its links stay, the rest counts as income; either way it leaves To review and Not linked |
+
+**RU. Payee rules** ([decision](decisions/2027-01-01_payee_rules.md))
+
+| # | Case | Expected |
+| --- | --- | --- |
+| RU1 | A Zelle to Greenpoint Mgmt, a Venmo from Sam Park, Kalshi, a cash dinner you added | Payees "Zelle to Greenpoint Mgmt", "Venmo from Sam Park", "Kalshi"; the row you added has none |
+| RU2 | A Kalshi rule over "Kalshi", "  KALSHI " and "Kalshi payout"; a Zelle-to-Sam rule over a Zelle from Sam and a shop called Sam Park | Exact payee only, case and spaces aside: the first two, never "Kalshi payout"; only the Zelle to Sam |
+| RU3 | A Kalshi you changed yourself, one a rule answers, a Lilia with neither | Yours first, then the rule, then the bank's category, then the as-is type; `changedByYou` true only on yours |
+| RU4 | A rule on Chase College and one on any account; an Income rule over money out; a Refund rule | The account's own wins there; a type that doesn't fit the row's way isn't set; never a Refund |
+| RU5 | A Transfer rule with No category over −$250.00 | Transfer, No category, just you, −$250.00: never a split |
+| RU6 | A Venmo linked to Alex's share, under a Transfer rule | The rule leaves it: still a Payback, the link stands, check() finds nothing |
+| RU7 | 2,000 random ledgers with random rules | A rule never overrides a change you made yourself |
+| RU8 | 2,000 random ledgers, one rule deleted | Every row and every total exactly as without it |
+| RU9 | 2,000 random ledgers with rules | Every money invariant holds; a rule moves only type and category |
+| RU10 | The Dec 29 Kalshi made a Transfer, then "Every Kalshi payment" | The preview lists each, newest first, from → to; one entry "Kalshi, Type → Transfer, any account"; that payment joins the rule; nothing written on the rows; one Undo gives it back |
+| RU11 | A Kalshi rule, then a new Kalshi on Jan 2 | To review drops by exactly the rule's rows; the new one is a Transfer "by rule" as it arrives |
+| RU12 | A second Kalshi rule on any account; one on the card only | "You have a rule for Kalshi already: replace it?"; replaced with its before in the history; the card's beside it, winning there |
+| RU13 | Not this time on a Kalshi the rule answered | Yours, as it was without the rule, back in To review; asked again, refused; Undo hands it back |
+| RU14 | Delete the Kalshi rule, with one Kalshi you recategorized | Every other row exactly as before the rule; yours keeps what you set; Undo brings the rule back |
+| RU15 | Edit the rule's account and category; edit it to the same; to nothing; a Refund rule | Before and after in the history; "Nothing changed"; "Pick a type or a category for the rule to set"; a Refund isn't a rule Tab knows |
+| RU16 | Archive, then merge, the category a rule sets | Archive refused while the rule sets it; merged, the rule sets the one it went into |
+| RU17 | A Venmo from Alex linked to his tickets share, under a Transfer rule for Venmos from Alex | The rule doesn't answer it: still a Payback |
+| RU18 | Tap Transfer on the Dec 29 Kalshi (phone and laptop) | "Do this for every Kalshi payment?", 6 past payments, 2 you changed yourself stay, Only Chase Checking; Just this one keeps the one change; Every Kalshi payment: "Rule made · 5 Kalshi payments are now Transfers", "by rule" in Activity |
+| RU19 | See them | "Kalshi → Transfer", "These 6 change now", 5 rows then "+ 1 more", the 2 you changed yourself and how; Apply goes back saying "Rule made", Undo takes it off |
+| RU20 | A Kalshi the rule answered | To review's count drops by 2; the rule note, "Change it here and it's yours", "Type set to Transfer by your Kalshi rule"; Not this time: Spending, in To review again; Edit rule opens the rule and comes back |
+| RU21 | Accounts & settings › Rules | Empty, then "Kalshi · Type → Transfer · Any account · 6 payments" |
+| RU22 | The rule's page | Payee, account, type, category, "Applies to 6 payments" with the six; Save says Saved with Undo; Delete: its payments back, Undo brings it back |

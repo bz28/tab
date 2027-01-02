@@ -84,7 +84,7 @@ export const parentsOf = (state: TabState): Record<CategoryId, CategoryId> =>
 // ---------------------------------------------------------------- rows
 
 /** The types that fit a row's direction: the write path's own list. */
-export { typesFor } from "@/lib/labels/retype";
+export { typesFor } from "@tab/ledger";
 
 export const rowDate = (row: Row) => purchaseDate(row, NEW_YORK);
 
@@ -427,7 +427,7 @@ export const personName = (state: TabState, id: string) =>
 // ---------------------------------------------------------------- history
 
 /** What a row's screen says when it opens on a change just saved (`addedRowHref`): Add's and Edit's own words, with Undo. */
-export const SAID = { added: "Added", edited: "Saved", undone: "Undone" } as const;
+export const SAID = { added: "Added", edited: "Saved", undone: "Undone", rule: "Rule made" } as const;
 export type Said = keyof typeof SAID;
 export const isSaid = (said: string | null): said is Said => said !== null && said in SAID;
 

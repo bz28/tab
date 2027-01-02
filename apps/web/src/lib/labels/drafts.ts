@@ -7,7 +7,7 @@
  * (`rowVersion`) and never adjusted on its own: a row that changed underneath
  * asks you to look again, and one that's gone (paired, dropped) drops it.
  */
-import { effectiveLabels, findRow, NEW_YORK, owedToYou, purchaseDate, totals, type Cents, type CategoryId, type LocalDate, type RowId } from "@tab/ledger";
+import { byRule, effectiveLabels, findRow, payeeWords, NEW_YORK, owedToYou, purchaseDate, totals, type Cents, type CategoryId, type LocalDate, type RowId } from "@tab/ledger";
 import { z } from "zod";
 
 import { plan, type Change, type ChangeKind, type PlanContext } from "./changes";
@@ -62,6 +62,8 @@ const ANSWERS: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   "link",
   "notPayback",
   "paidBackFor",
+  // Money in with some left: keep the rest as income (the Link sheet's and Activity's "Keep it as income").
+  "setRestIsIncome",
   "refund",
   "pickTie",
   "carryOver",
@@ -76,6 +78,7 @@ export function answerRow(change: Change): RowId | undefined {
     case "link":
     case "notPayback":
     case "paidBackFor":
+    case "setRestIsIncome":
       return change.paymentRowId;
     case "carryOver":
       return change.toRowId;
@@ -110,7 +113,7 @@ export function retarget(draft: Draft, rowId: RowId): Draft {
   const a = draft.answer;
   if (!a) return draft;
   const answer: Change =
-    a.kind === "link" || a.kind === "notPayback" || a.kind === "paidBackFor"
+    a.kind === "link" || a.kind === "notPayback" || a.kind === "paidBackFor" || a.kind === "setRestIsIncome"
       ? { ...a, paymentRowId: rowId }
       : a.kind === "carryOver"
         ? { ...a, toRowId: rowId }
@@ -192,15 +195,20 @@ function fingerprint(text: string): string {
  * this row's labels since (its own screen, another device, a rule). The bank's amount is kept apart
  * (`StoredDraft.draftedAmount`), to say what changed.
  */
-export function rowVersion(state: TabState, rowId: RowId): string {
+export function rowVersion(state: TabState, rowId: RowId, { rule: withRule = true } = {}): string {
   const counted = Object.entries(state.pairs).find(([, c]) => c === rowId)?.[0];
   const links = state.ledger.settlements.filter((s) => s.kind === "link" && s.paymentRowId === rowId);
+  // A payee rule answering it is a decision about it too (made, edited or deleted since, the answer moved). Only when
+  // one does, so every fingerprint made before rules existed still reads the same.
+  const row = findRow(state.ledger, rowId);
+  const rule = row && withRule ? byRule(state.ledger, row)?.rule : undefined;
   return fingerprint(
     stable({
       labels: state.ledger.labels[rowId] ?? null,
       reviewed: !!state.reviewed[rowId],
       pair: state.pairs[rowId] ?? counted ?? null,
       links: links.map(stable).sort(),
+      ...(rule ? { rule } : {}),
     }),
   );
 }
@@ -228,6 +236,9 @@ export function draftStatus(state: TabState, pendingPicks: Record<RowId, RowId[]
     return { status: "look", why: `${row.name} changed from ${money(Math.abs(stored.draftedAmount))} to ${money(Math.abs(row.amount))} after you answered. Check it, then press Next.` };
   }
   if (rowVersion(state, row.id) !== stored.rowVersion) {
+    // Named only when the rule is all that moved: the row as it was saved, the rule left out, is as you answered it.
+    const rule = byRule(state.ledger, row)?.rule;
+    if (rule && rowVersion(state, row.id, { rule: false }) === stored.rowVersion) return { status: "look", why: `Your ${payeeWords(rule.payee)} rule answers ${row.name} now. Check your answer, then press Next to keep it.` };
     return { status: "look", why: `${row.name} was changed somewhere else after you answered. Check your answer, then press Next to keep it.` };
   }
   return { status: "ready", why: null };

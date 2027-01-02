@@ -29,6 +29,7 @@ const stateWith = (over: Partial<Record<keyof TabState, unknown>>): TabState =>
     pairs: { chaseP: "vP" },
     apart: {},
     pairKept: {},
+    pairedOver: {},
     ties: {},
     loose: {},
     settledAt: {},
