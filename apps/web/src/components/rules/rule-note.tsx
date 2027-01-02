@@ -10,8 +10,9 @@ import type { RowView } from "@/lib/tab/views";
 
 /**
  * Screen 4: a payment a payee rule answered says so on its own screen, above its type: which rule and what it made it,
- * that it skipped To review, and the two ways out: Edit rule (the rule's page) and Not this time (this one payment is
- * yours from now on, as it was without the rule, and asks you like any payment).
+ * and where it stands with To review (`ruleNoteWords`: it skipped it, something else still waits on it there, or it's
+ * from before your start date), and the two ways out: Edit rule (the rule's page) and Not this time (this one payment
+ * is yours from now on, as it was without the rule, and asks you like any payment).
  */
 export function RuleNote({ view, back, onChange }: { view: RowView; back: string; onChange: RowChange }) {
   const rule = view.rule;

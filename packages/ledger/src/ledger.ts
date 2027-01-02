@@ -149,7 +149,8 @@ export function asIsLabels(row: Row): Labels {
 
 /**
  * The payee rule that answers a row, and the labels it gives it: only on a row you haven't changed yourself
- * (`changedByYou`), and only where the rule changes something (`withRule`). Its type never reaches a row other money
+ * (`changedByYou`), wherever the rule applies (`withRule`): its type where it fits and no other money holds the row,
+ * or its category, even where that's what the row had already (it answered the row all the same). Its type never reaches a row other money
  * holds (`pinnedTypes`: a payment linked to shares, a refunded charge); its category always does.
  * Null: no rule answers it.
  */
