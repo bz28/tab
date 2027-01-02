@@ -7,7 +7,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type RowId } from "@tab/ledger";
 
-import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
+import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange, type UndoOf } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
 import { waitsForPosted } from "@/lib/labels/pair-check";
 import { parseChange } from "@/lib/labels/schema";
@@ -89,6 +89,9 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
     ...(e.undid ? { undid: true } : {}),
   };
 }
+
+/** How Undo reads a history entry, the one place: what it changed, its rows, whether Tab made it, and as what change. Undo, Save's Undo and History's Undo button all read it. */
+export const undoOf = (e: HistoryEntry): UndoOf => ({ patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind });
 
 async function record(tx: UserTx, userId: string, who: Who, entity: string, entry: Entry, at: string, undoes?: string): Promise<HistoryEntry> {
   const [written] = await recordAll(tx, userId, who, [{ entity, entry, at, ...(undoes ? { undoes } : {}) }]);
@@ -310,7 +313,8 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
     if (!event) return { ok: false, error: "There's nothing to undo" };
     const old = toEntry(event);
     const state = await loadState(tx, userId);
-    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user", event.entity);
+    const of = undoOf(old);
+    const outcome = undoEntry(state, { ...old, ...of }, of.madeByTab, of.kind);
     if (!outcome.ok || !outcome.entry) return outcome.ok ? { ok: true, entry: null, loose: [] } : outcome;
     await persist(tx, userId, who, outcome.entry.patches);
     const entry = await record(tx, userId, who, "undo", outcome.entry, new Date().toISOString(), event.id);
@@ -341,7 +345,9 @@ export async function undoAllIn(
   let state = start;
   const undone: { entry: Entry; undoes: string }[] = [];
   for (const event of events) {
-    const outcome = undoEntry(state, { ...toEntry(event), entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user", event.entity);
+    const old = toEntry(event);
+    const of = undoOf(old);
+    const outcome = undoEntry(state, { ...old, ...of }, of.madeByTab, of.kind);
     if (!outcome.ok) return outcome;
     if (!outcome.entry) continue;
     state = outcome.state;

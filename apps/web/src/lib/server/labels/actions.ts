@@ -27,7 +27,7 @@ import { filtersFrom, type Place } from "@/lib/tab/views";
 import { clearDraft as clearDraftOf, confirmDrafts, readDrafts as readDraftsOf, saveDraft as saveDraftOf, undoSave as undoSaveOf, type Seen } from "./drafts";
 import { readState } from "./read";
 import { yearIn } from "@/lib/dates";
-import { change, type ChangeResult, historyWithVersions, onOf, preview as previewOf, runPairing, undo as undoOf } from "./write-path";
+import { change, type ChangeResult, historyWithVersions, onOf, preview as previewOf, runPairing, undo as undoById, undoOf } from "./write-path";
 
 type Input<K extends ChangeKind> = Omit<Extract<Change, { kind: K }>, "kind">;
 
@@ -129,7 +129,7 @@ export const previewRule = authedAction(async (user, input: unknown): Promise<{ 
 export const preview = authedAction((user, input: Change) => previewOf(ownerDb(), user.id, input));
 
 // History
-export const undo = authedAction((user, entryId: string) => undoOf(ownerDb(), user.id, "user", entryId));
+export const undo = authedAction((user, entryId: string) => undoById(ownerDb(), user.id, "user", entryId));
 /**
  * A row's history (every version's), or the recent changes to your categories or your rules: newest last, at most `limit`
  * (the newest), each with whether Undo would work on it now (the write path's own answer, over your whole state),
@@ -151,7 +151,7 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   return {
     entries: entries.map((e) => {
       // Exactly what Undo would run on it: Tab's entries and carries undo their own way (`undoEntry`).
-      const of = { patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind };
+      const of = undoOf(e);
       const undoable = canUndo(state, of);
       const heldBack = undoable ? null : undoHeldBack(state, of);
       return { ...e, undoable, ...(heldBack ? { heldBack } : {}), ...onOf(state, e, rowId, versions, others, thisYear) };

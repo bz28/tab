@@ -8,7 +8,7 @@ import { canUndo, undoHeldBack } from "@/lib/labels/apply";
 import { rowVersion } from "@/lib/labels/drafts";
 import { confirmDrafts, readDrafts, saveDraft } from "@/lib/server/labels/drafts";
 import { readTab } from "@/lib/server/labels/read";
-import { change, history, historyWithVersions, onOf, runPairing, undo } from "@/lib/server/labels/write-path";
+import { change, history, historyWithVersions, onOf, runPairing, undo, undoOf } from "@/lib/server/labels/write-path";
 import { VENMO_INSTITUTION } from "@/lib/server/plaid/kind";
 import { pickPending } from "@/lib/server/plaid/questions";
 import { type SyncDeps, syncItem } from "@/lib/server/plaid/sync";
@@ -468,7 +468,7 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       await syncVenmo();
       const e = (await history(db, userId)).find((x) => x.what === "Carried over");
       if (!e) throw new Error("no carry");
-      const of = { patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind };
+      const of = undoOf(e);
       const state = (await tab()).state;
       expect([canUndo(state, of), undoHeldBack(state, of)]).toEqual([true, null]);
       expect((await undo(db, userId, "user", e.id)).ok).toBe(true);

@@ -7,7 +7,7 @@ import { canUndo, undoHeldBack } from "@/lib/labels/apply";
 import { rowSheet } from "@/lib/labels/sheets";
 
 import { december } from "./test-helpers";
-import { history } from "./write-path";
+import { history, undoOf } from "./write-path";
 
 /**
  * G21: Undo never leaves a payback, cash or on me on a share it takes away. Putting a split back lets go of what the
@@ -75,8 +75,8 @@ describe.skipIf(!serverUrl)("undo after the share was settled", () => {
     const { result, unchanged, entry, after } = await tryUndo(d, made.id);
     expect(result).toEqual({ ok: false, error: "$40.00 of what Morgan Reyes owed before Tab is paid back: unlink it first" });
     expect(unchanged).toBe(true);
-    expect(canUndo(after, { patches: entry!.patches })).toBe(false);
-    expect(undoHeldBack(after, { patches: entry!.patches })).toBe("$40.00 of what Morgan Reyes owed before Tab is paid back: unlink it first");
+    expect(canUndo(after, undoOf(entry!))).toBe(false);
+    expect(undoHeldBack(after, undoOf(entry!))).toBe("$40.00 of what Morgan Reyes owed before Tab is paid back: unlink it first");
     // Morgan and the balance are still there in the database too.
     const stored = await withUser(testDb.db, d.userId, async (tx) => (await tx.select().from(s.startingBalances)).map((b) => b.id));
     expect(stored).toContain(balance.id);

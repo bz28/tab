@@ -407,12 +407,12 @@ export const canUndo = (state: TabState, entry: UndoOf): boolean => undoEntry(st
 /** An entry as Undo reads it: what it changed, the rows it names, and whether Tab made it and as what change, so History's answer is exactly what Undo runs. */
 export interface UndoOf {
   patches: Patch[];
-  entityId?: string;
+  entityId: string;
   rowId?: string;
-  madeByTab?: boolean;
-  kind?: string;
+  madeByTab: boolean;
+  kind: string;
 }
-const asUndo = (e: UndoOf) => ({ what: "", before: "", after: "", entityId: e.entityId ?? "", ...(e.rowId ? { rowId: e.rowId } : {}), patches: e.patches });
+const asUndo = (e: UndoOf) => ({ what: "", before: "", after: "", entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), patches: e.patches });
 
 /**
  * Why Undo is held back on an entry that's still as it left it: something done since needs what it would take away
