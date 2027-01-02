@@ -3,6 +3,7 @@ import "server-only";
 import { withUser, type Db } from "@tab/db";
 import {
   asIsType,
+  byRule,
   changedByYou,
   canPayBack,
   effectiveLabels,
@@ -21,6 +22,7 @@ import {
 } from "@tab/ledger";
 
 import { pairChecks } from "@/lib/labels/pair-check";
+import { ruleOn, type RuleOn } from "@/lib/labels/rules";
 import type { Loose, PairAmounts, SourceRow, TabState } from "@/lib/labels/state";
 
 import { pendingToPick } from "@/lib/server/plaid/questions";
@@ -34,8 +36,10 @@ import { loadState } from "./load";
 export interface RowView {
   row: SourceRow;
   labels: Labels;
-  /** You never labeled it: it counts "as is" (just you, the bank's category). */
+  /** You never labeled it (`changedByYou`): it counts "as is" (just you, the bank's category), or as a rule answers it. */
   asIs: boolean;
+  /** The payee rule that answers it ("by rule"): the rule, and what it made it. None where you changed it yourself, or no rule does. */
+  rule: RuleOn | null;
   reviewed: boolean;
   toReview: boolean;
   note: string | null;
@@ -80,7 +84,8 @@ export interface TabRead {
 }
 
 /**
- * To review: new rows you haven't checked, and any row with a tie to pick. Not rows from before Tab (ties
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows a payee rule answers (unless something
+ * else still waits on them there: money left to link, a tie), not rows from before Tab (ties
  * included), not rows the bank dropped, not transfers that paired up (the hidden side, or a side that's a
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
@@ -100,6 +105,8 @@ export function needsReview(
   if (moneyLeft.has(row.id)) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
+  // A payment your rule answers was answered by you, once, for every payment like it.
+  if (byRule(state.ledger, row)) return false;
   // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
   // refund): nothing to ask while it still counts as that, written down or not. Spending and paybacks wait for you.
   const asIs = asIsType(row);
@@ -133,6 +140,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       row,
       labels: effectiveLabels(ledger, row),
       asIs: !changedByYou(ledger, row),
+      rule: ruleOn(state, row),
       reviewed: !!state.reviewed[row.id],
       toReview: needsReview(state, pendingPicks, row, checks, leftOn),
       note: state.notes[row.id] ?? null,

@@ -2,7 +2,8 @@ import { createTestDatabase, testDatabaseUrl } from "@tab/db/testing";
 import { effectiveLabels, findRow, ME, type RowType } from "@tab/ledger";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { pairBreaks, typesFor } from "@/lib/labels/retype";
+import { typesFor } from "@tab/ledger";
+import { pairBreaks } from "@/lib/labels/retype";
 import { refundChoices } from "@/lib/labels/lists";
 import { pairChoices } from "@/lib/labels/sheets";
 

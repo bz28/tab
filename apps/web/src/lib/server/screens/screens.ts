@@ -5,6 +5,7 @@ import { effectiveLabels, indexLedger, NEW_YORK, openOn, ME, splitOrder, suggest
 import { draftRows } from "@/lib/labels/drafts";
 import { likelyCategories } from "@/lib/labels/likely";
 import { chargeLines, purchasesFor } from "@/lib/labels/lists";
+import { ruleLines, rowsAnsweredBy } from "@/lib/labels/rules";
 import { sliceOf, sliceRows } from "@/lib/labels/slice";
 import type { TabState } from "@/lib/labels/state";
 import type { TabRead } from "@/lib/server/labels/read";
@@ -53,7 +54,7 @@ export function categoryUse(state: TabState): { own: Record<string, number>; tot
 }
 
 /** The view a screen gets: `seeds` are the rows it shows, beyond To review's. */
-function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Partial<Pick<TabView, "home" | "insights" | "activity" | "categoryUse">>, also: RowId[] = []): TabView {
+function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Partial<Pick<TabView, "home" | "insights" | "activity" | "categoryUse" | "rules" | "ruleRows">>, also: RowId[] = []): TabView {
   const queue = queueRows(tab);
   const rows = sliceRows(tab.state, [...queue, ...seeds], tab.pendingPicks);
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
@@ -77,6 +78,8 @@ function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Pa
     insights: screen.insights ?? null,
     activity: screen.activity ?? null,
     categoryUse: screen.categoryUse ?? null,
+    rules: screen.rules ?? null,
+    ruleRows: screen.ruleRows ?? null,
   };
 }
 
@@ -102,6 +105,12 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
     }
     case "categories":
       return viewOf(tab, key, [], { categoryUse: categoryUse(tab.state) });
+    case "rules":
+      return viewOf(tab, key, [], { rules: ruleLines(tab.state) });
+    case "rule": {
+      const ruleRows = rowsAnsweredBy(tab.state, key.id);
+      return viewOf(tab, key, ruleRows, { rules: ruleLines(tab.state), ruleRows });
+    }
     case "shell":
       return viewOf(tab, key, [], {});
   }

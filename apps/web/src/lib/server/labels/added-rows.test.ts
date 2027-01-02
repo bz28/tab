@@ -5,7 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
 import { applyChange, canUndo, undoProblem } from "@/lib/labels/apply";
-import { typesFor } from "@/lib/labels/retype";
+import { typesFor } from "@tab/ledger";
 import { refundChoices } from "@/lib/labels/lists";
 import { pairChoices, rowSheet } from "@/lib/labels/sheets";
 

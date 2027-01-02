@@ -13,6 +13,10 @@ import { PairCheckCard } from "@/components/activity/pair-check-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { LinksOff, typeEffects } from "@/components/links/links-off";
 import { HistoryList } from "@/components/history-list";
+import { RuleNote } from "@/components/rules/rule-note";
+import { RuleOffer } from "@/components/rules/rule-offer";
+import { madeWords, ruleSetWords } from "@/lib/tab/rule-words";
+import type { RuleSets } from "@/lib/labels/rules";
 import { Term } from "@/components/info-tip";
 import { MerchantTile } from "@/components/avatar";
 import { HeroMoney, Money } from "@/components/money";
@@ -20,7 +24,7 @@ import { PageHeader } from "@/components/page-header";
 import { RowBadge } from "@/components/row-badge";
 import { inputClass } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import type { RowType } from "@tab/ledger";
+import { payeeOf, samePayee, type RowType } from "@tab/ledger";
 import { UNREVIEWED_COUNTS } from "@/lib/labels/words";
 import { pairBreaks } from "@/lib/labels/retype";
 import { useTabStore, useTabView } from "@/lib/tab/store";
@@ -81,12 +85,17 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   // The list's filters, without the one-time notice.
   const listQuery = withoutNotice(params);
   useEffect(() => {
-    if (done && !embedded) router.replace(`/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`, { scroll: false });
-  }, [done, embedded, listQuery, rowId, router]);
+    // The one-time notice comes off the address in the browser's history alone (Next keeps its router in step): a
+    // router.replace would render the screen on the server again, and a render that started before an Undo here and
+    // landed after it would show the screen as it was before the Undo.
+    if (done && !embedded) window.history.replaceState(null, "", `/activity/${encodeURIComponent(rowId)}${listQuery ? `?${listQuery}` : ""}`);
+  }, [done, embedded, listQuery, rowId]);
   // A type that would take a paired row out of its pair waits here until you say to unpair it.
   const [unpairFor, setUnpairFor] = useState<RowType | null>(null);
   // A type that takes a payback's links off says what happens to them first (`LinksOff`).
   const [retypeFor, setRetypeFor] = useState<RowType | null>(null);
+  // Right after a type or category change: "Do this for every Kalshi payment?" (a payee rule), for that change.
+  const [offer, setOffer] = useState<RuleSets | null>(null);
   // Back to where it was opened from: To review's card ("More options for this payment"), else Activity's list.
   const back = rowBack(listQuery);
   const backHref = back.href;
@@ -101,6 +110,21 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
   const sheetBack = embedded ? backHref : here;
   const refundHref = `${here}/refund?back=${encodeURIComponent(sheetBack)}`;
   const pairedWith = view.pairedWith ? rowById(tab, view.pairedWith) : undefined;
+  // A type or category you set here, offered for every payment with this payee, unless a rule already sets exactly that.
+  const payee = payeeOf(row);
+  const offerRule = (sets: RuleSets) => {
+    if (!payee) return;
+    const already = (state.ledger.rules ?? []).some(
+      (r) => samePayee(r.payee, payee) && r.accountId === null && (r.type ?? null) === sets.type && (r.categoryId === undefined ? null : { id: r.categoryId })?.id === sets.category?.id,
+    );
+    if (!already) setOffer(sets);
+  };
+  const offerStands =
+    !!offer && (offer.type === null || labels.type === offer.type) && (offer.category === null || labels.categoryId === offer.category.id) && !view.rule;
+  const changeThen = (c: Parameters<typeof change>[0], sets: RuleSets) => {
+    setOffer(null);
+    void change(c).then((r) => r.ok && r.entry && offerRule(sets));
+  };
   const pickType = (type: RowType) => {
     setUnpairFor(null);
     setRetypeFor(null);
@@ -112,7 +136,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
     if (typeEffects(tab, row.id, type)) return setRetypeFor(type);
     // A refund is a refund of a charge: pick which one (picking it again changes the charge).
     if (type === "Refund") return router.push(refundHref);
-    void change({ kind: "setType", rowId: row.id, type });
+    changeThen({ kind: "setType", rowId: row.id, type }, { type, category: null });
   };
   const unpairing = unpairFor ? pairBreaks(state, row.id, unpairFor) : null;
   const hasCategory = labels.type !== "Transfer" && labels.type !== "Payback";
@@ -187,6 +211,8 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
         </div>
       )}
 
+      {view.rule && <RuleNote view={view} back={embedded ? backHref : here} onChange={change} />}
+
       <Section title="Type">
         <div role="radiogroup" aria-label="Type" className="flex flex-wrap gap-2">
           {typesFor(row).map((type) => (
@@ -205,6 +231,11 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
             </button>
           ))}
         </div>
+        {view.rule && (
+          <p data-testid="rule-yours" className="text-caption text-muted-foreground">
+            Change it here and it&apos;s yours: the rule leaves this payment alone from then on.
+          </p>
+        )}
         {retypeFor ? (
           <LinksOff
             tab={tab}
@@ -214,7 +245,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
               setRetypeFor(null);
               // A refund goes on to pick its charge, carrying the answer; any other type saves here, in one change.
               if (retypeFor === "Refund") router.push(`${refundHref}${takeShares ? "&take=shares" : ""}`);
-              else void change({ kind: "setType", rowId: row.id, type: retypeFor, ...(takeShares ? { takeShares: true } : {}) });
+              else changeThen({ kind: "setType", rowId: row.id, type: retypeFor, ...(takeShares ? { takeShares: true } : {}) }, { type: retypeFor, category: null });
             }}
             onCancel={() => setRetypeFor(null)}
           />
@@ -231,7 +262,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
                   // A refund is picked with its charge: unpair, then pick it.
                   if (unpairFor === "Refund") {
                     void change({ kind: "unpair", hiddenRowId: unpairing.hidden }).then((r) => r.ok && router.push(refundHref));
-                  } else void change({ kind: "setType", rowId: row.id, type: unpairFor, unpair: true });
+                  } else changeThen({ kind: "setType", rowId: row.id, type: unpairFor, unpair: true }, { type: unpairFor, category: null });
                 }}
               >
                 {unpairFor === "Refund" ? "Unpair and pick the charge" : `Unpair and make it ${unpairFor}`}
@@ -260,7 +291,7 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       {hasCategory && (
         <Section title="Category">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <CategoryPicker value={labels.categoryId} suggested={tab.likely[row.id] ?? []} onPick={(categoryId) => void change({ kind: "setCategory", rowId: row.id, categoryId })} />
+            <CategoryPicker value={labels.categoryId} suggested={tab.likely[row.id] ?? []} onPick={(categoryId) => changeThen({ kind: "setCategory", rowId: row.id, categoryId }, { type: null, category: { id: categoryId } })} />
             {/* A row you added has no bank behind it to guess. */}
             {!row.added && (
               <span className="text-caption text-muted-foreground">
@@ -269,6 +300,29 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
             )}
           </div>
         </Section>
+      )}
+
+      {/* Under what you just changed, in the page (it never covers the screen), while that change stands: an Undo of it
+          from anywhere (the notice, History) takes the offer away with it. */}
+      {offer && offerStands && (
+        <RuleOffer
+          key={JSON.stringify(offer)}
+          state={state}
+          rowId={row.id}
+          accountId={row.accountId}
+          sets={offer}
+          back={embedded ? backHref : here}
+          onJustThis={() => setOffer(null)}
+          onNothing={() => setOffer(null)}
+          onMake={({ onlyAccount, replace, preview }) => {
+            setOffer(null);
+            void store.change({ kind: "makeRule", rowId: row.id, onlyAccount, sets: offer, ...(replace ? { replace: true } : {}) }).then((r) => {
+              if (!r.ok) return fail(r.error);
+              const entryId = r.entry?.id;
+              say(madeWords(state, preview, offer), entryId ? () => store.undo(entryId) : undefined);
+            });
+          }}
+        />
       )}
 
       <Section title="Note">
@@ -284,11 +338,20 @@ export function RowDetail({ rowId, embedded }: { rowId: string; embedded?: Embed
       <PairSection view={view} tab={tab} query={params.toString()} onChange={change} back={sheetBack} />
 
       <Section title="History">
-        <HistoryList rowId={row.id} empty={row.added ? "Nothing changed since you added it." : "Nothing changed yet. It's as the bank sent it."} />
+        {view.rule && (
+          <p data-testid="rule-history" className="text-caption text-muted-foreground">
+            {ruleSetWords(view.rule)}
+          </p>
+        )}
+        <HistoryList
+          rowId={row.id}
+          empty={row.added ? "Nothing changed since you added it." : view.rule ? "Nothing you changed yourself yet." : "Nothing changed yet. It's as the bank sent it."}
+        />
       </Section>
 
       {/* Beside the list, the panel shows the notice: it stays when the row leaves the list or moves on. */}
       {!embedded && <RowNotice notice={notice} onUndo={(id) => void undo(id)} />}
+
     </div>
   );
 }

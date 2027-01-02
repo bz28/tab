@@ -44,6 +44,7 @@ export const glossary = {
     term: "Added by you",
     meaning: "A payment you added for money your bank won't show, like cash. It's there to split and link paybacks to; it's never in your spend, which counted the money when it left your bank",
   },
+  rule: { term: "Rule", meaning: "Sets the type or category of every payment with one payee, unless you changed that payment yourself" },
 } as const satisfies Record<string, { term: string; aside?: string; meaning: string }>;
 
 export type GlossaryTerm = keyof typeof glossary;

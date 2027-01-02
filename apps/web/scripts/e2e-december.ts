@@ -24,6 +24,10 @@
  * one with an accent (Chloé Martin), for the people picker (S2–S4).
  * `--food-group` files Restaurants, Groceries and Bars under a new Food & drink, through the write path, so Insights
  * has a category with subcategories to open (Y8–Y10).
+ * `--kalshi` adds made-up Kalshi payments on Chase Checking, as the bank sends them (one payee, money both ways): −$250.00
+ * and +$500.00 on Dec 29, −$120.00 Dec 17, +$180.00 Dec 12, and from before your start date −$80.00 Nov 20 and +$230.00
+ * Nov 17; and two you changed yourself: −$60.00 Dec 2 split with Alex, and +$40.00 Oct 30 you put in Gifts. For
+ * payee rules (RU18–RU23).
  * `--amex` connects a second bank with a long name, American Express (Amex Gold Card ··1008), with one Restaurants
  * dinner on it, Don Angie −$186.40 (Dec 30), still in To review: where a list's short name and the card's category
  * pill must never be cut (T19, W13).
@@ -57,6 +61,7 @@ try {
   const tables = [
     s.reviewDrafts,
     s.labelEvents,
+    s.payeeRules,
     s.transferPairs,
     s.onMeMarks,
     s.links,
@@ -154,6 +159,42 @@ try {
         if (!moved.ok) throw new Error(`e2e-december: ${moved.error}`);
       }
       ids.categories["food"] = food?.id ?? "";
+    }
+    if (process.argv.includes("--kalshi")) {
+      const kalshi = (id: string, amountCents: number, postedDate: string) => ({
+        userId: user.id,
+        accountId: ids.accounts["checking"] ?? "",
+        provider: "fixture",
+        providerTransactionId: id,
+        amountCents,
+        currency: "USD",
+        postedDate,
+        pending: false,
+        merchant: "Kalshi",
+        bankCategory: "ENTERTAINMENT",
+        raw: { fixture: true, name: "Kalshi", personal_finance_category: { primary: "ENTERTAINMENT", detailed: "ENTERTAINMENT_CASINOS_AND_GAMBLING" } },
+      });
+      const added = await db
+        .insert(s.transactions)
+        .values([
+          kalshi("kalshi-dec29", -25000, "2026-12-29"),
+          kalshi("kalshi-payout-dec29", 50000, "2026-12-29"),
+          kalshi("kalshi-dec17", -12000, "2026-12-17"),
+          kalshi("kalshi-payout-dec12", 18000, "2026-12-12"),
+          kalshi("kalshi-dec2", -6000, "2026-12-02"),
+          kalshi("kalshi-nov20", -8000, "2026-11-20"),
+          kalshi("kalshi-payout-nov17", 23000, "2026-11-17"),
+          kalshi("kalshi-payout-oct30", 4000, "2026-10-30"),
+        ])
+        .returning({ id: s.transactions.id, key: s.transactions.providerTransactionId });
+      for (const r of added) ids.rows[r.key] = r.id;
+      for (const c of [
+        { kind: "splitEven", rowId: ids.rows["kalshi-dec2"] ?? "", people: [ME, ids.people["alex"] ?? ""] },
+        { kind: "setCategory", rowId: ids.rows["kalshi-payout-oct30"] ?? "", categoryId: ids.categories["gifts"] ?? "" },
+      ] as const) {
+        const done = await change(db, user.id, "user", c);
+        if (!done.ok) throw new Error(`e2e-december: ${done.error}`);
+      }
     }
     if (process.argv.includes("--amex")) {
       await withUser(db, user.id, async (tx) => {

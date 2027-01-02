@@ -26,8 +26,8 @@ export function HistoryList({
 }: {
   /** Only changes about this row. */
   rowId?: string;
-  /** Or only changes to your categories. */
-  about?: "categories";
+  /** Or only changes to your categories, or to your rules. */
+  about?: "categories" | "rules";
   limit?: number;
   empty?: string;
 }) {

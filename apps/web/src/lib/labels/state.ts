@@ -19,6 +19,7 @@ import type {
   Labels,
   Ledger,
   LocalDate,
+  PayeeRule,
   Person,
   PersonId,
   Row,
@@ -206,6 +207,12 @@ export interface TabState {
    */
   pairKept: Record<RowId, PairAmounts>;
   /**
+   * A row a pair made a Transfer: its labels before the pair (none: untouched) and the ones the pair wrote. Unpairing
+   * puts the first back while the second are still there, so a pair never leaves its mark on a row: a row the bank sent
+   * as is, or a payee rule answered, is that again, and your own labels are yours again as you left them.
+   */
+  pairedOver: Record<RowId, PairedOver>;
+  /**
    * Two or more rows could be the same money as this one: row → its possible matches. Tab won't guess; you pick.
    * Derived, never stored or patched: always exactly what the pairing rules find on the rest of the state.
    */
@@ -267,6 +274,12 @@ export function withoutLandedUnderLabels(state: TabState): TabState {
 /** `state` with these kept categories (`landed`), every row's bank category worked out again from them. */
 export const withLanded = (state: TabState, landed: TabState["landed"]): TabState => withBankCategories({ ...state, landed });
 
+/** What a pair put on one of its rows (`TabState.pairedOver`). */
+export interface PairedOver {
+  before: Labels | null;
+  written: Labels;
+}
+
 /** A pair's two amounts, in cents, as the rows say: the hidden row's and the counted row's. */
 export interface PairAmounts {
   hidden: Cents;
@@ -283,6 +296,7 @@ export type Slot =
   | { k: "pair"; rowId: RowId }
   | { k: "apart"; rowId: RowId }
   | { k: "pairKept"; rowId: RowId }
+  | { k: "pairedOver"; rowId: RowId }
   /** Where an untouched row landed, kept when the bank's map moved since (`landed`). */
   | { k: "landed"; rowId: RowId }
   | { k: "loose"; rowId: RowId }
@@ -293,6 +307,8 @@ export type Slot =
   | { k: "senderName"; key: string }
   | { k: "startingBalance"; id: string }
   | { k: "cashPayment"; id: string }
+  /** One of your payee rules, by id (`PayeeRule`). */
+  | { k: "rule"; id: string }
   | { k: "settlement"; kind: Settlement["kind"]; paymentRowId?: RowId; cashPaymentId?: string; share: ShareRef };
 
 /** A settlement's value in its slot: how much, and when it was made. */
@@ -364,6 +380,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.apart[slot.rowId];
     case "pairKept":
       return state.pairKept[slot.rowId];
+    case "pairedOver":
+      return state.pairedOver[slot.rowId];
     case "landed":
       return slot.rowId in state.landed ? state.landed[slot.rowId] : undefined;
     case "loose":
@@ -380,6 +398,8 @@ export function readSlot(state: TabState, slot: Slot): unknown {
       return state.ledger.startingBalances.find((b) => b.id === slot.id);
     case "cashPayment":
       return state.cashPayments.find((c) => c.id === slot.id);
+    case "rule":
+      return (state.ledger.rules ?? []).find((r) => r.id === slot.id);
     case "settlement": {
       const key = settlementKey(slot);
       const s = state.ledger.settlements.find((x) => settlementKey(x) === key);
@@ -408,6 +428,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       return { ...state, apart: setKey(state.apart, slot.rowId, value as RowId[] | undefined) };
     case "pairKept":
       return { ...state, pairKept: setKey(state.pairKept, slot.rowId, value as PairAmounts | undefined) };
+    case "pairedOver":
+      return { ...state, pairedOver: setKey(state.pairedOver, slot.rowId, value as PairedOver | undefined) };
     case "landed":
       return withLanded(state, setKey(state.landed, slot.rowId, value as CategoryId | null | undefined));
     case "loose":
@@ -429,6 +451,8 @@ export function writeSlot(state: TabState, slot: Slot, value: unknown): TabState
       };
     case "cashPayment":
       return { ...state, cashPayments: upsertById(state.cashPayments, slot.id, value as CashPayment | undefined) };
+    case "rule":
+      return { ...state, ledger: { ...ledger, rules: upsertById(ledger.rules ?? [], slot.id, value as PayeeRule | undefined) } };
     case "settlement": {
       const key = settlementKey(slot);
       const v = value as SettlementValue | undefined;
@@ -472,6 +496,7 @@ function slotsOf(state: TabState): Slot[] {
     ...Object.keys(state.pairs).map((rowId): Slot => ({ k: "pair", rowId })),
     ...Object.keys(state.apart).map((rowId): Slot => ({ k: "apart", rowId })),
     ...Object.keys(state.pairKept).map((rowId): Slot => ({ k: "pairKept", rowId })),
+    ...Object.keys(state.pairedOver).map((rowId): Slot => ({ k: "pairedOver", rowId })),
     ...Object.keys(state.landed).map((rowId): Slot => ({ k: "landed", rowId })),
     ...Object.keys(state.loose).map((rowId): Slot => ({ k: "loose", rowId })),
     ...state.categories.map((c): Slot => ({ k: "category", id: c.id })),
@@ -480,6 +505,7 @@ function slotsOf(state: TabState): Slot[] {
     ...(state.ledger.senderNames ?? []).map((n): Slot => ({ k: "senderName", key: nameKey(n.name) })),
     ...state.ledger.startingBalances.map((b): Slot => ({ k: "startingBalance", id: b.id })),
     ...state.cashPayments.map((c): Slot => ({ k: "cashPayment", id: c.id })),
+    ...(state.ledger.rules ?? []).map((r): Slot => ({ k: "rule", id: r.id })),
     ...state.ledger.settlements.map(settlementSlot),
   ];
 }
@@ -515,6 +541,7 @@ export function rowsOfSlot(slot: Slot): RowId[] {
     case "pair":
     case "apart":
     case "pairKept":
+    case "pairedOver":
     case "landed":
     case "loose":
       return [slot.rowId];

@@ -14,6 +14,7 @@ import type { Cents, CategoryId, Counted, PersonId, RowId, SplitSuggestion } fro
 
 import type { DraftView } from "@/lib/labels/drafts";
 import type { Charge, Purchase } from "@/lib/labels/lists";
+import type { RuleLine } from "@/lib/labels/rules";
 import type { TabState } from "@/lib/labels/state";
 import type { RowView as SavedRow } from "@/lib/server/labels/read";
 import type { HistoryEntry } from "@/lib/server/labels/write-path";
@@ -35,7 +36,11 @@ export type ScreenKey =
   | { screen: "row"; rowId: RowId }
   /** To review, and the card the address asks for (`?row=`), which may have left the queue. */
   | { screen: "review"; row: RowId | null }
-  | { screen: "categories" };
+  | { screen: "categories" }
+  /** Your payee rules (Accounts & settings › Rules). */
+  | { screen: "rules" }
+  /** One rule's page, with the payments it answers. */
+  | { screen: "rule"; id: string };
 
 /** Activity's list for its filters: the rows drawn so far, and what all of the matching rows add up to. */
 export interface ActivityPage {
@@ -94,6 +99,10 @@ export interface TabView {
   activity: ActivityPage | null;
   /** Categories: how many rows each category holds (your rows, all time), on its own and with its subcategories'. */
   categoryUse: { own: Record<CategoryId, number>; total: Record<CategoryId, number> } | null;
+  /** Rules, and a rule's page: your payee rules, each with how many payments it answers now (over your whole history). */
+  rules: RuleLine[] | null;
+  /** A rule's page: the payments it answers now, newest first (each in the view's slice). */
+  ruleRows: RowId[] | null;
 }
 
 /** The long lists a money-in card picks from, as saved (`lib/labels/lists.ts`): read when one is on screen. */
@@ -119,8 +128,8 @@ export const onPage = (key: ScreenKey, page: ScreenKey) => (page.screen === "act
 /** Whether two keys are the same screen showing the same thing. */
 export const sameScreen = (a: ScreenKey, b: ScreenKey) => keyText(a) === keyText(b);
 
-/** What a history list asks for: a row's (every version's), or the changes to your categories; the newest `limit`. */
-export type HistoryAsk = { rowId?: string; about?: "categories"; limit?: number };
+/** What a history list asks for: a row's (every version's), or the changes to your categories or your rules; the newest `limit`. */
+export type HistoryAsk = { rowId?: string; about?: "categories" | "rules"; limit?: number };
 
 /** A change as a history list shows it: with whether Undo would work on it now (the write path's answer, on the server). */
 /** `on`: the row the change was made on, by name, when it isn't the row whose history this is (a purchase retyped, on its payment's history). `heldBack`: why Undo isn't offered on an entry still as it left it (`undoHeldBack`): what to do first. */

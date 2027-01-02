@@ -1,4 +1,4 @@
-import { changedByYou, effectiveLabels, findRow, indexLedger, owedOn, reapplyRefunds, retype, settlementCounts, trimPayment, trimRefunds, trimSettlements } from "./ledger";
+import { asIsType, changedByYou, effectiveLabels, findRow, indexLedger, owedOn, reapplyRefunds, retype, settlementCounts, trimPayment, trimRefunds, trimSettlements } from "./ledger";
 import { evenParts, proportionalParts, sum } from "./money";
 import type { Changed } from "./split";
 import { fail, ok, type Labels, type Ledger, type Result, type RowId, type Settlement } from "./types";
@@ -23,6 +23,9 @@ export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: R
   );
   const refundable = -original.amount - sum(otherRefunds.map((r) => r.amount));
   if (refund.amount > refundable) return fail({ code: "refund-too-big", over: refund.amount - refundable });
+  // The charge is Spending: held to that by its refund from now on, so where only a payee rule made it Spending, that
+  // becomes yours here (a refund never rests on a rule you can edit or delete).
+  const charge = ledger.labels[originalRowId] === undefined && asIsType(original) !== "Spending" ? { [originalRowId]: originalLabels } : {};
   const labels = {
     ...retype(effectiveLabels(ledger, refund), "Refund"),
     categoryId: originalLabels.categoryId,
@@ -33,7 +36,7 @@ export function applyRefund(ledger: Ledger, refundRowId: RowId, originalRowId: R
   const isLink = (s: Settlement) => s.kind === "link" && s.paymentRowId === refundRowId;
   const unlinked = { ...ledger, settlements: ledger.settlements.filter((s) => !isLink(s)) };
   // reapplyRefunds fills in the shares, so every refund of the row is spread the same way.
-  const next = reapplyRefunds({ ...unlinked, labels: { ...ledger.labels, [refundRowId]: labels } }, originalRowId);
+  const next = reapplyRefunds({ ...unlinked, labels: { ...ledger.labels, ...charge, [refundRowId]: labels } }, originalRowId);
   const trimmed = trimSettlements(next, [originalRowId]);
   return ok({ ledger: trimmed.ledger, loose: [...ledger.settlements.filter(isLink), ...trimmed.loose] });
 }

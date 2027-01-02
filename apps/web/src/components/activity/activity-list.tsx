@@ -15,7 +15,7 @@ import { formatDay, formatMonth, shortMonth } from "@/lib/dates";
 import { isLaptop } from "@/lib/laptop";
 import type { ActivityPage, TabView } from "@/lib/tab/screen";
 import { useThisYear } from "@/lib/tab/today";
-import { RowFacts } from "@/components/activity/row-item";
+import { ByRule, RowFacts } from "@/components/activity/row-item";
 import { countOf, formatCount } from "@/lib/counts";
 import { byDay, byMonth, kindOf, listBadges, peopleOn, shortAccountLabel, shortName, type RowView, type Sort } from "@/lib/tab/views";
 import { cn } from "@/lib/utils";
@@ -336,6 +336,7 @@ function ActivityRow({
             {kind.type && <span className="text-muted-foreground">{kind.type}{kind.category ? " · " : ""}</span>}
             {kind.category?.name}
           </span>
+          {view.rule && <ByRule />}
         </span>
         <span data-testid="row-people-column" className="hidden truncate text-caption lg:block">
           {people.join(", ")}

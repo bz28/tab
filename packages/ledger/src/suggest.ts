@@ -1,4 +1,5 @@
 import { purchaseDate, type TimeZone } from "./dates";
+import { nameKey, sameName } from "./names";
 import { effectiveLabels, indexLedger, owedOn, type LedgerIndex } from "./ledger";
 import { leftOnPayment, openSharesOf, type Pick } from "./links";
 import { ME, type Cents, type Ledger, type LocalDate, type PersonId, type Row, type RowId, type ShareRef } from "./types";
@@ -16,11 +17,6 @@ import { ME, type Cents, type Ledger, type LocalDate, type PersonId, type Row, t
  */
 export const PRETICK_TIMES = 2;
 
-/** A merchant's name as the bank writes it, compared without case or extra spaces ("LILIA " is Lilia). */
-export const sameName = (a: string, b: string) => normalize(a) === normalize(b);
-const normalize = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
-/** A name as `sameName` compares it: one key per name, case and extra spaces aside ("SAM  P" is "sam p"). */
-export const nameKey = normalize;
 
 export interface SplitSuggestion {
   /**
@@ -47,7 +43,7 @@ function spending(ledger: Ledger, tz: TimeZone): Split[] {
     const labels = effectiveLabels(ledger, row);
     if (labels.type !== "Spending") return [];
     const people = labels.shares.filter((s) => s.person !== ME && s.amount !== 0).map((s) => s.person);
-    return [{ rowId: row.id, merchant: normalize(row.name), date: purchaseDate(row, tz), people }];
+    return [{ rowId: row.id, merchant: nameKey(row.name), date: purchaseDate(row, tz), people }];
   });
 }
 
@@ -93,7 +89,7 @@ export function suggestSplits(ledger: Ledger, rowIds: readonly RowId[], tz: Time
   for (const rowId of rowIds) {
     const row = at.row(rowId);
     if (!row || row.amount >= 0) continue;
-    const merchant = normalize(row.name);
+    const merchant = nameKey(row.name);
     // This row's own split, if it has one, isn't evidence for itself.
     const mine = own.get(rowId);
     const self = (p: PersonId) => (mine?.people.includes(p) ? 1 : 0);

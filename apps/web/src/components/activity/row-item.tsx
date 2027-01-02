@@ -29,6 +29,7 @@ export function RowFacts({ view, people, date, className }: { view: RowView; peo
       <span data-testid="row-kind" className="inline-flex max-w-[65%] min-w-0 shrink-0 items-center gap-1">
         {kind.category && <CategoryDot color={kind.category.color} />}
         <span className="truncate">{[kind.type, kind.category?.name].filter(Boolean).join(" · ")}</span>
+        {view.rule && <ByRule />}
       </span>
       <span aria-hidden>·</span>
       <span data-testid="row-account" className="min-w-0 truncate">
@@ -42,6 +43,15 @@ export function RowFacts({ view, people, date, className }: { view: RowView; peo
           </span>
         </>
       )}
+    </span>
+  );
+}
+
+/** "by rule": a payee rule of yours answers this payment (`RowView.rule`), the same small tag in every list. */
+export function ByRule({ className }: { className?: string }) {
+  return (
+    <span data-testid="by-rule" className={cn("inline-flex h-5 shrink-0 items-center rounded-full bg-secondary px-2 text-[0.6875rem] font-medium whitespace-nowrap text-muted-foreground", className)}>
+      by rule
     </span>
   );
 }

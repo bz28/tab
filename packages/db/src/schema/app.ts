@@ -277,6 +277,8 @@ export const labels = pgTable(
     apart: jsonb("apart"),
     /** On a pair's hidden row: the two amounts you said are still the same money (Keep paired), as { hidden, counted } in cents. */
     pairKept: jsonb("pair_kept"),
+    /** On a row a pair made a Transfer: its labels before the pair (null: none) and the ones the pair wrote, so unpairing puts the first back. */
+    pairedOver: jsonb("paired_over"),
     /**
      * On a row you never labeled (no type): a remap, an archive or a merge moved the bank's map since it arrived, so it
      * stays in the category it landed in (`landed_category_id`, none: No category). Not a label: its type is still the
@@ -408,6 +410,45 @@ export const cashPayments = pgTable(
   (t) => [
     unique("cash_payments_user_id_id").on(t.userId, t.id),
     foreignKey({ columns: [t.userId, t.personId], foreignColumns: [people.userId, people.id] }),
+  ],
+);
+
+/**
+ * A payee rule: every payment with one payee (on one account, when `account_id` is set) gets a type and/or a category,
+ * unless you changed that payment yourself. Applied when rows are read (packages/ledger, `effectiveLabels`): nothing
+ * is written on the rows. Changed only through the write path, as one slot with history and Undo.
+ * The payee is exact: a merchant by its name, or a person a Zelle or Venmo is with, how and which way. `payee_key` is
+ * the name as Tab compares it (case and extra spaces aside); one rule per payee per account (or any account).
+ */
+export const payeeRules = pgTable(
+  "payee_rules",
+  {
+    id: id(),
+    userId: userId(),
+    payeeName: text("payee_name").notNull(),
+    payeeKey: text("payee_key").notNull(),
+    /** "Zelle" or "Venmo" for a person; none for a merchant. */
+    payeeVia: text("payee_via"),
+    /** "to" or "from" for a person; none for a merchant. */
+    payeeDirection: text("payee_direction"),
+    /** The one account it's for; none: any account. Its rules go with the account. */
+    accountId: uuid("account_id"),
+    /** The type it sets; none: it leaves the type. Never a refund. */
+    type: rowType("type"),
+    /** It sets a category (`category_id`, none: No category). */
+    setsCategory: boolean("sets_category").notNull().default(false),
+    categoryId: uuid("category_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("payee_rules_user_id_id").on(t.userId, t.id),
+    unique("payee_rules_one_per_payee").on(t.userId, t.payeeVia, t.payeeDirection, t.payeeKey, t.accountId).nullsNotDistinct(),
+    foreignKey({ columns: [t.userId, t.accountId], foreignColumns: [accounts.userId, accounts.id] }).onDelete("cascade"),
+    foreignKey({ columns: [t.userId, t.categoryId], foreignColumns: [categories.userId, categories.id] }),
+    check("payee_rules_sets_something", sql`${t.type} is not null or ${t.setsCategory}`),
+    check("payee_rules_no_refund", sql`${t.type} is null or ${t.type} <> 'refund'`),
+    check("payee_rules_category_only_when_set", sql`${t.setsCategory} or ${t.categoryId} is null`),
+    check("payee_rules_person", sql`(${t.payeeVia} is null) = (${t.payeeDirection} is null) and (${t.payeeVia} is null or ${t.payeeVia} in ('Zelle', 'Venmo')) and (${t.payeeDirection} is null or ${t.payeeDirection} in ('to', 'from'))`),
   ],
 );
 

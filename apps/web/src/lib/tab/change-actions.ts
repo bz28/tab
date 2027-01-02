@@ -57,6 +57,10 @@ export const actionFor: { [K in Exclude<ChangeKind, TabsOwn>]: (input: Omit<Extr
   addRow: actions.addRow,
   editRow: actions.editRow,
   deleteRow: actions.deleteRow,
+  makeRule: actions.makeRule,
+  editRule: actions.editRule,
+  deleteRule: actions.deleteRule,
+  notThisTime: actions.notThisTime,
 };
 
 /** Sends a change through its action: one function, the kind picked here and the rest passed as its input. */
