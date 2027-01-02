@@ -177,10 +177,24 @@ export function SideButton({ children, keyName, onClick, testId }: { children: R
  * The one main button: what pressing it saves, then the next card. It's never greyed out (DESIGN.md): pressed with
  * something missing, the card says what in `problem`, right above it, where you're looking.
  */
-export function MainButton({ children, onClick, busy = false, problem = "" }: { children: React.ReactNode; onClick: () => void; busy?: boolean; problem?: string }) {
+export function MainButton({
+  children,
+  onClick,
+  busy = false,
+  problem = "",
+  above,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  busy?: boolean;
+  problem?: string;
+  /** Said and asked right above the button, in view with it (what happens to the rest of a payment: `RestOfPayment`). */
+  above?: React.ReactNode;
+}) {
   // Sticky at the bottom of the screen: however long the card, its one action stays in view, and so does why not.
   return (
     <div className="sticky bottom-0 z-10 -mx-1 flex flex-col gap-2 px-1 pt-2 before:pointer-events-none before:absolute before:inset-x-0 before:-top-4 before:bottom-0 before:-z-10 before:bg-linear-to-t before:from-background before:from-75% before:to-transparent pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    {above}
     {problem && (
       <p role="alert" data-testid="main-problem" className="text-center text-caption font-medium text-attention">
         {problem}

@@ -64,6 +64,8 @@ export interface RowLine {
   types: RowType[];
   /** The merchant's logo, when the bank sent one (https only, read by loadState). */
   logoUrl?: string;
+  /** What the sender wrote on it (a Venmo's note), as sent. */
+  note?: string;
 }
 
 /** How a share was settled, one piece at a time. */
@@ -150,6 +152,7 @@ export function rowLine(state: TabState, row: SourceRow): RowLine {
     type: effectiveLabels(state.ledger, row).type,
     types: typesFor(row),
     ...(row.logoUrl ? { logoUrl: row.logoUrl } : {}),
+    ...(row.venmoNote ? { note: row.venmoNote } : {}),
   };
 }
 
@@ -419,21 +422,47 @@ export function moneyInRows(state: TabState): MoneyIn[] {
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
 }
 
+/** Money in that isn't linked yet from someone Tab knows sent it: which person, and the payment as `MoneyIn`. */
+export interface WaitingPayment extends MoneyIn {
+  person: PersonId;
+}
+
 /**
- * Money in from this person that isn't linked yet: a payback with "$X left" (`withMoneyLeft`, the one definition
- * Home's "Not linked yet" and Activity's Not linked use) whose sender Tab already knows is them (`senderOf`: a
- * name you told it they go by, else their own exact name). Newest first, nothing ranked or guessed: a payment from a
- * name Tab doesn't know is in Not linked, never here. What a person's page puts at its top ("Waiting to link").
+ * Every payment waiting to be linked whose sender Tab already knows: a payback with "$X left" (`withMoneyLeft`, the
+ * one definition Home's "Not linked yet" and Activity's Not linked use; a rest you kept as income isn't waiting) whose
+ * sender is someone of yours (`senderOf`: a name you told it they go by, else their own exact name). Newest first,
+ * nothing ranked or guessed: a payment from a name Tab doesn't know is in Not linked ("Who is this?"), never here.
+ * What a person's page puts at its top (`waitingFrom`); To review holds the same payments as cards (`needsReview`).
  */
-export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
+export function waitingPayments(state: TabState): WaitingPayment[] {
   const ledger = state.ledger;
   const at = indexLedger(ledger);
   return withMoneyLeft(ledger)
-    .flatMap(({ rowId, left }): MoneyIn[] => {
+    .flatMap(({ rowId, left }): WaitingPayment[] => {
       const row = at.row(rowId) as SourceRow | undefined;
-      return row && senderOf(ledger, row) === person ? [{ ...rowLine(state, row), left, theirs: true, income: false }] : [];
+      const person = row ? senderOf(ledger, row) : null;
+      return row && person ? [{ ...rowLine(state, row), left, theirs: true, income: false, person }] : [];
     })
     .sort((a, b) => (a.date === b.date ? (a.id < b.id ? 1 : -1) : a.date < b.date ? 1 : -1));
+}
+
+/** Money in from this person that isn't linked yet (`waitingPayments`): the top of their page ("isn't counted yet"). */
+export function waitingFrom(state: TabState, person: PersonId): MoneyIn[] {
+  return waitingPayments(state)
+    .filter((m) => m.person === person)
+    .map(({ person: _, ...m }) => m);
+}
+
+/**
+ * What a person's waiting money adds up to, against what they owe you today (`owesYou`, which takes off only what's
+ * linked): `total` of every waiting payment's "$X left", how many, and `over`, how much more than they owe it is
+ * (0 when it isn't): money that can't all be linked to what they owe, so it's for purchases they weren't on yet, or income.
+ * `notTakenOff`: what the line under what they owe says isn't taken off yet: all of it while they owe you something,
+ * nothing when they don't (settled up, or you owe them: there's nothing for it to come off).
+ */
+export function waitingSum(waiting: readonly { left: Cents }[], owesYou: Cents): { total: Cents; count: number; over: Cents; notTakenOff: Cents } {
+  const total = waiting.reduce((sum, m) => sum + m.left, 0);
+  return { total, count: waiting.length, over: Math.max(0, total - Math.max(0, owesYou)), notTakenOff: owesYou > 0 ? total : 0 };
 }
 
 /** One share's own sheet: what it is, what's settled, and what's open. */

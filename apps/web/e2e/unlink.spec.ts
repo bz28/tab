@@ -26,7 +26,7 @@ async function samPaidForPietros(page: Page) {
   ]);
   if (!pietros || !venmo) throw new Error("rows missing");
   await open(page, `/activity/${venmo}/link`);
-  await expect(page.getByText("What did Sam pay you back for?")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "What was Sam's $20.00 for?" })).toBeVisible();
   await page.getByTestId("purchase").filter({ hasText: "Pietro's Pizzeria" }).getByRole("checkbox").click();
   await expect(page.getByLabel("Amount for Pietro's Pizzeria")).toHaveValue("20.00");
   await page.getByRole("button", { name: /^Save$/ }).click();

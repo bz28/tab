@@ -8,6 +8,8 @@ import { useKeys, useNow } from "@/lib/use-now";
 
 import { Avatar } from "@/components/avatar";
 import { PaidBackFor, pickId, type Asked } from "@/components/money-in/paid-back-for";
+import { RestOfPayment } from "@/components/money-in/rest-of-payment";
+import { keepAsIncome } from "@/lib/labels/waiting-words";
 import { WhoIsThis, type Sender } from "@/components/money-in/who-is-this";
 import { Term } from "@/components/info-tip";
 import { Money } from "@/components/money";
@@ -95,6 +97,8 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   const [asked, setAsked] = useState<Asked | null>(null);
   // You've changed something on the card (a tick, a pick, an amount): only then does leaving it keep an answer.
   const [touched, setTouched] = useState(false);
+  // What the rest of the payment is when the picks leave some, chosen in the footer (`RestOfPayment`): left on it, to start.
+  const [restIsIncome, setRestIsIncome] = useState(a?.kind === "paidBackFor" && !!a.restIsIncome);
   const onAsked = useCallback((a: Asked) => {
     setAsked(a);
     setProblem("");
@@ -153,9 +157,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
     }
     onAnswer(answer.change);
   });
-  // A payback left for later: it stays To review's no more, with all of it left to link ("$47.00 left").
-  const leaveUnlinked = () => onAnswer({ kind: "review", rowId: row.id });
-  const notPayback = () => onAnswer({ kind: "notPayback", paymentRowId: row.id });
+  // Some of it is linked already (a card back in To review for what's left, `withMoneyLeft`): what's left is linked
+  // here, or kept as income, the one way to close it that keeps its links ("Keep $0.55 as income").
+  const left = view.left ?? 0;
+  const partLinked = left > 0 && left < row.amount;
+  const notPayback = () => onAnswer(keepAsIncome(row, left > 0 ? left : row.amount));
   const transfer = () => onAnswer({ kind: "setType", rowId: row.id, type: "Transfer" });
   const refund = (of: { id: string; name: string }) => onAnswer({ kind: "refund", rowId: row.id, of: of.id });
   const toggle = (share: ShareRef) => {
@@ -207,6 +213,9 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
   /** A view's wrapper: always mounted, so its answer survives; shown only when it's the one on screen. */
   const viewBox = (v: MoneyInView) => ({ "data-view": v, className: shown === v ? "contents" : "hidden" });
   const showShares = shown === "shares";
+  // Once something is ticked in "What did Sam pay you back for?", the footer says what Save does and what happens to
+  // the rest, next to the button (the same footer as the Link sheet's).
+  const footer = shown === "paidFor" && !noSender && !!asked?.picked;
 
   // Who the row says paid you, and how ("Alex Chen paid you · Zelle"); a bank's own words ("Mobile deposit") stay its name.
   const title = row.party ? `${row.party} paid you${row.via ? ` · ${row.via}` : ""}` : row.name;
@@ -221,6 +230,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       <Card label={`${row.name}, ${formatCents(row.amount, row.currency, { signed: true })}`}>
         <CardHead name={row.name} title={title} tile={tile} logoUrl={row.logoUrl} meta={meta} amount={row.amount} currency={row.currency} />
         {category}
+        {partLinked && (
+          <p data-testid="money-left" className="-mt-2 font-medium text-attention">
+            {formatCents(left)} left of {formatCents(row.amount)} · link it, or keep it as income
+          </p>
+        )}
         {row.venmoNote && (
           <p data-testid="venmo-note" className="-mt-2 text-muted-foreground">
             &ldquo;{row.venmoNote}&rdquo;
@@ -331,13 +345,11 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
             people={people}
             onAsked={onAsked}
             onEdit={() => setTouched(true)}
+            restIsIncome={restIsIncome}
             inQueue
             {...(a?.kind === "paidBackFor"
               ? {
-                  initial: {
-                    picked: a.picks.map((p) => ({ id: pickId(p), text: centsInput(p.amount) })),
-                    leaveRest: !!a.leaveRest,
-                  },
+                  initial: { picked: a.picks.map((p) => ({ id: pickId(p), text: centsInput(p.amount) })) },
                 }
               : {})}
           />
@@ -351,7 +363,25 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
       </Card>
       {shown !== "refund" && (
         // Never greyed out: pressing it with something missing says what, right at the button.
-        <MainButton onClick={save} problem={problem}>
+        <MainButton
+          onClick={save}
+          problem={footer ? "" : problem}
+          above={
+            footer && asked ? (
+              <RestOfPayment
+                status={asked}
+                tried={!!problem}
+                rest={asked.short}
+                restIsIncome={restIsIncome}
+                onRestIsIncome={(on) => {
+                  setProblem("");
+                  setTouched(true);
+                  setRestIsIncome(on);
+                }}
+              />
+            ) : undefined
+          }
+        >
           {noSender ? (waitsForWho ? "Who is this?" : "Income or a gift · Next") : showShares ? (linked > 0 ? `Yes, link ${formatCents(linked)} · Next` : "Link · Next") : "Save · Next"}
         </MainButton>
       )}
@@ -366,12 +396,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
           <>
             {(!noSender || waitsForWho) && (
               <SideButton keyName="N" onClick={notPayback}>
-                Income or a gift
-              </SideButton>
-            )}
-            {waitsForWho && (
-              <SideButton onClick={leaveUnlinked} testId="leave-unlinked">
-                Leave it unlinked · Next
+                {partLinked ? `Keep ${formatCents(left)} as income` : "Income or a gift"}
               </SideButton>
             )}
             <SideButton keyName="T" onClick={transfer}>
@@ -388,7 +413,7 @@ export function PaybackCard({ view, state, draft, onAnswer, onWorking, category 
         keys={[
           showShares && shares.length > 0 && (shares.length === 1 ? "1 ticks the share" : `1–${Math.min(9, shares.length)} tick shares`),
           shown !== "refund" && "↵ next",
-          shown !== "refund" && "N income or a gift",
+          shown !== "refund" && (partLinked ? "N keep it as income" : "N income or a gift"),
           shown !== "refund" && "T transfer",
         ]}
       />

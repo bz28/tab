@@ -1,6 +1,6 @@
 import "server-only";
 
-import { findRow, senderMatch } from "@tab/ledger";
+import { findRow, owedToYou, senderMatch } from "@tab/ledger";
 
 import { purchasesFor, refundChoices } from "@/lib/labels/lists";
 import { rulePreview } from "@/lib/labels/rules";
@@ -34,7 +34,7 @@ export async function linkScreen(rowId: string) {
   const sheet = rowSheet(s, rowId);
   const row = findRow(s.ledger, rowId);
   if (!sheet || !row) return null;
-  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), balances: openBalances(s), people: peopleInSplitOrder(s), purchases: purchasesFor(s) };
+  return { sheet, sentAs: row.party ?? row.name, isName: !!row.party, match: senderMatch(s.ledger, row), balances: openBalances(s), people: peopleInSplitOrder(s), purchases: purchasesFor(s), owed: owedToYou(s.ledger).byPerson };
 }
 
 export async function shareScreen(rowId: string, personId: string) {

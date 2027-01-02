@@ -16,7 +16,7 @@ import { formatDay, formatMonth, todayIn, yearIn } from "@/lib/dates";
 import { formatCount } from "@/lib/counts";
 import { personSections, shareStatus, type HistoryLine } from "@/lib/labels/person-history";
 import { calendarNow } from "@/lib/server/clock";
-import type { PersonItem } from "@/lib/labels/sheets";
+import { waitingSum, type PersonItem } from "@/lib/labels/sheets";
 import { owedBeforeTabLabel, paidHowWords, sentence } from "@/lib/labels/words";
 import { formatCents } from "@/lib/money";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,8 @@ export default async function PersonPage({
   const newest = closedBy?.kind === "link" ? sheet.items.find((i) => i.kind === "link" && i.payment.id === closedBy.paymentRowId) : undefined;
   const covered = newest?.kind === "link" ? sheet.items.filter((i) => i.kind === "link" && i.payment.id === newest.payment.id) : [];
   const sections = personSections(sheet.items);
+  // Money they sent that isn't linked yet: what they owe doesn't take it off until it's linked (`waitingSum`).
+  const waiting = waitingSum(sheet.waiting, card.owesYou);
   const facts = {
     person: personId,
     name,
@@ -78,7 +80,7 @@ export default async function PersonPage({
       <div className="flex flex-col gap-6">
         <PageHeader title={name} back={{ href: "/people", label: "People" }} />
         <PersonActions facts={facts} opened={venmo === "1" ? "venmo" : null}>
-          <PersonWaiting waiting={sheet.waiting} first={first} back={here} />
+          <PersonWaiting waiting={sheet.waiting} first={first} owesYou={card.owesYou} back={here} />
 
           {newest?.kind === "link" && (
             <section aria-label={`All square with ${first}`} className="flex flex-col gap-4">
@@ -109,6 +111,11 @@ export default async function PersonPage({
                 <Avatar name={name} size="xl" />
                 <p className="font-semibold">{card.owesYou > 0 ? `${name} owes you` : card.owesYou < 0 ? `You owe ${first}` : `${first} is settled up`}</p>
                 <HeroMoney cents={Math.abs(card.owesYou)} className="mt-1 text-[3.5rem]" />
+                {waiting.notTakenOff > 0 && (
+                  <p data-testid="owes-not-yet" className="text-caption text-muted-foreground">
+                    The {formatCents(waiting.notTakenOff)} {first} sent isn&apos;t taken off yet
+                  </p>
+                )}
               </>
             )}
             <dl className="mt-2 grid w-full grid-cols-2 gap-x-4 gap-y-3 rounded-[18px] border bg-card p-4 text-left sm:grid-cols-4">

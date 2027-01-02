@@ -62,6 +62,8 @@ const ANSWERS: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   "link",
   "notPayback",
   "paidBackFor",
+  // Money in with some left: keep the rest as income (the Link sheet's and Activity's "Keep it as income").
+  "setRestIsIncome",
   "refund",
   "pickTie",
   "carryOver",
@@ -76,6 +78,7 @@ export function answerRow(change: Change): RowId | undefined {
     case "link":
     case "notPayback":
     case "paidBackFor":
+    case "setRestIsIncome":
       return change.paymentRowId;
     case "carryOver":
       return change.toRowId;
@@ -109,7 +112,7 @@ export function retarget(draft: Draft, rowId: RowId): Draft {
   const a = draft.answer;
   if (!a) return draft;
   const answer: Change =
-    a.kind === "link" || a.kind === "notPayback" || a.kind === "paidBackFor"
+    a.kind === "link" || a.kind === "notPayback" || a.kind === "paidBackFor" || a.kind === "setRestIsIncome"
       ? { ...a, paymentRowId: rowId }
       : a.kind === "carryOver"
         ? { ...a, toRowId: rowId }
