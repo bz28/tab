@@ -318,8 +318,8 @@ export interface RuleOn {
 export function ruleOn(state: TabState, row: SourceRow): RuleOn | null {
   const by = byRule(state.ledger, row);
   if (!by) return null;
-  const asIs = asIsLabels(row);
-  const type = by.labels.type !== asIs.type;
+  // What the rule sets, as it sets it (a type the row had already is still the rule's answer).
+  const type = by.rule.type !== undefined && by.labels.type === by.rule.type;
   const category = by.rule.categoryId !== undefined;
   const sets = type && category ? "both" : type ? "type" : "category";
   const to = [type ? by.labels.type : null, category ? categoryName(state, by.labels.categoryId) : null].filter(Boolean).join(" · ");

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { rulePreview, ruleLines } from "@/lib/labels/rules";
 import type { TabState } from "@/lib/labels/state";
 
+import { ruleNoteWords, ruleSetWords } from "@/lib/tab/rule-words";
 import { saveDraft } from "./drafts";
 import { rowVersion } from "@/lib/labels/drafts";
 import { december, type December } from "./test-helpers";
@@ -320,5 +321,22 @@ describe.skipIf(!serverUrl)("payee rules", () => {
     const state = await d.state();
     expect(state.pairs[refund]).toBeUndefined();
     expect(effectiveLabels(state.ledger, rowOf(state, refund)).refundOf).toBeUndefined();
+  });
+
+  test("RU20 a payment a rule answers that still waits in To review (money left to link) says so; a rule's type the row had already is still named", async () => {
+    d = await december(testDb.db);
+    const k = await kalshi();
+    // A category rule on Kalshi reaches a new payout, untouched: a Payback with all of it left to link.
+    const payout = await d.arrive({ amount: 7000, name: "Kalshi", bankCategory: null, date: "2026-12-30", account: "checking" });
+    await d.ok({ kind: "makeRule", rowId: k.out1, onlyAccount: false, sets: { type: null, category: { id: d.category("gifts") } } });
+    const view = (await d.view()).rows.find((r) => r.row.id === payout);
+    expect(view?.rule).not.toBeNull();
+    expect(view?.toReview).toBe(true);
+    expect(ruleNoteWords(view ?? { toReview: false, row: { beforeTab: false } })).toBe("Answered by your rule. Something else still waits on it in To review.");
+    // A Spending rule on Kalshi purchases (Spending already, as the bank had them): the note names it.
+    await d.ok({ kind: "makeRule", rowId: k.out2, onlyAccount: false, sets: { type: "Spending", category: null }, replace: true });
+    const card = (await d.view()).rows.find((r) => r.row.id === k.card);
+    expect(card?.rule).toEqual({ id: expect.any(String), payee: "Kalshi", to: "Spending", sets: "type" });
+    expect(ruleSetWords(card?.rule ?? { id: "", payee: "", to: "", sets: "type" })).toBe("Type set to Spending by your Kalshi rule");
   });
 });

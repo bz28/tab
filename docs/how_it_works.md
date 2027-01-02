@@ -294,7 +294,7 @@ Rent goes to the same landlord by Zelle every month; a prediction market's depos
 
 - **A rule is one exact payee**: the merchant as the row is called, or the person a Zelle or Venmo is with, and which way ("Zelle to Greenpoint Mgmt" is not "Zelle from Greenpoint Mgmt"). Never a guess: "Kalshi payout" is another payee. It sets a type, a category, or both; never a split, never a refund.
 - **Your own change always wins.** A rule answers only payments you haven't changed yourself, and never one money is linked from or to. Change a payment a rule answered and it's yours from then on.
-- **It's worked out as payments are read**, never written on them: a new Kalshi payment is a Transfer the moment it arrives and skips To review; edit or delete the rule and every payment it answered follows at once, back to exactly what it would be without it.
+- **It's worked out as payments are read**, never written on them: a new Kalshi payment is a Transfer the moment it arrives and skips To review (unless something else still waits on it there, like money left to link); edit or delete the rule and every payment it answered follows at once, back to exactly what it would be without it.
 - **A new payment a rule answered** says so on its screen: **Edit rule**, or **Not this time**, which makes that one payment yours, as the bank had it, and asks you about it like any payment.
 - **Rules**, under Accounts & settings, lists each rule, what it sets, where, and how many payments it answers. A rule's page changes its account, type and category, lists its payments, and deletes it; every change says so, with Undo. One rule per payee per account: making a second asks to replace the first.
 

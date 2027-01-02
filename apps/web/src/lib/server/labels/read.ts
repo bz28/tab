@@ -84,7 +84,8 @@ export interface TabRead {
 }
 
 /**
- * To review: new rows you haven't checked, and any row with a tie to pick. Not rows a payee rule answers, not rows from before Tab (ties
+ * To review: new rows you haven't checked, and any row with a tie to pick. Not rows a payee rule answers (unless something
+ * else still waits on them there: money left to link, a tie), not rows from before Tab (ties
  * included), not rows the bank dropped, not transfers that paired up (the hidden side, or a side that's a
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).

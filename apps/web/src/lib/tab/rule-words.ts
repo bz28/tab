@@ -29,6 +29,15 @@ export function ruleSetWords(rule: RuleOn): string {
   return `${what} set to ${rule.to} by your ${rule.payee} rule`;
 }
 
+/**
+ * What a payment's rule note says about To review: a payment a rule answers skips it, unless something else still
+ * waits on it there (money left to link, a match to pick); one from before your start date never was in it.
+ */
+export function ruleNoteWords(view: { toReview: boolean; row: { beforeTab: boolean } }): string {
+  if (view.toReview) return "Answered by your rule. Something else still waits on it in To review.";
+  return view.row.beforeTab ? "Answered by your rule." : "Answered by your rule, so it skipped To review.";
+}
+
 /** The notice once a rule is made: "Rule made · 14 Kalshi payments are now Transfers". */
 export function madeWords(state: TabState, preview: RulePreview, sets: RuleSets): string {
   const n = preview.changes.length;

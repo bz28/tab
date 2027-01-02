@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { RowChange } from "@/components/activity/row-sections";
 import { ByRule } from "@/components/activity/row-item";
 import { Button } from "@/components/ui/button";
+import { ruleNoteWords } from "@/lib/tab/rule-words";
 import type { RowView } from "@/lib/tab/views";
 
 /**
@@ -24,7 +25,7 @@ export function RuleNote({ view, back, onChange }: { view: RowView; back: string
         </span>
       </p>
       <p className="text-caption text-muted-foreground">
-        {view.row.beforeTab ? "Answered by your rule." : "Answered by your rule, so it skipped To review."}
+        {ruleNoteWords(view)}
       </p>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline">
