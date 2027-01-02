@@ -62,7 +62,7 @@ import {
 
 import { planAddedRow } from "./added-rows";
 import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare, typeFits } from "./retype";
-import { pairQuestions, postedCandidates } from "./pair-check";
+import { pairQuestions } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
   activeCategories,
@@ -80,7 +80,7 @@ import {
   refWords,
   withLedger,
 } from "./plan-parts";
-import { bankCategoryOf, deepEqual, keepApart, withBankMap, withLanded, type Category, type CategoryColor, type Loose, type PairAmounts, type PairKept, type TabState, type Who } from "./state";
+import { bankCategoryOf, deepEqual, keepApart, withBankMap, withLanded, type Category, type CategoryColor, type Loose, type PairAmounts, type TabState, type Who } from "./state";
 import { bankWords, ledgerErrorWords, money, OWED_BEFORE_TAB, paidHowWords, sentence, signedMoney } from "./words";
 import { venmoUsername } from "../venmo";
 import { nameProblem } from "../names";
@@ -181,14 +181,7 @@ export type Change =
    * still here, turns around so the live side counts at once (`turnAround`, D15).
    */
   | { kind: "turnPair"; hiddenRowId: RowId }
-  /**
-   * A pending row you paired, that the bank dropped, posted as this row after all (`postedCandidates`, D15): the posted
-   * row takes its place in the pair (hidden behind the side that counts, or taking its labels when it was the one
-   * counting), so the money counts once.
-   */
-  | { kind: "postedAs"; pendingRowId: RowId; postedRowId: RowId }
-  /** It didn't: the two are kept apart, and Tab doesn't ask about them again. */
-  | { kind: "notPostedAs"; pendingRowId: RowId; postedRowId: RowId }
+
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
@@ -814,45 +807,6 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
       const words = `${hiddenRow?.name ?? "this row"} ${signedMoney(amounts.hidden)}, ${countedRow?.name ?? "its pair"} ${signedMoney(amounts.counted)}`;
       return { next, what: "Same money", before: `amounts differ: ${words}`, after: "kept paired", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
     }
-    case "postedAs":
-    case "notPostedAs": {
-      const pending = findRow(ledger, change.pendingRowId);
-      const posted = findRow(ledger, change.postedRowId);
-      if (!pending || !posted || !postedCandidates(state)[posted.id]?.includes(pending.id)) return `That isn't a question about ${posted?.name ?? "this row"} any more`;
-      const words = `${pending.name} ${signedMoney(pending.amount)}, pending, dropped`;
-      if (change.kind === "notPostedAs") {
-        const next = markReviewed(keepApart(state, pending.id, posted.id), posted.id);
-        return { next, what: "Not this one", before: words, after: `not ${posted.name} ${signedMoney(posted.amount)}`, entityId: posted.id, rowId: posted.id, loose: [] };
-      }
-      const hiding = pending.id in state.pairs;
-      let next: TabState = state;
-      let loose: Loose[] = [];
-      if (!hiding) {
-        // It was the side that counted: its labels move to the posted row, as the sync's carry does.
-        const carried = carryOver(ledger, pending.id, posted.id);
-        if (!carried.ok) return fail(carried.error);
-        const flagged = flagLoose(withLedger(state, carried.value.ledger), carried.value.loose, carried.value.looseRefunds.map((rowId) => ({ rowId, of: posted.id })));
-        next = flagged.state;
-        loose = flagged.loose;
-      }
-      // The posted row takes the pending row's place in the pair, and what you kept it at: only those. Anything of the
-      // posted row's own (a note, rows kept apart, what came loose) stays its own; the pending row keeps its own too.
-      const renamed = (id: RowId) => (id === pending.id ? posted.id : id);
-      const pairKept = { ...next.pairKept };
-      if (pending.id in pairKept) {
-        pairKept[posted.id] = pairKept[pending.id] as PairKept;
-        delete pairKept[pending.id];
-      }
-      next = { ...next, pairs: Object.fromEntries(Object.entries(next.pairs).map(([h, c]) => [renamed(h), renamed(c)])), pairKept };
-      if (hiding) {
-        // Hidden behind the side that counts, as the pending row was: a transfer, as pairing by hand makes it.
-        const retyped = retypeRow(next, posted.id, "Transfer");
-        next = retyped.state;
-        loose = [...loose, ...retyped.loose];
-      }
-      next = markReviewed(next, posted.id);
-      return { next, what: "Posted as", before: words, after: `${posted.name} ${signedMoney(posted.amount)}`, entityId: posted.id, rowId: posted.id, loose };
-    }
     case "turnPair": {
       if (ctx.who !== "sync") return "Only the bank sync turns a pair around";
       const turned = turnAround(state, change.hiddenRowId);
@@ -1127,8 +1081,8 @@ function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, dropped
  * category and split, and what settles its shares; what can't fit comes loose, flagged. The live row's own labels were
  * only the pair's (hidden, a transfer). Money between two of your accounts (opposite ways) is a transfer on both sides,
  * and stays one; a dropped row that was itself a transfer hands over a transfer, which changes no number. A posted row
- * already here that it could have become is asked about, both counting until you answer (`postedCandidates`). Refused,
- * in words, when the live row has links or refunds of its own.
+ * already here that it could have become is asked about by the pending pick (E4), both counting, marked, until you
+ * pick. Refused, in words, when the live row has links or refunds of its own.
  */
 function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: Loose[]; live: Row; dropped: Row } | string {
   const ledger = state.ledger;

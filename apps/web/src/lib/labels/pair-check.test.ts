@@ -2,7 +2,7 @@ import { ME, NEW_YORK, owedToYou, totals, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
 import { applyChange } from "./apply";
-import { countsTwice, pairChecks, pairQuestions, postedQuestions } from "./pair-check";
+import { countsTwice, pairChecks, pairQuestions } from "./pair-check";
 import type { TabState } from "./state";
 
 /**
@@ -131,16 +131,23 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
     expect(Object.keys(pairChecks(withRefund, "2026-12-21T14:00:00.000Z"))).toEqual(["chase"]);
   });
 
-  test("D15 not turned, the side still here is hidden and counts nowhere: a posted candidate isn't marked as counting twice", () => {
-    const state = base();
-    const posted = { id: "post", accountId: "ven", amount: -8200, currency: "USD", name: "Payment to Alex Chen", postedDate: "2026-12-12", pending: false, bankCategoryId: null, bankCategory: null, beforeTab: false };
-    const open = { ...state, ledger: { ...state.ledger, rows: [...state.ledger.rows, posted] } } as unknown as TabState;
-    const { postedAs } = postedQuestions(open, {});
-    expect(postedAs).toEqual({ post: ["venmo"] });
-    expect(countsTwice(open, postedAs)).toEqual(new Set());
-    // Turned around (the live side counts), both are marked.
+  test("D15 picking the posted row the dropped one became counts it once, the pair turned or not: $82.00 paid, $41.00 yours, Alex $41.00", () => {
+    const posted = { id: "post", accountId: "ven", amount: -8200, currency: "USD", name: "Venmo", postedDate: "2026-12-12", pending: false, bankCategoryId: null, bankCategory: null, beforeTab: false };
+    const open = { ...base(), ledger: { ...base().ledger, rows: [...base().ledger.rows, posted] } } as unknown as TabState;
     const turned = applyChange(open, { kind: "turnPair", hiddenRowId: "chase" }, { ...ctx, who: "sync" });
     if (!turned.ok) throw new Error(turned.error);
-    expect(countsTwice(turned.state, postedQuestions(turned.state, {}).postedAs)).toEqual(new Set(["post", "chase"]));
+    // Not turned (the sync refused, or before it ran), the Chase row is hidden and nothing is marked; turned, both are.
+    expect(countsTwice(open, { post: ["venmo"] })).toEqual(new Set());
+    expect(countsTwice(turned.state, { post: ["venmo"] })).toEqual(new Set(["post", "chase"]));
+    for (const state of [open, turned.state]) {
+      const picked = applyChange(state, { kind: "carryOver", fromRowId: "venmo", toRowId: "post" }, ctx);
+      if (!picked.ok) throw new Error(picked.error);
+      const { ledger, pairs } = picked.state;
+      const counted = { ...ledger, rows: ledger.rows.filter((r) => !(r.id in pairs)) } as Ledger;
+      const t = totals(counted, { tz: NEW_YORK });
+      expect([t.totalPaid, t.yourSpend, owedToYou(ledger).byPerson["alex"]]).toEqual([8200, 4100, 4100]);
+      expect(Object.values(pairs)).toHaveLength(1);
+      expect(countsTwice(picked.state, {})).toEqual(new Set());
+    }
   });
 });

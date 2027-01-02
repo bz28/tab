@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { PendingPickCard } from "@/components/activity/pending-pick-card";
 import { ReviewIntro } from "@/components/activity/review-intro";
 import { PairCheckCard } from "@/components/activity/pair-check-card";
-import { PostedAsCard } from "@/components/activity/posted-as-card";
 import { TieCard } from "@/components/activity/tie-card";
 import { Button } from "@/components/ui/button";
 import type { Change } from "@/lib/labels/changes";
@@ -327,7 +326,7 @@ export function ReviewScreen() {
     onWorking: (a: Change | null) => {
       working.current = { rowId: view.row.id, answer: a };
     },
-    category: view.tie || view.pendingPick || view.postedAs || view.pairCheck ? null : (
+    category: view.tie || view.pendingPick || view.pairCheck ? null : (
       <CategoryRow value={categoryValue} touched={categoryTouched} suggested={tab.likely[view.row.id] ?? []} spending={asksForCategory(view, draft?.draft.answer)} onPick={(id) => setCategory({ rowId: view.row.id, id })} />
     ),
   };
@@ -338,7 +337,6 @@ export function ReviewScreen() {
     const kind = cardKind(view);
     if (kind === "tie") return <TieCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "pickTie" ? initial.pick : null} />;
     if (kind === "pairCheck") return <PairCheckCard key={key} rowId={view.row.id} onAnswer={answer} />;
-    if (kind === "postedAs") return <PostedAsCard key={key} rowId={view.row.id} onAnswer={answer} />;
     if (kind === "pendingPick") return <PendingPickCard key={key} rowId={view.row.id} onAnswer={answer} initial={initial?.kind === "carryOver" ? initial.fromRowId : null} />;
     if (kind === "payback") return <PaybackCard key={key} view={view} state={planned} {...props} />;
     return <SpendCard key={key} view={view} suggestion={suggestions[view.row.id]} {...props} />;
@@ -411,7 +409,7 @@ export function ReviewScreen() {
         </div>
 
         {/* A money-out or money-in card says its own keys (only what it has); a match or a pair to check has just these. */}
-        {(view.tie || view.pendingPick || view.postedAs || view.pairCheck) && <KeyHints keys={[]} />}
+        {(view.tie || view.pendingPick || view.pairCheck) && <KeyHints keys={[]} />}
         <p className="text-center text-caption">
           <Link
             href={`/activity/${encodeURIComponent(view.row.id)}?back=${encodeURIComponent(`/review?row=${view.row.id}`)}`}

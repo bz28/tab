@@ -1,6 +1,5 @@
 import type { Instant, Row, RowId } from "@tab/ledger";
 
-import { couldPostAs } from "@/lib/server/plaid/pending-match";
 
 import type { PairAmounts, SourceRow, TabState } from "./state";
 
@@ -28,37 +27,6 @@ function waitingSides(h: RowId, c: RowId, rows: ReadonlyMap<RowId, SourceRow>): 
   const counted = rows.get(c);
   if (!hidden || !counted || !waitsForPosted(hidden, counted) || (hidden.removed && counted.removed)) return null;
   return hidden.removed ? { gone: hidden, live: counted } : { gone: counted, live: hidden };
-}
-
-/** A row's day as the pending rule reads it: when you bought it if the bank says, else when it posted. */
-const ruleDay = (r: SourceRow) => r.authorizedDate ?? r.postedDate;
-
-/**
- * Posted rows already here that a pending row you paired, and the bank dropped, could have posted as (D15): posted row →
- * the dropped rows it could be. Derived on every read, like ties. A candidate passes the pending rule's own test
- * (`couldPostAs`: the same account, 0 to 5 days after, the pending amount up to a tip more), whatever its words, and
- * isn't already another pending row's posted row (`postedFrom`: the bank named it, or a carry moved labels onto it), in a
- * pair, a row you added, from before your start date, or one you said it isn't (`apart`). Labels you set on it
- * yourself keep it a candidate. A posted row the sync carried the
- * pending row's labels to took its place in the pair, so the dropped row isn't waiting any more. While one is open,
- * both count (as a tie leaves both counting until you pick), each marked (`countsTwice`), and To review asks on the
- * posted row: it posted as this one (`postedAs`), or not this one (`notPostedAs`).
- */
-export function postedCandidates(state: TabState): Record<RowId, RowId[]> {
-  const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
-  const paired = new Set([...Object.keys(state.pairs), ...Object.values(state.pairs)]);
-  const out: Record<RowId, RowId[]> = {};
-  for (const [h, c] of Object.entries(state.pairs)) {
-    const gone = waitingSides(h, c, rows)?.gone;
-    if (!gone?.accountId) continue;
-    for (const p of state.ledger.rows) {
-      if (p.pending || p.removed || p.added || p.beforeTab || p.postedFrom || !p.accountId || paired.has(p.id)) continue;
-      if (state.apart[gone.id]?.includes(p.id) || state.apart[p.id]?.includes(gone.id)) continue;
-      const as = (r: SourceRow) => ({ accountId: r.accountId ?? "", day: ruleDay(r), amountCents: r.amount });
-      if (couldPostAs(as(gone), as(p))) out[p.id] = [...(out[p.id] ?? []), gone.id];
-    }
-  }
-  return out;
 }
 
 /** A question about a pair: its two amounts now, the pair it's about, and, when that's the question, the side the bank dropped. */
@@ -109,35 +77,24 @@ export function pairQuestions(state: TabState): Record<RowId, PairCheck> {
 
 /**
  * The questions To review and a row's screen ask `now` (`pairQuestions`): a pair whose amounts differ at once; a pair
- * whose pending side the bank dropped once it has waited `DROPPED_WAIT_DAYS` since the drop, unless a question about
- * what it posted as is shown (`asked`, from `postedQuestions`).
+ * whose pending side the bank dropped once it has waited `DROPPED_WAIT_DAYS` since the drop, unless the pending pick
+ * (E4, `picks`: posted row → the pending rows it could be) asks which posted row that pending row became.
  */
-export function pairChecks(state: TabState, now: Instant, asked: ReadonlySet<RowId> = new Set()): Record<RowId, PairCheck> {
+export function pairChecks(state: TabState, now: Instant, picks: Readonly<Record<RowId, readonly RowId[]>> = {}): Record<RowId, PairCheck> {
   const today = Date.parse(now);
+  const asked = new Set(Object.values(picks).flat());
   return Object.fromEntries(
     Object.entries(pairQuestions(state)).filter(([, q]) => !q.dropped || (!asked.has(q.dropped.rowId) && today - Date.parse(q.dropped.at) >= DROPPED_WAIT_MS)),
   );
 }
 
 /**
- * The questions about what a dropped pending row posted as that are shown, worked out in one place for every reader
- * (To review, the week's card, the marks): this PR's on each candidate posted row (`postedCandidates`) that the
- * pending pick (E4, `picks`) doesn't ask about, and E4's own. `asked`: the dropped rows one of them asks about (E4
- * only when its options include the row).
+ * Each row counted on both sides of a question until you answer it (as a tie leaves both counting), with the rows it
+ * counts alongside, so the double is never silent (D15): every row of a tie; and for an open pending pick (E4, `picks`)
+ * whose options include the dropped row of a pair the sync turned around, the posted row and that pair's side still
+ * here (which counts the dropped row's money). Each shows one mark ("counts twice"); the pick card words it per pair.
  */
-export function postedQuestions(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): { postedAs: Record<RowId, RowId[]>; asked: Set<RowId> } {
-  const postedAs = Object.fromEntries(Object.entries(postedCandidates(state)).filter(([p]) => !picks[p]));
-  const asked = new Set([...Object.values(postedAs).flat(), ...Object.values(picks).flat()]);
-  return { postedAs, asked };
-}
-
-/**
- * Rows that count on both sides of a question until you answer it, so the double is never silent (D15, as a tie
- * leaves both counting): every row of a tie, and of a question about what a dropped pending row posted as (`posted`:
- * posted row → dropped rows it could be, this PR's and the pending pick's, E4) the posted row and the side still here of
- * the pair the dropped row waits in. Each shows the same mark ("counts twice?").
- */
-export function countsTwice(state: TabState, posted: Record<RowId, readonly RowId[]>): Set<RowId> {
+export function countsTwice(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Set<RowId> {
   const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
   const out = new Set<RowId>();
   for (const [rowId, matches] of Object.entries(state.ties)) [rowId, ...matches].forEach((id) => out.add(id));
@@ -148,7 +105,7 @@ export function countsTwice(state: TabState, posted: Record<RowId, readonly RowI
     // nowhere but on the posted row, so nothing counts twice.
     if (sides && sides.gone.id === h) liveOf.set(sides.gone.id, sides.live.id);
   }
-  for (const [p, dropped] of Object.entries(posted)) {
+  for (const [p, dropped] of Object.entries(picks)) {
     const lives = dropped.flatMap((d) => liveOf.get(d) ?? []);
     if (lives.length === 0) continue;
     out.add(p);
@@ -157,12 +114,13 @@ export function countsTwice(state: TabState, posted: Record<RowId, readonly RowI
   return out;
 }
 
-/** The rows a posted-as question reads (`postedCandidates`): posted row → the dropped rows it could be and the side still here of each one's pair, so a screen's slice holds the whole question. */
-export function postedRows(state: TabState, posted: Record<RowId, readonly RowId[]>): Record<RowId, RowId[]> {
+
+/** The rows a pending pick reads (`picks`: posted row → the pending rows it could be), with each pending row's pair, so a screen's slice holds what its card says counts twice. */
+export function pickRows(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Record<RowId, RowId[]> {
   const partner = new Map<RowId, RowId>();
   for (const [h, c] of Object.entries(state.pairs)) {
     partner.set(h, c);
     partner.set(c, h);
   }
-  return Object.fromEntries(Object.entries(posted).map(([p, dropped]) => [p, dropped.flatMap((d) => [d, ...(partner.has(d) ? [partner.get(d) as RowId] : [])])]));
+  return Object.fromEntries(Object.entries(picks).map(([p, pending]) => [p, pending.flatMap((d) => [d, ...(partner.has(d) ? [partner.get(d) as RowId] : [])])]));
 }

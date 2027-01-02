@@ -67,8 +67,6 @@ const change = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("pairTransfer"), hiddenRowId: id, countedRowId: id }),
   z.strictObject({ kind: z.literal("unpair"), hiddenRowId: id, askedOn: id.optional() }),
   z.strictObject({ kind: z.literal("keepPair"), hiddenRowId: id, amounts: z.strictObject({ hidden: cents, counted: cents }), askedOn: id.optional() }),
-  z.strictObject({ kind: z.literal("postedAs"), pendingRowId: id, postedRowId: id }),
-  z.strictObject({ kind: z.literal("notPostedAs"), pendingRowId: id, postedRowId: id }),
   z.strictObject({ kind: z.literal("pickTie"), rowId: id, pick: id.nullable() }),
   z.strictObject({ kind: z.literal("dismissLoose"), rowId: id, item: loose }),
   z.strictObject({ kind: z.literal("takeOffDropped"), settlement: z.enum(["link", "cash"]), share: shareRef, paymentRowId: id.optional(), cashPaymentId: id.optional() }),

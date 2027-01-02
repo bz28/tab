@@ -57,8 +57,6 @@ export interface SourceRow extends Row {
   venmoNote?: string;
   /** When the bank dropped it (a removed bank row): how long a pair you made on it has waited for its posted row (D15). */
   removedAt?: Instant;
-  /** A posted row that's already another pending row's posted version: the bank named that row, or its labels were carried here (D15's candidates leave it out). */
-  postedFrom?: true;
   /** A row you added yourself: how you paid, and `key`, the id every version of it shares (its first version's). */
   added?: { how: string; key: string };
 }

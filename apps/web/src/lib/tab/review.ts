@@ -95,10 +95,9 @@ export function skippedLast(queue: readonly QueueCard[], skipped: readonly strin
 export const inReview = (tab: TabView, rowId: string): boolean => reviewQueue(tab).some((c) => c.rowId === rowId);
 
 /** Which card To review shows for a row: a match to pick, a pending pick, a pair whose amounts differ, money in (who paid you back), or money out. */
-export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "postedAs" | "pairCheck" | "row">): "tie" | "pendingPick" | "postedAs" | "pairCheck" | "payback" | "spend" {
+export function cardKind(view: Pick<RowView, "tie" | "pendingPick" | "pairCheck" | "row">): "tie" | "pendingPick" | "pairCheck" | "payback" | "spend" {
   if (view.tie) return "tie";
   if (view.pendingPick) return "pendingPick";
-  if (view.postedAs) return "postedAs";
   if (view.pairCheck) return "pairCheck";
   return view.row.amount > 0 ? "payback" : "spend";
 }
@@ -223,7 +222,7 @@ export function reviewBar(tab: TabView): ReturnType<typeof queueCounts> & { minu
   // Only a money-out card can be a split: never a match to pick, a pending pick or a pair to check (`cardKind`).
   const spendCard = (id: string) => {
     const view = tab.rows.find((r) => r.row.id === id);
-    return !tab.ties[id] && !tab.pendingPicks[id] && !view?.pairCheck && !view?.postedAs;
+    return !tab.ties[id] && !tab.pendingPicks[id] && !view?.pairCheck;
   };
   const splits = todo.filter((id) => spendCard(id) && looksLikeSplit(tab.suggestions[id])).length;
   return { ...counts, minutes: Math.max(1, Math.round(((counts.toDo + counts.look) * SECONDS_PER_CARD) / 60)), splits };
@@ -283,7 +282,7 @@ const SPENDING_ANSWERS: ReadonlySet<Change["kind"]> = new Set(["justMe", "review
  * category": a money-out card (never a match or a pending pick, which have no category row) whose row is Spending
  * as answered (or, before an answer, as it is now).
  */
-export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick" | "postedAs" | "pairCheck">, answer: Change | null | undefined): boolean {
+export function asksForCategory(view: Pick<RowView, "row" | "labels" | "tie" | "pendingPick" | "pairCheck">, answer: Change | null | undefined): boolean {
   // Only a money-out card has a category row: a match or a pending pick to settle asks no category, whatever it's answered.
   if (cardKind(view) !== "spend") return false;
   return answer ? SPENDING_ANSWERS.has(answer.kind) : view.labels.type === "Spending";
@@ -367,10 +366,6 @@ function draftWhat(tab: TabView, row: TabView["rows"][number]["row"], draft: Dra
     }
     case "unpair":
       return { group: "Matches", what: "not the same money: each counts on its own" };
-    case "postedAs":
-      return { group: "Matches", what: `the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.pendingRowId)?.row.amount ?? 0))} ${rowName(a.pendingRowId)} posted as this, counted once` };
-    case "notPostedAs":
-      return { group: "Matches", what: `not the pending ${rowName(a.pendingRowId)}: each counts on its own` };
     case "carryOver":
       return { group: "Matches", what: `the split from the pending ${formatCents(Math.abs(tab.rows.find((r) => r.row.id === a.fromRowId)?.row.amount ?? 0))} charge` };
     default:

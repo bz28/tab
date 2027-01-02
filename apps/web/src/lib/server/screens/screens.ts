@@ -6,7 +6,7 @@ import { draftRows } from "@/lib/labels/drafts";
 import { likelyCategories } from "@/lib/labels/likely";
 import { chargeLines, purchasesFor } from "@/lib/labels/lists";
 import { sliceOf, sliceRows } from "@/lib/labels/slice";
-import { postedRows } from "@/lib/labels/pair-check";
+import { pickRows } from "@/lib/labels/pair-check";
 import type { TabState } from "@/lib/labels/state";
 import type { TabRead } from "@/lib/server/labels/read";
 import type { MoneyInLists, ScreenKey, TabView } from "@/lib/tab/screen";
@@ -56,7 +56,7 @@ export function categoryUse(state: TabState): { own: Record<string, number>; tot
 /** The view a screen gets: `seeds` are the rows it shows, beyond To review's. */
 function viewOf(tab: TabRead, key: ScreenKey, seeds: Iterable<RowId>, screen: Partial<Pick<TabView, "home" | "insights" | "activity" | "categoryUse">>, also: RowId[] = []): TabView {
   const queue = queueRows(tab);
-  const rows = sliceRows(tab.state, [...queue, ...seeds], { ...tab.pendingPicks, ...postedRows(tab.state, tab.postedAs) });
+  const rows = sliceRows(tab.state, [...queue, ...seeds], pickRows(tab.state, tab.pendingPicks));
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
   return {
     key,
@@ -114,7 +114,7 @@ export function screenOf(tab: TabRead, key: ScreenKey, today: LocalDate): TabVie
  */
 export function activityMore(tab: TabRead, query: string, after: Place): Pick<TabView, "state" | "rows" | "place" | "likely"> & { page: TabView["activity"] } {
   const page = activityPage(tab, query, ACTIVITY_PAGE, after);
-  const rows = sliceRows(tab.state, page.ids, { ...tab.pendingPicks, ...postedRows(tab.state, tab.postedAs) });
+  const rows = sliceRows(tab.state, page.ids, pickRows(tab.state, tab.pendingPicks));
   const place = new Map(tab.state.ledger.rows.map((r, i) => [r.id, i]));
   return {
     page,

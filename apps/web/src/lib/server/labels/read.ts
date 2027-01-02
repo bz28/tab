@@ -21,7 +21,7 @@ import {
   type Totals,
 } from "@tab/ledger";
 
-import { countsTwice, pairChecks, postedQuestions, type PairCheck } from "@/lib/labels/pair-check";
+import { countsTwice, pairChecks, type PairCheck } from "@/lib/labels/pair-check";
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
 import { calendarNow } from "@/lib/server/clock";
@@ -45,13 +45,7 @@ export interface RowView {
   pairedWith: string | null;
   /** Two or more rows could be the same money as this one: pick one (`pickTie`), or neither. */
   tie: string[] | null;
-  /**
-   * A posted row that a pending row you paired, and the bank dropped, could have become (`postedCandidates`, D15): asked
-   * at once on this row, "Did it post as this one?" (`postedAs`, or `notPostedAs`). A posted row the pending pick asks
-   * about (E4) is asked there instead.
-   */
-  postedAs: string[] | null;
-  /** It counts here and on another row until you answer a question about them (a tie, or `postedAs`/E4): marked, never silent. */
+  /** It counts here and on another row until you answer a question about them (a tie, or a pending pick: `countsTwice`): marked, never silent. */
   countsTwice: boolean;
   /** A posted row that two or more pending rows the bank dropped could have become (E4): pick which (`pickPending`). */
   pendingPick: string[] | null;
@@ -86,8 +80,6 @@ export interface TabRead {
   ties: Record<string, string[]>;
   /** A posted row → the dropped pending rows it could have replaced, each holding your labels (E4). You pick which, never guessed. */
   pendingPicks: Record<string, string[]>;
-  /** Posted rows asked about what a dropped pending row you paired posted as (`RowView.postedAs`). */
-  postedAs: Record<string, string[]>;
   /** Each friend's Venmo username you saved (person → username), for Home's Remind. Only friends with one. */
   venmoHandles: Record<string, string>;
   /** To review's drafts, with whether each still stands. Read only by To review and its counts: nothing that counts reads them. */
@@ -100,10 +92,10 @@ export interface TabRead {
  * transfer itself), and not untouched money the bank's words place for good (a card payment, a paycheck, a
  * merchant's refund, a loan credit: `asIsType`).
  */
-export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairCheck>, posted: Record<string, string[]> = {}): boolean {
+export function needsReview(state: TabState, pendingPicks: Record<string, string[]>, row: SourceRow, checks: Record<string, PairCheck>): boolean {
   if (row.beforeTab || row.removed) return false;
   // A tie, a pending row to pick, or a pair whose amounts came to differ waits for you, whatever marked the row reviewed.
-  if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id] || posted[row.id]) return true;
+  if (state.ties[row.id] || pendingPicks[row.id] || checks[row.id]) return true;
   if (state.reviewed[row.id]) return false;
   if (state.pairs[row.id]) return false;
   // Money that can't be someone paying you back keeps what the bank says it is (a card payment, a paycheck, a merchant's
@@ -132,22 +124,20 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
   // How long a dropped pending side has waited is read on Tab's calendar (screen tests pin it), like every "today".
-  // What a dropped pending row you paired posted as, shown once for every reader; the week's card waits while it asks.
-  const { postedAs, asked } = postedQuestions(state, pendingPicks);
-  const checks = pairChecks(state, range.now ?? calendarNow().toISOString(), asked);
-  const twice = countsTwice(state, { ...postedAs, ...pendingPicks });
+  // The week's card waits while the pending pick asks what a dropped row became; both count, marked, until you pick.
+  const checks = pairChecks(state, range.now ?? calendarNow().toISOString(), pendingPicks);
+  const twice = countsTwice(state, pendingPicks);
   const rows = ledger.rows.map(
     (row): RowView => ({
       row,
       labels: effectiveLabels(ledger, row),
       asIs: !changedByYou(ledger, row),
       reviewed: !!state.reviewed[row.id],
-      toReview: needsReview(state, pendingPicks, row, checks, postedAs),
+      toReview: needsReview(state, pendingPicks, row, checks),
       note: state.notes[row.id] ?? null,
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
       pendingPick: pendingPicks[row.id] ?? null,
-      postedAs: postedAs[row.id] ?? null,
       countsTwice: twice.has(row.id),
       pairCheck: checks[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id, at) : null,
@@ -165,7 +155,6 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
     toReview: rows.filter((r) => r.toReview).map((r) => r.row.id),
     ties: Object.fromEntries(Object.entries(state.ties).filter(([id]) => recent.has(id))),
     pendingPicks,
-    postedAs,
     venmoHandles: Object.fromEntries(ledger.people.flatMap((p) => (p.venmoHandle ? [[p.id, p.venmoHandle]] : []))),
     drafts: draftViews(loaded, Object.fromEntries(picks.map((q) => [q.postedRowId, q.pendingRowIds])), stored),
   };

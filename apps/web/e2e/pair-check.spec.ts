@@ -113,39 +113,3 @@ test("D15 on the Venmo's screen: Keep paired saves with Undo, and Not the same m
   await expect(ask(page)).toHaveCount(0);
 });
 
-/**
- * D15: the same pair, and Chase posts VENMO *JORDAN LEE −$21.00 a day later without naming the pending row. It could be
- * it, so it asks at once on that row, and until you answer both it and the Venmo are marked as counting twice.
- */
-test("D15 a posted row the dropped one could be asks at once; both rows say they count twice until you answer", async ({ page, workerEmail }, testInfo) => {
-  const { stdout } = await runDecember(workerEmail, "--pair-posted");
-  const ids = JSON.parse(stdout) as DecemberIds;
-  const posted = ids.rows["chase-venmo-ramen-posted"] ?? "";
-  const venmo = ids.rows["venmo-jordan-ramen"] ?? "";
-  await page.goto(`/review?row=${posted}`);
-  await page.waitForLoadState("networkidle");
-  const card = page.getByTestId("posted-as-card");
-  await expect(card).toBeVisible();
-  await expect(page.getByTestId("posted-as-words")).toHaveText("Chase Checking ··0193\u2019s pending $21.00 was dropped, and this $21.00 could be it.");
-  await expectFitsWidth(page);
-  await screenshot(page, testInfo, "posted-as-review", { fullPage: false });
-
-  const twice = page.locator('[data-slot="row-badge"]', { hasText: "counts twice" });
-  await page.goto(`/activity/${venmo}`);
-  await page.waitForLoadState("networkidle");
-  await expect(twice).toBeVisible();
-  await page.goto(`/activity/${posted}`);
-  await page.waitForLoadState("networkidle");
-  await expect(card).toBeVisible();
-  await expect(twice).toBeVisible();
-  await screenshot(page, testInfo, "posted-as-row", { fullPage: false });
-  await card.getByRole("button", { name: "It posted as this" }).click();
-  await expect(notice(page)).toContainText("Saved");
-  await expect(card).toHaveCount(0);
-  await expect(twice).toHaveCount(0);
-  // The Venmo no longer asks anything or counts twice: the pending row's place in the pair went to the posted one.
-  await page.goto(`/activity/${venmo}`);
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("pair-check-card")).toHaveCount(0);
-  await expect(twice).toHaveCount(0);
-});
