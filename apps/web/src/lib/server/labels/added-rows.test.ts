@@ -144,7 +144,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const link = await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: added.entityId, person: d.person("alex") } }] });
     const before = await d.state();
     // History offers no Undo it would refuse: the button asks the write path's own undo.
-    expect(canUndo(before, added.patches)).toBe(false);
+    expect(canUndo(before, { patches: added.patches })).toBe(false);
     expect(await d.undo(added.id)).toEqual({ ok: false, error: words });
     expect(await d.state()).toEqual(before);
     // Undo the newer changes first, then the Add goes.
@@ -158,7 +158,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     await d.ok({ kind: "splitEven", rowId: id, people: [ME, d.person("alex"), d.person("sam")] });
     const edit = await d.ok({ kind: "editRow", rowId: id, ...dinner, amount: -6600 });
     await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: edit.entityId, person: d.person("alex") } }] });
-    expect(canUndo(await d.state(), edit.patches)).toBe(false);
+    expect(canUndo(await d.state(), { patches: edit.patches })).toBe(false);
     expect(await d.undo(edit.id)).toEqual({ ok: false, error: words });
     expect((await viewOf(edit.entityId))?.labels.shares).toHaveLength(3);
   });
@@ -217,7 +217,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const venmo = await d.arrive({ amount: 2000, name: "Alex Chen", bankCategory: null, date: "2026-12-13", account: "venmo" });
     await d.ok({ kind: "link", paymentRowId: venmo, picks: [{ share: { rowId: id, person: d.person("alex") } }] });
     const gone = await d.ok({ kind: "deleteRow", rowId: id });
-    expect(canUndo(await d.state(), gone.patches)).toBe(true);
+    expect(canUndo(await d.state(), { patches: gone.patches })).toBe(true);
     await d.ok({ kind: "dismissLoose", rowId: venmo, item: { kind: "link", share: { rowId: id, person: d.person("alex") }, amount: 2000 } });
     expect(undoProblem(await d.state(), gone.patches)).toBe("This changed again since: undo the newer change first");
     // Nothing on a payment moved, yet it can't come back (Riley, on only its split, removed since): the Deleted screen gives the write path's reason.
@@ -227,7 +227,7 @@ describe.skipIf(!serverUrl)("rows you add", () => {
     const soloGone = await d.ok({ kind: "deleteRow", rowId: solo });
     await d.ok({ kind: "deletePerson", id: riley });
     // Riley, on only its split, removed since: Undo isn't offered, and the Deleted screen gives the write path's reason.
-    expect(canUndo(await d.state(), soloGone.patches)).toBe(false);
+    expect(canUndo(await d.state(), { patches: soloGone.patches })).toBe(false);
     expect(await d.undo(soloGone.id)).toEqual({ ok: false, error: "That person isn't in Tab" });
     // A bank row's labels carried to its next version (the sync), then the old version superseded: nothing to put them back on.
     const state = await d.state();

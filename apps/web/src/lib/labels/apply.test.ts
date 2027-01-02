@@ -1,7 +1,7 @@
 import { ME } from "@tab/ledger";
 import { expect, test } from "vitest";
 
-import { applyChange, canUndo, undoEntry } from "./apply";
+import { applyChange, canUndo, undoEntry, undoHeldBack } from "./apply";
 import type { TabState } from "./state";
 
 /**
@@ -94,7 +94,7 @@ test("D15 undoing the sync's Counts instead never leaves the money counting nowh
   const turned = applyChange(splitDropped(), { kind: "turnPair", hiddenRowId: "chase" }, { ...at, who: "sync" });
   if (!turned.ok || !turned.entry) throw new Error(turned.ok ? "nothing turned" : turned.error);
   expect(undoEntry(turned.state, turned.entry, true, "turnPair")).toEqual({ ok: false, error: "chase would count the money nowhere: pick Not the same money to unpair it" });
-  expect(canUndo(turned.state, turned.entry.patches)).toBe(false);
+  expect(canUndo(turned.state, { ...turned.entry, madeByTab: true, kind: "turnPair" })).toBe(false);
   expect(turned.state.apart).toEqual({});
 });
 
@@ -103,4 +103,32 @@ test("D15 undoing a Keep paired that turned the pair around is refused the same 
   if (!kept.ok || !kept.entry) throw new Error(kept.ok ? "nothing kept" : kept.error);
   expect(kept.state.pairs).toEqual({ vP: "chase" });
   expect(undoEntry(kept.state, kept.entry, false, "keepPair")).toMatchObject({ ok: false });
+});
+
+test("D15 History offers Undo on the sync's carry of a pair's counted pending side, as Undo does it", () => {
+  const carried = applyChange(stateWith({}), { kind: "carryOver", fromRowId: "vP", toRowId: "v" }, { who: "sync", at: "2026-12-13T12:00:00.000Z", newId: () => "x" });
+  if (!carried.ok || !carried.entry) throw new Error(carried.ok ? "nothing carried" : carried.error);
+  const of = { ...carried.entry, madeByTab: true, kind: "carryOver" };
+  expect(canUndo(carried.state, of)).toBe(true);
+  expect(undoHeldBack(carried.state, of)).toBeNull();
+});
+
+test("D15 undoing a carry turns around only the pair it put back: another waiting pair is left as it is, and the redo works", () => {
+  const base = stateWith({});
+  const other = {
+    ...base,
+    ledger: {
+      ...base.ledger,
+      rows: [...base.ledger.rows, row("chase2", "chk", {}), row("w", "ven", { pending: true, removed: true })],
+      labels: { ...base.ledger.labels, chase2: { type: "Transfer", categoryId: null, mode: "even", shares: [{ person: ME, amount: -8200 }] } },
+    },
+    pairs: { ...base.pairs, chase2: "w" },
+  } as unknown as TabState;
+  const carried = applyChange(other, { kind: "carryOver", fromRowId: "vP", toRowId: "v" }, { who: "sync", at: "2026-12-13T12:00:00.000Z", newId: () => "x" });
+  if (!carried.ok || !carried.entry) throw new Error(carried.ok ? "nothing carried" : carried.error);
+  const undone = undoEntry(carried.state, carried.entry, true, "carryOver");
+  if (!undone.ok || !undone.entry) throw new Error(undone.ok ? "nothing undone" : undone.error);
+  expect(undone.state.pairs).toEqual({ vP: "chaseP", chase2: "w" });
+  const redone = undoEntry(undone.state, undone.entry, false, "undo");
+  expect(redone.ok).toBe(true);
 });

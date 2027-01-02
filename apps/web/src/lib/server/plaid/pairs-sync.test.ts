@@ -4,6 +4,7 @@ import { check, effectiveLabels, ME, NEW_YORK, totals } from "@tab/ledger";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 
+import { canUndo, undoHeldBack } from "@/lib/labels/apply";
 import { rowVersion } from "@/lib/labels/drafts";
 import { confirmDrafts, readDrafts, saveDraft } from "@/lib/server/labels/drafts";
 import { readTab } from "@/lib/server/labels/read";
@@ -456,6 +457,21 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       // Running again changes nothing; a week on, the Chase row (the side still here) asks.
       expect(await runPairing(db, userId)).toMatchObject({ paired: [], unpaired: [] });
       expect(viewOf(await tab(later(7)), chaseId)?.pairCheck).toMatchObject({ hiddenRowId: venmoId, dropped: { rowId: venmoId } });
+    });
+
+    test("D15 History offers Undo on the sync's carry of a pair's counted side to its posted row, exactly as Undo runs it", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      venmo.remove("v-82-p").add(venmoPay({ id: "v-82", pendingId: "v-82-p", date: "2026-12-12" }));
+      await syncVenmo();
+      const e = (await history(db, userId)).find((x) => x.what === "Carried over");
+      if (!e) throw new Error("no carry");
+      const of = { patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind };
+      const state = (await tab()).state;
+      expect([canUndo(state, of), undoHeldBack(state, of)]).toEqual([true, null]);
+      expect((await undo(db, userId, "user", e.id)).ok).toBe(true);
     });
 
     test("D15 undoing the sync's Counts instead is refused, in words: the money never counts nowhere", async () => {

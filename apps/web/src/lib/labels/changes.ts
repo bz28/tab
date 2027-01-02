@@ -1124,22 +1124,6 @@ function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, dropped
  * already here that it could have become is asked about by the pending pick (E4), both counting, marked, until you
  * pick. Refused, in words, when the live row has links or refunds of its own.
  */
-/** Whether a pair waiting on its dropped counted side can turn around (`turnAround`): if so, it must, never counting nowhere. */
-export const turnsAround = (state: TabState, hiddenId: RowId): boolean => typeof turnAround(state, hiddenId) !== "string";
-
-/** `state` with every pair that waits on its dropped counted side turned around where it can be (`turnAround`), as the sync does. */
-export function turnWaiting(state: TabState): TabState {
-  let next = state;
-  for (const h of Object.keys(state.pairs)) {
-    const counted = findRow(next.ledger, next.pairs[h] ?? "");
-    const hidden = findRow(next.ledger, h);
-    if (!counted?.removed || !counted.pending || !hidden || hidden.removed) continue;
-    const turned = turnAround(next, h);
-    if (typeof turned !== "string") next = turned.next;
-  }
-  return next;
-}
-
 function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: Loose[]; live: Row; dropped: Row } | string {
   const ledger = state.ledger;
   const droppedId = state.pairs[hiddenId];
@@ -1177,6 +1161,28 @@ function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: 
   if (reviewed) marks[live.id] = true;
   else delete marks[live.id];
   return { next: { ...next, reviewed: marks }, loose, live, dropped };
+}
+
+/** Whether a pair waiting on its dropped counted side can turn around (`turnAround`): if so, it must, never counting nowhere. */
+export const turnsAround = (state: TabState, hiddenId: RowId): boolean => typeof turnAround(state, hiddenId) !== "string";
+
+/**
+ * `state` with these pairs (by hidden row), where one waits on its dropped counted side, turned around where it can be
+ * (`turnAround`), as the sync does; with what the turns let go of.
+ */
+export function turnWaiting(state: TabState, hiddenRows: Iterable<RowId>): { state: TabState; loose: Loose[] } {
+  let next = state;
+  const loose: Loose[] = [];
+  for (const h of new Set(hiddenRows)) {
+    const counted = findRow(next.ledger, next.pairs[h] ?? "");
+    const hidden = findRow(next.ledger, h);
+    if (!counted?.removed || !counted.pending || !hidden || hidden.removed) continue;
+    const turned = turnAround(next, h);
+    if (typeof turned === "string") continue;
+    next = turned.next;
+    loose.push(...turned.loose);
+  }
+  return { state: next, loose };
 }
 
 /**

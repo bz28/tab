@@ -150,8 +150,10 @@ export const history = authedAction(async (user, ask?: HistoryAsk): Promise<Show
   const named = entries.flatMap((e) => e.patches.flatMap((p) => (p.slot.k === "addedRow" ? [p.slot.rowId] : [])));
   return {
     entries: entries.map((e) => {
-      const undoable = canUndo(state, e.patches);
-      const heldBack = undoable ? null : undoHeldBack(state, e.patches);
+      // Exactly what Undo would run on it: Tab's entries and carries undo their own way (`undoEntry`).
+      const of = { patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind };
+      const undoable = canUndo(state, of);
+      const heldBack = undoable ? null : undoHeldBack(state, of);
       return { ...e, undoable, ...(heldBack ? { heldBack } : {}), ...onOf(state, e, rowId, versions, others, thisYear) };
     }),
     here: [...new Set(named)].filter((id) => rows.has(id)),

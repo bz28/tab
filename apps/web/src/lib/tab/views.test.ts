@@ -16,6 +16,7 @@ const entry = (id: string, undoes?: string): HistoryEntry => ({
   entityId: id,
   at: "2026-12-28T22:00:00.000Z",
   who: "user",
+  kind: "setType",
   what: "Type",
   before: "Spending",
   after: "Transfer",
