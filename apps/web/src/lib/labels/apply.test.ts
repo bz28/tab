@@ -1,7 +1,7 @@
 import { ME } from "@tab/ledger";
 import { expect, test } from "vitest";
 
-import { applyChange, undoEntry } from "./apply";
+import { applyChange, canUndo, undoEntry } from "./apply";
 import type { TabState } from "./state";
 
 /**
@@ -51,7 +51,8 @@ test("D15 undoing the carry of a pair's counted pending side keeps that row and 
   expect(carried.state.pairs).toEqual({ chaseP: "v" });
   const undone = undoEntry(carried.state, carried.entry, true, "carryOver");
   if (!undone.ok) throw new Error(undone.error);
-  expect(undone.state.pairs).toEqual({ chaseP: "vP" });
+  // Put back on its dropped counted side, the pair turns around at once, so the money never counts nowhere.
+  expect(undone.state.pairs).toEqual({ vP: "chaseP" });
   expect(undone.state.apart["vP"]).toEqual(["v"]);
   expect(undone.state.apart["chaseP"]).toBeUndefined();
 });
@@ -69,4 +70,36 @@ test("D15 undoing the carry of a pair's hidden pending side keeps it apart from 
   expect(carried.pairs).toEqual({ v: "chase" });
   expect(undone.pairs).toEqual({ vP: "chase" });
   expect(undone.apart).toEqual({ vP: ["v"], v: ["vP"] });
+});
+
+/** A pending Venmo split with Alex counts, the Chase row that funded it hidden behind it; then Venmo dropped it. */
+const splitDropped = () =>
+  stateWith({
+    pairs: { chase: "vP" },
+    reviewed: { vP: true },
+    ledger: {
+      ...stateWith({}).ledger,
+      rows: [row("chase", "chk", {}), row("vP", "ven", { pending: true, removed: true, removedAt: "2026-12-13T12:00:00.000Z" })],
+      labels: {
+        chase: { type: "Transfer", categoryId: null, mode: "even", shares: [{ person: ME, amount: -8200 }] },
+        vP: { type: "Spending", categoryId: null, mode: "even", shares: [{ person: ME, amount: -4100 }, { person: "alex", amount: -4100 }] },
+      },
+      people: [{ id: "alex", name: "Alex Chen" }],
+    },
+  });
+const at = { at: "2026-12-14T12:00:00.000Z", newId: () => "x" };
+
+test("D15 undoing the sync's Counts instead never leaves the money counting nowhere: refused, in words, nothing kept apart", () => {
+  const turned = applyChange(splitDropped(), { kind: "turnPair", hiddenRowId: "chase" }, { ...at, who: "sync" });
+  if (!turned.ok || !turned.entry) throw new Error(turned.ok ? "nothing turned" : turned.error);
+  expect(undoEntry(turned.state, turned.entry, true, "turnPair")).toEqual({ ok: false, error: "chase would count the money nowhere: pick Not the same money to unpair it" });
+  expect(canUndo(turned.state, turned.entry.patches)).toBe(false);
+  expect(turned.state.apart).toEqual({});
+});
+
+test("D15 undoing a Keep paired that turned the pair around is refused the same way", () => {
+  const kept = applyChange(splitDropped(), { kind: "keepPair", hiddenRowId: "chase", amounts: { hidden: -8200, counted: -8200 } }, { ...at, who: "user" });
+  if (!kept.ok || !kept.entry) throw new Error(kept.ok ? "nothing kept" : kept.error);
+  expect(kept.state.pairs).toEqual({ vP: "chase" });
+  expect(undoEntry(kept.state, kept.entry, false, "keepPair")).toMatchObject({ ok: false });
 });

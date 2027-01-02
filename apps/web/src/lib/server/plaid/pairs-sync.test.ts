@@ -458,6 +458,15 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(viewOf(await tab(later(7)), chaseId)?.pairCheck).toMatchObject({ hiddenRowId: venmoId, dropped: { rowId: venmoId } });
     });
 
+    test("D15 undoing the sync's Counts instead is refused, in words: the money never counts nowhere", async () => {
+      const alex = await splitVenmoDropped();
+      const turned = (await history(db, userId)).find((e) => e.what === "Counts instead");
+      expect(await undo(db, userId, "user", turned?.id ?? null)).toEqual({ ok: false, error: "Online payment would count the money nowhere: pick Not the same money to unpair it" });
+      const t = await tab();
+      expect([t.totals.totalPaid, t.totals.yourSpend, t.owedToYou.byPerson[alex]]).toEqual([8200, 4100, 4100]);
+      expect(t.state.apart).toEqual({});
+    });
+
     test("D15 Keep paired after the counted side dropped: the split stays on the side that counts, with Undo", async () => {
       const alex = await splitVenmoDropped();
       const chaseId = await idOf("c-82");

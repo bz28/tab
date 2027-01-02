@@ -7,7 +7,7 @@
  */
 import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
-import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { plan, turnsAround, turnWaiting, withTies, type Change, type PlanContext, type Planned } from "./changes";
 import { waitsForPosted } from "./pair-check";
 import { letGo, looseSaid } from "./plan-parts";
 import { deepEqual, diff, keepApart, withoutLandedUnderLabels, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
@@ -130,6 +130,12 @@ export function invalid(state: TabState): Invalid[] {
     const counted = at.row(countedId);
     // A pair may wait on a pending row the bank dropped (`waitsForPosted`: a pair you made, kept for its posted row, and
     // answered with Keep paired or Not the same money, each undoable); any other dropped or missing side is a problem.
+    // A pair waiting on its dropped counted side, with the side still here hidden behind it, counts the money nowhere:
+    // the sync turns it around (`turnPair`), so no change may leave one it could turn (an Undo of the turn included).
+    if (hidden && counted && counted.removed && !hidden.removed && waitsForPosted(hidden, counted) && turnsAround(state, hiddenId)) {
+      problems.push({ key: `pair-counts-nowhere:${hiddenId}`, words: `${hidden.name} would count the money nowhere: pick Not the same money to unpair it` });
+      continue;
+    }
     if (!hidden || !counted || ((hidden.removed || counted.removed) && !waitsForPosted(hidden, counted))) {
       problems.push({ key: `pair-row-gone:${hiddenId}`, words: "A pair points at a row the bank dropped: unpair it first" });
       continue;
@@ -415,7 +421,7 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
  * doesn't pair them again (D7). Undoing Tab's carry of a pending row's labels to a posted row (`kind` carryOver) is
  * saying that posted row isn't what it became: exactly those two (the pending row it came from, its `entityId`, and
  * the posted row, its `rowId`) are kept apart, so the pending pick never offers it again (D15); the pairs rule above is
- * for pairs Tab's rules made, not a pair a carry moved.
+ * for pairs Tab's rules made, not a pair a carry moved or the sync turned around.
  */
 export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false, kind?: string): Outcome {
   const cannot = undoProblem(state, entry.patches);
@@ -429,7 +435,10 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
     // An entry from before carries recorded where they came from has both the same: nothing is kept apart (the pick
     // may ask again; it never guesses which row it came from).
     if (entry.rowId && entry.entityId !== entry.rowId) next = keepApart(next, entry.entityId, entry.rowId);
-  } else if (madeByTab) {
+    // Put back, a pair may wait on its dropped counted side again: it turns around at once, as the sync would, so the
+    // money never counts nowhere (undoing the turn itself is refused: `pair-counts-nowhere`).
+    next = turnWaiting(next);
+  } else if (madeByTab && kind !== "turnPair") {
     for (const p of entry.patches) {
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
     }
