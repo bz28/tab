@@ -2,7 +2,7 @@ import { ME, NEW_YORK, owedToYou, totals, type Ledger } from "@tab/ledger";
 import { describe, expect, test } from "vitest";
 
 import { applyChange } from "./apply";
-import { countsTwice, pairChecks, pairQuestions } from "./pair-check";
+import { countsTwice, pairChecks, pairQuestions, twicePairs } from "./pair-check";
 import type { TabState } from "./state";
 
 /**
@@ -149,5 +149,18 @@ describe("D15 Keep paired turns a pair around that the sync hasn't", () => {
       expect(Object.values(pairs)).toHaveLength(1);
       expect(countsTwice(picked.state, {})).toEqual(new Set());
     }
+  });
+
+  test("D15 the pairs a pick counts twice with: a turned pair's side still here; none when both sides were dropped", () => {
+    const open = base();
+    const turned = applyChange(open, { kind: "turnPair", hiddenRowId: "chase" }, { ...ctx, who: "sync" });
+    if (!turned.ok) throw new Error(turned.error);
+    expect(twicePairs(turned.state, { post: ["venmo"] })).toEqual({ post: [{ pending: "venmo", live: "chase" }] });
+    const bothGone = {
+      ...turned.state,
+      ledger: { ...turned.state.ledger, rows: turned.state.ledger.rows.map((r) => (r.id === "chase" ? { ...r, pending: true, removed: true } : r)) },
+    } as TabState;
+    expect(twicePairs(bothGone, { post: ["venmo"] })).toEqual({});
+    expect(countsTwice(bothGone, { post: ["venmo"] })).toEqual(new Set());
   });
 });

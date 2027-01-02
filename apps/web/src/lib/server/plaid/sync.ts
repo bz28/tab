@@ -320,7 +320,7 @@ export const matchColumns = {
 /** Pending rows the bank swapped out whose labels haven't moved to a posted row yet: what the rule can match (on these accounts, or all of yours). */
 export function strandedPending(tx: UserTx, accountIds?: string[]) {
   return tx
-    .select(matchColumns)
+    .select({ ...matchColumns, providerTransactionId: s.transactions.providerTransactionId })
     .from(s.transactions)
     .where(
       and(

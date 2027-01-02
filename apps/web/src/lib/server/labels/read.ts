@@ -21,7 +21,7 @@ import {
   type Totals,
 } from "@tab/ledger";
 
-import { countsTwice, pairChecks, type PairCheck } from "@/lib/labels/pair-check";
+import { askedPicks, countsTwice, pairChecks, type PairCheck } from "@/lib/labels/pair-check";
 import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
 import { calendarNow } from "@/lib/server/clock";
@@ -116,7 +116,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
   const [loaded, picks, stored] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx), await loadDrafts(tx, userId)] as const);
   // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
   const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
-  const pendingPicks = Object.fromEntries(picks.filter((q) => recent.has(q.postedRowId)).map((q) => [q.postedRowId, q.pendingRowIds]));
+  const pendingPicks = askedPicks(loaded, picks);
   // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;

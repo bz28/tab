@@ -19,7 +19,7 @@ import {
   type StoredDraft,
   type WhatChanges,
 } from "@/lib/labels/drafts";
-import { pairChecks } from "@/lib/labels/pair-check";
+import { askedPicks, pairChecks } from "@/lib/labels/pair-check";
 import { applyUnits } from "@/lib/labels/apply";
 import type { TabState } from "@/lib/labels/state";
 
@@ -53,10 +53,13 @@ export const draftViews = (state: TabState, pendingPicks: Record<RowId, RowId[]>
 
 /** Your drafts, with whether each still stands, as the server holds them now: what the screen shows after a draft write it couldn't hear back from, or a read that may predate one. */
 export async function readDrafts(db: Db, userId: string): Promise<DraftView[]> {
-  return withUser(db, userId, async (tx) => draftViews(await loadState(tx, userId), await picksOf(tx), await loadDrafts(tx, userId)));
+  return withUser(db, userId, async (tx) => {
+    const state = await loadState(tx, userId);
+    return draftViews(state, await picksOf(tx, state), await loadDrafts(tx, userId));
+  });
 }
 
-const picksOf = async (tx: UserTx) => Object.fromEntries((await pendingToPick(tx)).map((q) => [q.postedRowId, q.pendingRowIds]));
+const picksOf = async (tx: UserTx, state: TabState) => askedPicks(state, await pendingToPick(tx));
 
 export type { Seen };
 
@@ -71,7 +74,7 @@ const isSeen = (v: unknown): v is Seen =>
  * Only for a row of yours that To review holds (or that already has a draft to look at again). A draft from the
  * browser is checked for shape and that it's about this row.
  */
-export async function saveDraft(db: Db, userId: string, rowId: unknown, input: unknown, seen: unknown): Promise<DraftResult> {
+export async function saveDraft(db: Db, userId: string, rowId: unknown, input: unknown, seen: unknown, now: string = calendarNow().toISOString()): Promise<DraftResult> {
   if (typeof rowId !== "string") return { ok: false, error: "That row isn't here" };
   const draft = parseDraft(rowId, input);
   if (!draft || !isSeen(seen)) return { ok: false, error: "That isn't an answer Tab knows" };
@@ -79,9 +82,9 @@ export async function saveDraft(db: Db, userId: string, rowId: unknown, input: u
     const state = await loadState(tx, userId);
     const row = state.ledger.rows.find((r) => r.id === rowId);
     if (!row) return { ok: false, error: "That row isn't here" };
-    const picks = await picksOf(tx);
+    const picks = await picksOf(tx, state);
     const [had] = await tx.select({ id: s.reviewDrafts.transactionId }).from(s.reviewDrafts).where(and(eq(s.reviewDrafts.userId, userId), eq(s.reviewDrafts.transactionId, rowId)));
-    if (!had && !needsReview(state, picks, row, pairChecks(state, calendarNow().toISOString(), picks))) return { ok: false, error: `${row.name} isn't in To review any more` };
+    if (!had && !needsReview(state, picks, row, pairChecks(state, now, picks))) return { ok: false, error: `${row.name} isn't in To review any more` };
     const stored: StoredDraft = { rowId, draft, rowVersion: seen.version, draftedAmount: seen.amount };
     const status = draftStatus(state, picks, stored);
     if (status.status === "dropped") return { ok: false, error: status.why ?? "That row isn't here" };
@@ -125,7 +128,7 @@ export async function confirmDrafts(db: Db, userId: string, rowIds: unknown, mod
   return withUser(db, userId, async (tx) => {
     if (mode === "confirm") await lockUser(tx, userId);
     const state = await loadState(tx, userId);
-    const views = draftViews(state, await picksOf(tx), await loadDrafts(tx, userId));
+    const views = draftViews(state, await picksOf(tx, state), await loadDrafts(tx, userId));
     const notReady = views.filter((d) => asked.has(d.rowId) && d.status !== "ready").map((d) => ({ rowId: d.rowId, error: d.why ?? "Look at it again first" }));
     const chosen = confirmOrder(
       state,

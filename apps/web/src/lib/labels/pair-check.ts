@@ -89,31 +89,45 @@ export function pairChecks(state: TabState, now: Instant, picks: Readonly<Record
 }
 
 /**
- * Each row counted on both sides of a question until you answer it (as a tie leaves both counting), with the rows it
- * counts alongside, so the double is never silent (D15): every row of a tie; and for an open pending pick (E4, `picks`)
- * whose options include the dropped row of a pair the sync turned around, the posted row and that pair's side still
- * here (which counts the dropped row's money). Each shows one mark ("counts twice"); the pick card words it per pair.
+ * For each open pending pick (E4, `picks`: posted row → the pending rows it could be), the pairs that count twice while
+ * it asks (D15): a pending option that's the dropped, hidden side of a pair the sync turned around, with the side still
+ * here that counts its money. A pair not turned (the side still here hidden), or with both sides dropped, counts only
+ * on the posted row, so it isn't one. The one rule the "counts twice" mark (`countsTwice`) and the pick card's words read.
  */
-export function countsTwice(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Set<RowId> {
+export function twicePairs(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Record<RowId, { pending: RowId; live: RowId }[]> {
   const rows = new Map(state.ledger.rows.map((r) => [r.id, r]));
-  const out = new Set<RowId>();
-  for (const [rowId, matches] of Object.entries(state.ties)) [rowId, ...matches].forEach((id) => out.add(id));
   const liveOf = new Map<RowId, RowId>();
   for (const [h, c] of Object.entries(state.pairs)) {
     const sides = waitingSides(h, c, rows);
-    // Only where the side still here counts (the dropped row hidden behind it): a pair the sync couldn't turn counts
-    // nowhere but on the posted row, so nothing counts twice.
-    if (sides && sides.gone.id === h) liveOf.set(sides.gone.id, sides.live.id);
+    if (sides && sides.gone.id === h) liveOf.set(h, sides.live.id);
   }
-  for (const [p, dropped] of Object.entries(picks)) {
-    const lives = dropped.flatMap((d) => liveOf.get(d) ?? []);
-    if (lives.length === 0) continue;
-    out.add(p);
-    lives.forEach((id) => out.add(id));
+  const out: Record<RowId, { pending: RowId; live: RowId }[]> = {};
+  for (const [p, options] of Object.entries(picks)) {
+    const pairs = options.flatMap((d) => {
+      const live = liveOf.get(d);
+      return live ? [{ pending: d, live }] : [];
+    });
+    if (pairs.length > 0) out[p] = pairs;
   }
   return out;
 }
 
+/**
+ * Each row counted on both sides of a question until you answer it, so the double is never silent (D15): every row of
+ * a tie, and each pick's posted row with the side still here of each pair `twicePairs` finds. One mark, "counts twice".
+ */
+export function countsTwice(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Set<RowId> {
+  const out = new Set<RowId>();
+  for (const [rowId, matches] of Object.entries(state.ties)) [rowId, ...matches].forEach((id) => out.add(id));
+  for (const [p, pairs] of Object.entries(twicePairs(state, picks))) [p, ...pairs.map((x) => x.live)].forEach((id) => out.add(id));
+  return out;
+}
+
+/** The pending picks a screen asks (`pendingToPick`), less those on a posted row from before your start date, which are never asked: the one set every reader takes (To review, the week's card's hold-back, drafts). */
+export function askedPicks(state: TabState, picks: readonly { postedRowId: RowId; pendingRowIds: RowId[] }[]): Record<RowId, RowId[]> {
+  const recent = new Set(state.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
+  return Object.fromEntries(picks.filter((q) => recent.has(q.postedRowId)).map((q) => [q.postedRowId, q.pendingRowIds]));
+}
 
 /** The rows a pending pick reads (`picks`: posted row → the pending rows it could be), with each pending row's pair, so a screen's slice holds what its card says counts twice. */
 export function pickRows(state: TabState, picks: Readonly<Record<RowId, readonly RowId[]>>): Record<RowId, RowId[]> {

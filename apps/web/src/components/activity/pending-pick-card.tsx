@@ -5,6 +5,7 @@ import { Clock } from "lucide-react";
 import { useState } from "react";
 
 import { useNow } from "@/lib/use-now";
+import { twicePairs } from "@/lib/labels/pair-check";
 
 import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
@@ -62,13 +63,8 @@ function PendingPickAsk({
   const [saving, setSaving] = useState(false);
   const row = posted.row;
   const nameOf = (id: string) => (id === ME ? "you" : firstName(tab.state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
-  // Per pending row: paired with a row that counts in its place (the sync turned the pair around, D15), this charge and
-  // that row both count until you pick. Said for that pair, not the row as a whole.
-  const twice = candidates.flatMap((pending) => {
-    const live = tab.state.pairs[pending];
-    const liveView = live ? rowById(tab, live) : undefined;
-    return liveView ? [{ pending, live: liveView.row.name }] : [];
-  });
+  // The pairs this charge counts twice with until you pick: the one rule the "counts twice" mark reads too (`twicePairs`).
+  const twice = (twicePairs(tab.state, { [rowId]: candidates })[rowId] ?? []).map(({ pending, live }) => ({ pending, live: rowById(tab, live)?.row.name ?? "its pair" }));
   const pendingName = (id: string) => rowById(tab, id)?.row.name ?? "charge";
   // The split as it will be on the posted charge, worked out by the ledger exactly as the move would.
   const moved = pick ? carryOver(tab.state.ledger, pick, rowId) : null;

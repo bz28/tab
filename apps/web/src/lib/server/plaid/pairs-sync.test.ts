@@ -565,6 +565,43 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(viewOf(t, await idOf("c-82"))?.pairCheck).toMatchObject({ dropped: { rowId: await idOf("v-82-p") } });
     });
 
+    test("D15 a posted row the bank names as the dropped one that wasn't carried: the pick asks it at once, both marked, and picking counts it once", async () => {
+      const alex = await splitVenmoDropped();
+      const pendingId = await idOf("v-82-p");
+      // The bank's posted row, stored as the sync stores one, whose carry was refused: nothing moved to it.
+      const [pending] = await withUser(db, userId, (tx) => tx.select().from(s.transactions).where(eq(s.transactions.id, pendingId)));
+      if (!pending) throw new Error("no pending row");
+      const { id: _i, createdAt: _c, removed: _r, removedAt: _ra, supersededById: _s, ...data } = pending;
+      const [posted] = await withUser(db, userId, (tx) =>
+        tx.insert(s.transactions).values({ ...data, providerTransactionId: "v-82", pendingTransactionId: "v-82-p", pending: false, postedDate: "2026-12-12" }).returning({ id: s.transactions.id }),
+      );
+      const postedId = posted?.id ?? "";
+      const t = await tab();
+      expect(viewOf(t, postedId)?.pendingPick).toEqual([pendingId]);
+      expect([t.totals.totalPaid, viewOf(t, postedId)?.countsTwice, viewOf(t, await idOf("c-82"))?.countsTwice]).toEqual([16400, true, true]);
+      expect((await withUser(db, userId, (tx) => pickPending(tx, userId, { postedRowId: postedId, pendingRowId: pendingId }))).ok).toBe(true);
+      const after = await tab();
+      expect([after.totals.totalPaid, after.totals.yourSpend, after.owedToYou.byPerson[alex]]).toEqual([8200, 4100, 4100]);
+    });
+
+    test("D15 a pick on a posted row from before your start date never holds back the week's card, and its answer saves as a draft", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true, date: "2026-10-24" }), venmoPay({ id: "v-82-q", pending: true, date: "2026-10-24" }));
+      chase.add(chaseVenmo({ name: "Online payment", date: "2026-10-26" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      expect((await change(db, userId, "user", { kind: "review", rowId: await idOf("v-82-q") })).ok).toBe(true);
+      venmo.remove("v-82-p").remove("v-82-q").add(venmoPay({ id: "v-82", date: "2026-10-24" }));
+      await syncVenmo();
+      const chaseId = await idOf("c-82");
+      // Checked, the Chase row is in To review only for the week's card.
+      expect((await change(db, userId, "user", { kind: "review", rowId: chaseId })).ok).toBe(true);
+      const t = await tab(later(8));
+      const check = viewOf(t, chaseId)?.pairCheck;
+      expect(check).toMatchObject({ dropped: { rowId: await idOf("v-82-p") } });
+      const answer = { answer: { kind: "keepPair", hiddenRowId: check?.hiddenRowId, askedOn: chaseId, amounts: { hidden: check?.hidden, counted: check?.counted } } };
+      expect(await saveDraft(db, userId, chaseId, answer, { version: rowVersion(t.state, chaseId), amount: -8200 }, later(8))).toMatchObject({ ok: true });
+    });
+
     test("D15 a posted row from before your start date isn't asked about, and the week's card still asks", async () => {
       venmo.add(venmoPay({ id: "v-82-p", pending: true, date: "2026-10-24" }));
       chase.add(chaseVenmo({ name: "Online payment", date: "2026-10-26" }));
