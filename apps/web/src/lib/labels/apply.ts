@@ -453,7 +453,8 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
       after: entry.after,
       ...(entry.undid ? {} : { undid: true }),
       ...(lost ? { letGo: lost } : {}),
-      entityId: entry.entityId,
+      // Undoing a carry is recorded on the row the labels went to, where the carry shows.
+      entityId: kind === "carryOver" && entry.rowId ? entry.rowId : entry.entityId,
       ...(entry.rowId ? { rowId: entry.rowId } : {}),
       patches: diff(state, next),
     },

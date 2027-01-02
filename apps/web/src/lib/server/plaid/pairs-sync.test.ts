@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest"
 import { rowVersion } from "@/lib/labels/drafts";
 import { confirmDrafts, readDrafts, saveDraft } from "@/lib/server/labels/drafts";
 import { readTab } from "@/lib/server/labels/read";
-import { change, history, runPairing, undo } from "@/lib/server/labels/write-path";
+import { change, history, historyWithVersions, onOf, runPairing, undo } from "@/lib/server/labels/write-path";
 import { VENMO_INSTITUTION } from "@/lib/server/plaid/kind";
 import { pickPending } from "@/lib/server/plaid/questions";
 import { type SyncDeps, syncItem } from "@/lib/server/plaid/sync";
@@ -655,6 +655,35 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       const t = await tab(later(8));
       expect(viewOf(t, await idOf("s-82"))?.pendingPick?.length).toBe(2);
       expect(viewOf(t, await idOf("c-82"))?.pairCheck).toMatchObject({ dropped: { rowId: await idOf("v-82-p") } });
+    });
+
+    test("D15 history reads as before: the sync's turn and Keep paired show on the Chase row as on the Venmo, a carry on the row it went to", async () => {
+      await splitVenmoDropped();
+      const chaseId = await idOf("c-82");
+      const venmoId = await idOf("v-82-p");
+      expect((await change(db, userId, "user", { kind: "keepPair", hiddenRowId: venmoId, amounts: { hidden: -8200, counted: -8200 }, askedOn: chaseId })).ok).toBe(true);
+      const shown = async (rowId: string, whats: string[]) => {
+        const { entries, versions, others } = await historyWithVersions(db, userId, rowId);
+        const state = (await tab()).state;
+        return entries.filter((e) => whats.includes(e.what)).map((e) => [e.what, onOf(state, e, rowId, versions, others, "2026").on ?? null]);
+      };
+      expect(await shown(chaseId, ["Counts instead", "Same money"])).toEqual([
+        ["Same money", null],
+        ["Counts instead", "Alex Chen"],
+        ["Same money", "Alex Chen"],
+      ]);
+      // The first is pairing them by hand, made on the Chase row, as on main.
+      expect(await shown(venmoId, ["Counts instead", "Same money"])).toEqual([
+        ["Same money", "Online payment"],
+        ["Counts instead", null],
+        ["Same money", null],
+      ]);
+      // It posts after all: the carry shows on the row it went to, and on the pending one as made there.
+      venmo.add(venmoPay({ id: "v-82", pendingId: "v-82-p", date: "2026-12-12" }));
+      await syncVenmo();
+      const postedId = await idOf("v-82");
+      expect(await shown(postedId, ["Carried over"])).toEqual([["Carried over", null]]);
+      expect((await shown(venmoId, ["Carried over"]))[0]?.[1]).not.toBeNull();
     });
 
     test("D15 Not the same money after the counted side dropped: the Chase row keeps the split, counted once", async () => {

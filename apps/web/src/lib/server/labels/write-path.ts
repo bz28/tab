@@ -40,7 +40,7 @@ export interface HistoryEntry {
   patches: Patch[];
   /** Rows it's about. */
   rows: string[];
-  /** The row it was made on (a carry's: the row the labels went to), when it's about one. */
+  /** A carry's: the row the labels went to, which its history shows it on (its `entityId` is the row they came from). Other entries show on their `entityId`. */
   madeOn?: string;
   /** Set on an undo: the entry it put back. */
   undoes?: string;
@@ -77,7 +77,8 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
         ...patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]),
       ]),
     ],
-    ...(e.transactionId ? { madeOn: e.transactionId } : {}),
+    // A carry's own thing is the row it came from (`entityId`, for Undo); it was made on the row it went to.
+    ...(e.entity === "carryOver" && e.transactionId ? { madeOn: e.transactionId } : {}),
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
     ...(e.letGoWords ? { letGo: e.letGoWords } : {}),
     ...(e.undid ? { undid: true } : {}),
