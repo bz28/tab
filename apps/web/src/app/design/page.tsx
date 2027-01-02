@@ -18,6 +18,7 @@ const badges: RowBadgeKind[] = [
   { kind: "transfer" },
   { kind: "pending" },
   { kind: "left", cents: 1000 },
+  { kind: "countsTwice" },
 ];
 
 const sampleRows: { name: string; cents: number; badge: RowBadgeKind }[] = [

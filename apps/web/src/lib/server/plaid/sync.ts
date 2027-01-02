@@ -194,7 +194,8 @@ async function applyPages(tx: UserTx, item: { id: string; userId: string; instit
       const old = latest.get(transaction_id);
       return old && !old.removed ? [old] : [];
     });
-    if (gone.length) await tx.update(s.transactions).set({ removed: true }).where(inArray(s.transactions.id, gone.map((r) => r.id)));
+    // When the bank dropped each one is kept with it: a pair you made on a pending row it dropped waits 7 days from then (D15).
+    if (gone.length) await tx.update(s.transactions).set({ removed: true, removedAt: sql`coalesce(${s.transactions.removedAt}, now())` }).where(inArray(s.transactions.id, gone.map((r) => r.id)));
     for (const old of gone) latest.set(old.providerTransactionId, { ...old, removed: true });
     counts.removed += gone.length;
 
@@ -319,7 +320,7 @@ export const matchColumns = {
 /** Pending rows the bank swapped out whose labels haven't moved to a posted row yet: what the rule can match (on these accounts, or all of yours). */
 export function strandedPending(tx: UserTx, accountIds?: string[]) {
   return tx
-    .select(matchColumns)
+    .select({ ...matchColumns, providerTransactionId: s.transactions.providerTransactionId })
     .from(s.transactions)
     .where(
       and(

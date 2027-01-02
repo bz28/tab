@@ -5,10 +5,11 @@ import { randomUUID } from "node:crypto";
 import { schema as s, withUser, type Db, type UserTx } from "@tab/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type Row, type RowId } from "@tab/ledger";
+import { cardPaymentShape, findTransfers, indexLedger, NEW_YORK, purchaseDate, type RowId } from "@tab/ledger";
 
-import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange } from "@/lib/labels/apply";
+import { applyChange, applyUnits, undoEntry, type Entry, type SyncChange, type UndoOf } from "@/lib/labels/apply";
 import { pairingInput, type Change } from "@/lib/labels/changes";
+import { waitsForPosted } from "@/lib/labels/pair-check";
 import { parseChange } from "@/lib/labels/schema";
 import { previewOf, type Preview } from "@/lib/labels/sheets";
 import { diff, rowsOfSlot, type Loose, type Patch, type Slot, type TabState, type Who } from "@/lib/labels/state";
@@ -39,6 +40,11 @@ export interface HistoryEntry {
   patches: Patch[];
   /** Rows it's about. */
   rows: string[];
+  /** What kind of change it was (the write path's change kind, or "undo"), and the row it was about: what Undo reads. */
+  kind: string;
+  rowId?: string;
+  /** A carry's: the row the labels went to, which its history shows it on (its `entityId` is the row they came from). Other entries show on their `entityId`. */
+  madeOn?: string;
   /** Set on an undo: the entry it put back. */
   undoes?: string;
   /** On an undo: what putting the change back let go of ("Sam Park's $22.50 link came loose"). */
@@ -74,11 +80,18 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
         ...patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]),
       ]),
     ],
+    kind: e.entity,
+    ...(e.transactionId ? { rowId: e.transactionId } : {}),
+    // A carry's own thing is the row it came from (`entityId`, for Undo); it was made on the row it went to.
+    ...(e.entity === "carryOver" && e.transactionId ? { madeOn: e.transactionId } : {}),
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
     ...(e.letGoWords ? { letGo: e.letGoWords } : {}),
     ...(e.undid ? { undid: true } : {}),
   };
 }
+
+/** How Undo reads a history entry, the one place: what it changed, its rows, whether Tab made it, and as what change. Undo, Save's Undo and History's Undo button all read it. */
+export const undoOf = (e: HistoryEntry): UndoOf => ({ patches: e.patches, entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), madeByTab: e.who !== "user", kind: e.kind });
 
 async function record(tx: UserTx, userId: string, who: Who, entity: string, entry: Entry, at: string, undoes?: string): Promise<HistoryEntry> {
   const [written] = await recordAll(tx, userId, who, [{ entity, entry, at, ...(undoes ? { undoes } : {}) }]);
@@ -264,9 +277,11 @@ export async function runPairingIn(tx: UserTx, userId: string): Promise<PairingR
       // A pair Tab's rules made comes apart: the rules find the row the bank sent in its place (or ask), whatever it is.
       // A pair you made by hand stays on a pending row the bank dropped, like the rest of your labels on it: the sync
       // moves it to the posted row (by name, or by the pending rule). Any other dropped or replaced side comes apart.
-      const waits = (r: Row) => !r.removed || r.pending;
-      const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waits(hidden) && waits(counted);
-      return handMadeOnPending ? [] : [{ kind: "unpair", hiddenRowId: h }];
+      const handMadeOnPending = !ruleMade.has(h) && hidden !== undefined && counted !== undefined && waitsForPosted(hidden, counted);
+      if (!handMadeOnPending) return [{ kind: "unpair", hiddenRowId: h }];
+      // While it waits, the money counts once, never nowhere: a dropped counted side hands over to the side still
+      // here, at once (D15). If that can't be done in words Tab can keep, it waits as it is and asks after a week.
+      return counted.removed && !hidden.removed ? [{ kind: "turnPair", hiddenRowId: h }] : [];
     }
     const cardShaped = kinds.get(counted.accountId) === "credit" && counted.amount > 0;
     return ruleMade.has(h) && cardShaped && !cardPaymentShape(hidden, counted, loaded.accounts) ? [{ kind: "unpair", hiddenRowId: h }] : [];
@@ -298,7 +313,8 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
     if (!event) return { ok: false, error: "There's nothing to undo" };
     const old = toEntry(event);
     const state = await loadState(tx, userId);
-    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
+    const of = undoOf(old);
+    const outcome = undoEntry(state, { ...old, ...of }, of.madeByTab, of.kind);
     if (!outcome.ok || !outcome.entry) return outcome.ok ? { ok: true, entry: null, loose: [] } : outcome;
     await persist(tx, userId, who, outcome.entry.patches);
     const entry = await record(tx, userId, who, "undo", outcome.entry, new Date().toISOString(), event.id);
@@ -329,7 +345,9 @@ export async function undoAllIn(
   let state = start;
   const undone: { entry: Entry; undoes: string }[] = [];
   for (const event of events) {
-    const outcome = undoEntry(state, { ...toEntry(event), entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
+    const old = toEntry(event);
+    const of = undoOf(old);
+    const outcome = undoEntry(state, { ...old, ...of }, of.madeByTab, of.kind);
     if (!outcome.ok) return outcome;
     if (!outcome.entry) continue;
     state = outcome.state;
@@ -381,8 +399,9 @@ export function onOf(
   others: Readonly<Record<string, OtherRow>>,
   thisYear: string,
 ): { on?: string } {
-  if (!rowId || versions.includes(entry.entityId)) return {};
-  const other = others[entry.entityId];
+  const madeOn = entry.madeOn ?? entry.entityId;
+  if (!rowId || versions.includes(madeOn)) return {};
+  const other = others[madeOn];
   if (!other) return {};
   const row = state.ledger.rows.find((r) => other.versions.includes(r.id));
   const name = row?.name ?? other.name;
@@ -410,7 +429,7 @@ export async function historyWithVersions(
     const mine = new Set([rowId, ...same.map((r) => r.id)]);
     const entries = all.filter((e) => e.rows.some((id) => mine.has(id)));
     // Only the other rows this row's own entries were made on, every version of each, one array parameter.
-    const ids = [...new Set(entries.map((e) => e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
+    const ids = [...new Set(entries.map((e) => e.madeOn ?? e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
     const found = ids.length
       ? await tx.execute<{ id: string; name: string | null; versions: string[] }>(sql`select e.id::text as id, e.merchant as name, array_agg(v.id::text) as versions
           from transactions e

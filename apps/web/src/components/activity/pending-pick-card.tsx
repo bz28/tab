@@ -5,6 +5,7 @@ import { Clock } from "lucide-react";
 import { useState } from "react";
 
 import { useNow } from "@/lib/use-now";
+import { twicePairs } from "@/lib/labels/pair-check";
 
 import { MerchantTile } from "@/components/avatar";
 import { Term } from "@/components/info-tip";
@@ -62,6 +63,9 @@ function PendingPickAsk({
   const [saving, setSaving] = useState(false);
   const row = posted.row;
   const nameOf = (id: string) => (id === ME ? "you" : firstName(tab.state.ledger.people.find((p) => p.id === id)?.name ?? "someone"));
+  // The pairs this charge counts twice with until you pick: the one rule the "counts twice" mark reads too (`twicePairs`).
+  const twice = (twicePairs(tab.state, { [rowId]: candidates })[rowId] ?? []).map(({ pending, live }) => ({ pending, live: rowById(tab, live)?.row.name ?? "its pair" }));
+  const pendingName = (id: string) => rowById(tab, id)?.row.name ?? "charge";
   // The split as it will be on the posted charge, worked out by the ledger exactly as the move would.
   const moved = pick ? carryOver(tab.state.ledger, pick, rowId) : null;
   const shares = moved?.ok ? (moved.value.ledger.labels[rowId]?.shares ?? []) : [];
@@ -82,11 +86,12 @@ function PendingPickAsk({
       <div className="flex flex-col gap-1">
         <h2 id={`pending-pick-${rowId}`} className="flex items-center gap-2 font-semibold">
           <Clock className="size-4 text-attention" aria-hidden />
-          {row.name} charged {formatCents(Math.abs(row.amount))}. Which tab was it?
+          {row.name} charged {formatCents(Math.abs(row.amount))}. {candidates.length === 1 ? "Was it this pending charge?" : "Which tab was it?"}
         </h2>
         <p className="text-caption text-muted-foreground">
-          {accountLabel(posted)}, {formatDay(posted.date, thisYear, { weekday: true })}. The bank dropped {formatCount(candidates.length)} <Term name="pending" label="pending" /> charges
-          that could have become this one without saying which, so Tab won&apos;t guess. Pick one and its split comes with it.
+          {accountLabel(posted)}, {formatDay(posted.date, thisYear, { weekday: true })}. The bank dropped {candidates.length === 1 ? "a" : formatCount(candidates.length)}{" "}
+          <Term name="pending" label="pending" /> {candidates.length === 1 ? "charge" : "charges"} that could have become this one without its split coming
+          along, so Tab won&apos;t guess. Pick one and its split comes with it.
         </p>
       </div>
       <div role="radiogroup" aria-label="Pending charges" className="flex flex-col gap-2">
@@ -123,6 +128,11 @@ function PendingPickAsk({
           );
         })}
       </div>
+      {twice.map(({ pending, live }) => (
+        <p key={pending} data-testid="counts-twice-words" className="text-caption font-medium text-attention">
+          Until you pick, it counts twice: here and as {live}, which you paired with the pending {pendingName(pending)}.
+        </p>
+      ))}
       {shares.length > 0 && (
         <p data-testid="moved-shares" className="text-caption">
           <span className="text-muted-foreground">At {formatCents(Math.abs(row.amount))}, its split is: </span>

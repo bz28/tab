@@ -4,7 +4,7 @@ import { schema as s, type UserTx } from "@tab/db";
 import { ME, nameKey, type Labels, type PayeeRule, type SenderName, type StartingBalance } from "@tab/ledger";
 import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
-import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairAmounts, type PairedOver, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
+import { ADDED_PROVIDER, type AddedRow, type CashPayment, type Category, type Loose, type PairedOver, type PairKept, type Patch, type SettlementValue, type Slot, type TabPerson, type Who } from "@/lib/labels/state";
 
 import { fromRowType } from "./load";
 
@@ -119,8 +119,8 @@ async function writeLabels(ctx: Ctx, patches: { rowId: string; value: Labels | u
 /**
  * Who made each pair `steps` leave: you, or Tab. Worked out change by change,
  * in order, from the pairs stored before: a pair a change only moves to a row's
- * next version (carryOver moves the hidden row, the counted one, or both) keeps
- * who made it, so a pair you picked never turns into one Tab's rules may take
+ * next version (carryOver moves the hidden row, the counted one, or both), or
+ * turns around (`turnPair`, the same two rows swapped), keeps who made it, so a pair you picked never turns into one Tab's rules may take
  * apart later; any other pair is the maker's (`who`). Step by step, so a batch
  * that moves both rows of a pair (two carries in one sync) keeps it too.
  */
@@ -135,7 +135,8 @@ export function pairOwners(prior: { hidden: string; counted: string; pairedBy: P
       next.delete(hidden);
       if (typeof p.after !== "string") continue;
       const counted = p.after;
-      const moved = before.find(([h, old]) => h === hidden || old.counted === counted)?.[1];
+      // Moved to a row's next version (one side the same), or turned around (the same two rows, swapped: D15).
+      const moved = before.find(([h, old]) => h === hidden || old.counted === counted || (h === counted && old.counted === hidden))?.[1];
       next.set(hidden, { counted, by: who === "user" ? "user" : (moved?.by ?? "rule") });
     }
     live = next;
@@ -320,7 +321,7 @@ async function writeOne(ctx: Ctx, p: Patch) {
       return tx.update(s.labels).set({ apart: (p.after as string[] | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "pairKept":
       await ensureLabelsRow(ctx, slot.rowId);
-      return tx.update(s.labels).set({ pairKept: (p.after as PairAmounts | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
+      return tx.update(s.labels).set({ pairKept: (p.after as PairKept | undefined) ?? null, updatedAt: new Date() }).where(labelsRow(ctx, slot.rowId));
     case "landed":
       return writeLanded(ctx, [p]);
     case "pair":

@@ -7,7 +7,8 @@
  */
 import { check, effectiveLabels, indexLedger, nameKey, sameName, type Instant, type RowId } from "@tab/ledger";
 
-import { plan, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { plan, turnsAround, turnWaiting, withTies, type Change, type PlanContext, type Planned } from "./changes";
+import { waitsForPosted } from "./pair-check";
 import { letGo, looseSaid } from "./plan-parts";
 import { ruleProblems } from "./rules";
 import { deepEqual, diff, keepApart, withoutLandedUnderLabels, readSlot, rowsOfSlot, settlementKey, sortSettlements, writeSlot, type Loose, type Patch, type TabState } from "./state";
@@ -129,7 +130,15 @@ export function invalid(state: TabState): Invalid[] {
   for (const [hiddenId, countedId] of Object.entries(state.pairs)) {
     const hidden = at.row(hiddenId);
     const counted = at.row(countedId);
-    if (!hidden || !counted || hidden.removed || counted.removed) {
+    // A pair may wait on a pending row the bank dropped (`waitsForPosted`: a pair you made, kept for its posted row, and
+    // answered with Keep paired or Not the same money, each undoable); any other dropped or missing side is a problem.
+    // A pair waiting on its dropped counted side, with the side still here hidden behind it, counts the money nowhere:
+    // the sync turns it around (`turnPair`), so no change may leave one it could turn (an Undo of the turn included).
+    if (hidden && counted && counted.removed && !hidden.removed && waitsForPosted(hidden, counted) && turnsAround(state, hiddenId)) {
+      problems.push({ key: `pair-counts-nowhere:${hiddenId}`, words: `${hidden.name} would count the money nowhere: pick Not the same money to unpair it` });
+      continue;
+    }
+    if (!hidden || !counted || ((hidden.removed || counted.removed) && !waitsForPosted(hidden, counted))) {
       problems.push({ key: `pair-row-gone:${hiddenId}`, words: "A pair points at a row the bank dropped: unpair it first" });
       continue;
     }
@@ -285,7 +294,7 @@ export function applyUnit(state: TabState, unit: readonly Change[], ctx: ApplyCo
 }
 
 /** The changes the bank sync makes in bulk (labels moving to a row's next version, pairs made and taken apart). None of their plans reads ties. */
-export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" }>;
+export type SyncChange = Extract<Change, { kind: "carryOver" | "pairTransfer" | "unpair" | "turnPair" }>;
 
 /** What a batch did: each unit's own entry (or why it was refused), and the state after all of them. */
 export interface BatchOutcome {
@@ -393,16 +402,26 @@ export function undoProblem(state: TabState, patches: Patch[]): string | null {
  * Whether an entry can be undone now: exactly whether `undoEntry` would do it (its own checks, then every rule on the
  * result), so History's Undo button shows only when Undo works. Pure, on the state the screen already holds.
  */
-export const canUndo = (state: TabState, patches: Patch[]): boolean => undoEntry(state, { what: "", before: "", after: "", entityId: "", patches }).ok;
+export const canUndo = (state: TabState, entry: UndoOf): boolean => undoEntry(state, asUndo(entry), entry.madeByTab, entry.kind).ok;
+
+/** An entry as Undo reads it: what it changed, the rows it names, and whether Tab made it and as what change, so History's answer is exactly what Undo runs. */
+export interface UndoOf {
+  patches: Patch[];
+  entityId: string;
+  rowId?: string;
+  madeByTab: boolean;
+  kind: string;
+}
+const asUndo = (e: UndoOf) => ({ what: "", before: "", after: "", entityId: e.entityId, ...(e.rowId ? { rowId: e.rowId } : {}), patches: e.patches });
 
 /**
  * Why Undo is held back on an entry that's still as it left it: something done since needs what it would take away
  * ("Jordan Lee's $43.20 on Whole Foods is paid back: unlink it first"), so History can say what to do first. Null
  * when Undo works, and when the entry changed again since (a newer change on the same things comes off first).
  */
-export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
-  if (undoProblem(state, patches)) return null;
-  const outcome = undoEntry(state, { what: "", before: "", after: "", entityId: "", patches });
+export function undoHeldBack(state: TabState, entry: UndoOf): string | null {
+  if (undoProblem(state, entry.patches)) return null;
+  const outcome = undoEntry(state, asUndo(entry), entry.madeByTab, entry.kind);
   return outcome.ok ? null : outcome.error;
 }
 
@@ -411,22 +430,37 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
  * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
  * unpairing it by hand: the two rows are also kept apart, so the next sync
- * doesn't pair them again (D7).
+ * doesn't pair them again (D7). Undoing Tab's carry of a pending row's labels to a posted row (`kind` carryOver) is
+ * saying that posted row isn't what it became: exactly those two (the pending row it came from, its `entityId`, and
+ * the posted row, its `rowId`) are kept apart, so the pending pick never offers it again (D15); the pairs rule above is
+ * for pairs Tab's rules made, not a pair a carry moved or the sync turned around.
  */
-export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false): Outcome {
+export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false, kind?: string): Outcome {
   const cannot = undoProblem(state, entry.patches);
   if (cannot) return { ok: false, error: cannot };
   let next = state;
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
   // Labels put back on a row a remap has kept since: it counts by them again, nothing kept under them, as every change does.
   next = withoutLandedUnderLabels(next);
-  if (madeByTab) {
+  let turnLoose: Loose[] = [];
+  if (madeByTab && kind === "carryOver") {
+    // Tab's carry, undone: the row it came from (`entityId`) and the row it went to (`rowId`), exactly, kept apart.
+    // An entry from before carries recorded where they came from has both the same: nothing is kept apart (the pick
+    // may ask again; it never guesses which row it came from).
+    if (entry.rowId && entry.entityId !== entry.rowId) next = keepApart(next, entry.entityId, entry.rowId);
+    // Put back, the pair this undo restored may wait on its dropped counted side again: it turns around at once, as the
+    // sync would, so the money never counts nowhere (undoing the turn itself is refused: `pair-counts-nowhere`).
+    const turned = turnWaiting(next, entry.patches.flatMap((p) => (p.slot.k === "pair" ? [p.slot.rowId] : [])));
+    next = turned.state;
+    turnLoose = turned.loose;
+  } else if (madeByTab && kind !== "turnPair") {
     for (const p of entry.patches) {
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
     }
   }
   // Putting a split back can leave a payback made since on a share that's gone or smaller: it lets go, flagged, as any change's would.
-  const gone = letGo(state, next);
+  const settled = letGo(state, next);
+  const gone = { state: settled.state, loose: [...turnLoose, ...settled.loose] };
   next = withTies(withoutEmptyCashPayments(gone.state));
   const problem = refusal(state, next);
   if (problem) return { ok: false, error: problem };
@@ -444,7 +478,8 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
       after: entry.after,
       ...(entry.undid ? {} : { undid: true }),
       ...(lost ? { letGo: lost } : {}),
-      entityId: entry.entityId,
+      // Undoing a carry is recorded on the row the labels went to, where the carry shows.
+      entityId: kind === "carryOver" && entry.rowId ? entry.rowId : entry.entityId,
       ...(entry.rowId ? { rowId: entry.rowId } : {}),
       patches: diff(state, next),
     },

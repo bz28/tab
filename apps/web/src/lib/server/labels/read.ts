@@ -15,16 +15,18 @@ import {
   totals,
   withMoneyLeft,
   type Cents,
+  type Instant,
   type Labels,
   type LocalDate,
   type PersonCard,
   type Totals,
 } from "@tab/ledger";
 
-import { pairChecks } from "@/lib/labels/pair-check";
+import { askedPicks, countsTwice, pairChecks, type PairCheck } from "@/lib/labels/pair-check";
 import { ruleOn, type RuleOn } from "@/lib/labels/rules";
-import type { Loose, PairAmounts, SourceRow, TabState } from "@/lib/labels/state";
+import type { Loose, SourceRow, TabState } from "@/lib/labels/state";
 
+import { calendarNow } from "@/lib/server/clock";
 import { pendingToPick } from "@/lib/server/plaid/questions";
 
 import type { DraftView } from "@/lib/labels/drafts";
@@ -47,10 +49,15 @@ export interface RowView {
   pairedWith: string | null;
   /** Two or more rows could be the same money as this one: pick one (`pickTie`), or neither. */
   tie: string[] | null;
+  /** It counts here and on another row until you answer a question about them (a tie, or a pending pick: `countsTwice`): marked, never silent. */
+  countsTwice: boolean;
   /** A posted row that two or more pending rows the bank dropped could have become (E4): pick which (`pickPending`). */
   pendingPick: string[] | null;
-  /** On a pair's hidden row: its two rows came to differ in amount, so Tab asks whether they're still the same money (`pairChecks`, D14). */
-  pairCheck: PairAmounts | null;
+  /**
+   * A question about the row's pair (`pairChecks`): on its hidden row when the two came to differ in amount (D14); on the
+   * side still here when the pending side you paired it with never went through (D15). Either asks "Still the same money?".
+   */
+  pairCheck: PairCheck | null;
   /** On money in: the part not linked to any share ("$X left"). */
   left: Cents | null;
   /** Money in that can pay shares back (`canPayBack`): the Link sheet opens on it, unless it's paired. */
@@ -94,7 +101,7 @@ export function needsReview(
   state: TabState,
   pendingPicks: Record<string, string[]>,
   row: SourceRow,
-  checks: Record<string, PairAmounts>,
+  checks: Record<string, PairCheck>,
   moneyLeft: ReadonlySet<string>,
 ): boolean {
   if (row.beforeTab || row.removed) return false;
@@ -121,18 +128,21 @@ export async function readState(db: Db, userId: string): Promise<TabState> {
 }
 
 /** Your whole state, read as you: rows with labels, and every total computed by the ledger (never stored). Server only. */
-export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate } = {}): Promise<TabRead> {
+export async function readTab(db: Db, userId: string, range: { from?: LocalDate; to?: LocalDate; now?: Instant } = {}): Promise<TabRead> {
   const [loaded, picks, stored] = await withUser(db, userId, async (tx) => [await loadState(tx, userId), await pendingToPick(tx), await loadDrafts(tx, userId)] as const);
   // Questions about rows from before Tab are never asked: a tie there stays unpaired, on its row only (G10).
   const recent = new Set(loaded.ledger.rows.filter((r) => !r.beforeTab).map((r) => r.id));
-  const pendingPicks = Object.fromEntries(picks.filter((q) => recent.has(q.postedRowId)).map((q) => [q.postedRowId, q.pendingRowIds]));
+  const pendingPicks = askedPicks(loaded, picks);
   // The account a Venmo row names is the provider's own words: pairing reads it on the server, and it never goes to the browser.
   const state: TabState = { ...loaded, ledger: { ...loaded.ledger, rows: loaded.ledger.rows.map(({ namedAccount: _, ...row }) => row) } };
   const ledger = state.ledger;
   const hidden = new Map(Object.entries(state.pairs).map(([h, c]) => [c, h]));
   // One index for every row's "$X left": a lookup per row by scanning would read every row for each.
   const at = indexLedger(ledger);
-  const checks = pairChecks(state);
+  // How long a dropped pending side has waited is read on Tab's calendar (screen tests pin it), like every "today".
+  // The week's card waits while the pending pick asks what a dropped row became; both count, marked, until you pick.
+  const checks = pairChecks(state, range.now ?? calendarNow().toISOString(), pendingPicks);
+  const twice = countsTwice(state, pendingPicks);
   const moneyLeft = withMoneyLeft(ledger);
   const leftOn = new Set(moneyLeft.map((m) => m.rowId));
   const rows = ledger.rows.map(
@@ -147,6 +157,7 @@ export async function readTab(db: Db, userId: string, range: { from?: LocalDate;
       pairedWith: state.pairs[row.id] ?? hidden.get(row.id) ?? null,
       tie: state.ties[row.id] ?? null,
       pendingPick: pendingPicks[row.id] ?? null,
+      countsTwice: twice.has(row.id),
       pairCheck: checks[row.id] ?? null,
       left: row.amount > 0 ? leftOnPayment(ledger, row.id, at) : null,
       canPayBack: canPayBack(ledger, row),

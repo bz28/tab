@@ -23,9 +23,10 @@ import { screenOf } from "./screens";
 export const readWhole = cache(async (userId: string) => {
   const now = new Date();
   const fresh = await freshness(ownerDb(), userId, now);
-  const tab = await readTab(ownerDb(), userId);
   // Today from the same moment the stamp was read at (in production exactly that moment; screen tests pin it).
-  return { now, fresh, tab, today: todayIn(calendarNow(process.env, () => now)) };
+  const calendar = calendarNow(process.env, () => now);
+  const tab = await readTab(ownerDb(), userId, { now: calendar.toISOString() });
+  return { now, fresh, tab, today: todayIn(calendar) };
 });
 
 /** What `key`'s screen shows, read as you. */

@@ -13,13 +13,18 @@ import { matchColumns, matchRows, strandedPending } from "./sync";
  * (never stored, so it can't go stale). Read as the signed-in user.
  */
 
-/** Posted rows that two or more swapped-out pending rows could be (E4): you pick which one's labels move. */
+/**
+ * Posted rows that two or more swapped-out pending rows could be (E4): you pick which one's labels move. And a posted
+ * row the bank names as a pending row that still holds its labels, with none of its own (the sync's carry to it was
+ * refused): it asks about that one row at once (D15). Undoing Tab's carry keeps the two rows apart (`undoEntry`), so a
+ * posted row you undid a carry to has labels of its own and isn't asked again.
+ */
 export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; pendingRowIds: string[] }[]> {
   // readTab asks on every read, so the cheap, almost always empty side goes first: dropped pending rows still holding labels.
   const pool = await strandedPending(tx);
   if (pool.length === 0) return [];
   const unlabeledPosted = await tx
-    .select(matchColumns)
+    .select({ ...matchColumns, pendingTransactionId: s.transactions.pendingTransactionId })
     .from(s.transactions)
     .where(
       and(
@@ -27,12 +32,16 @@ export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; 
         eq(s.transactions.pending, false),
         eq(s.transactions.removed, false),
         isNull(s.transactions.supersededById),
-        isNull(s.transactions.pendingTransactionId),
         isNotNull(s.transactions.amountCents),
         sql`not ${labeled(s.transactions.id)}`,
       ),
     );
-  const { ask } = matchPending(matchRows(pool), matchRows(unlabeledPosted));
+  const { ask } = matchPending(matchRows(pool), matchRows(unlabeledPosted.filter((p) => !p.pendingTransactionId)));
+  const byProviderId = new Map(pool.map((r) => [r.providerTransactionId, r.id]));
+  for (const p of unlabeledPosted) {
+    const named = p.pendingTransactionId ? byProviderId.get(p.pendingTransactionId) : undefined;
+    if (named) ask.set(p.id, [named]);
+  }
   return [...ask].map(([postedRowId, pendingRowIds]) => ({ postedRowId, pendingRowIds }));
 }
 

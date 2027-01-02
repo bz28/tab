@@ -58,6 +58,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
         authorizedAt: s.transactions.authorizedAt,
         pending: s.transactions.pending,
         removed: s.transactions.removed,
+        removedAt: s.transactions.removedAt,
         bankCategory: s.transactions.bankCategory,
         namedAccount: s.transactions.namedAccount,
         // Plaid's finer category words, read in the database like the logo (the raw JSON itself is never selected).
@@ -124,6 +125,7 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
       ...(t.authorizedDate ? { authorizedDate: t.authorizedDate } : {}),
       pending: t.pending,
       ...(t.removed ? { removed: true } : {}),
+      ...(t.removed && t.removedAt ? { removedAt: new Date(t.removedAt).toISOString() } : {}),
       bankCategory: t.bankCategory,
       ...(detail ? { bankDetail: detail } : {}),
       ...(kind ? { accountKind: kind } : {}),
@@ -170,8 +172,10 @@ export async function loadState(tx: UserTx, userId: string): Promise<TabState> {
     if (l.note) notes[l.transactionId] = l.note;
     if (Array.isArray(l.loose) && l.loose.length > 0) loose[l.transactionId] = l.loose as Loose[];
     if (ids(l.apart).length > 0) apart[l.transactionId] = ids(l.apart);
-    const kept = l.pairKept as { hidden?: unknown; counted?: unknown } | null;
-    if (kept && Number.isInteger(kept.hidden) && Number.isInteger(kept.counted)) pairKept[l.transactionId] = { hidden: kept.hidden as number, counted: kept.counted as number };
+    const kept = l.pairKept as { hidden?: unknown; counted?: unknown; dropped?: unknown } | null;
+    if (kept && Number.isInteger(kept.hidden) && Number.isInteger(kept.counted)) {
+      pairKept[l.transactionId] = { hidden: kept.hidden as number, counted: kept.counted as number, ...(kept.dropped === true ? { dropped: true } : {}) };
+    }
     // Written only by the write path, as the state held it (`PairedOver`).
     const over = l.pairedOver as PairedOver | null;
     if (over && typeof over === "object" && over.written) pairedOver[l.transactionId] = over;

@@ -63,6 +63,7 @@ One short note per decision. Newest decisions go at the bottom of this list.
 | [A remap keeps the past where it was, and the row stays as is](2027-01-01_remaps_keep_rows_as_is.md) | A remap, archive or merge keeps old payments in their category with no labels (`landed`), so their type stays the bank's; `changedByYou` is the one "did you change this?"; labels older remaps wrote come off by history (`backToAsIs`) |
 | [Dropped rows and paybacks](2026-12-31_dropped_rows_and_paybacks.md) | A settlement counts only while every row it goes through is live; the bank dropping one flags it to relink; Undo lets go of (and flags) a payback its share no longer holds, and check() refuses leaving one on nothing; Home lists every balance under Owed to you |
 | [A pair whose amounts came to differ](2026-12-31_pair_amounts_differ.md) | Keep the pair and ask: Keep paired (at those amounts; asks again if either changes) or Not the same money |
+| [A pair whose pending side never went through](2027-01-01_dropped_pending_pairs.md) | A pair you made on a pending row the bank dropped waits 7 days from the drop, then asks: Keep paired (the side still here counts) or Not the same money |
 
 ## Adding a decision
 

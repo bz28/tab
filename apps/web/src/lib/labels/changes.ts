@@ -63,7 +63,7 @@ import { planAddedRow } from "./added-rows";
 import { typeFits } from "@tab/ledger";
 import { planRule, type RuleChange } from "./rules";
 import { fileAsIncome, linksOff, pairBreaks, retypeRow, takeBackShare } from "./retype";
-import { pairChecks } from "./pair-check";
+import { pairQuestions } from "./pair-check";
 import { DEFAULT_BANK_MAP, DEFAULT_CATEGORIES, mainOf } from "./default-categories";
 import {
   activeCategories,
@@ -167,9 +167,23 @@ export type Change =
   | { kind: "removeCashPayment"; id: string }
   // The same money in two places
   | { kind: "pairTransfer"; hiddenRowId: RowId; countedRowId: RowId }
-  | { kind: "unpair"; hiddenRowId: RowId }
-  /** A pair whose amounts came to differ is still the same money, at the amounts you saw (`pairChecks`): it stays paired, and Tab asks again only if either changes. */
-  | { kind: "keepPair"; hiddenRowId: RowId; amounts: PairAmounts }
+  /**
+   * `askedOn`: the row the question sits on when it isn't the hidden one (the pair's counted row, still here, when its
+   * hidden pending side never went through: `pairQuestions`, D15), so To review's answer is that card's.
+   */
+  | { kind: "unpair"; hiddenRowId: RowId; askedOn?: RowId }
+  /**
+   * A pair Tab asks about (`pairQuestions`) is still the same money, at the amounts you saw: its amounts came to differ
+   * (it stays paired, and Tab asks again only if either changes, D14), or its pending side never went through (it stays
+   * paired, the side still here the one that counts, and Tab doesn't ask again, D15). `askedOn` as for unpair.
+   */
+  | { kind: "keepPair"; hiddenRowId: RowId; amounts: PairAmounts; askedOn?: RowId }
+  /**
+   * The sync's only (never from the browser): a pair whose counted side the bank dropped while pending, its hidden side
+   * still here, turns around so the live side counts at once (`turnAround`, D15).
+   */
+  | { kind: "turnPair"; hiddenRowId: RowId }
+
   /** A tie: which of its possible matches `rowId` is the same money as, or none ("neither"). */
   | { kind: "pickTie"; rowId: RowId; pick: RowId | null }
   /** "It's handled": one flag that came loose (on `rowId`) is answered without relinking it. */
@@ -766,7 +780,7 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     }
     case "unpair": {
       const countedId = state.pairs[change.hiddenRowId];
-      if (!countedId) return "That row isn't paired";
+      if (!countedId || (change.askedOn !== undefined && change.askedOn !== countedId)) return "That row isn't paired";
       const pairs = { ...state.pairs };
       delete pairs[change.hiddenRowId];
       // Amounts you kept it at go with the pair.
@@ -809,19 +823,37 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
     }
     case "keepPair": {
       const counted = state.pairs[change.hiddenRowId];
-      if (!counted) return "That row isn't paired";
-      const amounts = pairChecks(state)[change.hiddenRowId];
-      if (!amounts) {
+      if (!counted || (change.askedOn !== undefined && change.askedOn !== counted)) return "That row isn't paired";
+      const question = Object.values(pairQuestions(state)).find((q) => q.hiddenRowId === change.hiddenRowId);
+      if (!question) {
         const kept = state.pairKept[change.hiddenRowId];
-        return kept && deepEqual(kept, change.amounts) ? "You kept these two paired already" : "Those two are the same amount already";
+        const same = kept && kept.hidden === change.amounts.hidden && kept.counted === change.amounts.counted;
+        return same ? "You kept these two paired already" : "Those two are the same amount already";
       }
       // You kept it at the amounts you saw: if the bank changed one since, look again.
-      if (amounts.hidden !== change.amounts.hidden || amounts.counted !== change.amounts.counted) return "The amounts changed since you looked: check them again";
+      if (question.hidden !== change.amounts.hidden || question.counted !== change.amounts.counted) return "The amounts changed since you looked: check them again";
       const hiddenRow = findRow(ledger, change.hiddenRowId);
       const countedRow = findRow(ledger, counted);
+      if (question.dropped) return keepDropped(state, change.hiddenRowId, counted, question.dropped.rowId);
+      const amounts = { hidden: question.hidden, counted: question.counted };
       const next = markReviewed({ ...state, pairKept: { ...state.pairKept, [change.hiddenRowId]: amounts } }, change.hiddenRowId);
       const words = `${hiddenRow?.name ?? "this row"} ${signedMoney(amounts.hidden)}, ${countedRow?.name ?? "its pair"} ${signedMoney(amounts.counted)}`;
       return { next, what: "Same money", before: `amounts differ: ${words}`, after: "kept paired", entityId: change.hiddenRowId, rowId: change.hiddenRowId, loose: [] };
+    }
+    case "turnPair": {
+      if (ctx.who !== "sync") return "Only the bank sync turns a pair around";
+      const turned = turnAround(state, change.hiddenRowId);
+      if (typeof turned === "string") return turned;
+      const { live, dropped } = turned;
+      return {
+        next: turned.next,
+        what: "Counts instead",
+        before: `${dropped.name} ${signedMoney(dropped.amount)}, dropped by the bank`,
+        after: `${live.name} ${signedMoney(live.amount)}`,
+        entityId: dropped.id,
+        rowId: live.id,
+        loose: turned.loose,
+      };
     }
     case "dismissLoose": {
       const items = state.loose[change.rowId] ?? [];
@@ -1008,7 +1040,9 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         carried.value.loose,
         carried.value.looseRefunds.map((rowId) => ({ rowId, of: to.id })),
       );
-      return { next: flagged.state, what: "Carried over", before: splitWords(state, from.id), after: splitWords(flagged.state, to.id), entityId: to.id, rowId: to.id, loose: flagged.loose };
+      // The row it came from is the entry's own thing (`entityId`), the row it went to the row it's about (`rowId`): Undo
+      // keeps exactly those two apart (`undoEntry`).
+      return { next: flagged.state, what: "Carried over", before: splitWords(state, from.id), after: splitWords(flagged.state, to.id), entityId: from.id, rowId: to.id, loose: flagged.loose };
     }
   }
   return "Tab doesn't know that change";
@@ -1045,6 +1079,110 @@ function planCategoryEdit(state: TabState, change: Extract<Change, { kind: "rena
     case "archiveCategory":
       return planArchive(state, category, change);
   }
+}
+
+/**
+ * Keep paired, when the pair's pending side never went through (D15): it's still the same money, so it stays paired
+ * and Tab doesn't ask again (`pairKept` with `dropped`), the side still here the one that counts. A pair whose
+ * counted side dropped is turned around by the sync the moment it sees the drop (`turnPair`); one it hasn't yet (from
+ * before that rule) turns around here, in the same change. One history entry, one Undo.
+ */
+function keepDropped(state: TabState, hiddenId: RowId, countedId: RowId, droppedId: RowId): Outcome {
+  const dropped = findRow(state.ledger, droppedId);
+  const liveId = droppedId === hiddenId ? countedId : hiddenId;
+  const live = findRow(state.ledger, liveId);
+  if (!dropped || !live) return "That row isn't paired";
+  // What the card answers is only whether it's the same money: it marks nothing reviewed, so who a payment was for
+  // is still asked where you haven't said (the same whether or not the sync turned the pair around first).
+  let next = state;
+  let loose: Loose[] = [];
+  let hidden = hiddenId;
+  // Turned around first when it hasn't been (the sync turns it at the drop; this is for one from before that rule).
+  if (droppedId === countedId) {
+    const turned = turnAround(state, hiddenId);
+    if (typeof turned === "string") return turned;
+    next = turned.next;
+    loose = turned.loose;
+    hidden = droppedId;
+  }
+  const amounts = hidden === droppedId ? { hidden: dropped.amount, counted: live.amount } : { hidden: live.amount, counted: dropped.amount };
+  next = { ...next, pairKept: { ...next.pairKept, [hidden]: { ...amounts, dropped: true } } };
+  const before = `never went through: ${dropped.name} ${signedMoney(dropped.amount)}`;
+  return { next, what: "Same money", before, after: `kept paired; ${live.name} counts`, entityId: hidden, rowId: liveId, loose };
+}
+
+/**
+ * A pair whose counted side is a pending row the bank dropped, the hidden side still here, turned around (D15): the
+ * dropped row hidden behind the live one, so the money counts once, never nowhere, from the sync that sees the drop
+ * (`turnPair`) or Keep paired. Nothing about the pair is decided: it still waits for the posted row and asks after a week.
+ *
+ * The same payment seen twice (a Venmo and the bank row that funded it): the money counted as the dropped row, so what
+ * it counted as moves to the live row, the way a pending row's labels move to its posted row (`carryOver`): its type,
+ * category and split, and what settles its shares; what can't fit comes loose, flagged. The live row's own labels were
+ * only the pair's (hidden, a transfer). Money between two of your accounts (opposite ways) is a transfer on both sides,
+ * and stays one; a dropped row that was itself a transfer hands over a transfer, which changes no number. A posted row
+ * already here that it could have become is asked about by the pending pick (E4), both counting, marked, until you
+ * pick. Refused, in words, when the live row has links or refunds of its own.
+ */
+function turnAround(state: TabState, hiddenId: RowId): { next: TabState; loose: Loose[]; live: Row; dropped: Row } | string {
+  const ledger = state.ledger;
+  const droppedId = state.pairs[hiddenId];
+  const live = findRow(ledger, hiddenId);
+  const dropped = droppedId ? findRow(ledger, droppedId) : undefined;
+  if (!live || !dropped || live.removed || !dropped.removed || !dropped.pending) return "That pair isn't waiting on a row the bank dropped";
+  const pairs = { ...state.pairs };
+  delete pairs[hiddenId];
+  pairs[dropped.id] = live.id;
+  const pairKept = { ...state.pairKept };
+  delete pairKept[hiddenId];
+  let next: TabState = { ...state, pairs, pairKept };
+  const loose: Loose[] = [];
+  let reviewed = true;
+  if (live.amount * dropped.amount > 0) {
+    const { [live.id]: _hiddenLabels, ...others } = ledger.labels;
+    const carried = carryOver({ ...ledger, labels: { ...others, [dropped.id]: effectiveLabels(ledger, dropped) } }, dropped.id, live.id);
+    if (!carried.ok) return `${live.name} has links or refunds of its own, so ${dropped.name}'s split can't move to it: pick Not the same money`;
+    const flagged = flagLoose(
+      withLedger(next, carried.value.ledger),
+      carried.value.loose,
+      carried.value.looseRefunds.map((rowId) => ({ rowId, of: live.id })),
+    );
+    next = flagged.state;
+    loose.push(...flagged.loose);
+    // Its split is yours already only if you'd checked the dropped row; otherwise To review asks who it was for.
+    reviewed = state.reviewed[dropped.id] === true;
+  }
+  // A hidden row is a transfer (as pairing one by hand makes it), so the pair still holds when the dropped row posts
+  // later and its labels move to the posted row.
+  const hidden = retypeRow(next, dropped.id, "Transfer");
+  next = hidden.state;
+  loose.push(...hidden.loose);
+  const marks = { ...next.reviewed };
+  if (reviewed) marks[live.id] = true;
+  else delete marks[live.id];
+  return { next: { ...next, reviewed: marks }, loose, live, dropped };
+}
+
+/** Whether a pair waiting on its dropped counted side can turn around (`turnAround`): if so, it must, never counting nowhere. */
+export const turnsAround = (state: TabState, hiddenId: RowId): boolean => typeof turnAround(state, hiddenId) !== "string";
+
+/**
+ * `state` with these pairs (by hidden row), where one waits on its dropped counted side, turned around where it can be
+ * (`turnAround`), as the sync does; with what the turns let go of.
+ */
+export function turnWaiting(state: TabState, hiddenRows: Iterable<RowId>): { state: TabState; loose: Loose[] } {
+  let next = state;
+  const loose: Loose[] = [];
+  for (const h of new Set(hiddenRows)) {
+    const counted = findRow(next.ledger, next.pairs[h] ?? "");
+    const hidden = findRow(next.ledger, h);
+    if (!counted?.removed || !counted.pending || !hidden || hidden.removed) continue;
+    const turned = turnAround(next, h);
+    if (typeof turned === "string") continue;
+    next = turned.next;
+    loose.push(...turned.loose);
+  }
+  return { state: next, loose };
 }
 
 /**

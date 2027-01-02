@@ -14,7 +14,12 @@ export type RowBadgeKind =
   | { kind: "pending" }
   /** The hidden side of a pair: where its money counts ("counted in Venmo", `sameMoneyWords`). */
   | { kind: "sameMoney"; text: string }
-  | { kind: "left"; cents: number; currency?: string };
+  | { kind: "left"; cents: number; currency?: string }
+  /** Counted here and on another row until you answer the question about them (a tie, or what a dropped pending row posted as). */
+  | { kind: "countsTwice" };
+
+/** The one mark for money counted on two rows until you answer (`RowView.countsTwice`). */
+export const COUNTS_TWICE = "counts twice";
 
 const tones = {
   neutral: "bg-secondary text-muted-foreground",
@@ -39,6 +44,8 @@ function describe(badge: RowBadgeKind): { text: string; tone: keyof typeof tones
       return { text: "pending", tone: "neutral" };
     case "sameMoney":
       return { text: badge.text, tone: "neutral" };
+    case "countsTwice":
+      return { text: COUNTS_TWICE, tone: "attention" };
     case "left":
       return { text: `${formatCents(badge.cents, badge.currency)} left`, tone: "attention" };
   }

@@ -187,6 +187,12 @@ export const transactions = pgTable(
     supersededById: uuid("superseded_by_id"),
     removed: boolean("removed").notNull().default(false),
     /**
+     * When the sync marked a bank row removed (the bank dropped it): set once, with `removed`, never again. How long a
+     * pair you made on a pending row the bank dropped has waited for its posted row reads it (D15). Rows you added
+     * have none (Delete and Undo move `removed` both ways).
+     */
+    removedAt: timestamp("removed_at", { withTimezone: true, mode: "string" }),
+    /**
      * Why Tab couldn't read this row (e.g. an amount that isn't whole cents). It's kept, as sent,
      * out of every total, and the Accounts screen names it. Never rounded, never guessed.
      */

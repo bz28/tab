@@ -11,7 +11,7 @@ import { byRule, effectiveLabels, findRow, payeeWords, NEW_YORK, owedToYou, purc
 import { z } from "zod";
 
 import { plan, type Change, type ChangeKind, type PlanContext } from "./changes";
-import { pairChecks } from "./pair-check";
+import { pairQuestions } from "./pair-check";
 import { parseChange } from "./schema";
 import type { TabState } from "./state";
 import { money } from "./words";
@@ -67,7 +67,7 @@ const ANSWERS: ReadonlySet<ChangeKind> = new Set<ChangeKind>([
   "refund",
   "pickTie",
   "carryOver",
-  // A pair whose amounts came to differ (`pairChecks`): Keep paired, or Not the same money.
+  // A pair Tab asks about (`pairChecks`: its amounts differ, or its pending side never went through): Keep paired, or Not the same money.
   "keepPair",
   "unpair",
 ]);
@@ -84,7 +84,8 @@ export function answerRow(change: Change): RowId | undefined {
       return change.toRowId;
     case "keepPair":
     case "unpair":
-      return change.hiddenRowId;
+      // The card it answers: the hidden row, or the pair's counted row when that's where the question sits (D15).
+      return change.askedOn ?? change.hiddenRowId;
     default:
       return "rowId" in change ? change.rowId : undefined;
   }
@@ -117,7 +118,9 @@ export function retarget(draft: Draft, rowId: RowId): Draft {
       : a.kind === "carryOver"
         ? { ...a, toRowId: rowId }
         : a.kind === "keepPair" || a.kind === "unpair"
-          ? { ...a, hiddenRowId: rowId }
+          ? a.askedOn !== undefined
+            ? { ...a, askedOn: rowId }
+            : { ...a, hiddenRowId: rowId }
           : "rowId" in a
           ? ({ ...a, rowId } as Change)
           : a;
@@ -220,10 +223,10 @@ export function draftStatus(state: TabState, pendingPicks: Record<RowId, RowId[]
   if (!row) return { status: "dropped", why: "This payment isn't here any more, so your answer was dropped." };
   if (row.removed) return { status: "dropped", why: `The bank dropped ${row.name}, so your answer was dropped.` };
   const answer = stored.draft.answer;
-  // An answer about a pair whose amounts differ stands while Tab still asks it.
+  // An answer about a pair (its amounts differ, or its pending side never went through) stands while the question is open.
   if (answer?.kind === "keepPair" || answer?.kind === "unpair") {
     // A new amount on either side is a new version of a row in the pair, so it asks you to look again below (`rowVersion`).
-    if (!pairChecks(state)[row.id]) return { status: "dropped", why: `${row.name}'s pair was answered already, so your answer was dropped.` };
+    if (!pairQuestions(state)[row.id]) return { status: "dropped", why: `${row.name}'s pair was answered already, so your answer was dropped.` };
   } else if (state.pairs[row.id]) return { status: "dropped", why: `${row.name} was matched as a transfer, so your answer was dropped.` };
   if (answer?.kind === "pickTie" && !state.ties[row.id]) return { status: "dropped", why: `${row.name}'s match was picked already, so your answer was dropped.` };
   if (answer?.kind === "carryOver" && !pendingPicks[row.id]?.includes(answer.fromRowId)) {
