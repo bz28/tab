@@ -16,8 +16,8 @@ import { matchColumns, matchRows, strandedPending } from "./sync";
 /**
  * Posted rows that two or more swapped-out pending rows could be (E4): you pick which one's labels move. And a posted
  * row the bank names as a pending row that still holds its labels, with none of its own (the sync's carry to it was
- * refused): it asks about that one row at once (D15). One you undid the carry to is kept apart, so it has labels of
- * its own and isn't asked again.
+ * refused): it asks about that one row at once (D15). Undoing Tab's carry keeps the two rows apart (`undoEntry`), so a
+ * posted row you undid a carry to has labels of its own and isn't asked again.
  */
 export async function pendingToPick(tx: UserTx): Promise<{ postedRowId: string; pendingRowIds: string[] }[]> {
   // readTab asks on every read, so the cheap, almost always empty side goes first: dropped pending rows still holding labels.

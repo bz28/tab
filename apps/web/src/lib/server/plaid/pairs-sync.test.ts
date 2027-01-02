@@ -602,6 +602,36 @@ describe.skipIf(!serverUrl)("pairs across sync changes", () => {
       expect(await saveDraft(db, userId, chaseId, answer, { version: rowVersion(t.state, chaseId), amount: -8200 }, later(8))).toMatchObject({ ok: true });
     });
 
+    test("D15 E2 undoing the sync's carry of a split pending charge to the row the bank posted under its name: kept apart, never asked again", async () => {
+      const person = await change(db, userId, "user", { kind: "createPerson", name: "Alex Chen" });
+      const alex = person.ok ? (person.entry?.entityId ?? "") : "";
+      const dinner = (extra: Txn = {}) => plaidTxn({ id: "lilia-p", account: CARD, amount: 40, name: "Lilia", date: "2026-12-18", category: "FOOD_AND_DRINK", detailed: "FOOD_AND_DRINK_RESTAURANT", ...extra });
+      chase.add(dinner({ pending: true }));
+      await syncChase();
+      expect((await change(db, userId, "user", { kind: "splitEven", rowId: await idOf("lilia-p"), people: [ME, alex] })).ok).toBe(true);
+      chase.remove("lilia-p").add(dinner({ id: "lilia", amount: 48, pendingId: "lilia-p" }));
+      await syncChase();
+      const carried = (await history(db, userId)).find((e) => e.what === "Carried over");
+      expect((await undo(db, userId, "user", carried?.id ?? null)).ok).toBe(true);
+      expect((await tab()).pendingPicks).toEqual({});
+    });
+
+    test("D15 undoing the carry that moved a pair's counted side to the row the bank posted under its name: kept apart, no pick, and the week's card asks", async () => {
+      venmo.add(venmoPay({ id: "v-82-p", pending: true }));
+      chase.add(chaseVenmo({ name: "Online payment" }));
+      await sync();
+      expect((await change(db, userId, "user", { kind: "pairTransfer", hiddenRowId: await idOf("c-82"), countedRowId: await idOf("v-82-p") })).ok).toBe(true);
+      // Venmo drops it and posts it under its name in the same sync: the carry moves the pair's counted side, no turn.
+      venmo.remove("v-82-p").add(venmoPay({ id: "v-82", pendingId: "v-82-p", date: "2026-12-12" }));
+      await syncVenmo();
+      expect((await tab()).state.pairs).toEqual({ [await idOf("c-82")]: await idOf("v-82") });
+      const carried = (await history(db, userId)).find((e) => e.what === "Carried over");
+      expect((await undo(db, userId, "user", carried?.id ?? null)).ok).toBe(true);
+      const t = await tab(later(8));
+      expect(t.pendingPicks).toEqual({});
+      expect(viewOf(t, await idOf("c-82"))?.pairCheck).toMatchObject({ dropped: { rowId: await idOf("v-82-p") } });
+    });
+
     test("D15 a posted row from before your start date isn't asked about, and the week's card still asks", async () => {
       venmo.add(venmoPay({ id: "v-82-p", pending: true, date: "2026-10-24" }));
       chase.add(chaseVenmo({ name: "Online payment", date: "2026-10-26" }));

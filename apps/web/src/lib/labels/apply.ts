@@ -412,9 +412,10 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
  * Puts back exactly what `entry` changed, as a new entry of its own (checked
  * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
  * unpairing it by hand: the two rows are also kept apart, so the next sync
- * doesn't pair them again (D7).
+ * doesn't pair them again (D7). Undoing Tab's carry of a pending row's labels to a posted row (`kind` carryOver) is
+ * saying that posted row isn't what it became: the two are kept apart, so the pending pick never offers it again (D15).
  */
-export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false): Outcome {
+export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false, kind?: string): Outcome {
   const cannot = undoProblem(state, entry.patches);
   if (cannot) return { ok: false, error: cannot };
   let next = state;
@@ -424,6 +425,14 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   if (madeByTab) {
     for (const p of entry.patches) {
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
+    }
+    const to = entry.rowId;
+    if (kind === "carryOver" && to) {
+      // The row it carried from: the pending row the bank dropped among the rows the carry changed.
+      // A pair's rows count: its slot names the hidden row, its value the counted one.
+      const named = entry.patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]);
+      const from = named.find((id) => id !== to && next.ledger.rows.some((r) => r.id === id && r.pending));
+      if (from) next = keepApart(next, from, to);
     }
   }
   // Putting a split back can leave a payback made since on a share that's gone or smaller: it lets go, flagged, as any change's would.

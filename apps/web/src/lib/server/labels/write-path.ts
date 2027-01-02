@@ -301,7 +301,7 @@ export async function undo(db: Db, userId: string, who: Who, entryId: unknown): 
     if (!event) return { ok: false, error: "There's nothing to undo" };
     const old = toEntry(event);
     const state = await loadState(tx, userId);
-    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
+    const outcome = undoEntry(state, { ...old, entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user", event.entity);
     if (!outcome.ok || !outcome.entry) return outcome.ok ? { ok: true, entry: null, loose: [] } : outcome;
     await persist(tx, userId, who, outcome.entry.patches);
     const entry = await record(tx, userId, who, "undo", outcome.entry, new Date().toISOString(), event.id);
@@ -332,7 +332,7 @@ export async function undoAllIn(
   let state = start;
   const undone: { entry: Entry; undoes: string }[] = [];
   for (const event of events) {
-    const outcome = undoEntry(state, { ...toEntry(event), entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user");
+    const outcome = undoEntry(state, { ...toEntry(event), entityId: event.entityId, ...(event.transactionId ? { rowId: event.transactionId } : {}) }, event.actor !== "user", event.entity);
     if (!outcome.ok) return outcome;
     if (!outcome.entry) continue;
     state = outcome.state;
