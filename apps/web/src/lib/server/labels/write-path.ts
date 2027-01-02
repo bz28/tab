@@ -40,6 +40,8 @@ export interface HistoryEntry {
   patches: Patch[];
   /** Rows it's about. */
   rows: string[];
+  /** The row it was made on (a carry's: the row the labels went to), when it's about one. */
+  madeOn?: string;
   /** Set on an undo: the entry it put back. */
   undoes?: string;
   /** On an undo: what putting the change back let go of ("Sam Park's $22.50 link came loose"). */
@@ -75,6 +77,7 @@ function toEntry(e: typeof s.labelEvents.$inferSelect): HistoryEntry {
         ...patches.flatMap((p) => [...rowsOfSlot(p.slot), ...(p.slot.k === "pair" ? [p.before, p.after].filter((v): v is string => typeof v === "string") : [])]),
       ]),
     ],
+    ...(e.transactionId ? { madeOn: e.transactionId } : {}),
     ...(e.undoesId ? { undoes: e.undoesId } : {}),
     ...(e.letGoWords ? { letGo: e.letGoWords } : {}),
     ...(e.undid ? { undid: true } : {}),
@@ -384,8 +387,9 @@ export function onOf(
   others: Readonly<Record<string, OtherRow>>,
   thisYear: string,
 ): { on?: string } {
-  if (!rowId || versions.includes(entry.entityId)) return {};
-  const other = others[entry.entityId];
+  const madeOn = entry.madeOn ?? entry.entityId;
+  if (!rowId || versions.includes(madeOn)) return {};
+  const other = others[madeOn];
   if (!other) return {};
   const row = state.ledger.rows.find((r) => other.versions.includes(r.id));
   const name = row?.name ?? other.name;
@@ -413,7 +417,7 @@ export async function historyWithVersions(
     const mine = new Set([rowId, ...same.map((r) => r.id)]);
     const entries = all.filter((e) => e.rows.some((id) => mine.has(id)));
     // Only the other rows this row's own entries were made on, every version of each, one array parameter.
-    const ids = [...new Set(entries.map((e) => e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
+    const ids = [...new Set(entries.map((e) => e.madeOn ?? e.entityId).filter((id) => UUID.test(id) && !mine.has(id)))];
     const found = ids.length
       ? await tx.execute<{ id: string; name: string | null; versions: string[] }>(sql`select e.id::text as id, e.merchant as name, array_agg(v.id::text) as versions
           from transactions e

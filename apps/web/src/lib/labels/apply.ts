@@ -413,8 +413,9 @@ export function undoHeldBack(state: TabState, patches: Patch[]): string | null {
  * like any change). Undoing a pair Tab made on its own (`madeByTab`) is
  * unpairing it by hand: the two rows are also kept apart, so the next sync
  * doesn't pair them again (D7). Undoing Tab's carry of a pending row's labels to a posted row (`kind` carryOver) is
- * saying that posted row isn't what it became: exactly those two (the pending row it came from, as its patches say,
- * and the posted row) are kept apart, so the pending pick never offers it again (D15).
+ * saying that posted row isn't what it became: exactly those two (the pending row it came from, its `entityId`, and
+ * the posted row, its `rowId`) are kept apart, so the pending pick never offers it again (D15); the pairs rule above is
+ * for pairs Tab's rules made, not a pair a carry moved.
  */
 export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" | "after" | "entityId" | "rowId" | "patches" | "undid">, madeByTab = false, kind?: string): Outcome {
   const cannot = undoProblem(state, entry.patches);
@@ -423,24 +424,14 @@ export function undoEntry(state: TabState, entry: Pick<Entry, "what" | "before" 
   for (const p of [...entry.patches].reverse()) next = writeSlot(next, p.slot, p.before);
   // Labels put back on a row a remap has kept since: it counts by them again, nothing kept under them, as every change does.
   next = withoutLandedUnderLabels(next);
-  if (madeByTab) {
+  if (madeByTab && kind === "carryOver") {
+    // Tab's carry, undone: the row it came from (`entityId`) and the row it went to (`rowId`), exactly, kept apart.
+    // An entry from before carries recorded where they came from has both the same: nothing is kept apart (the pick
+    // may ask again; it never guesses which row it came from).
+    if (entry.rowId && entry.entityId !== entry.rowId) next = keepApart(next, entry.entityId, entry.rowId);
+  } else if (madeByTab) {
     for (const p of entry.patches) {
       if (p.slot.k === "pair" && p.before === undefined && typeof p.after === "string") next = keepApart(next, p.slot.rowId, p.after);
-    }
-    const to = entry.rowId;
-    if (kind === "carryOver" && to) {
-      // The row it carried from, as the carry's own patches say it: a pending row the bank dropped whose labels left it
-      // (its labels slot emptied), or whose place in a pair went to the posted row (the pair's old counted row, or the
-      // hidden row the pair left). Never another pending row the pair still names.
-      const dropped = (id: unknown): id is string => typeof id === "string" && id !== to && next.ledger.rows.some((r) => r.id === id && r.pending && r.removed);
-      const left = entry.patches.flatMap((p) => {
-        if (p.slot.k === "labels" && p.before !== undefined && p.after === undefined) return [p.slot.rowId];
-        if (p.slot.k !== "pair") return [];
-        if (p.after === to) return [p.before];
-        return p.after === undefined ? [p.slot.rowId] : [];
-      });
-      const from = left.find(dropped);
-      if (from) next = keepApart(next, from, to);
     }
   }
   // Putting a split back can leave a payback made since on a share that's gone or smaller: it lets go, flagged, as any change's would.

@@ -1002,7 +1002,9 @@ export function plan(state: TabState, change: Change, ctx: PlanContext): Outcome
         carried.value.loose,
         carried.value.looseRefunds.map((rowId) => ({ rowId, of: to.id })),
       );
-      return { next: flagged.state, what: "Carried over", before: splitWords(state, from.id), after: splitWords(flagged.state, to.id), entityId: to.id, rowId: to.id, loose: flagged.loose };
+      // The row it came from is the entry's own thing (`entityId`), the row it went to the row it's about (`rowId`): Undo
+      // keeps exactly those two apart (`undoEntry`).
+      return { next: flagged.state, what: "Carried over", before: splitWords(state, from.id), after: splitWords(flagged.state, to.id), entityId: from.id, rowId: to.id, loose: flagged.loose };
     }
   }
   return "Tab doesn't know that change";
